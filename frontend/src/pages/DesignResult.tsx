@@ -11,6 +11,7 @@ import MouldingTab from "../components/MouldingTab";
 import QualityTab from "../components/QualityTab";
 import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
+import HelpLink from "../components/HelpLink";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -59,6 +60,7 @@ function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) 
   const order = { FAIL: 0, WARN: 1, PASS: 2 } as const;
   return (
     <div className="card">
+      <HelpLink to="generate-and-validate" label="Validation" />
       <div className="row" style={{ marginBottom: 8 }}>
         {["ALL", "FAIL", "WARN", "PASS"].map((s) => <button key={s} className={"sm " + (f === s ? "primary" : "")} onClick={() => setF(s)}>{s} {s !== "ALL" && findings.filter((x) => x.status === s).length}</button>)}
       </div>
@@ -92,6 +94,7 @@ function ComponentsTab({ d }: { d: Design }) {
   const dm = prev?.summary ? (d.summary!.panel_mass_kg - prev.summary.panel_mass_kg) * 1000 : null;
   return (
     <div data-testid="components-tab">
+      <HelpLink to="components" label="Components" />
       <p className="muted">Add or remove parts such as servos and strobes. Applying creates a <b>new design version</b>: pockets, hatch covers, cable channels, screws, assembly, nomenclature and documents are all regenerated together. This version is kept for comparison.</p>
       {prevId && <div className="alert">Derived from <Link to={`/designs/${prevId}`}>design v{prev?.number ?? prevId}</Link>{dm !== null && <> · mass change {dm >= 0 ? "+" : ""}{dm.toFixed(1)} g</>}</div>}
       <table><thead><tr><th>Installed</th><th>Part</th><th>Segment</th><th className="num">Span</th><th>Retention</th><th>Rule</th><th /></tr></thead><tbody>
@@ -135,6 +138,7 @@ function ControlSurfacesTab({ d }: { d: Design }) {
   const dims = (p: number[][]) => { const ys = p.map((q) => q[0]), xs = p.map((q) => q[1]); return `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} × ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm, span ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}`; };
   return (
     <div data-testid="cs-tab">
+      <HelpLink to="control-surfaces" label="Control surfaces" />
       <p className="muted">Add a control surface from a sketch or numbers. The system cuts it from the wing, hinges it with a pin hinge from the rules, and <b>checks it against the spar, installed components, cable channels and segment joints</b> before building a new design version. If it disturbs anything, the version fails with the reason and this one is untouched.</p>
       <table><thead><tr><th>Control surface</th><th>Part</th><th className="num">Span (mm)</th><th className="num">Nose r</th><th>Hinge</th><th /></tr></thead><tbody>
         {placed.length === 0 && <tr><td colSpan={6} className="muted">None in this version.</td></tr>}

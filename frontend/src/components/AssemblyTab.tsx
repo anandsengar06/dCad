@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WiFixture, WiStation, WiStep, WiTarget, WorkInstructions, workinstApi } from "../workinstApi";
+import HelpLink from "./HelpLink";
 
 const min = (s: number | null | undefined, d = 1) => (s == null ? "-" : (s / 60).toFixed(d));
 const METHOD_LABEL: Record<string, string> = { screw: "screw", heat_set_insert: "insert", snap_fit: "snap", press_fit: "press fit", alignment_pin: "pins",
@@ -142,6 +143,7 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
   const warn = data.findings.filter((f) => f.status !== "PASS");
   return (
     <div data-testid="assembly-tab">
+      <HelpLink to="work-instructions" label="Assembly work instructions" />
       <div className="alert warn">{data.disclaimer}</div>
       {(data.notes ?? []).map((n, i) => <div key={i} className="alert">{n}</div>)}
       <div className="card">

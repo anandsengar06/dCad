@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QChar, QClass, QStack, QTarget, qualityApi } from "../qualityApi";
+import HelpLink from "./HelpLink";
 
 const n = (v: number | null | undefined, d = 3) => (v == null ? "-" : Number(v.toFixed(d)).toString());
 const CLS: Record<QClass, string> = { critical: "bad", major: "warn", minor: "" };
@@ -111,6 +112,7 @@ export default function QualityTab({ t, id }: { t: QTarget; id: number }) {
   };
   return (
     <div data-testid="quality-tab">
+      <HelpLink to="quality-plan" label="Quality plan" />
       <div className="alert warn">{data.disclaimer}</div>
       {data.notes.map((x, i) => <div key={i} className="alert">{x}</div>)}
       <div className="card">

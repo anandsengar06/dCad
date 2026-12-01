@@ -7,6 +7,7 @@ import Scene, { CLASS_COLOR, GOLD } from "../components/Scene";
 import ViewControls from "../components/ViewControls";
 import { usePipeline, useViewer } from "../store";
 import StageHero from "../components/StageHero";
+import HelpLink from "../components/HelpLink";
 
 const METHOD: Record<string, string> = { print: "3D printed", composite: "Composite", foam_plastic: "Foam + plywood", hybrid: "Hybrid" };
 const g = (kg: number) => (kg >= 1 ? `${kg.toFixed(2)} KG` : `${Math.round(kg * 1000)} G`);
@@ -142,6 +143,7 @@ function StartPanel() {
     <div className="section startpanel" data-testid="start-panel">
       <div className="eyebrow">Start here</div>
       <h2 className="big" style={{ marginBottom: 14 }}>Upload CAD, sketch or image</h2>
+      <HelpLink to="upload-and-confirm" label="Uploading files" />
       <div className={"dropzone" + (over ? " over" : "") + (file ? " has" : "")}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) setFile(f); }}>

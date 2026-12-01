@@ -67,8 +67,9 @@ jobs:
           Start-Process -FilePath "$env:RUNNER_TEMP\DroneCAD\DroneCAD.exe" -ArgumentList "--quit" -Wait
           if (-not $ok) { throw "the windowed app did not start" }
           & "$env:RUNNER_TEMP\DroneCAD\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
-      - uses: actions/upload-artifact@v4
-        with: { name: DroneCAD-Setup, path: dist-installer/DroneCAD-Setup.exe }
+      - uses: actions/upload-artifact@v4          # not needed for release runs (the release carries the file); keep it short-lived so it does not fill the Actions storage quota
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release_tag != '') && !startsWith(github.ref, 'refs/tags/v') }}
+        with: { name: DroneCAD-Setup, path: dist-installer/DroneCAD-Setup.exe, retention-days: 1 }
       - name: Attach to release (tag push)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

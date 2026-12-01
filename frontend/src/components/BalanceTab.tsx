@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Balance, Design, PointMass } from "../api";
+import HelpLink from "./HelpLink";
 
 type Row = { name: string; mass_g: string; x_mm: string; y_mm: string; z_mm: string; box_mm?: number[] };
 const toRow = (p: PointMass): Row => ({ name: p.name, mass_g: String(p.mass_g), x_mm: String(p.x_mm), y_mm: String(p.y_mm), z_mm: String(p.z_mm), box_mm: p.box_mm });
@@ -58,6 +59,7 @@ export default function BalanceTab({ d }: { d: Design }) {
   const order = { FAIL: 0, WARN: 1, PASS: 2 } as const;
   return (
     <div data-testid="balance-tab">
+      <HelpLink to="balance" label="Balance" />
       <div className="alert warn">{b.disclaimer}{b.placeholder_rules && " The balance rules (balance.yaml) are PLACEHOLDER values."}</div>
       <div className="kpis">
         <div className="kpi"><div className="eyebrow">Total mass</div><div className="v">{f1(b.total_mass_g)} g</div>

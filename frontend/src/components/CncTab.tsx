@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cncApi, CncNestGroup, CncPart, CncReport, Target } from "../cncApi";
+import HelpLink from "./HelpLink";
 
 /** CNC machining: per machined part (plate / prismatic / turned / needs 5-axis) the setups, stock, cycle time, unit cost range and the
  *  DFM findings with their locations; nested plate sheets with utilisation and DXF downloads; machine hours by scenario. Rule checks and
@@ -123,6 +124,7 @@ export default function CncTab({ t, id }: { t: Target; id: number }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["cnc", t, id] }); qc.invalidateQueries({ queryKey: ["cnc-nesting", t, id] }); };
   return (
     <div data-testid="cnc-tab">
+      <HelpLink to="cnc" label="CNC" />
       <div className="alert warn" style={{ fontSize: 12 }}>{rep.disclaimer}{rep.placeholder_rules && <b> cnc.yaml is PLACEHOLDER.</b>}</div>
       <div className="row" style={{ justifyContent: "space-between", margin: "8px 0" }}>
         <div className="row">

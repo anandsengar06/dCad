@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi, fmtTime, STATE_CHIP, useMe, type Action, type Blocker, type ReleaseStatus } from "../auth";
+import HelpLink from "./HelpLink";
 
 const FLOW = ["DRAFT", "READY", "IN_REVIEW", "APPROVED", "RELEASED"];
 const KIND: Record<string, string> = { fail_findings: "FAIL findings", stale_rules: "Rules changed since generation", placeholder_rules: "Placeholder rule values",
@@ -79,6 +80,7 @@ export default function ReleasePanel({ did, exportUrl }: { did: number; exportUr
 
   return (
     <div className="card release" id="release" aria-label="Release panel">
+      <HelpLink to="release" label="Release sign-off" />
       <div className="row between">
         <div><div className="eyebrow">Release sign-off</div>
           <h2 style={{ margin: "2px 0 0" }}>Design v{st.number} <span className={"chip " + (STATE_CHIP[st.state] ?? "")}>{st.state.replace("_", " ")}</span>

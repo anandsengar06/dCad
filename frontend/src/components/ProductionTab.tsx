@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProdOption, ProdPart, ProductionPlan, productionApi, Target } from "../productionApi";
+import HelpLink from "./HelpLink";
 
 const eur = (v: number | undefined | null, d = 2) => (v == null ? "-" : v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
 const range = (r?: [number, number] | null, d = 2) => (r ? `${eur(r[0], d)} – ${eur(r[1], d)}` : "-");
@@ -87,6 +88,7 @@ export default function ProductionTab({ t, id }: { t: Target; id: number }) {
   const stored = data.assumptions.stored;
   return (
     <div data-testid="production-tab">
+      <HelpLink to="production-plan" label="Production plan" />
       <div className="alert warn">{data.disclaimer}</div>
       {(data.notes ?? []).map((n, i) => <div key={i} className="alert">{n}</div>)}
       <div className="card">

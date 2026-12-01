@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MouldPart, mouldingApi, MQuery, Target } from "../mouldingApi";
 import MouldingViewer from "./MouldingViewer";
+import HelpLink from "./HelpLink";
 
 const n = (v: number | null | undefined, d = 1) => (v == null ? "-" : v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: d }));
 const loc = (p: number[] | null | undefined) => (p ? `[${p.map((x) => x.toFixed(0)).join(", ")}]` : "-");
@@ -131,6 +132,7 @@ export default function MouldingTab({ t, id }: { t: Target; id: number }) {
   const p = data.parts.find((x) => x.part_no === sel);
   return (
     <div data-testid="moulding-tab">
+      <HelpLink to="moulding" label="Moulding" />
       <div className="alert warn">{data.disclaimer}</div>
       <div className="card">
         <div className="row">

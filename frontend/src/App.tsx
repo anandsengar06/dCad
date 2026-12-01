@@ -23,6 +23,7 @@ import Login from "./pages/Login";
 import Users from "./pages/Users";
 import Approvals from "./pages/Approvals";
 import Audit from "./pages/Audit";
+import Guide from "./pages/Guide";
 import UserMenu from "./components/UserMenu";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ export default function App() {
         <Login me={me} onDone={() => setSignInOther(false)} /></div></div>}
       <header className="top">
         <Link to="/" className="brand"><span className="mark"><Mark size={18} /></span>DroneCAD</Link>
-        <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}</nav>
+        <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/guide">Guide</NavLink></nav>
         <span className="spacer" />
         <ThemeToggle />
         <RuleChip />
@@ -103,6 +104,8 @@ export default function App() {
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />
+          <Route path="/guide" element={<Guide />} />
+          <Route path="/guide/:section" element={<Guide />} />
           <Route path="*" element={<p>Page not found. <Link to="/">Back to projects</Link></p>} />
         </Routes>
       </main>
