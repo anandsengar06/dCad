@@ -83,6 +83,26 @@ function Hero({ f }: { f: NonNullable<Dash["featured"]> }) {
   );
 }
 
+const NATIVE_CAD: Record<string, string> = {
+  ".sldprt": "SolidWorks part files (.sldprt) are a closed format DroneCAD cannot read directly. In SolidWorks: File > Save As, set 'Save as type' to 'STEP AP214 (*.step)', then upload that file.",
+  ".sldasm": "SolidWorks assembly files (.sldasm) cannot be read directly. In SolidWorks: File > Save As > 'STEP AP214 (*.step)'; for best results upload each part as its own STEP file.",
+  ".slddrw": "SolidWorks drawings (.slddrw) hold 2D views. Export the part as STEP, or save the drawing as DXF for a sketch input.",
+  ".ipt": "Inventor files cannot be read directly. File > Save As > Save Copy As > STEP, then upload that file.",
+  ".iam": "Inventor files cannot be read directly. File > Save As > Save Copy As > STEP, then upload that file.",
+  ".catpart": "CATIA files cannot be read directly. File > Save As > stp, then upload that file.",
+  ".catproduct": "CATIA files cannot be read directly. File > Save As > stp, then upload that file.",
+  ".f3d": "Fusion 360 files cannot be read directly. File > Export > STEP, then upload that file.",
+  ".prt": "NX / Creo part files cannot be read directly. Export as STEP from your CAD program, then upload that file.",
+  ".3dm": "Rhino files cannot be read directly. File > Save As > STEP, then upload that file.",
+  ".x_t": "Parasolid files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
+  ".x_b": "Parasolid files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
+  ".sat": "ACIS files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
+};
+function nativeFormatHelp(filename: string): string {
+  const ext = filename.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
+  return NATIVE_CAD[ext] ?? "";
+}
+
 function StartPanel() {
   const nav = useNavigate(); const qc = useQueryClient();
   const pipe = usePipeline();
@@ -95,6 +115,7 @@ function StartPanel() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const isRef = !!file && /\.(png|jpe?g|webp|pdf|svg|dxf)$/i.test(file.name);
+  const nativeHelp = file ? nativeFormatHelp(file.name) : "";
   const run = async () => {
     if (!file) return;
     setErr(""); setBusy(true);
@@ -133,9 +154,11 @@ function StartPanel() {
         {target === "new" && <input placeholder="New project name (optional)" value={name} onChange={(e) => setName(e.target.value)} aria-label="New project name" />}
         {!isRef && <label>Part type <select value={hint} onChange={(e) => setHint(e.target.value)} aria-label="Part type">
           {["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"].map((h) => <option key={h} value={h}>{h === "auto" ? "auto-detect" : h.replace("_", " ")}</option>)}</select></label>}
-        <button className="accent" disabled={!file || busy} onClick={run}>{busy ? "Working…" : "Upload & start"}</button>
+        <button className="accent" disabled={!file || busy || !!nativeHelp} onClick={run}>{busy ? "Working…" : "Upload & start"}</button>
       </div>
+      {nativeHelp && <div className="alert warn" role="alert" data-testid="native-help" style={{ marginTop: 10 }}>{nativeHelp}</div>}
       {err && <div className="alert bad" role="alert" style={{ marginTop: 10 }}>{err}</div>}
+      {!file && <div className="muted" style={{ marginTop: 10, fontSize: 13 }}>Using SolidWorks, Inventor, CATIA, Fusion or Creo? Export the part as <b>STEP</b> (File &gt; Save As &gt; STEP) and upload that file. Native files such as .sldprt need the original program to be read.</div>}
     </div>
   );
 }

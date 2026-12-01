@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from dronecad.geometry.ingest import SUPPORTED
+from dronecad.geometry.native_formats import native_format_message
 
 REFERENCE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".svg", ".dxf"}      # sketches and reference images: stored, never silently turned into geometry
 from dronecad.mass.rollup import PartMassInput, part_mass, rollup
@@ -317,6 +318,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ext = Path(name).suffix.lower()
         reference = ext in REFERENCE_EXT
         if ext not in SUPPORTED and not reference:
+            native = native_format_message(ext)
+            if native:
+                raise HTTPException(415, native)
             raise HTTPException(415, f"File type '{ext}' is not supported. 3D CAD: {', '.join(sorted(SUPPORTED))}. "
                                      f"Sketches and reference images: {', '.join(sorted(REFERENCE_EXT))}.")
         if part_hint != "auto" and part_hint not in PART_CLASSES:

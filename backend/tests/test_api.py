@@ -117,6 +117,14 @@ def test_unsupported_type_rejected_with_message(client):
     assert r.status_code == 415 and "not supported" in r.json()["detail"]
 
 
+def test_native_cad_formats_get_export_instructions(client):
+    for name, hint in (("left htail.SLDPRT", "Save As"), ("x.sldasm", "STEP AP214"), ("x.ipt", "Inventor"), ("x.CATPart", "CATIA")):
+        r = client.post(f"/api/projects/{client.pid}/uploads", files={"file": (name, io.BytesIO(b"0"))})
+        d = r.json()["detail"]
+        assert r.status_code == 415 and "closed format" in d and hint in d and "STEP" in d, d
+    assert client.get(f"/api/projects/{client.pid}").json()["uploads"] == []          # nothing half-stored
+
+
 def test_mass_rollup_is_hierarchical_and_flags_incomplete(client):
     w = up(client, "wing_rough.step"); confirm(client, w)
     f = up(client, "fuselage_section_rough.step"); confirm(client, f, material_id=None)      # no material
