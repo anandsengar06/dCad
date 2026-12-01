@@ -5,7 +5,9 @@ import Dashboard from "./pages/Dashboard";
 import Project from "./pages/Project";
 import Organise from "./pages/Organise";
 import Confirm from "./pages/Confirm";
+import Assembly from "./pages/Assembly";
 import Viewer from "./pages/Viewer";
+import UploadProduction from "./pages/UploadProduction";
 import MassPage from "./pages/Mass";
 import DesignWorkspace from "./pages/DesignWorkspace";
 import DesignResult from "./pages/DesignResult";
@@ -80,7 +82,9 @@ export default function App() {
           <Route path="/projects/:pid/organise" element={<Organise />} />
           <Route path="/projects/:pid/mass" element={<MassPage />} />
           <Route path="/uploads/:uid/confirm" element={<Confirm />} />
+          <Route path="/uploads/:uid/assembly" element={<Assembly />} />
           <Route path="/uploads/:uid/view" element={<Viewer />} />
+          <Route path="/uploads/:uid/production" element={<UploadProduction />} />
           <Route path="/uploads/:uid/design" element={<DesignWorkspace />} />
           <Route path="/designs/:did" element={<DesignResult />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />

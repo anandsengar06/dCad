@@ -54,6 +54,10 @@ backend/dronecad/
   animation/    (P4)     keyframe track builders (exploded, assembly, control surface, paths)
   app/          (built P1) FastAPI (main), SQLAlchemy models (db), job runner + Dramatiq actors (jobs, worker), pipeline (ingest/publish jobs)
   geometry/     (built P1) ingest, analysis, gltf, airfoil;  mass/ (built P1) rollup
+  dfm/          (built)  DFM geometry measurements, process feasibility, cost/capacity estimates, production plan (docs/MASS_PRODUCTION.md)
+  geometry/assembly.py + app/assembly_service.py (built) multi-body STEP/IGES import: per-body repair log, open-surface
+                         diagnosis, role PROPOSALS (config/rules/ingest_classification.yaml, ING-* rule ids), mirror pairs,
+                         duplicates, capped interference; GET/PUT /api/uploads/{id}/bodies; parts ASM-nnn-Bxxx
 frontend/ (P1..)        pages listed in the brief; viewer is its own package
 config/{rules,schemas}  (built)  company rules and their schemas
 samples/                (built)  deterministic golden CAD generator + manifest of ground truth
@@ -81,6 +85,17 @@ upload -> [ingest job] parse, heal, unit/axis detect -> GeometryChange list
 ```
 Every job writes immutable artifacts keyed by content hash, so re-runs with identical inputs are
 cache hits and diffs are exact.
+
+### Multi-body (assembly) import (built)
+A STEP/IGES file with loose shells/surfaces and several bodies, or several solids (ING-DET-001), is imported body by body
+instead of being sewn into one model. Closed shells with reversed normals are flipped (logged `ORIENTATION_FLIPPED`, no shape
+change) and made into solids; open shells and lone faces stay as `OPEN_SURFACE` bodies with every free edge counted and
+located, excluded from mass; bodies failing BRepCheck stay unchanged as `INVALID` (volume untrusted unless a person accepts it).
+Nothing is merged, dropped or reordered: body index = file order, so labels (B001) and part numbers (ASM-001-B001) are stable.
+Each body gets a geometric role PROPOSAL (skin, rib/plate, core, spar/tube, hardware, block, complex) with confidence and a
+reason citing its ING-* rule; roles, materials and a free `process_family` tag are applied only after a person confirms them
+(`PUT /api/uploads/{id}/bodies`, `confirmed_by`). Meshes are cached at ingest so publishing needs no second read of the file.
+Design generation refuses assemblies (`ASSEMBLY_NOT_SUPPORTED`).
 
 ### Generator contract (P2+)
 `generate(geometry: ConfirmedGeometry, ruleset: RuleSet, options: JobOptions) -> Design`

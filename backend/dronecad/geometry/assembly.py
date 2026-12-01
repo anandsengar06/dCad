@@ -774,7 +774,8 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
             for f in check_interference([pa, pc], rs):
                 if f.status != "PASS":
                     d = f.to_dict()
-                    d["message"] = d["message"].replace(f"{a.label} and {c.label}", f"{a.label} ({a.name}) and {c.label} ({c.name})")
+                    nm = lambda b: b.label if b.name == b.label else f"{b.label} ({b.name})"      # noqa: E731
+                    d["message"] = d["message"].replace(f"{a.label} and {c.label}", f"{nm(a)} and {nm(c)}")
                     d.update({"body": a.index, "other_body": c.index, "part_no": None, "check": "assembly.interference"})
                     out.append(d)
         except Exception as e:  # noqa: BLE001 - a failing boolean is reported, never hidden
@@ -837,6 +838,15 @@ def build_assembly(path: Path, raw: list[RawBody], counts: dict, root_name: str 
         b.role = classify(b, T)
     dups = find_duplicates(bodies, T)
     pairs = find_mirror_pairs(bodies, T)
+    for p in pairs:                       # mirror copies are the same part: propose the same role (the more confident one)
+        a, c = bodies[p["a"]], bodies[p["b"]]
+        if a.role["role"] != c.role["role"]:
+            win, lose = (a, c) if (a.role["confidence"], -a.index) >= (c.role["confidence"], -c.index) else (c, a)
+            old = lose.role
+            lose.role = {**win.role, "confidence": _r(min(win.role["confidence"], 0.6), 2),
+                         "confidence_label": "medium" if min(win.role["confidence"], 0.6) >= 0.5 else "low",
+                         "reason": f"{T.mirror.rule_id}: mirror copy of {win.label} ({win.role['reason']}); on its own this body "
+                                   f"was proposed as {old['role']} ({old['reason']})", "features": old["features"]}
     axes = principal_axes(bodies, pairs, T) if bodies else {}
     F: list[dict] = []
     for b in bodies:

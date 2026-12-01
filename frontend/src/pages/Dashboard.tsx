@@ -127,8 +127,10 @@ function StartPanel() {
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       if (isRef) { pipe.set({ stage: "ready", note: "Stored as a reference sketch/image" }); setTimeout(() => { pipe.end(); nav(`/projects/${pid}`); }, 900); return; }
       pipe.set({ stage: "geometry" });
-      for (let i = 0; i < 120; i++) {
+      const t0 = Date.now();
+      for (let i = 0; i < 900; i++) {          // up to ~15 min: big multi-body STEP files take a minute or more; the server works in the background
         const u = await api.getUpload(up.id);
+        if (i > 4) pipe.set({ note: `Reading geometry... ${Math.round((Date.now() - t0) / 1000)} s (large assemblies take about a minute)` });
         if (u.status === "AWAITING_CONFIRMATION" || u.status === "READY") { await new Promise((r) => setTimeout(r, 1200)); pipe.end(); nav(`/uploads/${up.id}/confirm`); return; }
         if (u.status === "FAILED") { pipe.end(); setErr(`${u.error?.code}: ${u.error?.message} ${u.error?.hint ?? ""}`); nav(`/projects/${pid}`); return; }
         await new Promise((r) => setTimeout(r, 1000));

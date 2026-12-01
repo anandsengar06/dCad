@@ -255,3 +255,63 @@ def test_production_api_on_upload(tmp_path):
     csv_r = c.get(f"/api/uploads/{u['id']}/production", params={"format": "csv"})
     assert csv_r.text.splitlines()[0] == ",".join(CSV_HEADER)
     assert c.post(f"/api/uploads/{u['id']}/production/assumptions", json={"volume_per_month": 1, "process": "nope", "updated_by": "x"}).status_code == 422
+
+
+def test_production_api_on_design_and_package(tmp_path):
+    """Seeded READY design (no CAD generation): printed segment + spar tube (mirrored wing: qty x2) + screw; plan, stored
+    assumptions and the package files production_plan.md / .csv with manifest hashes."""
+    import hashlib
+    import io
+    import shutil
+    import zipfile
+    from fastapi.testclient import TestClient
+    from dronecad.app.db import Design, DesignPart, Part, Project, Upload
+    from dronecad.app.main import create_app
+    from dronecad.app.settings import Settings
+    from dronecad.geometry.gltf import PartGeo, export_glb
+    shutil.copytree(CONFIG, tmp_path / "config")
+    st = Settings.from_env(state_dir=tmp_path / "state", config_dir=tmp_path / "config", job_backend="inline", database_url=f"sqlite:///{tmp_path}/t.db")
+    app = create_app(st)
+    seg = trimesh.creation.box([200, 300, 20]); seg.apply_translation([100, 150, 0])
+    tube = trimesh.creation.annulus(r_min=8, r_max=9, height=600, sections=64)
+    tube.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0])); tube.apply_translation([60, 300, 0])
+    screw = trimesh.creation.cylinder(radius=1.5, height=12, sections=24); screw.apply_translation([60, 20, 12])
+    meshes = {"WNG-001-S01": seg, "WNG-001-SPAR": tube, "WNG-001-M3": screw}
+    with app.state.sm() as s:
+        pr = Project(name="Prod"); s.add(pr); s.flush()
+        up = Upload(project_id=pr.id, filename="wing.step", ext=".step", sha256="0" * 64, status="READY", ingest={}, confirm={"part_class": "wing"})
+        s.add(up); s.flush()
+        s.add(Part(upload_id=up.id, part_no="WNG-001", name="Wing", part_class="wing"))
+        d = Design(project_id=pr.id, upload_id=up.id, number=1, method="print", status="READY", ruleset_id=app.state.rules.active.ruleset_id,
+                   options={}, summary={"mirror_factor": 2, "findings": {"PASS": 0, "WARN": 0, "FAIL": 0}}, findings=[], created_by="t")
+        s.add(d); s.flush()
+        for no, kind, mat, std in (("WNG-001-S01", "print_segment", "petg", False), ("WNG-001-SPAR", "spar_tube", "cf_tube_pultruded", True),
+                                   ("WNG-001-M3", "fastener", "stainless_a2", True)):
+            m = meshes[no]
+            s.add(DesignPart(design_id=d.id, part_no=no, name=no, kind=kind, material_id=mat, process="print", standard=std, qty=1,
+                             volume_m3=m.volume * 1e-9, bbox_mm=[float(v) for v in m.bounds.flatten()]))
+        s.commit()
+        did = d.id
+    out = st.state_dir / "designs" / str(did)
+    (out / "package").mkdir(parents=True)
+    export_glb([PartGeo(no, m) for no, m in meshes.items()], out / "model.glb")
+    (out / "package" / "design_document.md").write_text("# Design document\n")
+    (out / "package" / "findings.csv").write_text("status,check,rule_id,rule_version,part_no,location_mm,message,suggested_fix\n")
+    (out / "package" / "manifest.json").write_text(json.dumps({"design": {}, "files": {}}))
+    c = TestClient(app)
+    p = c.get(f"/api/designs/{did}/production", params={"volume_per_month": 1000}).json()
+    rows = {r["part_no"]: r for r in p["parts"]}
+    assert set(rows) == set(meshes)
+    assert rows["WNG-001-SPAR"]["qty"] == 2 and rows["WNG-001-SPAR"]["geometry"]["tube"]["od_mm"] == pytest.approx(18, abs=1e-3)
+    assert rows["WNG-001-M3"]["category"] == "purchased_hardware" and rows["WNG-001-M3"]["make_buy"] == "buy"
+    assert rows["WNG-001-S01"]["chosen_process"] and rows["WNG-001-S01"]["ranking"]
+    assert p["assembly"]["joints"]["fastened"] == 2                               # the screw, mirrored
+    assert c.post(f"/api/designs/{did}/production/assumptions", json={"volume_per_month": 5000, "updated_by": "carol"}).status_code == 201
+    z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/designs/{did}/export").content))
+    names = set(z.namelist())
+    md_name = next(n for n in names if n.endswith("production_plan.md"))
+    md = z.read(md_name).decode()
+    assert "5,000 aircraft/month" in md and "Not a quote" in md and "carol" in md
+    assert any(n.endswith("production_plan.csv") for n in names)
+    man = json.loads((out / "package" / "manifest.json").read_text())
+    assert man["files"]["production_plan.md"] == hashlib.sha256((out / "package" / "production_plan.md").read_bytes()).hexdigest()

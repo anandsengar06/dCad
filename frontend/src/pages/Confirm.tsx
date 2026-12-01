@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import Planform from "../components/Planform";
@@ -40,6 +40,7 @@ export default function Confirm() {
   });
   if (error) return <div className="alert bad">{(error as any).message}</div>;
   if (!up) return <p>Loading...</p>;
+  if (up.ingest?.source_kind === "assembly") return <Navigate to={`/uploads/${uid}/assembly`} replace />;   // multi-body file: per-body confirmation
   if (!a) return <div className="alert warn">This file is {up.status}. {up.error && <>{up.error.message} {up.error.hint}</>}</div>;
   const unitFlag = a.unit_needs_confirmation;
   const canSubmit = who.trim() && (!unitFlag || acceptScale) && !submit.isPending;

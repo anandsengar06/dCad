@@ -47,6 +47,31 @@ export interface Vault { project_id: number; files: number; projects: { project_
   categories: { key: string; label: string; files: { path: string; size: number; design_id: number | null; project_id: number }[] }[] }[] }
 export interface ProjectSummary { id: number; name: string; uploads: { id: number; filename: string; status: string }[] }
 
+// ---- multi-body (assembly) upload: GET/PUT /api/uploads/{id}/bodies
+export interface AsmFinding { check: string; status: "PASS" | "WARN" | "FAIL"; message: string; rule_id: string | null; rule_version: number | null; body: number | null; part_no: string | null; location_mm: number[] | null; suggested_fix: string }
+export interface AsmRole { role: string; label: string; confidence: number; confidence_label: string; rule_id: string; rule_version: number; reason: string; features: Record<string, any> }
+export interface AsmBodyConfirm { index: number; label: string; role: string; proposed_role: string; role_source: string; material_id: string | null; include: boolean; accept_volume: boolean; process_family: string | null; name: string }
+export interface AsmBody {
+  index: number; label: string; name: string; name_source: string; product: string | null; color: number[] | null; source_type: string;
+  kind: "solid" | "surface"; status: "OK" | "REPAIRED" | "OPEN_SURFACE" | "INVALID"; n_faces: number; volume_mm3: number | null; volume_cm3: number | null;
+  area_mm2: number; bbox_mm: number[]; extents_mm: number[]; box_dims_mm: number[]; centroid_mm: number[]; valid: boolean; closed: boolean; volume_trusted: boolean;
+  free_edges: { count: number; bbox_mm: number[] | null; total_length_mm: number; faces: number[]; edges: { bbox_mm: number[]; mid_mm: number[]; length_mm: number | null; face_index: number; face_type: string }[]; listed: number } | null;
+  changes: { code: string; rule_id: string; detail: string }[]; issues: { code: string; severity: string; message: string; hint: string; rule_id: string; location_mm: number[] | null }[];
+  role: AsmRole; mirror: { partner: number; partner_label: string; axis: string; plane_mm: number } | null; duplicate_of: number | null; mesh_triangles: number;
+  confirmed: AsmBodyConfirm | null; part_no: string | null; mass: MassNode | null; process_family?: string | null;
+}
+export interface AsmAxes { bbox_mm: number[]; extents_mm: number[]; length_axis: string; span_axis: string; height_axis: string; length_mm: number; span_mm: number; height_mm: number;
+  mirror_plane: { axis: string; at_mm: number } | null; rotation_to_aircraft: number[][]; is_identity: boolean; confidence: string; rule_id: string; notes: string[] }
+export interface AssemblyView {
+  upload_id: number; filename: string; status: string; disclaimer: string; units: string; rules_from_file: boolean; timing_s: Record<string, number> | null;
+  summary: { bodies: number; closed: number; open_surfaces: number; repaired: number; invalid: number; valid_closed: number; mirror_pairs: number; duplicate_groups: number; faces: number; triangles: number; volume_trusted_cm3: number; roles: Record<string, number> };
+  axes: AsmAxes; counts: Record<string, number>; mirror_pairs: { a: number; b: number; axis: string; plane_mm: number }[]; duplicates: number[][];
+  interference: Record<string, any>; changes: { body: number; label: string; code: string; detail: string }[]; warnings: string[]; findings: AsmFinding[];
+  confirm: { confirmed_by: string; confirmed_at: string; apply_orientation: boolean } | null; mass: MassNode | null; bodies: AsmBody[];
+  roles: { id: string; label: string }[]; process_families: string[];
+}
+export interface AsmBodyIn { index: number; role?: string | null; material_id?: string | null; include?: boolean; accept_volume?: boolean; process_family?: string | null }
+
 export interface Finding { check: string; status: "PASS" | "WARN" | "FAIL"; message: string; rule_id: string | null; rule_version: number | null; part_no: string | null; location_mm: number[] | null; suggested_fix: string }
 export interface Feature { kind: string; rule_id: string; rule_version: number; params: Record<string, any>; location_mm: number[] | null }
 export interface Orientation { build_direction: string; size_mm: number[]; fits: boolean; stable: boolean; supports_needed: boolean; overhang_area_mm2: number; support_volume_mm3: number; contact_area_mm2: number; reason: string }
@@ -145,4 +170,7 @@ export const api = {
   setMaterial: (partNo: string, material_id: string | null) => req<PartInfo>(`/api/parts/${partNo}/material`, json("PUT", { material_id })),
   mass: (pid: number) => req<{ ruleset_id: string; placeholder_rules: boolean; tree: MassNode }>(`/api/projects/${pid}/mass`),
   glbUrl: (id: number, v: string | null) => `/api/uploads/${id}/glb?v=${v ?? ""}`,
+  bodies: (id: number) => req<AssemblyView>(`/api/uploads/${id}/bodies`),
+  confirmBodies: (id: number, body: { confirmed_by: string; apply_orientation: boolean; default_material_id: string | null; bodies: AsmBodyIn[] }) =>
+    req<AssemblyView>(`/api/uploads/${id}/bodies`, json("PUT", body)),
 };

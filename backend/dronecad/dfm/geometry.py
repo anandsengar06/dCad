@@ -190,14 +190,14 @@ def tube_shape(mesh, axes, ext, centre) -> dict:
     R = float(r.max())
     if R <= 0 or abs(2 * R - max(cross)) > 0.03 * max(cross):
         return res
-    outer = r >= 0.97 * R
-    inner_r = r[~outer]
-    if len(inner_r):
-        ri = float(np.median(inner_r))
-        if inner_r.min() < 0.97 * ri or inner_r.max() > 1.03 * ri or ri <= 0:
-            return res
-    else:
+    if r.max() - r.min() <= 0.01 * R:                 # every side vertex on one radius: rod
         ri = 0.0
+    else:                                             # two radius clusters split at the midpoint: tube (thin skins too)
+        outer = r >= (r.max() + r.min()) / 2
+        inner_r = r[~outer]
+        ri = float(np.median(inner_r))
+        if r[outer].min() < 0.99 * R or inner_r.min() < 0.99 * ri or inner_r.max() > 1.01 * ri or ri <= 0:
+            return res
     if mesh.is_watertight and mesh.volume > 0:
         ideal = math.pi * (R * R - ri * ri) * L
         if abs(mesh.volume - ideal) > 0.06 * mesh.volume:

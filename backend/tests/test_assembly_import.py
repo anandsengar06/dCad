@@ -264,5 +264,6 @@ def test_real_internal_structure_file(rs):
     assert any(b.n_faces == 1 and b.free_edges["count"] >= 4 for b in opens)                   # the one-face wing skin surface
     assert sum(1 for c in A.changes if c["code"] == "ORIENTATION_FLIPPED") >= 5
     assert s["mirror_pairs"] >= 10 and A.axes["span_axis"] == "Z"
+    assert all(A.bodies[p["a"]].role["role"] == A.bodies[p["b"]].role["role"] for p in A.mirror_pairs)   # mirror copies: same proposal
     assert dt < 180, f"took {dt:.0f} s"
     assert hashlib.sha256(REAL.read_bytes()).hexdigest() == before

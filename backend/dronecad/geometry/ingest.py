@@ -220,6 +220,8 @@ def _try_assembly(path: Path, ext: str, rs) -> Loaded | None:
     if ext in STEP_EXT and b"ISO-10303-21" not in head:
         raise IngestError("NOT_STEP", f"'{path.name}' is not a valid STEP file (missing 'ISO-10303-21' header).",
                           "Export again as STEP AP203/AP214/AP242, or check the upload was not truncated.")
+    import time
+    t0 = time.monotonic()
     try:
         shape, raw, root = asm.read_with_names(path, ext)
     except IngestError:
@@ -230,7 +232,9 @@ def _try_assembly(path: Path, ext: str, rs) -> Loaded | None:
     counts = asm.count_bodies(shape)
     if not raw or not asm.is_assembly(counts, asm.thresholds(rs)):
         return None
+    t_read = time.monotonic() - t0
     A = asm.build_assembly(path, raw, counts, root, rs)
+    A.timing_s = {"read": round(t_read, 2), **A.timing_s, "total": round(time.monotonic() - t0, 2)}
     L = Loaded("assembly", path.name, assembly=A, warnings=list(A.warnings))
     L.changes = [GeometryChange(c["code"].lower(), f"{c['label']}: {c['detail']}", c["volume_delta_pct"], c["requires_confirmation"])
                  for c in A.changes if c["code"] == "ORIENTATION_FLIPPED"]

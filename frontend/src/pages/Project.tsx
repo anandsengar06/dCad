@@ -14,8 +14,11 @@ function Row({ u }: { u: Upload }) {
       <td><span className={"badge " + u.status}>{u.status.replace("_", " ")}</span></td>
       <td>
         {u.status === "AWAITING_CONFIRMATION" && <Link className="btn primary" to={`/uploads/${u.id}/confirm`}>Review geometry</Link>}
-        {u.status === "READY" && <div className="row"><Link className="btn accent" to={`/uploads/${u.id}/design`}>Design for printing</Link>
+        {u.status === "READY" && <div className="row">{u.ingest?.source_kind === "assembly"
+          ? <Link className="btn accent" to={`/uploads/${u.id}/assembly`}>Assembly bodies</Link>
+          : <Link className="btn accent" to={`/uploads/${u.id}/design`}>Design for printing</Link>}
           <Link className="btn" to={`/uploads/${u.id}/view`}>Open viewer</Link>
+          <Link className="btn" to={`/uploads/${u.id}/production`}>Production plan</Link>
           <Link className="btn" to={`/uploads/${u.id}/confirm`}>Re-confirm</Link></div>}
         {u.status === "REFERENCE" && <span className="chip">sketch / reference · stored in the vault</span>}
         {u.status === "FAILED" && u.error && (

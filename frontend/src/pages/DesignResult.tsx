@@ -5,6 +5,7 @@ import { api, Design, DesignPart, Finding } from "../api";
 import ReleasePanel from "../components/ReleasePanel";
 import { STATE_CHIP } from "../auth";
 import BalanceTab from "../components/BalanceTab";
+import ProductionTab from "../components/ProductionTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam" };
@@ -221,7 +222,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
@@ -229,6 +230,7 @@ export default function DesignResult() {
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}
+          {tab === "production" && <ProductionTab t="design" id={d.id} />}
           {tab === "cut" && foamM && (
             <div style={{ display: "grid", gap: 14 }}>
               <div className="card" style={{ padding: 4 }}>

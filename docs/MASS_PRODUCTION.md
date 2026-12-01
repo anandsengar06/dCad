@@ -117,6 +117,8 @@ Cost figures are in the source currency (mostly USD) and are indicative only.
 | Thermoforming | 25-75% of an injection tool | 4-6 wk | 1-5 min | 100-5,000 |
 | CNC / laser plates | 0 | days | minutes | any |
 | Purchased tube | 0 (cut jig) | supplier lead time | cut 1-2 min | any |
+
+DroneCAD EPP placeholder: min wall 4 mm (8 mm recommended for reliable fill; 3-4 mm possible with small beads, section 2.4).
 | Sheet metal | 0-5k (soft tooling) | 1-3 wk | minutes | any |
 
 Break-even between A and B: N* = (Tooling_B - Tooling_A) / (Unit_A - Unit_B). DroneCAD prints this per part and process pair,
@@ -128,7 +130,7 @@ from the rule values, with every assumption listed.
 
 | Check | Method in DroneCAD | Limits |
 |---|---|---|
-| Wall thickness min / nominal / thick | inward ray from sampled surface points (deterministic stratified sampling, bounded ray x triangle budget) | over-reads near sharp edges (so "thick" uses the 90th percentile); open meshes unreliable |
+| Wall thickness min / nominal / thick | inward ray from sampled surface points (deterministic stratified sampling, bounded ray x triangle budget), capped by the inscribed-sphere diameter at the ray midpoint | thin checks use the raw rays (10th percentile = FAIL, a smaller local minimum = "thin feature" WARN with location), thick checks the capped 90th percentile; open meshes unreliable |
 | Envelope | oriented bounding box vs process envelope (any orientation) | ignores packing several parts per build |
 | Flat plate (2D profile cut) | two parallel face levels carry most of the area | does not recognise pockets on one side |
 | Tube / rod (purchased) | side area normals perpendicular to the long axis, vertices on 1-2 radii, volume matches annulus | bends, flats, holes reduce confidence |
