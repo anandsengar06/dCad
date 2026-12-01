@@ -159,6 +159,7 @@ const assert = require("assert");
   await page.getByText("sketch / reference").waitFor();
   await page.goto(base);
   await page.getByTestId("hero").waitFor();
+  await page.locator('[data-testid="hero"] canvas').waitFor({ timeout: 30000 });      // the 3D scene is a lazy chunk
   assert((await page.locator('[data-testid="hero"] canvas').count()) === 1, "3D hero canvas missing");
   assert((await page.locator("tbody tr").count()) >= 3, "mission log should list events");
   await page.waitForTimeout(3000);
