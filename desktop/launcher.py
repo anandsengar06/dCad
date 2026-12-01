@@ -193,8 +193,9 @@ def selftest(root: Path, data: Path, full: bool = False) -> int:
     try:
         with urllib.request.urlopen(base + "/api/projects", timeout=10) as r:
             assert r.status == 200, "API did not answer"
-        with urllib.request.urlopen(base + "/", timeout=10) as r:
-            assert b"<div id=\"root\"" in r.read() or r.status == 200, "dashboard not served"
+        if (root / "frontend" / "dist" / "index.html").exists():                  # a source checkout without a frontend build has no dashboard to serve
+            with urllib.request.urlopen(base + "/", timeout=10) as r:
+                assert b"<div id=\"root\"" in r.read() or r.status == 200, "dashboard not served"
         import cadquery as cq                                                   # the CAD kernel must load in the frozen app
         assert cq.Workplane("XY").box(1, 1, 1).val().Volume() > 0.99
         import dronecad.rules.loader  # noqa: F401
