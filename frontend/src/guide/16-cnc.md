@@ -14,11 +14,12 @@ You will: see which parts are machined (ribs and plates on a router or laser, fi
 A part is analysed as machined when:
 
 - on the [Assembly](/guide/assembly-import) page its process is **Machined (CNC)**, **CNC milled fitting**, **CNC turned hardware**, **CNC routed plate** or **Plate cut**, or a CNC technique was chosen (the **suggested:** button there proposes one from the geometry), or
+- you set its **Process** to **machined** on the CNC tab (see below), or
 - it has no process tag, its material is not a moulded or printed plastic or foam (or it has no material), and its geometry is a plate, a prismatic block or a turned part. Composite materials are machined only as flat plates.
 
-Printed, moulded and purchased parts are listed under **part(s) not machined** with the reason.
+Printed, moulded and purchased parts are listed under **part(s) not machined** with the reason. Each row there has a **Process** selector: choose **machined**, type your name and click **Save** to analyse and cost that part as CNC machined (or **not machined** to exclude one, **automatic** to go back to the tag / material / geometry). The choice is stored with your name and the time, is used by the plan and the package, and never changes the geometry. A machined part's card has the same selector under **Details**.
 
-> **Note:** On a generated design (for example a printed wing) the CNC tab is usually empty: the segments are printed and the spar and pins are purchased. There is no button on the design page to switch a part to "machined"; tag the bodies on an assembly upload instead.
+> **Note:** On a generated design (for example a printed wing) the CNC tab is usually empty at first: the segments are printed and the spar and pins are purchased. The list of parts not machined opens by itself so you can set a part to **machined** there.
 
 ## Steps
 
@@ -48,7 +49,7 @@ These are rule checks and **estimates only**. DroneCAD does **not** make CAM too
 
 | Problem | Fix |
 |---|---|
-| "No part is machined" | Tag bodies as machined (or a CNC technique) on the assembly page. |
+| "No part is machined" | Set a part's **Process** to **machined** in the list of parts not machined, or tag bodies as machined (or a CNC technique) on the Assembly bodies page. |
 | `CNC_RULES_MISSING` | The rule set has no `cnc.yaml`. |
 | `CNC_MESH_TOO_LARGE`, `TOO_MANY_PARTS` | Run it on a smaller sub-assembly upload. |
 | `UNKNOWN_STOCK`, `UNKNOWN_MACHINE`, `UNKNOWN_FINISH` | The choice is no longer in the rules; pick another. |

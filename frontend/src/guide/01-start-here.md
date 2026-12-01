@@ -46,7 +46,7 @@ Every number DroneCAD uses (wall thickness, materials, printers, torque, cure ti
 | 7. Balance | Enter battery and payload, check CG in % MAC | **Balance** tab | [Balance](/guide/balance) |
 | 8. Production plan | Compare processes, tooling, takt at your volume | **Production** tab | [Production plan](/guide/production-plan) |
 | 9. Moulding and CNC | Check parting line, draft, gates; plan machined parts and plate nesting | **Moulding** and **CNC** tabs | [Moulding](/guide/moulding), [CNC](/guide/cnc) |
-| 10. Work instructions | Stations, steps, torque, cure, fixtures | **Assembly** tab | [Work instructions](/guide/work-instructions) |
+| 10. Work instructions | Stations, steps, torque, cure, fixtures | **Work instructions** tab | [Work instructions](/guide/work-instructions) |
 | 11. Quality plan | Characteristics, stack-ups, sampling, FAI form | **Quality** tab | [Quality plan](/guide/quality-plan) |
 | 12. Release | Submit, review, approve, release | **Release sign-off** panel on the design page | [Release sign-off](/guide/release) |
 
@@ -58,8 +58,10 @@ Each change that alters geometry (a component, a control surface) makes a **new 
 - **Techniques**: compare every manufacturing technique for a volume and part type.
 - **Approvals**: design versions waiting for review or release. A number shows how many need you.
 - **Users** (administrators only): people and roles.
+- **Audit**: the audit trail (every signed-in user can read it).
 - **Guide**: this guide. Most design tabs also have a small **? Guide** link at the top right that opens the matching page here.
-- The **dark / light** switch changes the colour theme. The **user menu** (your initial, top right) has the **Audit trail**, sign-out, password change and, on the desktop app, **Sign in as another person**.
+- On a phone (600 px wide or less) the links, theme switch, Rules chip and user menu fold into a **Menu** button at the top right.
+- The **dark / light** switch changes the colour theme. The **user menu** (your initial, top right) also has the **Audit trail**, sign-out, password change and, on the desktop app, **Sign in as another person**.
 
 ## What to check
 

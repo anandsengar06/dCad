@@ -11,11 +11,11 @@ import numpy as np
 import trimesh
 
 from dronecad.dfm import DfmError
-from dronecad.dfm.geometry import GeoConfig, analyse
+from dronecad.dfm.geometry import GeoConfig, analyse, shape_key
 from dronecad.dfm.plan import PartIn, production_plan
 
 MAX_PARTS = 2000
-CACHE_VERSION = "dfm-geo-2"        # 2: + rotational (turned part) measurement
+CACHE_VERSION = "dfm-geo-4"        # 2: + rotational (turned part) measurement; 3: undercut samples off triangle edges, per-part errors; 4: shape_key
 _MEM: dict[str, dict] = {}
 
 
@@ -61,10 +61,16 @@ def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float]
             cached = {}
             for no in sorted(meshes):
                 m = meshes[no]
+                if not len(m.faces) or not float(m.area) > 0:
+                    cached[no] = {"error": "MESH_EMPTY: the stored mesh has no triangles with area; the part cannot be measured."}
+                    continue
                 sig = _signature(m)
                 if sig not in by_sig:
-                    by_sig[sig] = analyse(m, pull, draft_limits, cfg).to_dict()
-                cached[no] = _moved(by_sig[sig], m.bounds[0])
+                    try:
+                        by_sig[sig] = analyse(m, pull, draft_limits, cfg).to_dict()
+                    except Exception as e:  # noqa: BLE001 - one unmeasurable part must not abort the whole plan; it is reported
+                        by_sig[sig] = {"error": f"MEASUREMENT_FAILED: {type(e).__name__}: {e}"}
+                cached[no] = by_sig[sig] if "error" in by_sig[sig] else {**_moved(by_sig[sig], m.bounds[0]), "shape_key": shape_key(m)}
             if f:
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(json.dumps(cached, sort_keys=True))
@@ -90,14 +96,59 @@ def _moved(g: dict, lo) -> dict:
     return g
 
 
+def _split_geo(g: dict | None) -> tuple[dict | None, list[str]]:
+    """(geometry or None, notes): a part whose measurement failed keeps no geometry and says why."""
+    if g and "error" in g:
+        return None, [f"Geometry could not be measured ({g['error']})."]
+    return g, ([] if g else ["No mesh found for this part in the stored model."])
+
+
+def _body_index(part_no: str) -> int | None:
+    try:
+        return int(part_no.rsplit("-B", 1)[1]) - 1
+    except (IndexError, ValueError):
+        return None
+
+
+def upload_exclusions(up) -> dict[str, str]:
+    """part_no -> reason for parts of a multi-body upload that must NOT be costed: open surfaces (no volume) and invalid bodies
+    whose volume the person did not accept. They are listed as 'not costed', never as zero-cost or 'no feasible process' parts."""
+    A = (up.ingest or {}).get("assembly") or {}
+    bodies = A.get("bodies") or []
+    conf = {b["index"]: b for b in ((up.confirm or {}).get("bodies") or [])}
+    out = {}
+    for p in up.parts:
+        i = _body_index(p.part_no)
+        bd = bodies[i] if i is not None and 0 <= i < len(bodies) else None
+        if bd is None:
+            continue
+        if bd.get("kind") == "surface" or bd.get("status") == "OPEN_SURFACE":
+            out[p.part_no] = (f"not costed: open surface ({bd.get('label')}, {bd.get('n_faces')} face(s), no thickness, encloses no volume); "
+                              "close it or give it a thickness in CAD and re-import")
+        elif not p.volume_trusted and bd.get("status") == "INVALID" and not (conf.get(i) or {}).get("accept_volume"):
+            out[p.part_no] = (f"not costed: invalid body ({bd.get('label')} fails the B-rep validity check, volume not trusted); repair it in CAD "
+                              "or accept its volume on the confirm page")
+        elif bd.get("kind") == "solid" and not (bd.get("volume_mm3") or 0) > 0:
+            out[p.part_no] = f"not costed: zero-volume body ({bd.get('label')})"
+    return out
+
+
+def upload_mirror_pairs(up) -> list[list[str]]:
+    """Mirror pairs found by the assembly importer (reflection about any plane normal to X, Y or Z, inertia-checked), as part
+    numbers of included parts. The importer's pairs are used because the generic bbox test assumes the plane is at Y = 0."""
+    A = (up.ingest or {}).get("assembly") or {}
+    by_idx = {_body_index(p.part_no): p.part_no for p in up.parts}
+    return [[by_idx[mp["a"]], by_idx[mp["b"]]] for mp in A.get("mirror_pairs") or [] if mp["a"] in by_idx and mp["b"] in by_idx]
+
+
 def upload_parts(up, glb: Path, pull: str, draft_limits, cache_dir) -> list[PartIn]:
     geo = measure(glb, [p.part_no for p in up.parts], pull, draft_limits, cache_dir) if glb.exists() else {}
+    excl = upload_exclusions(up)
     out = []
     for p in up.parts:
-        g = geo.get(p.part_no)
-        notes = [] if g else ["No mesh found for this part in the stored model."]
+        g, notes = _split_geo(geo.get(p.part_no))
         out.append(PartIn(p.part_no, p.name, 1, p.material_id, None, g, None if p.volume_m3 is None or not p.volume_trusted else p.volume_m3 * 1e6,
-                          p.bbox_mm, p.part_class, notes))
+                          p.bbox_mm, p.part_class, notes, not_costed=excl.get(p.part_no)))
     return out
 
 
@@ -107,18 +158,28 @@ def design_parts(d, upload, glb: Path, pull: str, draft_limits, cache_dir) -> li
     geo = measure(glb, [p.part_no for p in d.parts], pull, draft_limits, cache_dir) if glb.exists() else {}
     out = []
     for p in d.parts:
-        g = geo.get(p.part_no)
+        g, gnotes = _split_geo(geo.get(p.part_no))
         q = int(p.qty or 1) * (2 if mirrored(p.part_no) else 1)
-        notes = ["Mirror copy (port side) included in the quantity."] if mirrored(p.part_no) else []
-        if not g:
-            notes.append("No mesh found for this part in the stored model.")
+        notes = (["Mirror copy (port side) included in the quantity."] if mirrored(p.part_no) else []) + gnotes
         out.append(PartIn(p.part_no, p.name, q, p.material_id, bool(p.standard), g, None if p.volume_m3 is None else p.volume_m3 * 1e6,
                           p.bbox_mm, p.kind, notes))
     return out
 
 
-def plan_for(parts: list[PartIn], rs, *, volume_per_month, prefer, material, assumptions) -> dict:
-    return production_plan(parts, rs.dfm, rs, volume_per_month=volume_per_month, prefer=prefer, material=material, assumptions=assumptions)
+def plan_for(parts: list[PartIn], rs, *, volume_per_month, prefer, material, assumptions, mirror_pairs=None) -> dict:
+    return production_plan(parts, rs.dfm, rs, volume_per_month=volume_per_month, prefer=prefer, material=material, assumptions=assumptions,
+                           mirror_pairs=mirror_pairs, family_mould_processes=family_mould_processes(rs))
+
+
+def family_mould_processes(rs) -> set[str]:
+    """DFM process ids whose moulding family rule (moulding.yaml family_mould_allowed) lets a mirror pair share one family mould."""
+    M = getattr(rs, "moulding", None)
+    out = set()
+    for fam in ("injection", "foam", "composite"):
+        T = getattr(M, fam, None) if M is not None else None
+        if T is not None and getattr(T, "family_mould_allowed", False) and getattr(T, "dfm_process", None):
+            out.add(T.dfm_process)
+    return out
 
 
 def draft_limits(rs) -> list[float]:

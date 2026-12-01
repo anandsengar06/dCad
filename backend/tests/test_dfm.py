@@ -315,3 +315,138 @@ def test_production_api_on_design_and_package(tmp_path):
     assert any(n.endswith("production_plan.csv") for n in names)
     man = json.loads((out / "package" / "manifest.json").read_text())
     assert man["files"]["production_plan.md"] == hashlib.sha256((out / "package" / "production_plan.md").read_bytes()).hexdigest()
+
+
+# ---------------------------------------------------------------- regressions from the real customer file (Internal structure.STEP)
+def _step_block(roll=1):
+    """Lower step (x 0..20, z 0..3) next to a tall block (x 20..40, z 0..12): fully demouldable along Z (no undercut). With the
+    vertex order rolled by one, the first R2 sample of the lower top face sits exactly on its x = 20 edge, where the ray up
+    the step wall grazes the tall block's top-face edge."""
+    a = trimesh.creation.box(bounds=[[0, 0, 0], [20, 10, 3]])
+    b = trimesh.creation.box(bounds=[[20, 0, 0], [40, 10, 12]])
+    m = trimesh.util.concatenate([a, b])
+    return trimesh.Trimesh(m.vertices, np.roll(m.faces, roll, axis=1), process=False)
+
+
+def test_no_false_undercut_from_a_sample_on_a_step_edge():
+    from dronecad.dfm.geometry import GeoConfig, pull_report, undercuts
+    for roll in (0, 1, 2):
+        m = _step_block(roll)
+        for cfg in (GeoConfig(), GeoConfig(max_visibility_rays=4)):          # 4 rays: one sample per triangle (the old 100 mm2 case)
+            frac, _ = undercuts(m, "z", cfg)
+            assert not frac.any(), (roll, cfg.max_visibility_rays)
+            assert pull_report(m, "z", [1.0], cfg)["undercut_area_mm2"] == 0.0
+
+
+def test_tube_shape_without_side_faces_does_not_crash():
+    from dronecad.dfm.geometry import tube_shape
+    m = trimesh.Trimesh(np.array([[0, 0, 0], [100, 10, 10.0]]), np.zeros((0, 3), int), process=False)
+    r = tube_shape(m, np.eye(3), np.array([100.0, 10, 10]), np.array([50.0, 5, 5]))    # was: ValueError zero-size array
+    assert r["is_tube"] is False
+
+
+def test_not_costed_parts_are_listed_with_their_reason_not_priced(rs):
+    blk = trimesh.creation.box([120, 80, 40])
+    sheet = trimesh.Trimesh(np.array([[0, 0, 0], [300, 0, 0], [300, 200, 0], [0, 200, 0.0]]), np.array([[0, 1, 2], [0, 2, 3]]))
+    parts = [part("P-1", blk), PartIn("S-1", "open skin", geometry=None, not_costed="not costed: open surface (B091, no volume)"),
+             PartIn("S-2", "sheet", geometry=analyse(sheet, "z", [1.0]).to_dict(), not_costed="not costed: open surface (B092)")]
+    plan = production_plan(parts, rs.dfm, rs, volume_per_month=1000)
+    rows = {r["part_no"]: r for r in plan["parts"]}
+    for no in ("S-1", "S-2"):
+        assert rows[no]["category"] == "not_costed" and rows[no]["options"] == [] and "open surface" in rows[no]["reason"]
+        assert no in plan["totals"]["not_costed"] and "open surface" in plan["totals"]["not_costed_reasons"][no]
+        assert all(no in s["not_costed"] for s in plan["scenarios"])
+    assert rows["P-1"]["category"] not in ("not_costed", "no_feasible_process")
+    assert all(math.isfinite(v) and v > 0 for v in plan["totals"]["parts_cost_eur_per_aircraft"])
+    md = plan_markdown(plan, "t")
+    assert "## Not costed" in md and "S-1" in md
+    plan_csv(plan)
+
+
+def test_confirmed_hardware_role_is_bought(rs):
+    pin = trimesh.creation.cylinder(radius=3, height=40, sections=24)                  # 40 mm: above the 25 mm size rule
+    plan = production_plan([part("H-2", pin, kind="hardware")], rs.dfm, rs, volume_per_month=1000)
+    assert plan["parts"][0]["category"] == "purchased_hardware"
+
+
+def _mirror_y(m, plane):
+    v = m.vertices.copy()
+    v[:, 1] = 2 * plane - v[:, 1]
+    return trimesh.Trimesh(v, m.faces[:, ::-1], process=False)
+
+
+def test_identical_and_mirrored_parts_share_tools(rs):
+    """92-body customer file: every body got its own tool (81-119 tool sets) and machines were summed per part. Identical parts
+    share one tool; a mirror pair (here about Y = 300 mm, not Y = 0, so the bbox test alone misses it) shares a family mould where
+    moulding.yaml allows it; machines come from the summed hours."""
+    from dronecad.app.production_service import family_mould_processes
+    # a chiral block (one raised top corner): its mirror image is not a translated copy, so it needs its own tool or a family mould
+    v = np.array([[0, 0, 0], [60, 0, 0], [60, 40, 0], [0, 40, 0], [0, 0, 20], [60, 0, 20], [60, 40, 35], [0, 40, 20]], float)
+    left = trimesh.convex.convex_hull(v)
+    left.apply_translation([0, 400, 0])
+    right = _mirror_y(left, 300.0)
+    blk = trimesh.creation.box([120, 80, 40])
+    b1, b2 = blk.copy(), blk.copy()
+    b1.apply_translation([500, 0, 0])
+    b2.apply_translation([800, 0, 0])
+    parts = [part("L", left), part("R", right), part("B1", b1), part("B2", b2)]
+    fam = family_mould_processes(rs)
+    assert "injection_moulding" in fam and "epp_foam_moulding" in fam
+    plan = production_plan(parts, rs.dfm, rs, volume_per_month=1000, prefer="epp_foam_moulding", mirror_pairs=[["L", "R"]],
+                           family_mould_processes=fam)
+    assert plan["mirror_pairs"] == [["L", "R"]]
+    t = plan["totals"]
+    assert {r["chosen_process"] for r in plan["parts"]} == {"epp_foam_moulding"}
+    kinds = {tuple(g["parts"]): g["kind"] for g in t["tool_groups"]}
+    assert kinds[("L", "R")].startswith("family mould") and kinds[("B1", "B2")] == "one tool for 2 identical parts"
+    assert t["tool_sets"] == 2 and t["tool_sets_if_dedicated"] == 4
+    assert t["tooling_eur"][0] < t["tooling_eur_if_dedicated"][0]
+    assert t["machines_needed"] <= t["machines_needed_if_dedicated"]
+    bp = next(b for b in t["by_process"] if b["process"] == "epp_foam_moulding")
+    assert bp["tool_sets"] == 2 and bp["tool_sets_if_dedicated"] == 4
+    assert t["parts_cost_eur_per_aircraft"][0] < sum(r["options"][0]["cost"]["unit_eur"][1] for r in plan["parts"]) * 10
+    # without the known pair the generic test (plane Y = 0) finds none and the mirror parts keep their own tools
+    p2 = production_plan(parts, rs.dfm, rs, volume_per_month=1000, prefer="epp_foam_moulding", family_mould_processes=fam)
+    assert p2["mirror_pairs"] == [] and p2["totals"]["tool_sets"] == 3
+    # a process whose family rule does not allow family moulds: the hands stay separate
+    p3 = production_plan(parts, rs.dfm, rs, volume_per_month=1000, prefer="epp_foam_moulding", mirror_pairs=[["L", "R"]],
+                         family_mould_processes=set())
+    assert p3["totals"]["tool_sets"] == 3
+
+
+def test_upload_exclusions_and_importer_mirror_pairs():
+    from types import SimpleNamespace as NS
+    from dronecad.app.production_service import upload_exclusions, upload_mirror_pairs
+    bodies = [{"index": 0, "label": "B001", "kind": "solid", "status": "OK", "volume_mm3": 10.0, "n_faces": 6},
+              {"index": 1, "label": "B002", "kind": "surface", "status": "OPEN_SURFACE", "volume_mm3": None, "n_faces": 1},
+              {"index": 2, "label": "B003", "kind": "solid", "status": "INVALID", "volume_mm3": 5.0, "n_faces": 643},
+              {"index": 3, "label": "B004", "kind": "solid", "status": "INVALID", "volume_mm3": 5.0, "n_faces": 9}]
+    parts = [NS(part_no=f"ASM-001-B{i + 1:03d}", volume_trusted=i in (0, 3)) for i in range(4)]
+    up = NS(ingest={"assembly": {"bodies": bodies, "mirror_pairs": [{"a": 0, "b": 3}, {"a": 1, "b": 9}]}},
+            confirm={"bodies": [{"index": 3, "accept_volume": True}]}, parts=parts)
+    ex = upload_exclusions(up)
+    assert set(ex) == {"ASM-001-B002", "ASM-001-B003"}
+    assert ex["ASM-001-B002"].startswith("not costed: open surface") and ex["ASM-001-B003"].startswith("not costed: invalid body")
+    assert upload_mirror_pairs(up) == [["ASM-001-B001", "ASM-001-B004"]]
+
+
+def test_one_unmeasurable_part_does_not_abort_the_plan(rs, tmp_path, monkeypatch):
+    import dronecad.app.production_service as ps
+    from dronecad.geometry.gltf import PartGeo, export_glb
+    a, b = trimesh.creation.box([50, 40, 30]), trimesh.creation.box([60, 40, 30])
+    b.apply_translation([200, 0, 0])
+    glb = tmp_path / "model.glb"
+    export_glb([PartGeo("P-1", a), PartGeo("P-2", b)], glb)
+    real = ps.analyse
+
+    def boom(m, *a_, **k):
+        if float(m.extents.max()) > 55.0:                       # the 60 mm box (GLB float32 round trip)
+            raise ValueError("zero-size array to reduction operation maximum which has no identity")
+        return real(m, *a_, **k)
+    monkeypatch.setattr(ps, "analyse", boom)
+    ps._MEM.clear()
+    geo = ps.measure(glb, ["P-1", "P-2"], "auto", [1.0], None)
+    assert "error" in geo["P-2"] and "MEASUREMENT_FAILED" in geo["P-2"]["error"] and "error" not in geo["P-1"]
+    g, notes = ps._split_geo(geo["P-2"])
+    assert g is None and "could not be measured" in notes[0]
+    ps._MEM.clear()

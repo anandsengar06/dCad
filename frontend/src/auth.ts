@@ -76,4 +76,7 @@ export function useMe() {
 
 export const can = (me: Me | undefined, perm: string) => !!me?.user?.permissions.includes(perm);
 export const fmtTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-");
+/** Release-state wording for places where it sits next to the generation status (which also says READY). */
+export const RELEASE_LABEL: Record<string, string> = { DRAFT: "Draft", READY: "Draft (not submitted)", IN_REVIEW: "In review", APPROVED: "Approved",
+  RELEASED: "Released", SUPERSEDED: "Superseded", WITHDRAWN: "Withdrawn" };
 export const STATE_CHIP: Record<string, string> = { DRAFT: "", READY: "ok", IN_REVIEW: "warn", APPROVED: "accent", RELEASED: "ok", SUPERSEDED: "", WITHDRAWN: "bad" };

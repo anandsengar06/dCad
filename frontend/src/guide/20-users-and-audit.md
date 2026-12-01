@@ -36,7 +36,7 @@ Click your initial at the top right to see your name, role and permissions, and:
 
 ## The audit trail
 
-User menu, **Audit trail**. Every state change is recorded: release steps, sign-ins (successful, failed, locked), user changes, and every other change or refused request, with who, their role, what, the state change and a hash.
+**Audit** in the top bar (or user menu, **Audit trail**). Every state change is recorded: release steps, sign-ins (successful, failed, locked), user changes, and every other change or refused request, with who, their role, what, the state change and a hash.
 
 - **Show**: everything, designs, users and sign-ins, uploads, or projects.
 - The trail is **append-only and hash-chained**: each entry stores the SHA-256 of the one before, so any edit or deletion is detected. The chip says **chain intact - n entries**; click **Verify now** to check again. **chain BROKEN** lists the problem entries (`AUDIT_HASH_MISMATCH`, `AUDIT_CHAIN_BROKEN`, `AUDIT_SEQ_GAP`): report it to your administrator.

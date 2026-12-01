@@ -848,7 +848,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 parts = ps.design_parts(obj, s.get(Upload, obj.upload_id), design_dir(obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
             cnc_notes = app.state.cnc_production(parts, rs, kind, obj, (upload_dir(st.state_dir, obj.id) if kind == "upload" else design_dir(obj.id)) / "model.glb",
                                                  float(vpm), s) if getattr(app.state, "cnc_production", None) else []   # CNC estimates (cnc_service.py)
-            plan = ps.plan_for(parts, rs, volume_per_month=vpm, prefer=prefer or None, material=material or None, assumptions=stored)
+            plan = ps.plan_for(parts, rs, volume_per_month=vpm, prefer=prefer or None, material=material or None, assumptions=stored,
+                               mirror_pairs=ps.upload_mirror_pairs(obj) if kind == "upload" else None)
             if cnc_notes:
                 plan.setdefault("notes", []).extend(cnc_notes)
         except DfmError as e:

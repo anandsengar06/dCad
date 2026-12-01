@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import Dashboard from "./pages/Dashboard";
@@ -45,7 +45,7 @@ function RuleChip() {
   const { data } = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   if (!data) return null;
   const ph = data.placeholder_files.length > 0;
-  return <span className={"chip " + (ph ? "warn" : "ok")} title="Every design records the rule set it was built with"><span className="dotl" />Rules {data.ruleset_id}{ph ? " - placeholder" : ""}</span>;
+  return <span className={"chip " + (ph ? "warn" : "ok")} title={"Every design records the rule set it was built with" + (ph ? ". Some rule files are PLACEHOLDER values." : "")}><span className="dotl" />Rules {data.ruleset_id}{ph ? <span className="rc-ph"> - placeholder</span> : ""}</span>;
 }
 
 function InboxLink() {
@@ -59,6 +59,9 @@ export default function App() {
   const [signInOther, setSignInOther] = useState(false);
   const qc = useQueryClient();
   const dropped = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);        // phone widths: the top bar collapses into a "Menu" button
+  const loc = useLocation();
+  useEffect(() => setMenuOpen(false), [loc.pathname]);
   useEffect(() => {   // desktop: a second person's session ended -> drop the stale cookie and fall back to the owner (once)
     if (me && me.mode === "local" && !me.authenticated && !dropped.current) {
       dropped.current = true;
@@ -75,11 +78,15 @@ export default function App() {
         <Login me={me} onDone={() => setSignInOther(false)} /></div></div>}
       <header className="top">
         <Link to="/" className="brand"><span className="mark"><Mark size={18} /></span>DroneCAD</Link>
-        <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/guide">Guide</NavLink></nav>
-        <span className="spacer" />
-        <ThemeToggle />
-        <RuleChip />
-        <UserMenu me={me} onSignInOther={() => setSignInOther(true)} />
+        <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
+        <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
+          {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <span className="spacer" />
+          <ThemeToggle />
+          <RuleChip />
+          <UserMenu me={me} onSignInOther={() => setSignInOther(true)} />
+        </div>
       </header>
       <div className="disclaimer">Checks run against the configured rule set only. They are not a structural analysis or an airworthiness certification.</div>
       <main>

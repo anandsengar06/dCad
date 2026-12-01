@@ -110,7 +110,7 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
     from dronecad.cnc.report import part_report
     from dronecad.dfm.plan import PartIn, mirror_pairs
     from .production_service import load_glb_meshes
-    items = [{k: p.get(k) for k in ("part_no", "tag", "material_id", "qty", "standard", "kind")} | {"choice": {k: p["choice"].get(k) for k in
+    items = [{k: p.get(k) for k in ("part_no", "tag", "material_id", "qty", "standard", "kind", "excluded")} | {"choice": {k: p["choice"].get(k) for k in
              ("process", "machine", "stock", "finishes")}} for p in parts]
     key = _key(glb, rs, items)
     if key in _MEM:
@@ -130,6 +130,9 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
         sel, why = selection(rs, p["tag"], p["material_id"], p["standard"], p["kind"] or "", p["choice"])
         if m is None:
             notm.append({"part_no": p["part_no"], "name": p["name"], "reason": "no mesh in the stored model"})
+            continue
+        if p.get("excluded"):
+            notm.append({"part_no": p["part_no"], "name": p["name"], "reason": p["excluded"]})
             continue
         if sel == "no":
             notm.append({"part_no": p["part_no"], "name": p["name"], "reason": why})
@@ -210,6 +213,10 @@ def part_rows(kind: str, obj, ch: dict, q: Optional[dict], session=None) -> list
             up = session.get(Upload, obj.upload_id)
         mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
         src = [(p.part_no, p.name, None, p.material_id, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+    excl = {}
+    if kind == "upload":
+        from .production_service import upload_exclusions
+        excl = upload_exclusions(obj)                     # open surfaces / unaccepted invalid bodies: no volume to machine or cost
     out = []
     for no, name, tag, mat, qty, std, k in src:
         c = dict(ch.get(no, {}))
@@ -218,6 +225,7 @@ def part_rows(kind: str, obj, ch: dict, q: Optional[dict], session=None) -> list
                 if q.get(f):
                     c[f] = q[f]
         out.append({"part_no": no, "name": name, "tag": tag, "material_id": mat, "qty": qty, "standard": std, "kind": k,
+                    **({"excluded": excl[no].replace("not costed", "not machined", 1)} if no in excl else {}),
                     "choice": {"process": c.get("process"), "machine": c.get("machine"), "stock": c.get("stock"), "finishes": list(c.get("finishes") or [])}})
     return out
 

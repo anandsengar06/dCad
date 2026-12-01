@@ -16,8 +16,8 @@ If generation fails, the page says **Design could not be generated** with a red 
 
 ![A generated printed wing: key numbers, the Release sign-off panel and the tabs.](/guide/design-page.png)
 
-- The header shows **Design vN**, the method, the status (QUEUED, GENERATING, READY, FAILED), the release state (READY, IN REVIEW, APPROVED, RELEASED...), the rule set id and, if rules changed after generation, **rules changed since**.
-- **Open in 3D** opens the [3D viewer](/guide/viewer). **Download package** downloads the ZIP (see [Export package](/guide/export-package)).
+- The header shows **Design vN**, the method, the generation status badge (QUEUED, GENERATING, READY, FAILED), the release state in a dashed chip (**Release: Draft (not submitted)**, **Release: In review**, **Release: Approved**, **Release: Released**...), the rule set id and, if rules changed after generation, **rules changed since**.
+- **Open in 3D** opens the [3D viewer](/guide/viewer). **Download package** prepares and downloads the ZIP; the first download can take a few minutes (see [Export package](/guide/export-package)).
 - Key numbers: **Segments** and **Plates** (printed), **Parts** and **Plies** (composite / foam), **Moulded parts** (EPP), **Panel mass** (made plus bought parts), and **Checks** (pass / review / fail).
 - The **Release sign-off** panel (see [Release sign-off](/guide/release)).
 - The tabs. Which tabs you see depends on the method:
@@ -32,7 +32,7 @@ If generation fails, the page says **Design could not be generated** with a red 
 | **Cut files** | Hot-wire cuts and laser-cut ribs | foam core |
 | **EPP moulded** | Shells, spar channel, pockets, moulding checks per EPP part, BOM by process family | EPP moulded |
 | **Components**, **Control surfaces** | Install components, add ailerons | 3D printed wings and tails, EPP wings and tails |
-| **Production**, **Assembly**, **Moulding**, **Quality**, **CNC** | The manufacturing plans | all |
+| **Production**, **Work instructions**, **Moulding**, **Quality**, **CNC** | The manufacturing plans | all |
 | **Export** | What is in the package | all |
 
 ## Read the Validation tab

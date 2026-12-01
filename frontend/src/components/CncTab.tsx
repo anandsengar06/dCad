@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cncApi, CncNestGroup, CncPart, CncReport, Target } from "../cncApi";
+import { cncApi, CncChoiceIn, CncNestGroup, CncPart, CncReport, Target } from "../cncApi";
 import HelpLink from "./HelpLink";
 
 /** CNC machining: per machined part (plate / prismatic / turned / needs 5-axis) the setups, stock, cycle time, unit cost range and the
@@ -12,6 +12,29 @@ const loc = (p: number[] | null | undefined) => (p ? `[${p.map((x) => x.toFixed(
 const CLASS_LABEL: Record<string, string> = { plate: "Plate (2.5D profile)", prismatic: "Prismatic (3-axis mill)", turned: "Turned (lathe)", needs_5axis: "Needs 5-axis / not machinable" };
 const CLASS_TONE: Record<string, string> = { plate: "accent", prismatic: "ok", turned: "ok", needs_5axis: "bad" };
 const eur = (r: [number, number] | null | undefined) => (r ? `${n(r[0], 2)}-${n(r[1], 2)} EUR` : "-");
+const PROCESS_LABEL: Record<string, string> = { "": "automatic (tag / material / geometry)", machined: "machined", none: "not machined" };
+
+/** Per-part process choice (POST .../cnc/choices, append-only with who / when). Keeps the part's other stored CNC choices. */
+function ProcessChoice({ t, id, part_no, rep, onSaved }: { t: Target; id: number; part_no: string; rep: CncReport; onSaved: () => void }) {
+  const stored = rep.choices[part_no];
+  const [proc, setProc] = useState<string>(stored?.process ?? "");
+  const [who, setWho] = useState("");
+  const save = useMutation({
+    mutationFn: () => cncApi.save(t, id, { part_no, process: (proc || null) as CncChoiceIn["process"], machine: stored?.machine ?? null, stock: stored?.stock ?? null,
+      finishes: stored?.finishes ?? [], accepted_by: who.trim() }),
+    onSuccess: onSaved,
+  });
+  return (
+    <span className="row" style={{ gap: 6, flexWrap: "wrap" }} data-testid={`cnc-process-${part_no}`}>
+      <select aria-label={`Process ${part_no}`} value={proc} onChange={(e) => setProc(e.target.value)}>
+        {Object.entries(PROCESS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <input aria-label={`Process chosen by ${part_no}`} placeholder="Your name" value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 110 }} />
+      <button className="sm accent" disabled={!who.trim() || save.isPending || proc === (stored?.process ?? "")} onClick={() => save.mutate()}>Save</button>
+      {stored?.process && <span className="muted" style={{ fontSize: 12 }}>{PROCESS_LABEL[stored.process]} - set by {stored.by}, {new Date(stored.at).toLocaleString()}</span>}
+      {save.error && <span className="alert bad" role="alert" style={{ margin: 0 }}>{(save.error as Error).message}</span>}
+    </span>
+  );
+}
 
 function PartCard({ t, id, p, rep, onSaved }: { t: Target; id: number; p: CncPart; rep: CncReport; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
@@ -22,7 +45,7 @@ function PartCard({ t, id, p, rep, onSaved }: { t: Target; id: number; p: CncPar
   const stored = rep.choices[p.part_no];
   const save = useMutation({
     mutationFn: () => cncApi.save(t, id, { part_no: p.part_no, stock: stock || stored?.stock || null, machine: machine || stored?.machine || null,
-      finishes: finish ? [finish] : (stored?.finishes ?? []), accepted_by: who.trim() || "web" }),
+      finishes: finish ? [finish] : (stored?.finishes ?? []), process: (stored?.process ?? null) as CncChoiceIn["process"], accepted_by: who.trim() || "web" }),
     onSuccess: onSaved,
   });
   const fl = p.findings.filter((f) => f.status !== "PASS");
@@ -77,6 +100,7 @@ function PartCard({ t, id, p, rep, onSaved }: { t: Target; id: number; p: CncPar
         </div>
         <div className="muted" style={{ fontSize: 12 }}>{stored ? `accepted by ${stored.by}, ${new Date(stored.at).toLocaleString()}` : "no accepted choices (rule defaults)"}</div>
         {save.error && <div className="alert bad" role="alert">{(save.error as Error).message}</div>}
+        <div className="row" style={{ marginTop: 6, fontSize: 12 }}>Process <ProcessChoice t={t} id={id} part_no={p.part_no} rep={rep} onSaved={onSaved} /></div>
         {p.notes.map((x, i) => <div key={i} className="muted" style={{ fontSize: 12 }}>{x}</div>)}
       </div>}
     </div>
@@ -161,13 +185,16 @@ export default function CncTab({ t, id }: { t: Target; id: number }) {
       <div className="grid2" style={{ gap: 12 }}>
         {rep.parts.map((p) => <PartCard key={p.part_no} t={t} id={id} p={p} rep={rep} onSaved={refresh} />)}
       </div>
-      {rep.parts.length === 0 && <p className="muted">No part is machined. Tag bodies 'machined' (or a CNC technique) on the assembly page, or choose 'machined' for a part.</p>}
+      {rep.parts.length === 0 && <p className="muted">No part is machined. Set a part to <b>machined</b> with its <b>Process</b> selector in the list of parts not machined below{t === "upload" ? " (or tag bodies 'machined' or a CNC technique on the Assembly bodies page)" : ""}.</p>}
 
       <h2>Nesting (plate parts)</h2>
       <Nesting t={t} id={id} vpm={rep.volume.aircraft_per_month} />
 
-      {rep.not_machined.length > 0 && <details style={{ marginTop: 12 }}><summary>{rep.not_machined.length} part(s) not machined</summary>
-        <ul>{rep.not_machined.map((x) => <li key={x.part_no}><span className="mono">{x.part_no}</span> {x.reason}</li>)}</ul></details>}
+      {rep.not_machined.length > 0 && <details style={{ marginTop: 12 }} open={rep.parts.length === 0}><summary>{rep.not_machined.length} part(s) not machined</summary>
+        <p className="muted" style={{ fontSize: 12 }}>Choose <b>machined</b> to analyse and cost a part as CNC machined (or <b>not machined</b> to exclude one); the choice is stored with your name and the time and is used by the plan and the package. It never changes the geometry.</p>
+        <table className="compact" data-testid="cnc-not-machined"><thead><tr><th>Part</th><th>Why not machined</th><th>Process</th></tr></thead>
+          <tbody>{rep.not_machined.map((x) => <tr key={x.part_no}><td><span className="mono">{x.part_no}</span>{x.name ? <div className="muted" style={{ fontSize: 12 }}>{x.name}</div> : null}</td>
+            <td style={{ fontSize: 12 }}>{x.reason}</td><td><ProcessChoice t={t} id={id} part_no={x.part_no} rep={rep} onSaved={refresh} /></td></tr>)}</tbody></table></details>}
       <p className="muted" style={{ fontSize: 12 }}>G-code: {rep.gcode}. Rules used: {rep.rule_ids_used.length} ({rep.ruleset_id}).</p>
     </div>
   );

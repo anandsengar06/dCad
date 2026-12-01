@@ -82,7 +82,7 @@ def _part_and_class(st, s, up, rs, part_no: Optional[str]):
                              "Confirm the geometry first.", 409)
     ensure_upload_files(st.state_dir, up.id)
     glb = upload_dir(st.state_dir, up.id) / "model.glb"
-    pins = upload_parts(up, glb, "auto", draft_limits(rs) if rs.dfm else [], st.state_dir / "cache" / "dfm") if glb.exists() else []
+    pins = upload_parts(up, glb, "auto", draft_limits(rs) if rs.dfm else [], st.state_dir / "dfm_cache") if glb.exists() else []
     if not pins:
         raise TechniqueError("PART_NOT_FOUND", f"Upload {up.id} has no parts with a model.", "Re-publish the upload.", 404)
     if part_no:
@@ -93,12 +93,17 @@ def _part_and_class(st, s, up, rs, part_no: Optional[str]):
         def size(p):
             b = p.bbox_mm or [0] * 6
             return (max(abs(b[3] - b[0]), abs(b[4] - b[1]), abs(b[5] - b[2])), p.part_no)
-        pin = max(pins, key=size)
+        # the largest part that can be made: an open surface or an unaccepted invalid body has no volume (production plan lists
+        # it as 'not costed'), so it is never the default subject of the suitability check
+        pin = max([p for p in pins if not p.not_costed] or pins, key=size)
     row = next(p for p in up.parts if p.part_no == pin.part_no)
     cls = UPLOAD_CLASS.get(row.part_class) or ROLE_CLASS.get(row.part_class)
     g = pin.geometry or {}
     info = {"upload_id": up.id, "part_no": pin.part_no, "name": pin.name, "source_class": row.part_class, "part_class": cls,
-            "extents_mm": g.get("extents_mm"), "measured": pin.geometry is not None}
+            "extents_mm": g.get("extents_mm"), "measured": pin.geometry is not None and not pin.not_costed}
+    if pin.not_costed:
+        info["note"] = pin.not_costed.replace("not costed", "not measurable as a made part", 1)
+        return None, cls, info
     return (pin if pin.geometry is not None else None), cls, info
 
 

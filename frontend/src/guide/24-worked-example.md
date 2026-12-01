@@ -28,8 +28,8 @@ The planform drawing matches the wing; no repairs were needed; the unit scale is
 
 ## 3. Choose the technique and generate
 
-1. On the project page click **Design for printing**.
-2. The picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (recommended at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card.
+1. On the project page click **New design**.
+2. The first time, the picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (the best suitable technique at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card.
 3. **2. Printer**: the default **H2S**; **3. Material**: **PETG**; **4. Options**: segments automatic, quick-release on.
 4. Type your name, **Generate design**.
 
@@ -65,7 +65,7 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 - **Production**: at 1,000 aircraft per month the plan compares processes for each part, with tooling, takt and headcount. **Save these assumptions**.
 - **Moulding**: shows what it would take to injection-mould the printed segments later (parting line, draft, side actions, press). Useful to see what must change before volume production.
-- **Assembly**: stations for the right and left wing (the left wing is the mirror image), steps with torque and checkpoints; **Accept work instructions** when right.
+- **Work instructions**: stations for the right and left wing (the left wing is the mirror image), steps with torque and checkpoints; **Accept work instructions** when right.
 - **Quality**: characteristics, stack-ups (hinge gap, pins, hatch), sampling for the volume, and the **FAI form (print)** for the first article.
 
 ## 8. Release

@@ -3,8 +3,17 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { PrinterIcon } from "../components/Art";
-import TechniquePicker from "../components/TechniquePicker";
-import { CLASS_LABEL, techApi } from "../techniquesApi";
+import TechniquePicker, { isUsable } from "../components/TechniquePicker";
+import { CLASS_LABEL, techApi, VERDICT_LABEL } from "../techniquesApi";
+
+/** The person's last technique and volume on this computer (browser storage; a convenience only - the design records what was used). */
+const LAST_KEY = "dronecad.newDesign.last";
+function readLast(): { technique_id?: string; volume?: string } {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") ?? {}; } catch { return {}; }
+}
+function writeLast(v: { technique_id?: string; volume?: string }) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ ...readLast(), ...v })); } catch { /* storage blocked: nothing to remember */ }
+}
 
 export default function DesignWorkspace() {
   const uid = Number(useParams().uid);
@@ -24,16 +33,22 @@ export default function DesignWorkspace() {
   const [wingX, setWingX] = useState("");
   const [technique, setTechnique] = useState("");                 // techniques.yaml id; its generator sets `method`
   const [picked, setPicked] = useState(false);
-  const [vol, setVol] = useState("1000");
+  const [last] = useState(readLast);
+  const [vol, setVol] = useState(last.volume && Number(last.volume) > 0 ? last.volume : "1000");
+  const [why, setWhy] = useState<"last" | "best" | "only" | "">("");
   const [draftFix, setDraftFix] = useState(false);
   const vpm = Number(vol) > 0 ? Number(vol) : null;
   const { data: cat, error: catError } = useQuery({ queryKey: ["techniques", "upload", uid, vpm, up?.status], enabled: !!up,
     queryFn: () => techApi.catalogue({ volume_per_month: vpm, upload_id: up?.status === "READY" ? uid : null }) });
-  useEffect(() => {                                                 // until the person picks, preselect the best technique DroneCAD can generate
+  useEffect(() => {    // until the person picks: their last choice (if DroneCAD can generate it for this part), else the best SUITABLE technique it can generate
     if (!cat || picked) return;
-    const best = cat.techniques.find((t) => t.generator_available && t.generator_available_for_class);
-    if (best) { setTechnique(best.id); setMethod(best.generator_method); }
-  }, [cat, picked]);
+    const usable = cat.techniques.filter(isUsable);
+    const prev = last.technique_id ? usable.find((t) => t.id === last.technique_id) : undefined;
+    const suitable = usable.find((t) => t.verdict !== "not_suitable");
+    const t = prev ?? suitable ?? usable[0];
+    if (t) { setTechnique(t.id); setMethod(t.generator_method); setWhy(prev ? "last" : suitable ? "best" : "only"); }
+  }, [cat, picked, last.technique_id]);
+  const sel = cat?.techniques.find((t) => t.id === technique);
   const { data: proj } = useQuery({ queryKey: ["project", up?.project_id], queryFn: () => api.project(up!.project_id), enabled: !!up });
   const fuselages = (proj?.uploads ?? []).filter((u) => u.id !== uid && u.status === "READY" && u.confirm?.part_class === "fuselage");
   const isWing = up?.confirm?.part_class === "wing" || up?.confirm?.part_class === "horizontal_tail";
@@ -45,7 +60,7 @@ export default function DesignWorkspace() {
       infill_pct: customInfill ? infill : null, quick_release: method === "print" && qr, created_by: who.trim(),
       fuselage_upload_id: fuse ? Number(fuse) : null, wing_x_mm: fuse && wingX !== "" ? Number(wingX) : null,
       ...(method === "epp_moulded" ? { volume_per_month: vpm, draft_fix: draftFix } : {}) }),
-    onSuccess: (d) => nav(`/designs/${d.id}`),
+    onSuccess: (d) => { writeLast({ technique_id: technique || undefined, volume: vol }); nav(`/designs/${d.id}`); },
   });
   const a = up?.ingest?.analysis;
   return (
@@ -57,16 +72,21 @@ export default function DesignWorkspace() {
       </div>
 
       <div className="card">
-        <div className="row between">
-          <h2 style={{ margin: 0 }}>1. Manufacturing technique</h2>
-          <label className="row">Aircraft per month <input type="number" min={1} step={100} value={vol} onChange={(e) => setVol(e.target.value)} aria-label="Aircraft per month" style={{ width: 110 }} /></label>
+        <h2 style={{ marginTop: 0 }}>1. Manufacturing technique</h2>
+        <div className="volbox">
+          <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={vol} onChange={(e) => { setVol(e.target.value); writeLast({ volume: e.target.value }); }} aria-label="Aircraft per month" style={{ width: 130 }} /></label>
+          <span>The recommendation depends on this number: each technique is rated Recommended, Possible or Not suitable for this volume and part.</span>
         </div>
+        {sel && !picked && why && <p className="tq-pre" data-testid="tq-preselected">Pre-selected: <b>{sel.label}</b> ({VERDICT_LABEL[sel.verdict]}) - {why === "last"
+          ? "your last choice on this computer"
+          : why === "best" ? "the best suitable technique DroneCAD can generate for this part at this volume"
+          : "no technique DroneCAD can generate is suitable at this volume; this is the closest one"}. Click another card to change it.</p>}
         <p className="muted">Sorted by how well each technique suits {vpm ? vpm.toLocaleString() : "the default"} aircraft per month
           {cat?.part_class ? <> for a {CLASS_LABEL[cat.part_class]?.toLowerCase() ?? cat.part_class}</> : null}
           {cat?.part?.extents_mm ? <> of {cat.part.extents_mm.map((x) => x.toFixed(0)).join(" x ")} mm (checked against each process envelope)</> : null}.
           {" "}<Link to="/techniques">Compare all techniques</Link></p>
         {catError && <div className="alert bad">{(catError as any).message}</div>}
-        <TechniquePicker cat={cat} value={technique} method={method} onPick={(t) => { setPicked(true); setTechnique(t.id); setMethod(t.generator_method); }} />
+        <TechniquePicker cat={cat} value={technique} method={method} onPick={(t) => { setPicked(true); setTechnique(t.id); setMethod(t.generator_method); writeLast({ technique_id: t.id }); }} />
       </div>
 
       {method === "epp_moulded" && (

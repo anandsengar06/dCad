@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, now
 
-CACHE_VERSION = "mould-2"
+CACHE_VERSION = "mould-3"   # 3: side mechanisms per direction, open/invalid bodies not moulded, importer mirror pairs
 _MEM: dict[str, dict] = {}
 MAX_VIEW_TRIANGLES = 40000
 MAX_PARTS = 400
@@ -98,15 +98,17 @@ def _cache_key(glb: Path, rs, items: list, vpm: float) -> str:
     return h.hexdigest()[:24]
 
 
-def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], only: Optional[str] = None) -> tuple[dict, dict]:
+def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], only: Optional[str] = None,
+            pairs: Optional[list[list[str]]] = None) -> tuple[dict, dict]:
     """parts: [{part_no, name, family, material_id, qty, pull, eject, finish, draft_fix, reason}] (family None = not moulded).
+    `pairs`: known mirror pairs (part numbers, e.g. the assembly importer's); None = the bbox test about Y = 0.
     Returns (report, internals by part_no; internals only for `only` or all when only is None and not cached)."""
     from dronecad.dfm.plan import PartIn, mirror_pairs
     from dronecad.moulding import MouldingError
     from dronecad.moulding.tooling import moulding_report, part_report
     from .production_service import load_glb_meshes
     items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix")} for p in parts]
-    key = _cache_key(glb, rs, items, vpm)
+    key = _cache_key(glb, rs, items + [{"mirror_pairs": pairs}], vpm)
     meshes = None
     report = _MEM.get(key)
     f = cache_dir / f"{key}.json" if cache_dir else None
@@ -136,7 +138,8 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
             internals[p["part_no"]] = i
             pins.append(PartIn(p["part_no"], p["name"], p["qty"], p["material_id"], None, None,
                                r["geometry"]["volume_cm3"], r["geometry"]["bbox_mm"]))
-        report = moulding_report(reps, rs, volume_per_month=vpm, mirror_pairs=mirror_pairs(pins), not_moulded=notm)
+        report = moulding_report(reps, rs, volume_per_month=vpm, mirror_pairs=pairs if pairs is not None else mirror_pairs(pins),
+                                 not_moulded=notm)
         report = json.loads(json.dumps(report, default=str))
         if f is not None:
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -212,12 +215,18 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
             src = [(p.part_no, p.name, None, p.material_id, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
         sel = q.get("part")
+        excl = {}
+        if kind == "upload":
+            from .production_service import upload_exclusions
+            excl = upload_exclusions(obj)                 # open surfaces / unaccepted invalid bodies: no volume to mould
         for no, name, tag, mat, qty, std, kind_ in src:
             c = ch.get(no, {})
             ov = q if (sel is None or sel == no) else {}
             mat2 = ov.get("material") or c.get("material") or mat
             proc = ov.get("process") or c.get("process")
-            if proc == "none":
+            if no in excl:
+                fam, why = None, excl[no].replace("not costed", "not moulded", 1)
+            elif proc == "none":
                 fam, why = None, "excluded by choice"
             elif proc:
                 fam, why = proc, "chosen process"
@@ -248,7 +257,9 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         rows, ch = part_rows(s, kind, obj, rs, q)
         vpm = volume(s, kind, obj, rs, q)
         try:
-            rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only)
+            from .production_service import upload_mirror_pairs
+            rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only,
+                                     pairs=upload_mirror_pairs(obj) if kind == "upload" else None)
         except MouldingError as e:
             raise HTTPException(409 if e.code == "MOULDING_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         rep = {**rep, "target": {"kind": kind, "id": obj.id}, "choices": ch,

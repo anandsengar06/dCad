@@ -26,6 +26,7 @@ The small axis gizmo at the bottom right shows X (red), Y (green) and Z (blue). 
 Parts are listed by **item number**. Numbers follow the assembly structure: `1` is an assembly (for example Wing), `1.1` a group inside it (for example Structure), `1.1.2` a part (for example Wing segment 2). Group headings show the assembly and group names. Each row shows the part label and mass.
 
 - **Search parts**: type part of a name, label, part number or item number.
+- The selected row shows the whole part name (wrapped) with its buttons on a second line; other rows show a shortened name (hover for the full name).
 - Per row: **hide / show**, **T** (cycle the part's transparency), **iso** (isolate: show only this part; click again to undo).
 - Above the list:
   - **Hide all**, **Show all**, **Invert** (swap hidden and shown), **Only selected** (hide everything except the selected part),

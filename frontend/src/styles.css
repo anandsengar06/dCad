@@ -274,3 +274,43 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .stateline li.now { color: var(--ink); font-weight: 700; } .stateline li.now .dot { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
 .blocker { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line2); }
 .blocker:first-of-type { border-top: 0; }
+
+/* design header: the release state sits next to the generation status; outlined + labelled so the two never read as one badge */
+.chip.relstate { background: transparent; border-style: dashed; }
+:root .chip.relstate { text-transform: none; letter-spacing: .02em; }
+
+/* package download: preparing state with elapsed time, error message */
+.dlpkg { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.dlpkg a.busy { opacity: .6; pointer-events: none; cursor: progress; }
+.dlpkg-msg { font-size: 12px; color: var(--muted); max-width: 380px; text-align: right; }
+.dlpkg-msg.bad { color: var(--bad); }
+.card .dlpkg { align-items: flex-start; } .card .dlpkg-msg { text-align: left; }
+
+/* top bar: never wraps on desktop (1280 px included); on phones the links collapse behind a "Menu" button */
+.topmenu { display: contents; }
+.top .nav { flex-wrap: nowrap; white-space: nowrap; min-width: 0; }
+@media (max-width: 1400px) and (min-width: 601px) { .top .rc-ph { display: none; } }
+.menubtn { display: none; }
+@media (max-width: 1400px) { .nav a { padding: 7px 9px; } }
+@media (max-width: 600px) {
+  .top { justify-content: space-between; }
+  .menubtn { display: inline-flex; }
+  .topmenu { display: none; }
+  .topmenu.open { display: flex; flex-direction: column; align-items: stretch; gap: 10px; position: absolute; top: 64px; left: 0; right: 0; padding: 12px 16px 16px;
+    background: var(--bg); border-bottom: 1px solid var(--line2); box-shadow: 0 12px 24px rgba(0, 0, 0, .35); max-height: calc(100vh - 64px); overflow-y: auto; }
+  .topmenu.open .nav { flex-direction: column; gap: 2px; } .topmenu.open .nav a { padding: 10px 12px; }
+  .topmenu.open .spacer { display: none; }
+  .topmenu.open .chip { white-space: normal; align-self: flex-start; }
+  .topmenu.open .usermenu .menu { position: static; width: auto; margin-top: 8px; }
+}
+
+/* viewer part tree: the selected row shows the whole name (wrapped); its buttons move to a second line and stay clickable */
+.viewer aside .tree-item.sel { flex-wrap: wrap; row-gap: 4px; }
+.viewer aside .tree-item.sel .name { flex: 1 1 calc(100% - 24px); white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.viewer aside .tree-item.sel .name + .muted { margin-left: 18px; margin-right: auto; }
+
+/* new design: the volume that drives the technique recommendation */
+.volbox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 14px; margin: 10px 0; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: var(--r-sm); background: var(--accent-soft); }
+.volbox input { font-size: 16px; font-weight: 600; }
+.volbox > span { color: var(--ink2); font-size: 13px; flex: 1 1 260px; }
+.tq-pre { margin: 6px 0 10px; font-size: 13px; color: var(--ink2); }

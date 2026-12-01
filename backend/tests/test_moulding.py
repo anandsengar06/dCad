@@ -127,7 +127,7 @@ def test_known_undercut_gets_slides(rs):
     # regions are whole triangles that are >= 50 % occluded: the 20 x 20 overhang underside plus the shadowed part of the
     # 30 x 20 base top (its triangles straddle the shadow edge), so between 400 and 400 + 600 mm2
     assert 400.0 <= sum(a["area_mm2"] for a in acts) <= 1000.0
-    assert r["tooling"]["slides"] == 2
+    assert r["tooling"]["slides"] == 1 and r["tooling"]["inputs"]["undercut_regions"] == 2   # one +X slide carries both regions
     assert [f for f in r["findings"] if f["check"] == "mould.undercut" and f["rule_id"] == "MLD-PL-001"]
     auto, _ = rep(hook(), rs, pull="auto")
     assert auto["pull"]["axis"] in ("x", "y") and auto["side_actions"] == []
@@ -434,20 +434,18 @@ def test_api_design_package_and_not_ready(tmp_path):
 REAL = Path("/tmp/is_in/Internal structure.STEP")
 
 
-# Opt-in: reading the 60 MB customer STEP takes more than 15 CPU-minutes in this container, so the default suite skips it.
+# Opt-in (DRONECAD_REAL_FILE_TEST=1): reads the 60 MB customer STEP through the assembly importer (XCAF reader + its body
+# tessellation, about 1 minute) - never through cq.importers.importStep, which took more than 15 CPU-minutes on this file.
 @pytest.mark.skipif(not REAL.exists() or os.environ.get("DRONECAD_REAL_FILE_TEST") != "1",
-                    reason="real customer STEP not present, or DRONECAD_REAL_FILE_TEST=1 not set (slow: > 15 min to read)")
+                    reason="real customer STEP not present, or DRONECAD_REAL_FILE_TEST=1 not set (slow: about 1 min to read)")
 def test_real_file_one_body(rs):
-    from dronecad.geometry.assembly import explode_bodies, tessellate as atess
-    shape = cq.importers.importStep(str(REAL)).val().wrapped
-    bodies = [b for b, kind in explode_bodies(shape) if kind in ("SOLID", "SHELL")]
-    assert bodies
+    from dronecad.geometry.assembly import load_assembly
+    A = load_assembly(REAL, rs, check_interference=False)
     m = None
-    for b in bodies[:200]:                              # first closed body (solid or closed shell) of a useful size, file order
-        t = atess(b, 0.3, 0.5)
-        if t.is_watertight:
-            trimesh.repair.fix_normals(t)                 # a closed shell read from the file may be inside out (assembly import flips it too)
-        if t.is_watertight and len(t.faces) and max(t.extents) >= 50 and len(t.faces) <= 60000:
+    for b in A.bodies:                                  # first closed body of a useful size, file order (importer meshes)
+        t = b.mesh
+        if b.kind == "solid" and b.status in ("OK", "REPAIRED") and t is not None and t.is_watertight and max(t.extents) >= 50 \
+                and len(t.faces) <= 60000:
             m = t
             break
     if m is None:
@@ -457,3 +455,12 @@ def test_real_file_one_body(rs):
           "side actions", len(r["side_actions"]), "mould", r["tooling"]["mould_mm"], [f["message"][:120] for f in r["findings"] if f["status"] != "PASS"])
     assert r["parting"]["axis"] in ("x", "y", "z") and r["findings"] and all(f["rule_id"] for f in r["findings"])
     assert r["tooling"]["mould_mm"][0] > 0
+
+
+def test_side_mechanisms_are_counted_per_direction_not_per_region():
+    """Real customer file: a 0.6 mm tessellated skin had 260 single-triangle undercut regions -> '243 slides' on one foam mould."""
+    from dronecad.moulding.tooling import side_mechanisms
+    acts = [{"action": "slide", "direction": "-x"}] * 200 + [{"action": "slide", "direction": "+y"}] * 40 + \
+           [{"action": "lifter", "direction": "+x"}] * 17
+    assert side_mechanisms(acts) == {"slides": 2, "lifters": 1, "undercut_regions": 257}
+    assert side_mechanisms([]) == {"slides": 0, "lifters": 0, "undercut_regions": 0}
