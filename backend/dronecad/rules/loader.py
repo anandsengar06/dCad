@@ -16,6 +16,8 @@ from .crossrefs import run_crossref_checks
 from .errors import RuleValidationError, ValidationIssue
 from .models import (BalanceFile, ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
                      PrintersFile, ProcessesFile, StructureFile)
+from .models import IngestClassificationFile
+from .crossrefs import run_ingest_crossrefs
 from .ruleset import RuleRef, RuleSet, collect_rules, compute_ruleset_id
 from .schemas import SchemaSet, kind_of
 from .yamlio import YamlSyntaxError, format_path, line_of, parse
@@ -30,6 +32,10 @@ REQUIRED_FILES = ("materials.yaml", "processes.yaml", "structure.yaml", "joints.
 # Optional files: validated exactly like the others when present; when absent the feature that needs them cannot run and
 # validation reports a WARNING (so older rule-set snapshots without them still reload for design reproduction).
 OPTIONAL_FILES = {"balance.yaml": "the centre-of-gravity and balance check (BAL-* rules) cannot run until it is added"}
+# multi-body (assembly) import thresholds: without the file the assembly import uses built-in defaults (ING-* rules not traceable)
+_MODEL_BY_KIND["ingest_classification"] = IngestClassificationFile
+OPTIONAL_FILES["ingest_classification.yaml"] = ("the multi-body (assembly) import uses built-in default thresholds and its role "
+                                                "proposals cannot cite ING-* rules until it is added")
 
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
@@ -145,6 +151,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         data, models.get("materials.yaml"), models.get("processes.yaml"), models.get("structure.yaml"),
         models.get("joints.yaml"), models.get("mass_budget.yaml"), models.get("airworthiness_checks.yaml"), comps, models.get("printers.yaml"),
         models.get("balance.yaml"))
+    issues += run_ingest_crossrefs(models.get("ingest_classification.yaml"), models.get("airworthiness_checks.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -182,6 +189,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         mass_budget=models["mass_budget.yaml"], checks=models["airworthiness_checks.yaml"],
         printers=models["printers.yaml"],
         balance=models.get("balance.yaml"),
+        ingest_classification=models.get("ingest_classification.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

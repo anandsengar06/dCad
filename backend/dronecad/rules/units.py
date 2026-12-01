@@ -17,6 +17,7 @@ _SI: dict[str, tuple[str, float]] = {
     "_gpa": ("_pa", 1e9),
     "_deg": ("_rad", math.pi / 180.0),
     "_n": ("_n", 1.0),
+    "_s": ("_s", 1.0),
 }
 # Dimensionless suffixes that are legal on numeric field names.
 _UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_factor", "_count",

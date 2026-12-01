@@ -437,6 +437,115 @@ class BalanceFile(Strict):
     mass_limits: MassLimits
 
 
+# ---------------------------------------------------------------- multi-body (assembly) import and role proposals
+Count = Annotated[int, Field(ge=1, le=100000000)]
+PosRatio = Annotated[float, Field(gt=0, le=1000)]
+
+
+class IngDetection(Rule):
+    """ING-DET-001: when a STEP/IGES file is imported body by body."""
+    min_bodies_for_assembly_count: Count
+    min_solids_for_assembly_count: Count
+
+
+class IngViewerMesh(Rule):
+    """ING-MESH-001: viewer tessellation per body (coarser for big/complex bodies)."""
+    linear_deflection_ratio: Annotated[float, Field(gt=0, le=0.1)]
+    min_linear_deflection_mm: PosMm
+    max_linear_deflection_mm: PosMm
+    angular_deflection_deg: Annotated[float, Field(gt=0, le=90)]
+    large_body_face_count: Count
+    large_body_coarsening_factor: Annotated[float, Field(ge=1, le=100)]
+    max_total_triangle_count: Count
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.min_linear_deflection_mm > self.max_linear_deflection_mm:
+            raise ValueError("min_linear_deflection_mm must be <= max_linear_deflection_mm")
+        return self
+
+
+class IngOpenSurface(Rule):
+    max_reported_free_edges_count: Count
+
+
+class IngMinSize(Rule):
+    min_extent_mm: PosMm
+
+
+class IngDuplicate(Rule):
+    max_volume_diff_pct: Pct
+    max_centroid_distance_mm: NonNegMm
+
+
+class IngMirror(Rule):
+    max_volume_diff_pct: Pct
+    position_tolerance_mm: PosMm
+    extent_tolerance_mm: PosMm
+    inertia_tolerance_pct: Pct
+
+
+class IngInterference(Rule):
+    max_pairs_count: Count
+    max_pair_face_count: Count
+    max_total_time_s: Annotated[float, Field(gt=0, le=3600)]
+
+
+class IngHardware(Rule):
+    max_length_mm: PosMm
+    max_width_mm: PosMm
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.max_width_mm > self.max_length_mm:
+            raise ValueError("max_width_mm must be <= max_length_mm")
+        return self
+
+
+class IngTube(Rule):
+    min_length_to_width_ratio: PosRatio
+    max_cross_section_aspect_ratio: Annotated[float, Field(ge=1, le=10)]
+    min_cylindrical_area_pct: Pct
+
+
+class IngSlab(Rule):
+    max_thickness_to_width_ratio: Annotated[float, Field(gt=0, le=1)]
+    min_solidity_ratio: Annotated[float, Field(gt=0, le=1)]
+
+
+class IngSkin(Rule):
+    max_wall_mm: PosMm
+    min_depth_to_wall_ratio: PosRatio
+
+
+class IngComplex(Rule):
+    min_face_count: Count
+
+
+class IngBlock(Rule):
+    min_fill_ratio: Annotated[float, Field(gt=0, le=1)]
+
+
+class IngestClassificationFile(Strict):
+    meta: Meta
+    detection: IngDetection
+    viewer_mesh: IngViewerMesh
+    orientation_repair: Rule
+    invalid_body: Rule
+    open_surface: IngOpenSurface
+    min_size: IngMinSize
+    duplicate: IngDuplicate
+    mirror: IngMirror
+    axes: Rule
+    interference: IngInterference
+    hardware: IngHardware
+    tube: IngTube
+    slab: IngSlab
+    skin: IngSkin
+    complex: IngComplex
+    block: IngBlock
+
+
 # ---------------------------------------------------------------- airworthiness checks
 CheckType = Literal["load_path_continuity", "fastener_count", "edge_distance", "control_surface_clearance",
                     "access_hatch", "wire_routing", "min_thickness", "interference", "mass_budget",

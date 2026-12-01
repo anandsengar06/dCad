@@ -1,0 +1,106 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+# Multi-body (assembly) import: when a STEP/IGES file is imported body by body, how bodies are repaired, diagnosed and
+# what role (skin, rib/plate, spar/tube, hardware, block, complex) is PROPOSED for each one. Roles are proposals only;
+# nothing is used until a person confirms it. These thresholds are geometric heuristics, not structural analysis.
+meta:
+  schema_version: 1
+  file: ingest_classification
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Thresholds for multi-body import, body diagnosis and role proposals (placeholder).
+  owner: engineering@example.com
+detection:
+  rule_id: ING-DET-001
+  version: 1
+  description: A STEP/IGES file is imported as a multi-body assembly when it has loose shells/faces and at least this many bodies, or this many solids.
+  min_bodies_for_assembly_count: 2
+  min_solids_for_assembly_count: 2
+viewer_mesh:
+  rule_id: ING-MESH-001
+  version: 1
+  description: Viewer tessellation per body; deflection scales with body size and is coarser for bodies with many faces so the GLB stays small.
+  linear_deflection_ratio: 0.002
+  min_linear_deflection_mm: 0.05
+  max_linear_deflection_mm: 3.0
+  angular_deflection_deg: 30
+  large_body_face_count: 300
+  large_body_coarsening_factor: 3
+  max_total_triangle_count: 3000000
+orientation_repair:
+  rule_id: ING-ORI-001
+  version: 1
+  description: A closed shell with negative enclosed volume has reversed normals; it is flipped (no shape change) and the flip is logged.
+invalid_body:
+  rule_id: ING-INV-001
+  version: 1
+  description: A closed body that fails the B-rep validity check keeps its geometry unchanged, is flagged INVALID and is excluded from mass unless a person accepts its volume.
+open_surface:
+  rule_id: ING-OPEN-001
+  version: 1
+  description: Open shells and loose faces are kept as surface bodies with their free edges located; they enclose no volume and are excluded from mass.
+  max_reported_free_edges_count: 24
+min_size:
+  rule_id: ING-SIZE-001
+  version: 1
+  description: Bodies whose largest extent is below this are reported as probably degenerate or stray.
+  min_extent_mm: 1.0
+duplicate:
+  rule_id: ING-DUP-001
+  version: 1
+  description: Two bodies with the same volume and centroid within these tolerances are reported as duplicates (double import).
+  max_volume_diff_pct: 0.1
+  max_centroid_distance_mm: 0.5
+mirror:
+  rule_id: ING-MIR-001
+  version: 1
+  description: Two bodies are a mirror pair about a principal plane when volume, extents and reflected inertia match within these tolerances.
+  max_volume_diff_pct: 0.5
+  position_tolerance_mm: 1.0
+  extent_tolerance_mm: 1.0
+  inertia_tolerance_pct: 2.0
+axes:
+  rule_id: ING-AXES-001
+  version: 1
+  description: Span axis = normal of the dominant mirror plane (else the longest extent); length = longer remaining extent; height = the other.
+interference:
+  rule_id: ING-INT-001
+  version: 1
+  description: Body-to-body interference is checked only for pairs whose bounding boxes overlap, capped in pairs, face count and time; depth limit from AWC-INT-001.
+  max_pairs_count: 60
+  max_pair_face_count: 400
+  max_total_time_s: 60
+hardware:
+  rule_id: ING-CLS-HW
+  version: 1
+  description: Small bodies (all extents small) are proposed as rod/pin/fastener hardware.
+  max_length_mm: 60
+  max_width_mm: 15
+tube:
+  rule_id: ING-CLS-TUBE
+  version: 1
+  description: Long bodies with a round cross-section (mostly cylindrical area) are proposed as spar/tube.
+  min_length_to_width_ratio: 6
+  max_cross_section_aspect_ratio: 1.3
+  min_cylindrical_area_pct: 50
+slab:
+  rule_id: ING-CLS-SLAB
+  version: 1
+  description: Flat solid bodies (smallest extent small versus the other two, solid through the thickness) are proposed as rib/plate.
+  max_thickness_to_width_ratio: 0.25
+  min_solidity_ratio: 0.5
+skin:
+  rule_id: ING-CLS-SKIN
+  version: 1
+  description: Thin-walled bodies (effective wall 2V/A small, enclosing a much deeper envelope) and open surfaces are proposed as skin/shell.
+  max_wall_mm: 3.0
+  min_depth_to_wall_ratio: 5
+complex:
+  rule_id: ING-CLS-CPLX
+  version: 1
+  description: Bodies with many faces that match no simpler shape are proposed as complex (motor, electronics, gimbal-like).
+  min_face_count: 200
+block:
+  rule_id: ING-CLS-BLK
+  version: 1
+  description: Compact bodies filling a good share of their bounding box are proposed as block/former/bulkhead.
+  min_fill_ratio: 0.3

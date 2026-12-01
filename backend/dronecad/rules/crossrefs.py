@@ -206,3 +206,22 @@ def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | 
                 err("airworthiness_checks.yaml", "checks", f"check_type '{k}' appears {v} times; expected one",
                     sev="WARNING")
     return out
+
+
+def run_ingest_crossrefs(ing, checks: ChecksFile | None) -> list[ValidationIssue]:
+    """ingest_classification.yaml: the assembly interference check takes its depth limit from the airworthiness
+    'interference' check (AWC-INT-*); without it the import can only report overlaps without a limit."""
+    out: list[ValidationIssue] = []
+    if ing is None:
+        return out
+    if checks is not None and not any(c.check_type == "interference" for c in checks.checks):
+        out.append(ValidationIssue(file="ingest_classification.yaml", path="interference",
+                                   message="no 'interference' check in airworthiness_checks.yaml; the assembly import has no "
+                                           "max_interference_mm depth limit and uses 0.05 mm", source="crossref",
+                                   severity="WARNING", rule_id=ing.interference.rule_id))
+    if ing.hardware.max_length_mm <= ing.min_size.min_extent_mm:
+        out.append(ValidationIssue(file="ingest_classification.yaml", path="hardware.max_length_mm",
+                                   message=f"hardware.max_length_mm ({ing.hardware.max_length_mm:g}) must be larger than "
+                                           f"min_size.min_extent_mm ({ing.min_size.min_extent_mm:g})", source="crossref",
+                                   severity="ERROR", rule_id=ing.hardware.rule_id))
+    return out

@@ -19,6 +19,7 @@ KIND_BY_FILE = {
     "printers.yaml": "printers",
     "airworthiness_checks.yaml": "airworthiness_checks",
     "balance.yaml": "balance",          # optional: without it the balance (CG) check cannot run; validation warns
+    "ingest_classification.yaml": "ingest_classification",   # optional: assembly import thresholds (built-in defaults without it)
 }
 COMPONENT_KIND = "component"
 

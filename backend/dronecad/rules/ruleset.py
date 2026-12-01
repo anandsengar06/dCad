@@ -41,6 +41,7 @@ class RuleSet:
     rule_index: dict[str, RuleRef] = field(default_factory=dict)
     warnings: tuple[Any, ...] = ()
     balance: BalanceFile | None = None       # optional file; None = the balance (CG) check cannot run with this set
+    ingest_classification: Any = None        # optional IngestClassificationFile; None = assembly import uses built-in defaults
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

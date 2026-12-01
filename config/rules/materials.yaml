@@ -204,3 +204,29 @@ materials:
     allowable_shear_mpa: 10
     mass_allowance_pct: 5
     processes: [sheet]
+  - rule_id: MAT-EPO
+    version: 1
+    description: EPO foam (expanded polyolefin, moulded airframe parts), about 30 kg/m3 (placeholder values).
+    id: epo_30
+    family: foam
+    density_kg_m3: 30
+    thickness_min_mm: 3.0
+    thickness_max_mm: 200.0
+    allowable_tensile_mpa: 0.35
+    allowable_compressive_mpa: 0.25
+    allowable_shear_mpa: 0.18
+    mass_allowance_pct: 0
+    processes: [foam]
+  - rule_id: MAT-ABS
+    version: 1
+    description: ABS, injection-moulding reference grade (also printable); density for mass estimates (placeholder values).
+    id: abs
+    family: polymer
+    density_kg_m3: 1050
+    thickness_min_mm: 0.8
+    thickness_max_mm: 50.0
+    allowable_tensile_mpa: 40
+    allowable_compressive_mpa: 55
+    allowable_shear_mpa: 28
+    mass_allowance_pct: 2
+    processes: [print]

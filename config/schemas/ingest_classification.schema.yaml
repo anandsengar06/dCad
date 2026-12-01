@@ -1,0 +1,171 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/ingest_classification.schema.json
+title: ingest_classification.yaml
+description: >-
+  Multi-body (assembly) import of STEP/IGES files: detection, viewer tessellation, repair/diagnosis policy, duplicate and
+  mirror detection, interference caps and the geometric thresholds behind the PROPOSED role of each body. Optional file:
+  when it is absent the assembly import uses the built-in defaults and validation reports a warning.
+type: object
+additionalProperties: false
+required: [meta, detection, viewer_mesh, orientation_repair, invalid_body, open_surface, min_size, duplicate, mirror, axes,
+           interference, hardware, tube, slab, skin, complex, block]
+$defs:
+  base:
+    type: object
+    required: [rule_id, version, description]
+  ratio:
+    type: number
+    exclusiveMinimum: 0
+    maximum: 1000
+  count:
+    type: integer
+    minimum: 1
+    maximum: 100000000
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  detection:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_bodies_for_assembly_count, min_solids_for_assembly_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_bodies_for_assembly_count: {description: 'Files with loose shells/faces and at least this many bodies are assemblies.', $ref: '#/$defs/count'}
+      min_solids_for_assembly_count: {description: 'Solid-only files with at least this many solids are assemblies.', $ref: '#/$defs/count'}
+  viewer_mesh:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, linear_deflection_ratio, min_linear_deflection_mm, max_linear_deflection_mm,
+               angular_deflection_deg, large_body_face_count, large_body_coarsening_factor, max_total_triangle_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      linear_deflection_ratio: {description: Linear deflection as a fraction of the body bounding-box diagonal., type: number, exclusiveMinimum: 0, maximum: 0.1}
+      min_linear_deflection_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_linear_deflection_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      angular_deflection_deg: {type: number, exclusiveMinimum: 0, maximum: 90}
+      large_body_face_count: {description: Bodies with more faces than this are meshed coarser., $ref: '#/$defs/count'}
+      large_body_coarsening_factor: {type: number, minimum: 1, maximum: 100}
+      max_total_triangle_count: {description: Above this total the import reports a WARN (viewer may be slow)., $ref: '#/$defs/count'}
+  orientation_repair: &plain
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+  invalid_body: *plain
+  axes: *plain
+  open_surface:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_reported_free_edges_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_reported_free_edges_count: {description: How many individual free edges are listed per body (all are counted)., $ref: '#/$defs/count'}
+  min_size:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_extent_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_extent_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  duplicate:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_volume_diff_pct, max_centroid_distance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_volume_diff_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      max_centroid_distance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  mirror:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_volume_diff_pct, position_tolerance_mm, extent_tolerance_mm, inertia_tolerance_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_volume_diff_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      position_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      extent_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      inertia_tolerance_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  interference:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_pairs_count, max_pair_face_count, max_total_time_s]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_pairs_count: {description: At most this many bounding-box-overlapping pairs are checked (0 pairs is not allowed; disable by a tiny face cap)., $ref: '#/$defs/count'}
+      max_pair_face_count: {description: Pairs whose two bodies together have more faces than this are skipped (too expensive)., $ref: '#/$defs/count'}
+      max_total_time_s: {description: Stop checking further pairs after this many seconds (reported)., type: number, exclusiveMinimum: 0, maximum: 3600}
+  hardware:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_length_mm, max_width_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  tube:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_length_to_width_ratio, max_cross_section_aspect_ratio, min_cylindrical_area_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_length_to_width_ratio: {$ref: '#/$defs/ratio'}
+      max_cross_section_aspect_ratio: {type: number, minimum: 1, maximum: 10}
+      min_cylindrical_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  slab:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_thickness_to_width_ratio, min_solidity_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_thickness_to_width_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      min_solidity_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+  skin:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_wall_mm, min_depth_to_wall_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_depth_to_wall_ratio: {$ref: '#/$defs/ratio'}
+  complex:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_face_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_face_count: {$ref: '#/$defs/count'}
+  block:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_fill_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_fill_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
