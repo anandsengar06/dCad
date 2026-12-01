@@ -66,9 +66,9 @@ interference:
   rule_id: ING-INT-001
   version: 1
   description: Body-to-body interference is checked only for pairs whose bounding boxes overlap, capped in pairs, face count and time; depth limit from AWC-INT-001.
-  max_pairs_count: 60
+  max_pairs_count: 25
   max_pair_face_count: 400
-  max_total_time_s: 60
+  max_total_time_s: 30
 hardware:
   rule_id: ING-CLS-HW
   version: 1
@@ -80,25 +80,31 @@ tube:
   version: 1
   description: Long bodies with a round cross-section (mostly cylindrical area) are proposed as spar/tube.
   min_length_to_width_ratio: 6
-  max_cross_section_aspect_ratio: 1.3
+  max_cross_section_aspect_ratio: 1.5
   min_cylindrical_area_pct: 50
 slab:
   rule_id: ING-CLS-SLAB
   version: 1
-  description: Flat solid bodies (smallest extent small versus the other two, solid through the thickness) are proposed as rib/plate.
+  description: Flat solid bodies (smallest extent small versus the other two, solid through the thickness) thinner than the core limit are proposed as rib/plate.
   max_thickness_to_width_ratio: 0.25
   min_solidity_ratio: 0.5
+core:
+  rule_id: ING-CLS-CORE
+  version: 1
+  description: Flat solid bodies at least this thick (e.g. foam wing/tail cores, solid panels) are proposed as core/panel instead of rib/plate.
+  min_thickness_mm: 12
 skin:
   rule_id: ING-CLS-SKIN
   version: 1
-  description: Thin-walled bodies (effective wall 2V/A small, enclosing a much deeper envelope) and open surfaces are proposed as skin/shell.
+  description: Thin-walled bodies (effective wall 2V/A small) that enclose an empty cavity across their thin axis and are long enough, and open surfaces, are proposed as skin/shell.
   max_wall_mm: 3.0
   min_depth_to_wall_ratio: 5
+  min_length_mm: 150
 complex:
   rule_id: ING-CLS-CPLX
   version: 1
   description: Bodies with many faces that match no simpler shape are proposed as complex (motor, electronics, gimbal-like).
-  min_face_count: 200
+  min_face_count: 100
 block:
   rule_id: ING-CLS-BLK
   version: 1

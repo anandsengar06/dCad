@@ -37,6 +37,17 @@ _MODEL_BY_KIND["ingest_classification"] = IngestClassificationFile
 OPTIONAL_FILES["ingest_classification.yaml"] = ("the multi-body (assembly) import uses built-in default thresholds and its role "
                                                 "proposals cannot cite ING-* rules until it is added")
 
+# DFM / production planning (dfm_processes.yaml): without it the production plan endpoints answer DFM_RULES_MISSING
+from .models import DfmProcessesFile
+from .crossrefs import run_dfm_crossrefs
+_MODEL_BY_KIND["dfm_processes"] = DfmProcessesFile
+OPTIONAL_FILES["dfm_processes.yaml"] = "the DFM / production plan (DFM-* rules) cannot run until it is added"
+
+# Roles, permission matrix, release sign-off policy, login limits (roles.yaml): without it the built-in defaults apply
+from .roles import RolesFile, run_roles_crossrefs
+_MODEL_BY_KIND["roles"] = RolesFile
+OPTIONAL_FILES["roles.yaml"] = "the server uses the built-in default roles, release policy (REL-SOD-001) and login limits"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -152,6 +163,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         models.get("joints.yaml"), models.get("mass_budget.yaml"), models.get("airworthiness_checks.yaml"), comps, models.get("printers.yaml"),
         models.get("balance.yaml"))
     issues += run_ingest_crossrefs(models.get("ingest_classification.yaml"), models.get("airworthiness_checks.yaml"))
+    issues += run_dfm_crossrefs(models.get("dfm_processes.yaml"), models.get("materials.yaml"))
+    issues += run_roles_crossrefs(models.get("roles.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -190,6 +203,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         printers=models["printers.yaml"],
         balance=models.get("balance.yaml"),
         ingest_classification=models.get("ingest_classification.yaml"),
+        dfm=models.get("dfm_processes.yaml"),
+        roles=models.get("roles.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

@@ -73,6 +73,15 @@ def _with_retention(items, default):
         raise HTTPException(422, f"{e.message} {e.hint}")
 
 
+class ProductionAssumptionsIn(BaseModel):
+    volume_per_month: float = Field(gt=0, le=10_000_000, description="aircraft per month")
+    process: Optional[str] = Field(None, description="preferred DFM process id (used where feasible)")
+    material: Optional[str] = Field(None, description="material id override for made parts (used where the process lists it)")
+    pull: Literal["auto", "x", "y", "z"] = "auto"
+    note: str = Field("", max_length=1000)
+    updated_by: str = Field(min_length=1, max_length=100)
+
+
 class PointMassesIn(BaseModel):
     point_masses: list = Field(description="[{name, mass_g, x_mm, y_mm, z_mm, box_mm?: [dx, dy, dz]}] in the design frame "
                                            "(X aft, Y starboard, Z up); not mirrored. [] clears the list.")
@@ -104,6 +113,27 @@ class MaterialIn(BaseModel):
     material_id: Optional[str]
 
 
+AsmRole = Literal["skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown"]
+ProcessFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut"]
+
+
+class BodyConfirmIn(BaseModel):
+    index: int = Field(ge=0, description="body index (file order, as listed by GET /api/uploads/{id}/bodies)")
+    role: Optional[AsmRole] = Field(None, description="None keeps the proposed role")
+    material_id: Optional[str] = None
+    include: bool = Field(True, description="false = not a part, not in mass (e.g. a duplicate body)")
+    accept_volume: bool = Field(False, description="INVALID bodies only: use the computed volume for mass anyway")
+    process_family: Optional[ProcessFamily] = Field(None, description="free production tag for later manufacturing (DFM) steps")
+    name: Optional[str] = Field(None, max_length=200)
+
+
+class AssemblyConfirmIn(BaseModel):
+    confirmed_by: str = Field(min_length=1, max_length=100)
+    apply_orientation: bool = Field(False, description="apply the proposed axis permutation to aircraft axes (X aft, Y starboard, Z up)")
+    default_material_id: Optional[str] = Field(None, description="material for bodies that do not name one")
+    bodies: list[BodyConfirmIn] = Field(default_factory=list, description="overrides per body; unlisted bodies keep the proposal")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     st = settings or Settings.from_env()
     engine = make_engine(st.database_url)
@@ -132,7 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"part_no": p.part_no, "name": p.name, "part_class": p.part_class, "upload_id": p.upload_id,
                 "material_id": p.material_id, "bbox_mm": p.bbox_mm, "mesh_derived": p.mesh_derived,
                 "volume_cm3": None if p.volume_m3 is None else round(p.volume_m3 * 1e6, 3),
-                "volume_trusted": p.volume_trusted, "mass": d,
+                "volume_trusted": p.volume_trusted, "mass": d, "process_family": getattr(p, "process_family", None),
                 "status": "OK" if d["complete"] else "INCOMPLETE"}
 
     def upload_dict(up: Upload) -> dict:
@@ -356,6 +386,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         up = get_upload(s, uid)
         if up.status not in ("AWAITING_CONFIRMATION", "READY"):
             raise HTTPException(409, f"Upload is {up.status}; it can only be confirmed when AWAITING_CONFIRMATION (or re-confirmed when READY).")
+        if (up.ingest or {}).get("source_kind") == "assembly":
+            raise HTTPException(409, f"ASSEMBLY_UPLOAD: '{up.filename}' is a multi-body assembly; confirm its bodies with "
+                                     f"PUT /api/uploads/{uid}/bodies (roles, materials, process family per body).")
         a = up.ingest["analysis"]
         if a["unit_needs_confirmation"] and not body.accept_unit_scale:
             raise HTTPException(422, "The unit scale was flagged during ingest and needs your explicit confirmation: "
@@ -380,8 +413,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not f.exists():
             get_store().sync_down(f"uploads/{uid}", upload_dir(st.state_dir, uid))
         if up.status != "READY" or not f.exists():
+            pv = upload_dir(st.state_dir, uid) / "preview.glb"            # assembly: body preview (nodes named B001...) before confirmation
+            if up.status == "AWAITING_CONFIRMATION" and pv.exists():
+                return FileResponse(pv, media_type="model/gltf-binary", filename=f"{up.filename}.preview.glb")
             raise HTTPException(409, f"No model yet (status {up.status}).")
         return FileResponse(f, media_type="model/gltf-binary", filename=f"{up.filename}.glb")
+
+    @app.get("/api/uploads/{uid}/bodies")
+    def upload_bodies(uid: int, s=Depends(db)):
+        """Multi-body upload: every body with its proposed role (confidence, reason citing the ING-* rule), volume, area,
+        extents, centroid, status, mirror partner and issues; plus findings, mirror pairs, axes and (after confirmation) mass."""
+        from .assembly_service import bodies_view, is_assembly_upload
+        s.expire_all()
+        up = get_upload(s, uid)
+        if not is_assembly_upload(up):
+            raise HTTPException(404 if up.status not in ("UPLOADED", "INGESTING") else 409,
+                                f"NOT_AN_ASSEMBLY: upload {uid} is {up.status} and has no multi-body record"
+                                + (" yet; poll GET /api/uploads/{id} until AWAITING_CONFIRMATION." if up.status in ("UPLOADED", "INGESTING") else
+                                   " (single-body uploads use /confirm)."))
+        return bodies_view(up, rules.active)
+
+    @app.put("/api/uploads/{uid}/bodies")
+    @app.post("/api/uploads/{uid}/bodies")
+    def confirm_bodies(uid: int, body: AssemblyConfirmIn, s=Depends(db)):
+        """Confirm (or override) the role of each body and assign materials / process family; then parts, mass and GLB are built."""
+        from .assembly_service import bodies_view, build_confirm, is_assembly_upload
+        up = get_upload(s, uid)
+        if not is_assembly_upload(up):
+            raise HTTPException(409, f"NOT_AN_ASSEMBLY: upload {uid} is not a multi-body assembly; use POST /api/uploads/{uid}/confirm.")
+        if up.status not in ("AWAITING_CONFIRMATION", "READY"):
+            raise HTTPException(409, f"Upload is {up.status}; it can only be confirmed when AWAITING_CONFIRMATION (or re-confirmed when READY).")
+        try:
+            up.confirm = build_confirm(up, body, rules.active)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        s.commit()
+        runner.enqueue("publish", up.id)
+        s.expire_all()
+        return bodies_view(get_upload(s, uid), rules.active)
 
     @app.get("/api/uploads/{uid}/original")
     def original(uid: int, s=Depends(db)):
@@ -438,6 +507,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         up = get_upload(s, uid)
         if up.status != "READY":
             raise HTTPException(409, f"Confirm the geometry first (upload is {up.status}).")
+        if (up.ingest or {}).get("source_kind") == "assembly":
+            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts). Design "
+                                     "generation builds one wing, tail or fuselage section at a time: export that section as its own STEP file "
+                                     "and upload it. The assembly stays available for the part list, mass and viewer.")
         if body.method not in ("print", "composite", "foam_plastic"):
             raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic.")
         rs = rules.active
@@ -527,6 +600,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         up = get_upload(s, uid)
         if up.status != "READY":
             raise HTTPException(409, "Confirm the geometry first; the template is drawn from the confirmed wing.")
+        if (up.ingest or {}).get("source_kind") == "assembly":
+            raise HTTPException(422, "ASSEMBLY_NOT_SUPPORTED: the sketch template is drawn from a single confirmed wing, not a multi-body assembly.")
         ensure_upload_files(st.state_dir, up.id)
         stp = upload_dir(st.state_dir, up.id) / "normalized.step"
         mesh = load_cad(stp if stp.exists() else original_path(st.state_dir, up)).mesh
@@ -603,6 +678,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             refresh_package(src, balance_or_http(s, d))
         except HTTPException as e:
             refresh_package(src, None, BalanceError("BALANCE_NOT_RUN", str(e.detail)))
+        from .production_service import write_package_files       # production plan with the stored (or default) assumptions
+        try:
+            pl, stored = production_or_http(s, "design", d, ProductionQuery())
+            write_package_files(src, pl, f"design v{d.number}", stored)
+        except HTTPException as e:
+            write_package_files(src, None, f"design v{d.number}", error={"code": "PRODUCTION_PLAN_NOT_RUN", "message": str(e.detail), "hint": ""})
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
@@ -682,6 +763,113 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if refresh_package(pkg, rep):
             get_store().sync_up(pkg.parent, f"designs/{d.id}")
         return rep
+
+    # ------------------------------------------------------------ DFM / production plan (estimates, rule checks only)
+    class ProductionQuery(BaseModel):
+        volume_per_month: Optional[float] = None
+        volume: Optional[float] = None            # aircraft per year
+        process: Optional[str] = None
+        material: Optional[str] = None
+        pull: Optional[Literal["auto", "x", "y", "z"]] = None
+
+    def stored_assumptions(s, kind: str, tid: int) -> dict | None:
+        from .db import ProductionAssumption
+        a = (s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == tid)
+             .order_by(ProductionAssumption.id.desc()).first())
+        return None if a is None else {**a.data, "by": a.created_by, "at": a.created_at.isoformat()}
+
+    def production_or_http(s, kind: str, obj, q: "ProductionQuery") -> tuple[dict, dict | None]:
+        from dronecad.dfm import DfmError
+        from . import production_service as ps
+        rs = rules.active
+        if obj.status != "READY":
+            raise HTTPException(409, f"PRODUCTION_NOT_READY: {kind} {obj.id} is {obj.status}; the production plan needs its parts and model. "
+                                     "Confirm the upload / wait for the design to be READY.")
+        if rs.dfm is None:
+            raise HTTPException(409, f"DFM_RULES_MISSING: rule set {rs.ruleset_id} has no dfm_processes.yaml. Add config/rules/dfm_processes.yaml "
+                                     "(shipped with DroneCAD) through the rule approval flow.")
+        if q.volume is not None and q.volume_per_month is not None:
+            raise HTTPException(422, "BAD_VOLUME: give either volume (aircraft per year) or volume_per_month, not both.")
+        stored = stored_assumptions(s, kind, obj.id)
+        st_ = stored or {}
+        vpm = q.volume_per_month if q.volume_per_month is not None else (q.volume / 12 if q.volume is not None else
+                                                                       st_.get("volume_per_month") or rs.dfm.plant.default_volumes_per_month_count[0])
+        pull = q.pull or st_.get("pull") or "auto"
+        prefer = q.process if q.process is not None else st_.get("process")
+        material = q.material if q.material is not None else st_.get("material")
+        cache = st.state_dir / "dfm_cache"
+        try:
+            if kind == "upload":
+                ensure_upload_files(st.state_dir, obj.id)
+                parts = ps.upload_parts(obj, upload_dir(st.state_dir, obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
+            else:
+                parts = ps.design_parts(obj, s.get(Upload, obj.upload_id), design_dir(obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
+            plan = ps.plan_for(parts, rs, volume_per_month=vpm, prefer=prefer or None, material=material or None, assumptions=stored)
+        except DfmError as e:
+            raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
+        plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
+        if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:
+            plan.setdefault("notes", []).append(f"The design was generated with rule set {obj.ruleset_id}; the production plan uses the active "
+                                                f"rule set {rs.ruleset_id}.")
+        return plan, stored
+
+    def _production_get(s, kind, obj, q, fmt):
+        from fastapi.responses import Response
+        from dronecad.dfm.report import plan_csv, plan_markdown
+        plan, stored = production_or_http(s, kind, obj, q)
+        if fmt == "json":
+            return plan
+        title = f"{kind} {obj.id}" + (f" ({obj.filename})" if kind == "upload" else f" (v{obj.number})")
+        if fmt == "md":
+            return Response(plan_markdown(plan, title, stored), media_type="text/markdown",
+                            headers={"Content-Disposition": f'attachment; filename="production_plan-{kind}-{obj.id}.md"'})
+        return Response(plan_csv(plan), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="production_plan-{kind}-{obj.id}.csv"'})
+
+    def _save_assumptions(s, kind, obj, body: ProductionAssumptionsIn):
+        from .db import ProductionAssumption
+        rs = rules.active
+        if rs.dfm is not None and body.process and body.process not in {p.id for p in rs.dfm.processes}:
+            raise HTTPException(422, f"UNKNOWN_PROCESS: '{body.process}' is not in dfm_processes.yaml. Use one of: "
+                                     f"{', '.join(p.id for p in rs.dfm.processes)}.")
+        if body.material:
+            try:
+                rs.material(body.material)
+            except StopIteration:
+                raise HTTPException(422, f"UNKNOWN_MATERIAL: '{body.material}' is not in materials.yaml.")
+        data = body.model_dump(exclude={"updated_by"})
+        s.add(ProductionAssumption(target_kind=kind, target_id=obj.id, data=data, created_by=body.updated_by.strip()))
+        s.commit()
+        hist = [{"by": a.created_by, "at": a.created_at.isoformat(), **a.data} for a in
+                s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == obj.id)
+                .order_by(ProductionAssumption.id.desc()).limit(20)]
+        return {"current": hist[0], "history": hist}
+
+    @app.get("/api/uploads/{uid}/production")
+    def upload_production(uid: int, volume_per_month: Optional[float] = None, volume: Optional[float] = None, process: Optional[str] = None,
+                          material: Optional[str] = None, pull: Optional[Literal["auto", "x", "y", "z"]] = None,
+                          format: Literal["json", "md", "csv"] = "json", s=Depends(db)):
+        """DFM findings, process comparison, cost-estimate ranges, break-even and the assembly production plan for a confirmed upload.
+        Query values override the stored assumptions. Rule checks and estimates only."""
+        s.expire_all()
+        return _production_get(s, "upload", get_upload(s, uid), ProductionQuery(volume_per_month=volume_per_month, volume=volume,
+                               process=process, material=material, pull=pull), format)
+
+    @app.get("/api/designs/{did}/production")
+    def design_production(did: int, volume_per_month: Optional[float] = None, volume: Optional[float] = None, process: Optional[str] = None,
+                          material: Optional[str] = None, pull: Optional[Literal["auto", "x", "y", "z"]] = None,
+                          format: Literal["json", "md", "csv"] = "json", s=Depends(db)):
+        s.expire_all()
+        return _production_get(s, "design", get_design(s, did), ProductionQuery(volume_per_month=volume_per_month, volume=volume,
+                               process=process, material=material, pull=pull), format)
+
+    @app.post("/api/uploads/{uid}/production/assumptions", status_code=201)
+    def upload_production_assumptions(uid: int, body: ProductionAssumptionsIn, s=Depends(db)):
+        """Store the chosen volume / process / material / pull axis with who and when (append-only history)."""
+        return _save_assumptions(s, "upload", get_upload(s, uid), body)
+
+    @app.post("/api/designs/{did}/production/assumptions", status_code=201)
+    def design_production_assumptions(did: int, body: ProductionAssumptionsIn, s=Depends(db)):
+        return _save_assumptions(s, "design", get_design(s, did), body)
 
     @app.get("/api/projects/{pid}/mass")
     def mass(pid: int, s=Depends(db)):

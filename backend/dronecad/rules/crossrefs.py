@@ -225,3 +225,37 @@ def run_ingest_crossrefs(ing, checks: ChecksFile | None) -> list[ValidationIssue
                                            f"min_size.min_extent_mm ({ing.min_size.min_extent_mm:g})", source="crossref",
                                    severity="ERROR", rule_id=ing.hardware.rule_id))
     return out
+
+
+def run_dfm_crossrefs(dfm, m: MaterialsFile | None) -> list[ValidationIssue]:
+    """dfm_processes.yaml: unique process ids, every material exists in materials.yaml, every process material has a price,
+    no duplicate price entries, process-specific prices name a defined process."""
+    out: list[ValidationIssue] = []
+    if dfm is None:
+        return out
+    F = "dfm_processes.yaml"
+
+    def err(path: str, msg: str, rule_id: str | None = None, sev: str = "ERROR"):
+        out.append(ValidationIssue(file=F, path=path, message=msg, source="crossref", severity=sev, rule_id=rule_id))
+
+    ids = [p.id for p in dfm.processes]
+    for k, v in Counter(ids).items():
+        if v > 1:
+            err("processes", f"process id '{k}' is defined {v} times")
+    mat_ids = {x.id for x in m.materials} if m else None
+    for i, pr in enumerate(dfm.material_prices):
+        if mat_ids is not None and pr.material not in mat_ids:
+            err(f"material_prices[{i}].material", f"material '{pr.material}' is not defined in materials.yaml", pr.rule_id)
+        if pr.process is not None and pr.process not in ids:
+            err(f"material_prices[{i}].process", f"process '{pr.process}' is not defined in processes of this file", pr.rule_id)
+    for k, v in Counter((x.material, x.process) for x in dfm.material_prices).items():
+        if v > 1:
+            err("material_prices", f"material '{k[0]}'{' for process ' + repr(k[1]) if k[1] else ''} has {v} prices; expected one")
+    for i, p in enumerate(dfm.processes):
+        for j, mid in enumerate(p.materials):
+            if mat_ids is not None and mid not in mat_ids:
+                err(f"processes[{i}].materials[{j}]", f"material '{mid}' is not defined in materials.yaml", p.rule_id)
+            elif dfm.price(mid, p.id) is None:
+                err(f"processes[{i}].materials[{j}]", f"material '{mid}' has no entry in material_prices (needed for the cost "
+                    f"estimate of process '{p.id}')", p.rule_id)
+    return out

@@ -1,0 +1,82 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/roles.schema.json
+title: roles.yaml
+description: >-
+  Roles and the permission matrix the server enforces on every endpoint, the release sign-off policy (separation of
+  duties, blocking checks, waivers) and login security limits. Optional file: when it is absent the server uses the
+  built-in defaults (identical to the shipped file) and validation reports a warning.
+type: object
+additionalProperties: false
+required: [meta, permissions, roles, release_policy, login_security]
+$defs:
+  permission:
+    description: A permission the server knows how to enforce.
+    enum: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export]
+  blocker:
+    description: A release blocker an approver may waive with a documented reason.
+    enum: [fail_findings, stale_rules, placeholder_rules]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  permissions:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [id, description]
+      properties:
+        id: {$ref: '#/$defs/permission'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+  roles:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, id, description, permissions]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        permissions:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/$defs/permission'}
+  release_policy:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, required_reviews_count, required_approvals_count, author_may_review,
+               author_may_approve, submitter_may_approve, block_on_fail_findings, block_on_stale_rules,
+               block_on_placeholder_rules, waivable_blockers, min_comment_length_count, min_waiver_reason_length_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      required_reviews_count: {description: Distinct reviewers who must approve the review round., type: integer, minimum: 0, maximum: 10}
+      required_approvals_count: {description: Distinct release approvals needed before release., type: integer, minimum: 1, maximum: 10}
+      author_may_review: {type: boolean}
+      author_may_approve: {description: Whether the author (created_by) of the design version may give a release approval., type: boolean}
+      submitter_may_approve: {description: Whether the person who submitted the version for review may approve its release., type: boolean}
+      block_on_fail_findings: {type: boolean}
+      block_on_stale_rules: {type: boolean}
+      block_on_placeholder_rules: {type: boolean}
+      waivable_blockers:
+        type: array
+        uniqueItems: true
+        items: {$ref: '#/$defs/blocker'}
+      min_comment_length_count: {description: Minimum characters in a review comment., type: integer, minimum: 1, maximum: 2000}
+      min_waiver_reason_length_count: {description: Minimum characters in a waiver reason., type: integer, minimum: 1, maximum: 2000}
+  login_security:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_password_length_count, session_ttl_h, max_failed_logins_count, lockout_s, max_lockout_s]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_password_length_count: {type: integer, minimum: 8, maximum: 256}
+      session_ttl_h: {description: Lifetime of a login session (signed token)., type: number, exclusiveMinimum: 0, maximum: 720}
+      max_failed_logins_count: {description: Failed logins in a row before the account is locked., type: integer, minimum: 1, maximum: 100}
+      lockout_s: {description: First lockout; doubles with every further failure., type: number, minimum: 1, maximum: 86400}
+      max_lockout_s: {type: number, minimum: 1, maximum: 604800}

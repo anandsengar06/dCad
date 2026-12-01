@@ -42,6 +42,8 @@ class RuleSet:
     warnings: tuple[Any, ...] = ()
     balance: BalanceFile | None = None       # optional file; None = the balance (CG) check cannot run with this set
     ingest_classification: Any = None        # optional IngestClassificationFile; None = assembly import uses built-in defaults
+    dfm: Any = None                          # optional DfmProcessesFile (dfm_processes.yaml); None = no production plan
+    roles: Any = None                        # optional RolesFile (roles.yaml); None = built-in default roles/release policy
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

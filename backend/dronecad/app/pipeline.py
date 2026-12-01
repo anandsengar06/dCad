@@ -55,7 +55,14 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
         s.commit()
         try:
             ensure_upload_files(state_dir, upload_id)
-            L = load_cad(original_path(state_dir, up))
+            L = load_cad(original_path(state_dir, up), rs=rules_getter(), allow_assembly=True)
+            if L.source_kind == "assembly":          # multi-body file: per-body record, roles proposed, nothing applied yet
+                from .assembly_service import ingest_record
+                up.ingest = ingest_record(L, up, upload_dir(state_dir, upload_id))
+                push_upload_files(state_dir, upload_id)
+                up.status = "AWAITING_CONFIRMATION"
+                s.commit()
+                return
             a = analyse(L.mesh, None if up.part_hint == "auto" else up.part_hint)
             up.ingest = {
                 "source_kind": L.source_kind, "mesh_derived": L.mesh_derived, "volume_trusted": L.volume_trusted,
@@ -93,6 +100,14 @@ def publish_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
         try:
             ensure_upload_files(state_dir, upload_id)
             c = up.confirm
+            if (up.ingest or {}).get("source_kind") == "assembly":
+                from .assembly_service import publish
+                publish(s, state_dir, up, rs, Part)
+                up.ruleset_id = rs.ruleset_id
+                push_upload_files(state_dir, upload_id)
+                up.status = "READY"
+                s.commit()
+                return
             L = load_cad(original_path(state_dir, up))
             a = analyse(L.mesh, c["part_class"], unit_scale=c["unit_scale"])
             if c.get("apply_orientation", True):
@@ -195,6 +210,10 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             up = s.get(Upload, d.upload_id)
             if up.status != "READY" or not up.parts:
                 raise GenerationError("UPLOAD_NOT_CONFIRMED", "The source geometry is not confirmed yet.", "Confirm the geometry first.")
+            if (up.ingest or {}).get("source_kind") == "assembly":
+                raise GenerationError("ASSEMBLY_NOT_SUPPORTED", f"'{up.filename}' is a multi-body assembly ({len(up.parts)} parts); design "
+                                      "generation builds one wing, tail or fuselage section at a time.",
+                                      "Export the lifting surface or fuselage you want to build as its own STEP file and upload it.")
             if len(up.parts) != 1:
                 raise GenerationError("ASSEMBLY_NOT_SUPPORTED", f"The upload has {len(up.parts)} solids; design generation needs one wing/tail solid.", "Upload one lifting surface per file.")
             src = up.parts[0]

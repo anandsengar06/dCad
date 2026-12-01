@@ -20,6 +20,8 @@ KIND_BY_FILE = {
     "airworthiness_checks.yaml": "airworthiness_checks",
     "balance.yaml": "balance",          # optional: without it the balance (CG) check cannot run; validation warns
     "ingest_classification.yaml": "ingest_classification",   # optional: assembly import thresholds (built-in defaults without it)
+    "dfm_processes.yaml": "dfm_processes",   # optional: DFM / production plan (cannot run without it; validation warns)
+    "roles.yaml": "roles",              # optional: roles/permissions/release policy (built-in defaults without it)
 }
 COMPONENT_KIND = "component"
 

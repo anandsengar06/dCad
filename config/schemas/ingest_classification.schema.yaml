@@ -8,11 +8,8 @@ description: >-
 type: object
 additionalProperties: false
 required: [meta, detection, viewer_mesh, orientation_repair, invalid_body, open_surface, min_size, duplicate, mirror, axes,
-           interference, hardware, tube, slab, skin, complex, block]
+           interference, hardware, tube, slab, core, skin, complex, block]
 $defs:
-  base:
-    type: object
-    required: [rule_id, version, description]
   ratio:
     type: number
     exclusiveMinimum: 0
@@ -141,16 +138,26 @@ properties:
       description: {$ref: 'common.schema.json#/$defs/description'}
       max_thickness_to_width_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
       min_solidity_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+  core:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_thickness_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
   skin:
     type: object
     additionalProperties: false
-    required: [rule_id, version, description, max_wall_mm, min_depth_to_wall_ratio]
+    required: [rule_id, version, description, max_wall_mm, min_depth_to_wall_ratio, min_length_mm]
     properties:
       rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
       description: {$ref: 'common.schema.json#/$defs/description'}
       max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       min_depth_to_wall_ratio: {$ref: '#/$defs/ratio'}
+      min_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
   complex:
     type: object
     additionalProperties: false

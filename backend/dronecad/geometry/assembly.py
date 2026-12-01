@@ -29,8 +29,8 @@ import trimesh
 
 from .errors import IngestError
 
-ROLES = ("skin", "rib_plate", "spar_tube", "hardware", "block", "complex", "unknown")
-ROLE_LABEL = {"skin": "Skin / shell", "rib_plate": "Rib / plate", "spar_tube": "Spar / tube", "hardware": "Rod / pin / hardware",
+ROLES = ("skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown")
+ROLE_LABEL = {"skin": "Skin / shell", "rib_plate": "Rib / plate", "core": "Core / solid panel", "spar_tube": "Spar / tube", "hardware": "Rod / pin / hardware",
               "block": "Block / former / bulkhead", "complex": "Complex (motor / electronics-like)", "unknown": "Unknown"}
 PROCESS_FAMILIES = ("foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut")
 AXES = "XYZ"
@@ -49,12 +49,13 @@ def _defaults():
         min_size=R("ING-SIZE-001", min_extent_mm=1.0),
         duplicate=R("ING-DUP-001", max_volume_diff_pct=0.1, max_centroid_distance_mm=0.5),
         mirror=R("ING-MIR-001", max_volume_diff_pct=0.5, position_tolerance_mm=1.0, extent_tolerance_mm=1.0, inertia_tolerance_pct=2.0),
-        interference=R("ING-INT-001", max_pairs_count=60, max_pair_face_count=400, max_total_time_s=60),
+        interference=R("ING-INT-001", max_pairs_count=25, max_pair_face_count=400, max_total_time_s=30),
         hardware=R("ING-CLS-HW", max_length_mm=60, max_width_mm=15),
-        tube=R("ING-CLS-TUBE", min_length_to_width_ratio=6, max_cross_section_aspect_ratio=1.3, min_cylindrical_area_pct=50),
+        tube=R("ING-CLS-TUBE", min_length_to_width_ratio=6, max_cross_section_aspect_ratio=1.5, min_cylindrical_area_pct=50),
         slab=R("ING-CLS-SLAB", max_thickness_to_width_ratio=0.25, min_solidity_ratio=0.5),
-        skin=R("ING-CLS-SKIN", max_wall_mm=3.0, min_depth_to_wall_ratio=5),
-        complex=R("ING-CLS-CPLX", min_face_count=200),
+        core=R("ING-CLS-CORE", min_thickness_mm=12),
+        skin=R("ING-CLS-SKIN", max_wall_mm=3.0, min_depth_to_wall_ratio=5, min_length_mm=150),
+        complex=R("ING-CLS-CPLX", min_face_count=100),
         block=R("ING-CLS-BLK", min_fill_ratio=0.3),
         from_rules=False)
 
@@ -87,6 +88,7 @@ class RawBody:
     source_type: str              # SOLID | SHELL | FACE
     name: str | None
     color: list | None
+    product: str | None = None      # name of the product/part the body belongs to (not a body name when it holds many bodies)
 
 
 def _iter(shape, kind, avoid=None):
@@ -195,10 +197,10 @@ def read_with_names(path: Path, ext: str):
         bodies = explode_bodies(shp)
         for k, (b, kind) in enumerate(bodies):
             nm = next((n for s, n in sub_names if s.IsSame(b)), None)
-            if nm is None and name:
-                nm = name if len(bodies) == 1 else f"{name} #{k + 1}"
+            if nm is None and name and len(bodies) == 1:
+                nm = name                          # a single-body product: its name is the body's name
             col = _shape_color(ct, b) or _shape_color(ct, shp, lab)
-            raw.append(RawBody(b.Moved(loc) if not loc.IsIdentity() else b, kind, nm, col))
+            raw.append(RawBody(b.Moved(loc) if not loc.IsIdentity() else b, kind, nm, col, name))
 
     for i in range(1, free.Length() + 1):
         if root_name is None:
@@ -358,6 +360,7 @@ class Body:
     name_source: str
     color: list | None
     source_type: str
+    product: str | None = None
     kind: str = "solid"                       # solid | surface
     status: str = "OK"                        # OK | REPAIRED | OPEN_SURFACE | INVALID
     n_faces: int = 0
@@ -384,7 +387,7 @@ class Body:
     mesh: trimesh.Trimesh | None = None
 
     def to_dict(self) -> dict:
-        return {"index": self.index, "label": self.label, "name": self.name, "name_source": self.name_source, "color": self.color,
+        return {"index": self.index, "label": self.label, "name": self.name, "name_source": self.name_source, "product": self.product, "color": self.color,
                 "source_type": self.source_type, "kind": self.kind, "status": self.status, "n_faces": self.n_faces,
                 "volume_mm3": _r(self.volume_mm3, 1), "volume_cm3": None if self.volume_mm3 is None else _r(self.volume_mm3 / 1000, 3),
                 "area_mm2": _r(self.area_mm2, 1), "bbox_mm": _r(self.bbox_mm, 2), "extents_mm": _r(self.extents_mm, 2),
@@ -407,7 +410,7 @@ def analyse_body(i: int, rb: RawBody, T) -> Body:
     from OCP.TopAbs import TopAbs_FACE
     from OCP.TopoDS import TopoDS
     label = f"B{i + 1:03d}"
-    b = Body(i, label, rb.name or label, "file" if rb.name else "generated", rb.color, rb.source_type)
+    b = Body(i, label, rb.name or label, "file" if rb.name else "generated", rb.color, rb.source_type, product=rb.product)
     shape = rb.shape
     b.n_faces = _count(shape, TopAbs_FACE)
     bb = _bbox(shape)
@@ -452,15 +455,15 @@ def analyse_body(i: int, rb: RawBody, T) -> Body:
         fix = ShapeFix_Solid(solid)
         fix.Perform()
         fixed = fix.Shape()
-        vs = _props(solid, True).Mass()
-        vf = _props(fixed, True).Mass()
-        if not fixed.IsSame(solid) and abs(vf - vs) <= 1e-9 * max(abs(vs), 1.0) and vf > 0:
-            solid = fixed                          # ShapeFix only rebuilt topology (e.g. re-oriented into a valid solid)
-        elif not fixed.IsSame(solid) and vf > 0 and abs(vf - vs) > 1e-9 * max(abs(vs), 1.0):
-            # never take a geometry-changing fix silently: keep the unfixed solid and say so
-            b.issues.append(_issue("SHAPEFIX_REJECTED", "INFO", f"ShapeFix_Solid would change the volume of {label} by "
-                                   f"{100 * (vf - vs) / max(abs(vs), 1e-9):.3f}%; the original orientation-fixed solid is kept.",
-                                   "No action needed unless the body is reported INVALID.", T.invalid_body))
+        if not fixed.IsSame(solid):                # only then is a second (expensive) volume integration needed
+            vs, vf = abs(v0), _props(fixed, True).Mass()
+            if vf > 0 and abs(vf - vs) <= 1e-6 * max(vs, 1.0):
+                solid = fixed                      # ShapeFix only rebuilt topology (e.g. re-oriented into a valid solid)
+            else:
+                # never take a geometry-changing fix silently: keep the unfixed solid and say so
+                b.issues.append(_issue("SHAPEFIX_REJECTED", "INFO", f"ShapeFix_Solid would change the volume of {label} from "
+                                       f"{vs / 1000:.3f} to {vf / 1000:.3f} cm3; the orientation-fixed solid is kept unchanged.",
+                                       "No action needed unless the body is reported INVALID.", T.invalid_body))
         b.changes.append({"code": "SHELL_TO_SOLID", "rule_id": T.orientation_repair.rule_id,
                           "detail": "closed shell made into a solid (BRepBuilderAPI_MakeSolid + ShapeFix_Solid), no shape change",
                           "volume_delta_pct": 0.0, "requires_confirmation": False})
@@ -519,6 +522,44 @@ def box_dims(b: Body) -> None:
 
 
 # ------------------------------------------------------------------ classification (proposal only)
+def _ray_hits(mesh: trimesh.Trimesh, origin: np.ndarray, direction: np.ndarray) -> np.ndarray:
+    """Distances along a ray to every triangle it crosses (vectorised Moller-Trumbore; no spatial index needed)."""
+    if mesh is None or not len(mesh.faces):
+        return np.zeros(0)
+    tri = mesh.triangles
+    e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    p = np.cross(direction, e2)
+    det = np.einsum("ij,ij->i", e1, p)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    s = origin - tri[:, 0]
+    u = np.einsum("ij,ij->i", s, p) * inv
+    q = np.cross(s, e1)
+    v = (q @ direction) * inv
+    d = np.einsum("ij,ij->i", e2, q) * inv
+    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (d > 1e-9)
+    return np.sort(d[hit])
+
+
+def _cavity(b: Body, wall: float) -> bool | None:
+    """True when the middle of the body's box is EMPTY and walled on both sides along the thin axis (a skin around a
+    cavity), False when it is in material or open on a side (a plate web, a ring former). None when undecidable."""
+    if b.mesh is None or not len(b.mesh.faces) or b.inertia is None:
+        return None
+    centre = (np.array(b.bbox_mm[:3]) + np.array(b.bbox_mm[3:])) / 2
+    ext = np.array(b.extents_mm)
+    thin = np.zeros(3)
+    thin[int(np.argmin(ext))] = 1.0
+    votes = []
+    for off in (0.0, 0.17, -0.17):                       # three parallel rays (robust to a hole exactly in the middle)
+        o = centre.copy()
+        long_ax = int(np.argmax(ext))
+        o[long_ax] += off * ext[long_ax]
+        up, dn = _ray_hits(b.mesh, o, thin), _ray_hits(b.mesh, o, -thin)
+        votes.append(bool(len(up) and len(dn) and up[0] > 0.75 * wall and dn[0] > 0.75 * wall and len(up) % 2 == 0 and len(dn) % 2 == 0))
+    return sum(votes) >= 2
+
+
 def classify(b: Body, T) -> dict:
     d1, d2, d3 = (max(x, 1e-9) for x in b.box_dims_mm)
     feats = {"dims_mm": _r([d1, d2, d3], 2), "faces": b.n_faces}
@@ -537,7 +578,7 @@ def classify(b: Body, T) -> dict:
     wall = 2 * V / A                                # exact for a thin slab/skin of uniform thickness
     fill = V / (d1 * d2 * d3)
     feats.update({"wall_mm": _r(wall, 3), "fill_ratio": _r(fill, 3)})
-    hw, tb, sl, sk, cx, bk = T.hardware, T.tube, T.slab, T.skin, T.complex, T.block
+    hw, tb, sl, co, sk, cx, bk = T.hardware, T.tube, T.slab, T.core, T.skin, T.complex, T.block
     if d1 <= hw.max_length_mm and d2 <= hw.max_width_mm:
         conf = 0.85 if d1 <= 0.7 * hw.max_length_mm else 0.65
         return out("hardware", conf, f"small body {d1:.1f} x {d2:.1f} x {d3:.1f} mm (length <= {hw.max_length_mm:g} mm, "
@@ -550,25 +591,35 @@ def classify(b: Body, T) -> dict:
     solidity = wall / d3
     feats["solidity_ratio"] = _r(solidity, 3)
     if flat and solidity >= sl.min_solidity_ratio:
+        if d3 >= co.min_thickness_mm:
+            return out("core", 0.75, f"flat solid {d1:.0f} x {d2:.0f} x {d3:.1f} mm, solid through the thickness (solidity "
+                       f"{solidity:.2f} >= {sl.min_solidity_ratio:g}) and {d3:.1f} mm >= {co.min_thickness_mm:g} mm thick: "
+                       "core / solid panel (e.g. foam wing or tail core)", co)
         conf = 0.9 if d3 / d2 <= sl.max_thickness_to_width_ratio / 2 else 0.7
         return out("rib_plate", conf, f"flat slab {d1:.0f} x {d2:.0f} x {d3:.1f} mm: thickness/width {d3 / d2:.3f} <= "
                    f"{sl.max_thickness_to_width_ratio:g} and solid through the thickness (2V/A = {wall:.2f} mm, solidity "
-                   f"{solidity:.2f} >= {sl.min_solidity_ratio:g})", sl)
-    if wall <= sk.max_wall_mm and d3 / wall >= sk.min_depth_to_wall_ratio:
-        many = b.n_faces >= cx.min_face_count
-        conf = 0.5 if many else (0.85 if wall <= sk.max_wall_mm / 2 else 0.65)
-        return out("skin", conf, f"thin wall: effective thickness 2V/A = {wall:.2f} mm <= {sk.max_wall_mm:g} mm around an "
-                   f"envelope {d1:.0f} x {d2:.0f} x {d3:.0f} mm (depth/wall {d3 / wall:.0f} >= {sk.min_depth_to_wall_ratio:g})"
-                   + (f"; {b.n_faces} faces, could also be a flanged/pocketed part" if many else ""), sk)
+                   f"{solidity:.2f} >= {sl.min_solidity_ratio:g}), thinner than {co.min_thickness_mm:g} mm", sl)
+    thin = wall <= sk.max_wall_mm and d3 / wall >= sk.min_depth_to_wall_ratio
+    cav = _cavity(b, wall) if thin else None
+    feats["cavity"] = cav
+    if thin and cav and d1 >= sk.min_length_mm:
+        conf = 0.85 if b.n_faces < cx.min_face_count else 0.6
+        return out("skin", conf, f"thin wall: effective thickness 2V/A = {wall:.2f} mm <= {sk.max_wall_mm:g} mm around an empty "
+                   f"cavity, envelope {d1:.0f} x {d2:.0f} x {d3:.0f} mm (depth/wall {d3 / wall:.0f} >= {sk.min_depth_to_wall_ratio:g}, "
+                   f"length >= {sk.min_length_mm:g} mm)", sk)
     if b.n_faces >= cx.min_face_count:
         return out("complex", 0.6, f"{b.n_faces} faces (>= {cx.min_face_count}) and no simple shape matched: many small "
-                   "features, motor/electronics/hardware-like", cx)
+                   "features, motor/electronics/bracket-like", cx)
     if flat:
-        return out("rib_plate", 0.5, f"flat envelope {d1:.0f} x {d2:.0f} x {d3:.1f} mm (thickness/width {d3 / d2:.3f}) but "
-                   f"not solid through the thickness (solidity {solidity:.2f} < {sl.min_solidity_ratio:g}): pocketed or flanged plate?", sl)
+        return out("rib_plate", 0.55, f"flat envelope {d1:.0f} x {d2:.0f} x {d3:.1f} mm (thickness/width {d3 / d2:.3f} <= "
+                   f"{sl.max_thickness_to_width_ratio:g}) but not solid through the thickness (solidity {solidity:.2f}): pocketed or "
+                   "flanged rib, plate, former or bulkhead", sl)
     if fill >= bk.min_fill_ratio:
         return out("block", 0.6 if fill >= 0.5 else 0.5, f"compact body {d1:.0f} x {d2:.0f} x {d3:.0f} mm filling "
                    f"{100 * fill:.0f}% of its box (>= {100 * bk.min_fill_ratio:.0f}%)", bk)
+    if thin:
+        return out("skin", 0.4, f"thin wall (2V/A = {wall:.2f} mm) but no clear enclosed cavity or shorter than "
+                   f"{sk.min_length_mm:g} mm: a small shell, cover or bracket?", sk)
     return out("unknown", 0.2, f"no rule matched (box {d1:.0f} x {d2:.0f} x {d3:.0f} mm, wall {wall:.2f} mm, fill {fill:.2f})", bk)
 
 
@@ -630,7 +681,10 @@ def find_mirror_pairs(bodies: list[Body], T) -> list[dict]:
                     continue
                 err = np.max(np.abs(ca[others] - cc[others])) + abs((_size(c) - sa) / sa)
                 scored.append((round(float(err), 6), a.index, c.index, ax, float((ca[ax] + cc[ax]) / 2), float(err_m)))
-    scored.sort()
+    # prefer the plane most candidates agree on (an aircraft's centre plane), then the best match
+    votes = [sum(1 for s in scored if s[3] == a) for a in range(3)]
+    dom = max(range(3), key=lambda a: (votes[a], -a))
+    scored.sort(key=lambda s: (s[3] != dom, s))
     used, pairs = set(), []
     for err, i, j, ax, plane, err_m in scored:
         if i in used or j in used:
@@ -698,7 +752,11 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
             A, B = a.bbox_mm, c.bbox_mm
             if A[3] < B[0] or B[3] < A[0] or A[4] < B[1] or B[4] < A[1] or A[5] < B[2] or B[5] < A[2]:
                 continue
-            pairs.append((a, c))
+            ov = np.prod([max(0.0, min(A[k + 3], B[k + 3]) - max(A[k], B[k])) for k in range(3)])
+            small = min(np.prod(a.extents_mm), np.prod(c.extents_mm))
+            pairs.append((-round(float(ov / small) if small > 0 else 0.0, 6), a.n_faces + c.n_faces, a.index, c.index, a, c))
+    # deterministic order: pairs whose boxes overlap most (likely real interpenetration) first, then cheapest
+    pairs = [(a, c) for *_, a, c in sorted(pairs, key=lambda p: p[:4])]
     out, checked, skipped_faces, t0, timed_out = [], 0, 0, time.monotonic(), False
     for a, c in pairs:
         if checked >= C.max_pairs_count:

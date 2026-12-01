@@ -60,6 +60,9 @@ class Part(Base):
     bbox_mm: Mapped[list | None] = mapped_column(JSON, nullable=True)
     volume_trusted: Mapped[bool] = mapped_column(Boolean, default=True)
     mesh_derived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # free production tag set on the assembly confirm page (foam_moulded | injection_moulded | composite | purchased | plate_cut);
+    # read by later manufacturing (DFM) steps, decides nothing here
+    process_family: Mapped[str | None] = mapped_column(String(30), nullable=True)
     upload: Mapped[Upload] = relationship(back_populates="parts")
 
 
@@ -107,6 +110,19 @@ class DesignPart(Base):
     orientation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
+
+class ProductionAssumption(Base):
+    """Production-plan assumptions chosen by a user (volume, preferred process, material, pull axis) for an upload or a design.
+    Append-only: the newest row for a target is the current one; older rows are the history (who / when)."""
+    __tablename__ = "production_assumptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_kind: Mapped[str] = mapped_column(String(10), index=True)        # upload | design
+    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 def make_engine(url: str):
     kw = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
     return create_engine(url, **kw)
@@ -123,6 +139,11 @@ def _migrate(engine) -> None:
         for name, ddl in adds.items():
             if name not in cols:
                 c.execute(text(f"ALTER TABLE projects ADD COLUMN {name} {ddl}"))
+    if inspect(engine).has_table("parts"):
+        pcols = {c["name"] for c in inspect(engine).get_columns("parts")}
+        with engine.begin() as c:
+            if "process_family" not in pcols:
+                c.execute(text("ALTER TABLE parts ADD COLUMN process_family VARCHAR(30)"))
 
 
 def make_sessionmaker(engine):

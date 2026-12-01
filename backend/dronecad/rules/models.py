@@ -513,9 +513,14 @@ class IngSlab(Rule):
     min_solidity_ratio: Annotated[float, Field(gt=0, le=1)]
 
 
+class IngCore(Rule):
+    min_thickness_mm: PosMm
+
+
 class IngSkin(Rule):
     max_wall_mm: PosMm
     min_depth_to_wall_ratio: PosRatio
+    min_length_mm: PosMm
 
 
 class IngComplex(Rule):
@@ -541,6 +546,7 @@ class IngestClassificationFile(Strict):
     hardware: IngHardware
     tube: IngTube
     slab: IngSlab
+    core: IngCore
     skin: IngSkin
     complex: IngComplex
     block: IngBlock
@@ -651,3 +657,123 @@ class Component(Rule):
 class ComponentFile(Strict):
     meta: Meta
     component: Component
+
+
+# ---------------------------------------------------------------- DFM / production planning (dfm_processes.yaml, optional)
+DfmFamily = Literal["additive", "moulding", "foam_moulding", "composite", "cutting", "purchased", "forming"]
+Money = Annotated[float, Field(ge=0, le=100_000_000)]
+Seconds = Annotated[float, Field(ge=0, le=10_000_000)]
+
+
+class DfmPlant(Rule):
+    """DFM-PLANT-001: plant availability, labour rate, tooling amortisation, default aircraft-per-month scenarios."""
+    shifts_per_day_count: Annotated[int, Field(ge=1, le=3)]
+    hours_per_shift_h: Annotated[float, Field(gt=0, le=12)]
+    working_days_per_month_count: Annotated[int, Field(ge=1, le=31)]
+    oee_pct: Annotated[float, Field(gt=0, le=100)]
+    labour_rate_eur_per_h: Money
+    tooling_amortisation_months_count: Annotated[int, Field(ge=1, le=240)]
+    max_loading_pct: Annotated[float, Field(gt=0, le=100)]
+    default_volumes_per_month_count: Annotated[list[Annotated[int, Field(ge=1, le=1_000_000)]], Field(min_length=1, max_length=6)]
+
+    @property
+    def machine_hours_per_month(self) -> float:
+        return self.shifts_per_day_count * self.hours_per_shift_h * self.working_days_per_month_count * self.oee_pct / 100.0
+
+    @property
+    def line_hours_per_month(self) -> float:
+        return self.shifts_per_day_count * self.hours_per_shift_h * self.working_days_per_month_count
+
+
+class DfmAssembly(Rule):
+    """DFM-ASM-001: assembly labour model (placeholder minutes per joint/part), cure time in fixture, line balance."""
+    bonded_joint_labour_s: Seconds
+    fastened_joint_labour_s: Seconds
+    part_handling_labour_s: Seconds
+    end_of_line_test_s: Seconds
+    bond_cure_s: Seconds
+    line_balance_pct: Annotated[float, Field(gt=0, le=100)]
+    hardware_max_dimension_mm: PosMm
+    contact_gap_mm: NonNegMm
+
+
+class DfmMaterialPrice(Rule):
+    material: Ident
+    process: Optional[Ident] = None
+    price_eur_per_kg: Money
+
+
+class DfmProcess(Rule):
+    id: Ident
+    family: DfmFamily
+    intended_use: Literal["prototype_bridge", "production", "low_volume", "purchased"]
+    machine: Annotated[str, Field(min_length=1, max_length=200)]
+    materials: Annotated[list[Ident], Field(min_length=1)]
+    shape_requirement: Literal["any", "flat_plate", "tube", "uniform_thickness"]
+    min_wall_mm: PosMm
+    max_wall_mm: PosMm
+    min_draft_deg: Annotated[float, Field(ge=0, le=30)]
+    min_inside_radius_mm: NonNegMm
+    max_rib_to_wall_ratio: Annotated[float, Field(gt=0, le=5)]
+    max_wall_variation_ratio: Annotated[float, Field(ge=1, le=1000)]
+    max_length_to_wall_ratio: Optional[Annotated[float, Field(gt=0, le=100000)]] = None
+    max_envelope_mm: Vec3
+    achievable_tolerance_mm: PosMm
+    undercut_handling: Literal["not_applicable", "slides", "split_mould", "not_possible"]
+    undercut_tooling_adder_eur: Money
+    tooling_cost_min_eur: Money
+    tooling_cost_max_eur: Money
+    tooling_lead_time_weeks: Annotated[float, Field(ge=0, le=520)]
+    tool_life_shots_count: Annotated[int, Field(ge=1, le=1_000_000_000)]
+    cavities_count: Annotated[int, Field(ge=1, le=64)]
+    machine_rate_eur_per_h: Money
+    labour_per_part_s: Seconds
+    labour_per_dm2_s: Seconds
+    cycle_fixed_s: Seconds
+    cycle_per_cm3_s: Seconds
+    cycle_per_dm2_s: Seconds
+    cycle_per_wall_mm2_s: Seconds
+    material_utilisation_pct: Annotated[float, Field(gt=0, le=100)]
+    scrap_pct: Pct
+    unit_cost_low_factor: Annotated[float, Field(gt=0, le=10)]
+    unit_cost_high_factor: Annotated[float, Field(gt=0, le=10)]
+    min_economic_batch_count: Annotated[int, Field(ge=0, le=1_000_000_000)]
+    tube_od_min_mm: Optional[PosMm] = None
+    tube_od_max_mm: Optional[PosMm] = None
+    max_stock_length_mm: Optional[PosMm] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.min_wall_mm > self.max_wall_mm:
+            raise ValueError("min_wall_mm must be <= max_wall_mm")
+        if self.tooling_cost_min_eur > self.tooling_cost_max_eur:
+            raise ValueError("tooling_cost_min_eur must be <= tooling_cost_max_eur")
+        if self.unit_cost_low_factor > self.unit_cost_high_factor:
+            raise ValueError("unit_cost_low_factor must be <= unit_cost_high_factor")
+        if any(v <= 0 for v in self.max_envelope_mm):
+            raise ValueError("max_envelope_mm values must be positive")
+        if len(set(self.materials)) != len(self.materials):
+            raise ValueError("materials must be unique")
+        if self.shape_requirement == "tube":
+            for f in ("tube_od_min_mm", "tube_od_max_mm", "max_stock_length_mm"):
+                if getattr(self, f) is None:
+                    raise ValueError(f"'{f}' is required when shape_requirement is 'tube'")
+            if self.tube_od_min_mm > self.tube_od_max_mm:
+                raise ValueError("tube_od_min_mm must be <= tube_od_max_mm")
+        return self
+
+
+class DfmProcessesFile(Strict):
+    meta: Meta
+    plant: DfmPlant
+    assembly: DfmAssembly
+    material_prices: Annotated[list[DfmMaterialPrice], Field(min_length=1)]
+    processes: Annotated[list[DfmProcess], Field(min_length=1)]
+
+    def process(self, pid: str) -> DfmProcess:
+        return next(p for p in self.processes if p.id == pid)
+
+    def price(self, material: str, process: str) -> DfmMaterialPrice | None:
+        """Process-specific price first, then the general price of the material."""
+        exact = next((m for m in self.material_prices if m.material == material and m.process == process), None)
+        return exact or next((m for m in self.material_prices if m.material == material and m.process is None), None)

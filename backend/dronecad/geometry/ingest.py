@@ -42,6 +42,7 @@ class Loaded:
     warnings: list[str] = field(default_factory=list)
     volume_trusted: bool = True
     mesh_derived: bool = False
+    assembly: object = None                             # geometry.assembly.Assembly when source_kind == "assembly"
 
 
 def _tess(shape: cq.Shape, size_hint: float) -> trimesh.Trimesh:
@@ -185,7 +186,10 @@ def _load_mesh(path: Path) -> Loaded:
     return L
 
 
-def load_cad(path: str | Path) -> Loaded:
+def load_cad(path: str | Path, rs=None, allow_assembly: bool = False) -> Loaded:
+    """Load one CAD file. With allow_assembly=True a STEP/IGES file with many bodies, or with loose shells/surfaces next to
+    other bodies (ING-DET-001), is imported body by body (source_kind "assembly", see geometry.assembly) instead of being
+    healed into a single model; open surfaces are then diagnosed per body instead of failing the whole file."""
     path = Path(path)
     ext = path.suffix.lower()
     if ext not in SUPPORTED:
@@ -195,6 +199,10 @@ def load_cad(path: str | Path) -> Loaded:
         raise IngestError("EMPTY_FILE", f"'{path.name}' is empty or missing.", "Upload the file again.")
     if ext in MESH_EXT:
         return _load_mesh(path)
+    if allow_assembly:
+        L = _try_assembly(path, ext, rs)
+        if L is not None:
+            return L
     shape = _read_brep(path, ext)
     L = Loaded("brep", path.name)
     solids = _heal_brep(shape, path.name, L.changes)
@@ -202,4 +210,33 @@ def load_cad(path: str | Path) -> Loaded:
     size = max(shape.BoundingBox().DiagonalLength, 1e-6)
     L.solid_meshes = [_tess(s, size) for s in solids]
     L.mesh = trimesh.util.concatenate(L.solid_meshes) if len(L.solid_meshes) > 1 else L.solid_meshes[0]
+    return L
+
+
+def _try_assembly(path: Path, ext: str, rs) -> Loaded | None:
+    """Return an assembly Loaded when the file is multi-body (ING-DET-001), else None (the single-body path runs)."""
+    from . import assembly as asm
+    head = path.read_bytes()[:2048]
+    if ext in STEP_EXT and b"ISO-10303-21" not in head:
+        raise IngestError("NOT_STEP", f"'{path.name}' is not a valid STEP file (missing 'ISO-10303-21' header).",
+                          "Export again as STEP AP203/AP214/AP242, or check the upload was not truncated.")
+    try:
+        shape, raw, root = asm.read_with_names(path, ext)
+    except IngestError:
+        raise
+    except Exception as e:  # noqa: BLE001 - OCCT raises many types
+        raise IngestError("PARSE_FAILED", f"Could not read '{path.name}': {e}",
+                          "The file is corrupt or uses unsupported entities; export it again as STEP.") from e
+    counts = asm.count_bodies(shape)
+    if not raw or not asm.is_assembly(counts, asm.thresholds(rs)):
+        return None
+    A = asm.build_assembly(path, raw, counts, root, rs)
+    L = Loaded("assembly", path.name, assembly=A, warnings=list(A.warnings))
+    L.changes = [GeometryChange(c["code"].lower(), f"{c['label']}: {c['detail']}", c["volume_delta_pct"], c["requires_confirmation"])
+                 for c in A.changes if c["code"] == "ORIENTATION_FLIPPED"]
+    n_shell = sum(1 for c in A.changes if c["code"] == "SHELL_TO_SOLID")
+    if n_shell:
+        L.changes.append(GeometryChange("shell_to_solid", f"{n_shell} closed shell(s) made into solids (BRepBuilderAPI_MakeSolid + "
+                                        "ShapeFix_Solid), no shape change."))
+    L.volume_trusted = all(b.volume_trusted for b in A.bodies)
     return L
