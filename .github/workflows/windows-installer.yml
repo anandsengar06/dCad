@@ -2,7 +2,12 @@ name: windows-installer
 # Builds DroneCAD-Setup.exe on a Windows runner, smoke-tests the frozen app, installs it silently and tests the installed copy.
 # Run from the Actions tab (Run workflow) or push a tag like v0.1.0 (the installer is then attached to the GitHub release).
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional: create this tag (for example v0.1.0) and a GitHub release with the installer attached"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
 permissions:
@@ -48,7 +53,16 @@ jobs:
           & "$env:RUNNER_TEMP\DroneCAD\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES
       - uses: actions/upload-artifact@v4
         with: { name: DroneCAD-Setup, path: dist-installer/DroneCAD-Setup.exe }
-      - name: Attach to release
+      - name: Attach to release (tag push)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with: { files: dist-installer/DroneCAD-Setup.exe }
+      - name: Create release (manual run with release_tag)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: DroneCAD ${{ inputs.release_tag }}
+          body: "Windows installer for DroneCAD. Per-user install, no administrator rights. The installer is unsigned, so Windows SmartScreen shows a warning: click More info, then Run anyway. Rule values are placeholders; rule checks only, not a structural analysis or certification."
+          files: dist-installer/DroneCAD-Setup.exe
