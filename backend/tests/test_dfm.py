@@ -1,0 +1,257 @@
+"""DFM / production plan: hand-verifiable geometry cases, process feasibility with rule ids, cost ranking vs break-even,
+determinism, rule-file validation and the API."""
+import json
+import math
+
+import cadquery as cq
+import numpy as np
+import pytest
+import trimesh
+
+from dronecad.dfm import DfmError
+from dronecad.dfm.geometry import analyse
+from dronecad.dfm.plan import PartIn, production_plan
+from dronecad.dfm.report import CSV_HEADER, plan_csv, plan_markdown
+from dronecad.generate.orientation import tessellate
+from dronecad.rules import load_ruleset, validate_texts
+
+from conftest import CONFIG
+
+
+@pytest.fixture(scope="module")
+def rs():
+    return load_ruleset(CONFIG / "rules", CONFIG / "schemas")
+
+
+def hollow_box(outer=100.0, wall=2.0):
+    a = trimesh.creation.box([outer] * 3)
+    b = trimesh.creation.box([outer - 2 * wall] * 3)
+    b.invert()                                  # cavity: normals point into the hole (out of the material)
+    return trimesh.util.concatenate([a, b])
+
+
+def frustum(base=100.0, h=50.0, draft=5.0):
+    d = h * math.tan(math.radians(draft))
+    b, t = base / 2, base / 2 - d
+    v = np.array([[-b, -b, 0], [b, -b, 0], [b, b, 0], [-b, b, 0], [-t, -t, h], [t, -t, h], [t, t, h], [-t, t, h]], float)
+    return trimesh.convex.convex_hull(v)
+
+
+def hook():
+    """C-shaped section 40 wide x 35 high, 20 deep: the base top (x 10..30) sits under the overhang -> undercut along Z of
+    20 x 20 (base top) + 20 x 20 (overhang underside) = 800 mm2. Along Y or X there is none."""
+    pts = [(0, 0), (40, 0), (40, 10), (10, 10), (10, 30), (30, 30), (30, 35), (0, 35)]
+    return tessellate(cq.Workplane("XZ").polyline(pts).close().extrude(20).val(), 0.01)
+
+
+def part(no, mesh, **kw):
+    return PartIn(no, no, geometry=analyse(mesh, kw.pop("pull", "auto"), [0.5, 1.0, 2.0]).to_dict(), **kw)
+
+
+# ---------------------------------------------------------------- geometry, hand-verifiable
+def test_box_walls_give_exact_wall_thickness():
+    g = analyse(hollow_box(100, 2), "z", [1.0])
+    assert g.wall["min_mm"] == pytest.approx(2.0, abs=1e-6)
+    assert g.wall["median_mm"] == pytest.approx(2.0, abs=1e-6)
+    assert g.wall["p90_mm"] == pytest.approx(2.0, abs=1e-6)
+    assert g.volume_cm3 == pytest.approx((100 ** 3 - 96 ** 3) / 1000, rel=1e-9)
+    assert g.sharp_corners["count"] == 12 and g.sharp_corners["length_mm"] == pytest.approx(12 * 96)   # the cavity's 12 inside edges
+
+
+def test_tapered_box_has_known_draft():
+    h, dr = 50.0, 5.0
+    g = analyse(frustum(100, h, dr), "z", [1.0, 6.0])
+    assert g.pull["min_draft_deg"] == pytest.approx(5.0, abs=1e-6)
+    assert g.pull["low_draft_area_mm2"]["1"] == 0.0                     # every side face has 5 deg >= 1 deg
+    top = 100 - 2 * h * math.tan(math.radians(dr))
+    side = (100 + top) / 2 * h / math.cos(math.radians(dr))
+    assert g.pull["low_draft_area_mm2"]["6"] == pytest.approx(4 * side, rel=1e-3)
+    assert g.pull["undercut_area_mm2"] == pytest.approx(0.0, abs=0.5)
+
+
+def test_known_undercut_along_pull_and_auto_axis():
+    m = hook()
+    g = analyse(m, "z", [1.0])
+    assert g.pull["undercut_area_mm2"] == pytest.approx(800.0, rel=0.01)
+    regs = g.pull["undercut_regions"]
+    assert regs and regs[0]["area_mm2"] == pytest.approx(400.0, abs=5)          # a whole 20 x 20 face; the other is split by triangles
+    auto = analyse(m, "auto", [1.0])
+    assert auto.pull_axis in ("y", "x") and auto.pull["undercut_area_mm2"] < 1.0
+
+
+def test_tube_and_rod_detection():
+    t = analyse(trimesh.creation.annulus(r_min=8, r_max=9, height=600, sections=64))
+    assert t.tube["is_tube"] and t.tube["kind"] == "tube"
+    assert (t.tube["od_mm"], t.tube["id_mm"], t.tube["wall_mm"], t.tube["length_mm"]) == pytest.approx((18, 16, 1, 600), abs=1e-3)
+    r = analyse(trimesh.creation.cylinder(radius=5, height=300, sections=48))
+    assert r.tube["kind"] == "rod" and r.tube["od_mm"] == pytest.approx(10, abs=1e-3)
+    assert not analyse(trimesh.creation.box([100, 60, 20])).tube["is_tube"]
+
+
+def test_determinism_two_runs(rs):
+    a = analyse(hook(), "auto", [1.0]).to_dict()
+    b = analyse(hook(), "auto", [1.0]).to_dict()
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    parts = [part("P-1", hook()), part("P-2", hollow_box()), part("P-3", trimesh.creation.annulus(r_min=8, r_max=9, height=600, sections=64))]
+    p1 = production_plan(parts, rs.dfm, rs, volume_per_month=3000)
+    p2 = production_plan(parts, rs.dfm, rs, volume_per_month=3000)
+    assert json.dumps(p1, sort_keys=True) == json.dumps(p2, sort_keys=True)
+    assert plan_markdown(p1, "t") == plan_markdown(p2, "t") and plan_csv(p1) == plan_csv(p2)
+
+
+# ---------------------------------------------------------------- feasibility with rule ids
+def _opt(plan, no, proc):
+    row = next(r for r in plan["parts"] if r["part_no"] == no)
+    return row, next(o for o in row["options"] if o["process"] == proc)
+
+
+def test_long_thin_plate_flagged_for_warpage_and_plate_cut_eligible(rs):
+    plate = trimesh.creation.box([1200, 100, 2])
+    plan = production_plan([part("PL-1", plate)], rs.dfm, rs, volume_per_month=1000)
+    row, im = _opt(plan, "PL-1", "injection_moulding")
+    w = [f for f in im["findings"] if f["check"] == "dfm.warpage"]
+    assert w and w[0]["status"] == "WARN" and w[0]["rule_id"] == "DFM-PRC-IM" and "600:1" in w[0]["message"]
+    assert im["status"] == "feasible_with_changes"
+    assert row["geometry"]["plate"] and row["geometry"]["plate_thickness_mm"] == pytest.approx(2.0)
+    _, cut = _opt(plan, "PL-1", "cnc_laser_plate_cut")
+    assert cut["status"] == "feasible"
+    _, tube = _opt(plan, "PL-1", "purchased_tube")
+    assert tube["status"] == "infeasible" and any(f["check"] == "dfm.shape" and f["rule_id"] == "DFM-PRC-TUBE" for f in tube["findings"])
+
+
+def test_tube_is_feasible_as_purchased_tube_and_bought(rs):
+    plan = production_plan([part("T-1", trimesh.creation.annulus(r_min=8, r_max=9, height=600, sections=64))], rs.dfm, rs,
+                           volume_per_month=1000, prefer="purchased_tube")
+    row, o = _opt(plan, "T-1", "purchased_tube")
+    assert o["status"] == "feasible" and row["chosen_process"] == "purchased_tube" and row["make_buy"] == "buy"
+    assert o["facts"]["tube"]["od_mm"] == pytest.approx(18, abs=1e-3)
+
+
+def test_envelope_too_large_is_infeasible_with_rule_id(rs):
+    big = trimesh.creation.box([2000, 300, 300])
+    plan = production_plan([part("B-1", big)], rs.dfm, rs, volume_per_month=1000)
+    _, im = _opt(plan, "B-1", "injection_moulding")
+    env = [f for f in im["findings"] if f["check"] == "dfm.envelope"]
+    assert im["status"] == "infeasible" and env and env[0]["status"] == "FAIL" and env[0]["rule_id"] == "DFM-PRC-IM"
+    assert "1400" in env[0]["message"] and env[0]["location_mm"] is not None
+    _, fdm = _opt(plan, "B-1", "fdm_farm")
+    assert fdm["status"] == "infeasible"
+
+
+def test_hardware_is_bought_and_no_feasible_process_is_reported(rs):
+    screw = trimesh.creation.cylinder(radius=1.5, height=12, sections=24)
+    plan = production_plan([part("H-1", screw)], rs.dfm, rs, volume_per_month=1000)
+    assert plan["parts"][0]["category"] == "purchased_hardware" and plan["parts"][0]["rule_id"] == "DFM-ASM-001"
+
+
+# ---------------------------------------------------------------- cost ranking vs break-even
+def test_ranking_flips_when_volume_crosses_break_even(rs):
+    """A solid 100 x 60 x 20 block: FDM (no tooling, long cycle) vs EPP moulding (tooling, short cycle). Below the computed
+    break-even FDM ranks first, above it EPP; one tool set at both volumes, so the closed-form break-even is exact."""
+    blk = part("K-1", trimesh.creation.box([100, 60, 20]))
+    base = production_plan([blk], rs.dfm, rs, volume_per_month=100)
+    be = next(b for b in base["parts"][0]["break_even"] if {b["a"], b["b"]} == {"fdm_farm", "epp_foam_moulding"})
+    n = be["aircraft_per_month"]
+    assert be["below"] == "fdm_farm" and be["above"] == "epp_foam_moulding" and n > 0
+    lo = production_plan([blk], rs.dfm, rs, volume_per_month=n * 0.5, scenarios=[])
+    hi = production_plan([blk], rs.dfm, rs, volume_per_month=n * 2.0, scenarios=[])
+    rk = lambda p: [x for x in p["parts"][0]["ranking"] if x in ("fdm_farm", "epp_foam_moulding")]
+    assert rk(lo) == ["fdm_farm", "epp_foam_moulding"] and rk(hi) == ["epp_foam_moulding", "fdm_farm"]
+    for p in (lo, hi):
+        _, epp = _opt(p, "K-1", "epp_foam_moulding")
+        assert epp["cost"]["tool_sets"] == 1
+    # at the break-even the two mid estimates are equal
+    eq = production_plan([blk], rs.dfm, rs, volume_per_month=n, scenarios=[])
+    a = _opt(eq, "K-1", "fdm_farm")[1]["cost"]["unit_mid_eur"]
+    b = _opt(eq, "K-1", "epp_foam_moulding")[1]["cost"]["unit_mid_eur"]
+    assert a == pytest.approx(b, rel=1e-3)
+
+
+def test_capacity_and_assembly_model(rs):
+    parts = [part("A-1", trimesh.creation.box([100, 60, 20])), part("A-2", trimesh.creation.box([100, 60, 20]))]
+    parts[1].geometry["bbox_mm"] = [-50, -30, 10, 50, 30, 30]      # touching A-1 (z 10 = its top): one joint
+    plan = production_plan(parts, rs.dfm, rs, volume_per_month=3000)
+    a = plan["assembly"]
+    pl = rs.dfm.plant
+    takt = pl.shifts_per_day_count * pl.hours_per_shift_h * pl.working_days_per_month_count * 3600 / 3000
+    assert a["takt_s"] == pytest.approx(takt, abs=0.1) and a["joints"]["bonded_or_joined"] == 1
+    fx = [f for f in a["fixtures"] if f["id"].startswith("FIX-BOND")]
+    assert fx and fx[0]["quantity_in_loop"] == math.ceil(rs.dfm.assembly.bond_cure_s / takt)
+    assert [s["aircraft_per_month"] for s in plan["scenarios"]] == [1000, 3000, 5000]
+    assert "DFM-PLANT-001" in plan["rule_ids_used"] and plan["placeholder_rules"]
+    csv_text = plan_csv(plan)
+    assert csv_text.splitlines()[0] == ",".join(CSV_HEADER)
+    assert "Not a quote" in plan["disclaimer"] and "not an airworthiness" in plan["disclaimer"]
+
+
+def test_errors_are_loud(rs):
+    blk = part("E-1", trimesh.creation.box([10, 10, 10]))
+    with pytest.raises(DfmError) as e:
+        production_plan([blk], None, rs, volume_per_month=10)
+    assert e.value.code == "DFM_RULES_MISSING" and e.value.hint
+    with pytest.raises(DfmError) as e:
+        production_plan([blk], rs.dfm, rs, volume_per_month=10, prefer="unicorn_process")
+    assert e.value.code == "UNKNOWN_PROCESS"
+    with pytest.raises(DfmError) as e:
+        production_plan([blk], rs.dfm, rs, volume_per_month=0)
+    assert e.value.code == "BAD_VOLUME"
+
+
+# ---------------------------------------------------------------- rule file validation
+def test_dfm_rule_file_validation(texts, schema_dir):
+    t = dict(texts)
+    t["dfm_processes.yaml"] = t["dfm_processes.yaml"].replace("tooling_cost_min_eur: 15000", "tooling_cost_min_eur: 900000")
+    rs, issues = validate_texts(t, schema_dir)
+    err = [i for i in issues if i.severity == "ERROR"]
+    assert rs is None and any(i.rule_id == "DFM-PRC-IM" and "tooling_cost_min_eur" in i.message for i in err)
+    t = dict(texts)
+    t["dfm_processes.yaml"] = t["dfm_processes.yaml"].replace("  - {rule_id: DFM-MAT-EPS20, version: 1, description: EPS bead price 20 g/l (placeholder)., material: eps_20, price_eur_per_kg: 3}\n", "")
+    rs, issues = validate_texts(t, schema_dir)
+    err = [i for i in issues if i.severity == "ERROR"]
+    assert rs is None and any(i.rule_id == "DFM-PRC-EPP" and "eps_20" in i.message and i.source == "crossref" for i in err)
+    t = dict(texts)
+    del t["dfm_processes.yaml"]
+    rs, issues = validate_texts(t, schema_dir)
+    assert rs is not None and rs.dfm is None
+    assert any(i.file == "dfm_processes.yaml" and i.severity == "WARNING" for i in issues)
+
+
+# ---------------------------------------------------------------- API
+def test_production_api_on_upload(tmp_path):
+    from test_api import CAD
+    import shutil
+    from fastapi.testclient import TestClient
+    from dronecad.app.main import create_app
+    from dronecad.app.settings import Settings
+    cfg = tmp_path / "config"
+    shutil.copytree(CONFIG, cfg)
+    st = Settings.from_env(state_dir=tmp_path / "state", config_dir=cfg, job_backend="inline", database_url=f"sqlite:///{tmp_path}/t.db")
+    c = TestClient(create_app(st))
+    pid = c.post("/api/projects", json={"name": "P"}).json()["id"]
+    with open(CAD / "wing_rough.step", "rb") as f:
+        u = c.post(f"/api/projects/{pid}/uploads", files={"file": ("wing_rough.step", f)}, data={"part_hint": "auto"}).json()
+    r = c.get(f"/api/uploads/{u['id']}/production")
+    assert r.status_code == 409 and r.json()["detail"].startswith("PRODUCTION_NOT_READY")
+    a = u["ingest"]["analysis"]
+    c.post(f"/api/uploads/{u['id']}/confirm", json={"part_class": a["part_class"], "unit_scale": a["unit_scale"],
+                                                    "accept_unit_scale": a["unit_needs_confirmation"], "confirmed_by": "alice"})
+    r = c.get(f"/api/uploads/{u['id']}/production", params={"volume_per_month": 3000})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert p["volume"]["aircraft_per_month"] == 3000 and p["parts"][0]["part_no"] == "WNG-001"
+    assert {o["process"] for o in p["parts"][0]["options"]} >= {"fdm_farm", "epp_foam_moulding", "injection_moulding", "purchased_tube"}
+    assert all(f["rule_id"] for o in p["parts"][0]["options"] for f in o["findings"])
+    assert "Not a quote" in p["disclaimer"]
+    assert c.get(f"/api/uploads/{u['id']}/production", params={"process": "nope"}).status_code == 422
+    assert c.get(f"/api/uploads/{u['id']}/production", params={"volume": 12000, "volume_per_month": 1}).status_code == 422
+    s = c.post(f"/api/uploads/{u['id']}/production/assumptions", json={"volume_per_month": 5000, "process": "epp_foam_moulding",
+                                                                      "updated_by": "bob"})
+    assert s.status_code == 201 and s.json()["current"]["by"] == "bob" and s.json()["current"]["at"]
+    p2 = c.get(f"/api/uploads/{u['id']}/production").json()
+    assert p2["volume"]["aircraft_per_month"] == 5000 and p2["preferred_process"] == "epp_foam_moulding"
+    assert p2["assumptions"]["stored"]["by"] == "bob"
+    md = c.get(f"/api/uploads/{u['id']}/production", params={"format": "md"})
+    assert md.status_code == 200 and "Not a quote" in md.text and "PLACEHOLDER" in md.text
+    csv_r = c.get(f"/api/uploads/{u['id']}/production", params={"format": "csv"})
+    assert csv_r.text.splitlines()[0] == ",".join(CSV_HEADER)
+    assert c.post(f"/api/uploads/{u['id']}/production/assumptions", json={"volume_per_month": 1, "process": "nope", "updated_by": "x"}).status_code == 422

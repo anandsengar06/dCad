@@ -19,6 +19,7 @@ from dronecad.mass.rollup import PartMassInput, part_mass, rollup
 from dronecad.rules import RuleSetManager
 
 from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
+from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from .jobs import JobRunner
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
@@ -144,6 +145,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
     app = FastAPI(title="DroneCAD API", version="0.3.0")
     app.state.rules, app.state.sm, app.state.settings = rules, sm, st
+    # identity, permissions (every route below gets the guard), audit trail, release sign-off: see access.py / release.py
+    from .access import Access, AccessMiddleware, make_guard
+    from .auth_api import install_auth
+    from .release import RELEASED_LIKE, effective_state, install_release
+    accounts_db.install_append_only_triggers(engine)
+    access = Access(st, sm, rules)
+    app.state.access = access
+    app.router.dependencies.append(Depends(make_guard(access)))
+    app.add_middleware(AccessMiddleware, access=access)
+    install_auth(app, access)
+    install_release(app, st, sm, rules, runner)
 
     def db():
         with sm() as s:
@@ -479,7 +491,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------ Phase 2: designs
     def design_dict(d: Design, full: bool = True) -> dict:
         out = {"id": d.id, "project_id": d.project_id, "upload_id": d.upload_id, "number": d.number, "method": d.method,
-               "status": d.status, "state": d.state, "options": d.options, "ruleset_id": d.ruleset_id,
+               "status": d.status, "state": effective_state(d), "options": d.options, "ruleset_id": d.ruleset_id,
                "rules_stale": bool(d.ruleset_id and d.ruleset_id != rules.active.ruleset_id), "error": d.error,
                "created_by": d.created_by, "created_at": d.created_at.isoformat(), "kernel": d.kernel,
                "summary": d.summary}
@@ -669,6 +681,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def design_export(did: int, s=Depends(db)):
         from dronecad.export.package import zip_package
         d = get_design(s, did)
+        if effective_state(d) in RELEASED_LIKE:                  # released content is frozen: serve the released zip, never regenerate
+            rz = app.state.release.released_zip(d)
+            if rz is None:
+                raise HTTPException(409, f"RELEASE_PACKAGE_MISSING: design {did} is {effective_state(d)} but its released package is not on disk. "
+                                         "Hint: restore state/releases/{did} from backup; it is never regenerated.")
+            return FileResponse(rz, media_type="application/zip", filename=rz.name)
         src = design_dir(did) / "package"
         if d.status != "READY" or not src.exists():
             raise HTTPException(409, f"No package yet (status {d.status}).")

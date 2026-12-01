@@ -94,7 +94,7 @@ def install_auth(app, access: Access):
                              "2-64 characters: lower-case letters, digits, '.', '_' or '-', starting with a letter or digit.")
         return u
 
-    def start_session(s, u: User, request: Request, action: str) -> JSONResponse:
+    def start_session(s, u: User, request: Request, action: str, status: int = 200) -> JSONResponse:
         ttl = sec().session_ttl_h * 3600
         sid = secrets.token_hex(16)
         s.add(LoginSession(id=sid, user_id=u.id, expires_at=datetime.now(timezone.utc) + timedelta(seconds=ttl)))
@@ -104,7 +104,7 @@ def install_auth(app, access: Access):
                      detail={"session": sid[:8] + "...", "client": request.client.host if request.client else None})
         token = access.signer.sign({"sid": sid, "uid": u.id}, ttl)
         p = access.principal_for(u, "token", sid)
-        r = JSONResponse({"token": token, "expires_in_s": int(ttl), "user": p.to_dict(), "mode": access.mode})
+        r = JSONResponse({"token": token, "expires_in_s": int(ttl), "user": p.to_dict(), "mode": access.mode}, status_code=status)
         r.set_cookie(COOKIE, token, max_age=int(ttl), httponly=True, samesite="strict", secure=request.url.scheme == "https", path="/")
         return r
 
@@ -141,7 +141,7 @@ def install_auth(app, access: Access):
             s.commit()
             audit.append(s, actor=un, actor_role="admin", action="user.bootstrap", entity_type="user", entity_id=un, to_state="active",
                          detail={"display_name": u.display_name, "role": "admin", "note": "first account becomes administrator"})
-            return start_session(s, u, request, "login.ok")
+            return start_session(s, u, request, "login.ok", 201)
 
     @router.post("/api/auth/login")
     def login(body: LoginIn, request: Request):

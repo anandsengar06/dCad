@@ -90,7 +90,9 @@ def test_every_body_is_kept_in_file_order(A):
     assert [b.label for b in A.bodies] == [f"B{i:03d}" for i in range(1, 9)]
     s = A.summary()
     assert (s["bodies"], s["closed"], s["open_surfaces"]) == (8, 6, 2)
-    assert all(b.name_source == "generated" for b in A.bodies)       # the file has no body names
+    # names the file provides are kept (here the per-shell product names OCCT's writer gave); never invented
+    assert all(b.name_source == "file" and b.name.startswith("Open CASCADE STEP translator") for b in A.bodies)
+    assert len({b.name for b in A.bodies}) == 8
 
 
 def test_inverted_shell_is_flipped_and_logged(A):

@@ -1,6 +1,11 @@
+import os
 from pathlib import Path
 
 import pytest
+
+# Test-time override: the server defaults to DRONECAD_AUTH=on; tests run with authentication off unless a test asks for
+# it explicitly (Settings.from_env(auth="on" | "local")). See tests/test_auth.py and tests/test_release.py.
+os.environ.setdefault("DRONECAD_AUTH", "off")
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config"

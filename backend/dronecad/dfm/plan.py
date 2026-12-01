@@ -15,7 +15,7 @@ from typing import Optional
 from . import DISCLAIMER, DfmError
 
 STATUS_ORDER = {"feasible": 0, "feasible_with_changes": 1, "infeasible": 2}
-CHANGE_CHECKS = {"dfm.draft", "dfm.undercut", "dfm.sharp_corner", "dfm.warpage", "dfm.wall_variation"}
+CHANGE_CHECKS = {"dfm.draft", "dfm.undercut", "dfm.sharp_corner", "dfm.warpage", "dfm.wall_variation", "dfm.thin_feature"}
 
 
 @dataclass
@@ -98,13 +98,19 @@ def feasibility(p: PartIn, proc) -> tuple[str, list[dict], dict]:
                           "metal needs one sheet thickness.", proc, p.part_no, "Make the part a constant-thickness sheet.", None, proc.id))
         thick_min = thick_max = wall["median_mm"]
     else:
-        thick_min = plate["thickness_mm"] if plate["is_plate"] else tube["wall_mm"] if tube["is_tube"] else wall["min_mm"]
+        thick_min = plate["thickness_mm"] if plate["is_plate"] else tube["wall_mm"] if tube["is_tube"] else wall["p10_mm"]
+        if not plate["is_plate"] and not tube["is_tube"] and wall["min_mm"] is not None and wall["p10_mm"] is not None \
+                and wall["min_mm"] < proc.min_wall_mm - 1e-9 <= wall["p10_mm"]:
+            out.append(_f("dfm.thin_feature", "WARN", f"Local thin feature {wall['min_mm']:g} mm (e.g. a trailing edge or a chamfer) below the "
+                          f"{proc.id} minimum wall {proc.min_wall_mm:g} mm; 90% of the surface is thicker.", proc, p.part_no,
+                          f"Blunt the edge to >= {proc.min_wall_mm:g} mm or accept a trimmed/finished edge.", wall.get("min_location_mm"), proc.id))
         thick_max = plate["thickness_mm"] if plate["is_plate"] else tube["wall_mm"] if tube["is_tube"] else wall["p90_mm"]
     if thick_min is None and proc.shape_requirement != "tube":
         out.append(_f("dfm.wall", "FAIL", f"Wall thickness unknown ({wall.get('note') or 'no measurement'}).", proc, p.part_no,
                       "Fix the mesh (closed, outward normals) and re-run.", None, proc.id))
     if thick_min is not None and thick_min < proc.min_wall_mm - 1e-9:
-        out.append(_f("dfm.wall", "FAIL", f"Thinnest wall {thick_min:g} mm is below the {proc.id} minimum {proc.min_wall_mm:g} mm.", proc, p.part_no,
+        out.append(_f("dfm.wall", "FAIL", f"Thin wall {thick_min:g} mm ({'10th percentile' if proc.shape_requirement == 'any' and not plate['is_plate'] and not tube['is_tube'] else 'measured'}) "
+                      f"is below the {proc.id} minimum {proc.min_wall_mm:g} mm.", proc, p.part_no,
                       f"Thicken to >= {proc.min_wall_mm:g} mm or choose a process with thinner walls.", None, proc.id))
     if thick_max is not None and thick_max > proc.max_wall_mm + 1e-9:
         out.append(_f("dfm.wall", "FAIL", f"Thick wall {thick_max:g} mm (90th percentile) exceeds the {proc.id} maximum {proc.max_wall_mm:g} mm.",

@@ -1,9 +1,10 @@
 """Per-part geometry measurements for DFM, from a triangle mesh in mm (aircraft frame). Pure and deterministic.
 
 Methods (all bounded in time by fixed sample/ray budgets, no randomness):
-* Wall thickness - "shoot inward" ray method: points are placed on the surface by area-stratified sampling (fixed low-discrepancy
-  sequence), a ray is cast from each point against its outward normal and the first hit is the local wall. Exact for parallel
-  walls; it OVER-reads near sharp edges (a ray can run along a wall), so the thick-wall check uses the 90th percentile.
+* Wall thickness - "shoot inward" ray method with a sphere cap: points are placed on the surface by area-stratified sampling
+  (fixed low-discrepancy sequence), a ray is cast from each point against its outward normal; the first hit length is capped by
+  the diameter of the largest empty sphere at the ray midpoint (nearest-surface distance x 2). Exact for parallel walls; near
+  sharp edges and in bulky solids it is an estimate, so checks use percentiles (10th for thin, 90th for thick).
 * Envelope - oriented bounding box (axis-aligned box when it is as tight).
 * Flat plate - the faces are either parallel to the thinnest box axis at its two extreme levels or perpendicular to it
   (a 2-D profile extruded through the thickness: profile-cut eligible).
@@ -36,6 +37,7 @@ class GeoConfig:
     chunk_elems: int = 400_000              # rays x triangles per vectorised block (memory bound)
     sharp_edge_deg: float = 30.0
     max_regions: int = 10
+    cloud_points: int = 20000               # surface points for the inscribed-sphere cap of the wall thickness
 
 
 def _r(v, n=3):
@@ -92,20 +94,32 @@ def stratified_points(mesh: trimesh.Trimesh, n: int) -> tuple[np.ndarray, np.nda
 
 
 def wall_thickness(mesh: trimesh.Trimesh, cfg: GeoConfig) -> dict:
+    """Local wall per sample point: the inward ray length t, capped by the diameter of the largest sphere centred at the ray
+    midpoint (2 x its distance to a dense surface point cloud). The cap removes the over-reads of rays that run along a wall
+    or the length of a solid; it never reduces a parallel-wall reading (the cloud lies on the surface, so its distance is never
+    below the true distance)."""
+    from scipy.spatial import cKDTree
     T = len(mesh.faces)
     n = int(min(cfg.max_thickness_samples, max(cfg.min_thickness_samples, cfg.ray_triangle_budget // max(T, 1))))
     pts, idx = stratified_points(mesh, n)
     normals = mesh.face_normals[idx]
     scale = float(np.linalg.norm(mesh.extents)) or 1.0
     t = first_hits(pts, -normals, mesh.triangles, t_min=scale * 1e-7, chunk_elems=cfg.chunk_elems)
-    vals = t[np.isfinite(t) & (t > 1e-3)]
-    if len(vals) == 0:
-        return {"method": "ray_inward", "samples": n, "valid": 0, "min_mm": None, "p10_mm": None, "median_mm": None,
-                "p90_mm": None, "max_mm": None, "note": "no inward hit: open or inverted mesh, thickness unknown"}
+    ok = np.isfinite(t) & (t > 1e-3)
+    if not ok.any():
+        return {"method": "ray_inward_sphere_capped", "samples": n, "valid": 0, "min_mm": None, "p10_mm": None, "median_mm": None,
+                "p90_mm": None, "max_mm": None, "min_location_mm": None, "note": "no inward hit: open or inverted mesh, thickness unknown"}
+    cloud = np.vstack([mesh.vertices, mesh.triangles_center, stratified_points(mesh, cfg.cloud_points)[0]])
+    mids = pts[ok] - normals[ok] * t[ok, None] / 2
+    dist, _ = cKDTree(cloud).query(mids)
+    vals = np.minimum(t[ok], 2 * dist)
+    vals = np.where(vals > 1e-3, vals, t[ok])
     pct = np.percentile(vals, [10, 50, 90])
-    return {"method": "ray_inward", "samples": n, "valid": int(len(vals)), "min_mm": _r(vals.min()), "p10_mm": _r(pct[0]),
+    k = int(np.argmin(vals))
+    return {"method": "ray_inward_sphere_capped", "samples": n, "valid": int(ok.sum()), "min_mm": _r(vals.min()), "p10_mm": _r(pct[0]),
             "median_mm": _r(pct[1]), "p90_mm": _r(pct[2]), "max_mm": _r(vals.max()),
-            "note": "" if len(vals) >= 0.8 * n else f"only {len(vals)} of {n} rays found a wall (open mesh or inverted normals)"}
+            "min_location_mm": [_r(v, 1) for v in pts[ok][k]],
+            "note": "" if ok.sum() >= 0.8 * n else f"only {int(ok.sum())} of {n} rays found a wall (open mesh or inverted normals)"}
 
 
 # ------------------------------------------------------------------ box, plate, tube

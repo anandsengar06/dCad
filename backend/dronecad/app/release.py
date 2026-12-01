@@ -107,6 +107,7 @@ def _fkey(f: dict) -> str:
 class ReleaseService:
     def __init__(self, settings, sm, rules, runner=None):
         self.st, self.sm, self.rules, self.runner = settings, sm, rules, runner
+        self.refresh = None        # (session, design) -> None: brings the package up to date exactly as the export does
 
     # ------------------------------------------------------------------ data
     @property
@@ -452,6 +453,12 @@ class ReleaseService:
         pkg = self.st.state_dir / "designs" / str(d.id) / "package"
         if not (pkg / "manifest.json").exists():
             get_store().sync_down(f"designs/{d.id}", pkg.parent)
+        if self.refresh is not None and (pkg / "manifest.json").exists():
+            try:                                                # same balance / production sections as a normal download
+                self.refresh(s, d)
+            except HTTPException as e:
+                raise http_error(409, "PACKAGE_REFRESH_FAILED", f"the package of design v{d.number} could not be brought up to date: {e.detail}",
+                                 "Fix the reported problem, then release again.")
         if not (pkg / "manifest.json").exists():
             raise http_error(409, "PACKAGE_MISSING", f"design v{d.number} has no manufacturing package on disk ({pkg}).",
                              "Generate a new version; the package is written at generation.")
@@ -579,6 +586,15 @@ def record_markdown(r: dict, record_sha: str) -> str:
 def install_release(app, settings, sm, rules, runner) -> ReleaseService:
     svc = ReleaseService(settings, sm, rules, runner)
     router = APIRouter()
+
+    def refresh_via_export(s, d):
+        """Run the package refresh of GET /api/designs/{did}/export (balance and production sections) so the released files are
+        exactly what a download would contain. Looked up at call time: that route is declared after this one."""
+        for r in app.routes:
+            if getattr(r, "path", "") == "/api/designs/{did}/export" and "GET" in getattr(r, "methods", ()):
+                r.endpoint(did=d.id, s=s)
+                return
+    svc.refresh = refresh_via_export
 
     def db():
         with sm() as s:
