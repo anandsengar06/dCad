@@ -347,3 +347,22 @@ Search-result summaries were used where a page could not be opened from the rese
 * Structural foam moulding: https://vem-tooling.com/foam-molding ; https://mack.com/services/injection-molding/structural-foam ; https://aimprocessing.com/blog/the-many-benefits-of-structural-foam-molding
 * Snap fits: https://ulprospector.ul.com/1248/snapfit-3/ ; https://www.fictiv.com/articles/how-to-design-snap-fit-components
 * EASA production organisation approvals: https://www.easa.europa.eu/domains/aircraft-products/production-organisations-approvals ; https://www.easa.europa.eu/en/document-library/easy-access-rules/online-publications/easy-access-rules-initial-airworthiness-and?page=13
+
+## Reference products: EPP foam combined with plastic and carbon (added 2026-12-01)
+
+The customer asked for research on drone makers that combine moulded EPP foam with plastic parts. What the searches could and could not confirm:
+
+**Confirmed examples of moulded or cut EPP airframes with carbon reinforcement**
+- senseFly eBee X: wings of EPP foam with carbon-fibre reinforcement and a modular, swappable wing. Sources: [dronelife.com eBee X](https://dronelife.com/tag/ebee-x/), [senseFly eBee X page](https://www.sensefly.com/drone/ebee-x-fixed-wing-drone/). Vendor and retailer pages; the sources do not describe the moulding process or tooling.
+- Parrot Disco: EPP foam body reinforced with carbon tubes, about 750 g. Sources: [DroneLife launch article](https://dronelife.com/2016/08/24/parrot-disco-fixed-wing-drone-launch/), [IEEE Spectrum](https://spectrum.ieee.org/disco-adds-fixed-wing-flight-to-parrots-flock-of-drones). One article questions the durability of its thin flexing EPP wing sections.
+- Quest UAV Data Hawk: a moulded EPP base framework made by Engineered Foam Products, replacing hot-wire-cut EPP blocks. Claimed benefits: better part consistency, push-fit electronics, lower weight, a more robust and smoother skin, and assembly time reduced from 28 hours to 4 minutes. This 28 h to 4 min figure appears only on the supplier's own pages ([UAVs and drones](https://www.engineeredfoamproducts.com/products/uavs-and-drones/), [Quest UAV case study](https://www.engineeredfoamproducts.com/case-studies/engineered-foam-products-manufactures-expanded-polypropylene-epp-drones-for-quest-uav/)) and is UNVERIFIED. Treat it as a vendor claim.
+
+**Not confirmed**
+- Quantum Systems: the searches found no published material specification for the Vector. The Tron / Trinity F90+ is listed as an all-composite airframe (carbon with glass and Kevlar; [Airframer](https://www.airframer.com/program/tron-f90), a database with partly AI-compiled data). Vector fuselage parts are being produced in Ukraine ([Militarnyi](https://militarnyi.com/en/news/quantum-systems-localizes-vector-fuselage-production-in-ukraine/)) but no source names the material. Do NOT assume Quantum Systems uses EPP.
+- ideaForge: sources describe composite airframe structures and precision-machined small parts ([Aviation and Defence Universe](https://www.aviation-defence-universe.com/where-innovation-takes-flight-ideaforges-manufacturing-backbone-powering-next-gen-uavs)) and a composite materials partnership with CUMI ([Mobility Outlook](https://www.mobilityoutlook.com/news/cumi-ideaforge-to-develop-nanomaterial-reinforced-products-for-drones/)). Nothing found on EPP or injection moulding. The customer's statement that ideaForge combines EPP and plastics could not be verified.
+- kknag.com/epp: the page could not be fetched from the build environment (host not reachable), so nothing from it is used here.
+
+**What this means for the design of the product (engineering reading, not a sourced fact)**
+- The proven pattern for small fixed-wing production is moulded EPP shells with embedded carbon tubes or spars for stiffness, plus plastic parts (fittings, hatches, hinges, mounts) made by injection moulding or printing. The software's foam_plastic variant follows this pattern.
+- Push-fit pockets for electronics in the moulded foam reduce assembly time; the Moulding tab's foam checks (wall uniformity, fill-gun layout, minimum wall) are the relevant DFM controls.
+- Tooling cost and cycle time for steam-chest EPP moulds have no reliable public numbers; get supplier quotes before relying on the placeholder rule values.
