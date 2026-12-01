@@ -57,7 +57,7 @@ def check_interference(parts, rs) -> list[Finding]:
                 bad = True
                 p = c.Center()
                 F.append(Finding("geometry.interference", sev, f"{a.part_no} and {b.part_no} overlap by {v:.1f} mm3 (about {depth:.3f} mm deep; rule limit {max_depth:g} mm).", rid, rver, a.part_no, [round(p.x, 1), round(p.y, 1), round(p.z, 1)],
-                                 "Adjust the rule values so the parts no longer collide."))
+                                 "Change the geometry so these parts no longer overlap (move or trim one, or confirm the overlap is an intentional bonded contact), then check again."))
     if not bad:
         F.append(Finding("geometry.interference", "PASS", f"No interference deeper than {max_depth:g} mm between parts ({n} touching pairs checked; bonded contacts allowed).", rid, rver))
 

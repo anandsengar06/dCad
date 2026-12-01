@@ -248,7 +248,7 @@ def test_root_pin_access_hatch_parts_are_valid_traced_and_in_the_documents(full,
     rows = {r["part_no"]: r for r in nomenclature_rows(full)}
     assert rows["FUS-001-ACC01"]["make_buy"] == "Make" and "JNT-ACC-001" in rows["FUS-001-ACC01"]["rules"]
     assert rows["FUS-001-ACC01-SCR"]["make_buy"] == "Buy" and rows["FUS-001-ACC01-SCR"]["qty"] == 4
-    fus_row = rows["FUS"]
+    fus_row = next(r for r in nomenclature_rows(full) if r["level"] == 0 and r["name"] == "Fuselage")      # assembly rows carry the roll-up (no part_no)
     assert fus_row["mass_g_total"] == pytest.approx(sum(p.mass_kg * p.qty for p in full.parts if p.part_no.startswith("FUS")) * 1000, abs=0.01)
 
 

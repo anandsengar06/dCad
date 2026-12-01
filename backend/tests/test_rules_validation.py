@@ -47,9 +47,9 @@ def test_every_rule_is_traceable(schema_dir):
     rs = load_ruleset(CONFIG / "rules", schema_dir)
     ref = rs.trace("STR-RIB-001")
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
-    n_ingest = 17 + 2                      # ingest_classification.yaml ING-* (17) + materials MAT-EPO, MAT-ABS (assembly import)
-    n_other = sum(1 for r in rs.rule_index.values() if r.file in ('dfm_processes.yaml', 'roles.yaml'))   # other modules' files, asserted by their own tests
-    assert len(rs.rule_index) == 86 + n_ingest + n_other     # 84 + balance.yaml BAL-CG-001, BAL-MASS-001
+    # 142 = 84 base + 2 balance + 17 ingest classification + 2 materials (EPO, ABS) + 29 DFM + 8 roles/auth/release.
+    # Each module's own test asserts its file's count below; update this number when rules are added.
+    assert len(rs.rule_index) == 142
     assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
     assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-*
     assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 8     # roles.yaml ROLE-* (6) + REL-SOD-001 + SEC-AUTH-001

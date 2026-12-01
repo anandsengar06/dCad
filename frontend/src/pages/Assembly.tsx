@@ -150,6 +150,7 @@ export default function Assembly() {
       <p><Link to={`/projects/${up.project_id}`}>&larr; Project</Link></p>
       <h1>Assembly - {up.filename}</h1>
       <p className="muted">Each body was read on its own. Roles below are geometric proposals: nothing is used until you confirm. Your file is stored unchanged; every repair is listed.</p>
+      {v.status === "AWAITING_CONFIRMATION" && <div className="alert warn" data-testid="asm-preview-link"><Link to={`/uploads/${uid}/view`}>Preview the bodies in 3D</Link> to check the orientation and nose direction before you confirm.</div>}
       {v.status === "READY" && <div className="alert ok">Confirmed by {v.confirm?.confirmed_by}. <Link to={`/uploads/${uid}/view`}>Open the assembly in the viewer</Link> (part tree, hide/show, transparency) or <Link to={`/projects/${up.project_id}/mass`}>see the mass roll-up</Link>.</div>}
       {v.status === "PUBLISHING" && <div className="alert warn">Building parts, mass and the 3D model...</div>}
       {v.warnings.map((w, i) => <div key={i} className="alert warn">{w}</div>)}

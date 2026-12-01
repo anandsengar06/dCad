@@ -80,9 +80,11 @@ export default function Viewer() {
   const sub = mass?.tree.children?.find((c) => c.id === data?.upload.filename);
   const cg = sub?.cg_mm ? sub.cg_mm.map((v) => v / 1000) : null;
   if (!data) return <p style={{ padding: 16 }}>Loading...</p>;
-  if (data.upload.status !== "READY") return <div className="alert warn" style={{ margin: 16 }}>This upload is {data.upload.status}; no model to show. <Link to={`/projects/${data.upload.project_id}`}>Back</Link></div>;
+  const asmPreview = data.upload.status === "AWAITING_CONFIRMATION" && (data.upload as any).ingest?.source_kind === "assembly";      // body preview before the roles are confirmed
+  if (data.upload.status !== "READY" && !asmPreview) return <div className="alert warn" style={{ margin: 16 }}>This upload is {data.upload.status}; no model to show. <Link to={`/projects/${data.upload.project_id}`}>Back</Link></div>;
   return (
-    <div className="viewer">
+    <div className="viewer" style={asmPreview ? { gridTemplateRows: "auto 1fr" } : undefined}>
+      {asmPreview && <div className="alert warn" style={{ gridColumn: "1 / -1", margin: 0, borderRadius: 0 }} data-testid="asm-preview-banner">Preview before confirmation: bodies are shown as read (B001, B002, ...). Check the orientation and nose direction here, then go back and confirm the roles. <Link to={`/uploads/${uid}/assembly`}>Back to the assembly page</Link></div>}
       <aside aria-label="Part tree">
         <p><Link to={`/projects/${data.upload.project_id}`}>&larr; {data.upload.filename}</Link></p>
         <Tree parts={parts} />
