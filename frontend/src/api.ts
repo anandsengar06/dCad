@@ -1,0 +1,121 @@
+export interface ApiError { status: number; message: string }
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, init);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch { /* ignore */ }
+    throw { status: r.status, message: msg } as ApiError;
+  }
+  return r.json() as Promise<T>;
+}
+const json = (method: string, body: unknown): RequestInit => ({
+  method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+export interface Material { id: string; family: string; density_kg_m3: number; mass_allowance_pct: number; rule_id: string; processes: string[] }
+export interface Printer { id: string; vendor: string; model: string; build_volume_mm: number[]; nozzle_diameter_mm: number; nozzle_material: string; enclosed: boolean; supported_materials: string[]; default: boolean }
+export interface RulesInfo { ruleset_id: string; placeholder_files: string[]; materials: Material[]; printers: Printer[]; print_defaults: { infill_pct: number; layer_height_mm: number; wall_line_count: number; line_width_mm: number }; disclaimer: string; rule_count: number }
+export interface Change { kind: string; detail: string; volume_delta_pct: number; requires_confirmation: boolean }
+export interface Analysis {
+  part_class: string; confidence: string; unit_scale: number; unit_needs_confirmation: boolean;
+  rotation: number[][]; translation_mm: number[]; params: Record<string, any>; flags: string[]; notes: string[];
+}
+export interface Upload {
+  id: number; project_id: number; filename: string; status: string; part_hint: string; sha256: string;
+  error: { code: string; message: string; hint: string } | null;
+  ingest: { source_kind: string; mesh_derived: boolean; volume_trusted: boolean; n_solids: number;
+            changes: Change[]; warnings: string[]; analysis: Analysis } | null;
+  confirm: Record<string, any> | null; ruleset_id: string | null; rules_stale: boolean; created_at: string;
+}
+export interface MassNode {
+  id: string; name: string; level: string; mass_kg: number | null; mass_g: number | null; cg_mm: number[] | null;
+  complete: boolean; note: string; material_id: string | null; material_rule_id: string | null; children?: MassNode[];
+}
+export interface PartInfo {
+  part_no: string; name: string; part_class: string; upload_id: number; material_id: string | null;
+  bbox_mm: number[]; mesh_derived: boolean; volume_cm3: number | null; volume_trusted: boolean;
+  mass: MassNode; status: "OK" | "INCOMPLETE";
+}
+export interface TreeNode { id: number; name: string; code: string; kind: string; description: string; parent_id: number | null; uploads: number;
+  design: { id: number; number: number; method: string; state: string; stale: boolean } | null;
+  own: { parts: number; mass_kg: number; warn: number; fail: number };
+  total: { subprojects: number; designs: number; parts: number; mass_kg: number; warn: number; fail: number; stale: number };
+  children: TreeNode[] }
+export interface Vault { project_id: number; files: number; projects: { project_id: number; name: string; code: string; files: number;
+  categories: { key: string; label: string; files: { path: string; size: number; design_id: number | null; project_id: number }[] }[] }[] }
+export interface ProjectSummary { id: number; name: string; uploads: { id: number; filename: string; status: string }[] }
+
+export interface Finding { check: string; status: "PASS" | "WARN" | "FAIL"; message: string; rule_id: string | null; rule_version: number | null; part_no: string | null; location_mm: number[] | null; suggested_fix: string }
+export interface Feature { kind: string; rule_id: string; rule_version: number; params: Record<string, any>; location_mm: number[] | null }
+export interface Orientation { build_direction: string; size_mm: number[]; fits: boolean; stable: boolean; supports_needed: boolean; overhang_area_mm2: number; support_volume_mm3: number; contact_area_mm2: number; reason: string }
+export interface DesignPart { part_no: string; name: string; label?: string; assembly?: string; subgroup?: string; item?: string; sub_item?: string; asm_item?: string; kind: string; material_id: string; material_rule_id: string | null; process: string; standard: boolean; qty: number; mass_g: number | null; mass_note: string; volume_cm3: number | null; bbox_mm: number[]; features: Feature[]; orientation: Orientation | null }
+export interface PlacedCS { name: string; part_no: string; span_mm: number[]; hinge_line_x_mm: number[]; nose_radius_mm: number; gap_mm: number; hinges: number; pin: string; deflection_checked_deg: number; segment: number; polygon_mm: number[][] }
+export interface PlacedComponent { component_id: string; label: string; part_no: string; segment: number; span_mm: number; chord_x_mm: number; mass_g: number; rule_id: string; span_frac: number; chord_frac: number; rotate_90: boolean; retention?: string; retention_requested?: string; retention_reason?: string | null }
+export interface ComponentDef { id: string; type: string; name: string; rule_id: string; mass_g: number; dimensions_mm: number[]; sections: string[]; needs_hatch: boolean }
+export interface Design {
+  id: number; project_id: number; upload_id: number; number: number; method: string; status: string; state: string;
+  options: Record<string, any>; ruleset_id: string | null; rules_stale: boolean; error: { code: string; message: string; hint: string } | null;
+  created_by: string; created_at: string; kernel: Record<string, string> | null;
+  summary: { printer_id: string | null; material_id: string; segments: number; cuts_y_mm: number[]; infill_pct: number | null; printed_mass_kg: number; purchased_mass_kg: number; panel_mass_kg: number; plates: number; findings: { PASS: number; WARN: number; FAIL: number };
+    components?: PlacedComponent[]; control_surfaces?: PlacedCS[]; method?: string; parts_count?: number; ribs?: number; total_plies?: number; layup?: { part_no: string; name: string; material: string; plies: number; angles_deg: number[]; ply_thickness_mm: number; laminate_thickness_mm: number; target_thickness_mm: number; exact: boolean; area_mm2_per_ply: number }[];
+    mould_split?: { y_mm: number; le_xz_mm: number[]; te_xz_mm: number[] }[];
+    foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number } | null;
+  notes?: string[]; findings?: Finding[]; plates?: { index: number; bed_mm: number[]; placements: { part_no: string; x: number; y: number }[] }[]; parts?: DesignPart[]; disclaimer?: string;
+}
+export interface DashProject { id: number; name: string; created_at: string; designs: number;
+  uploads: { id: number; filename: string; status: string; part_class: string | null; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }[];
+  latest_design: { id: number; number: number; status: string; state: string; method: string; summary: Design["summary"]; error: Design["error"]; warn: number; fail: number } | null }
+export interface Featured { project_id: number; project_name: string; design_id: number; number: number; method: string; summary: Design["summary"]; ruleset_id: string; part_class: string | null;
+  params: Record<string, number | null>; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }
+export interface Dashboard {
+  activity: { ts: string; text: string; kind: string }[]; featured: Featured | null;
+  stats: { uploads: number; projects: number; designs: number; parts: number; panel_mass_g: number; open_warnings: number; open_failures: number };
+  ruleset: { id: string; placeholder_files: number; rule_count: number };
+  printers: { id: string; model: string; build_volume_mm: number[]; enclosed: boolean; nozzle: string; materials: string[]; default: boolean }[];
+  projects: DashProject[];
+}
+
+export const api = {
+  dashboard: () => req<Dashboard>("/api/dashboard"),
+  createDesign: (uid: number, body: unknown) => req<Design>(`/api/uploads/${uid}/designs`, json("POST", body)),
+  setControlSurfaces: (did: number, control_surfaces: unknown[], created_by: string) => req<Design>(`/api/designs/${did}/control-surfaces`, json("POST", { control_surfaces, created_by })),
+  sketchPolygons: (uid: number) => req<{ upload_id: number; polygons_mm: number[][][] }>(`/api/uploads/${uid}/sketch-polygons`),
+  sketchTemplateUrl: (uid: number) => `/api/uploads/${uid}/sketch-template.dxf`,
+  components: () => req<ComponentDef[]>("/api/components"),
+  setComponents: (did: number, components: unknown[], created_by: string) => req<Design>(`/api/designs/${did}/components`, json("POST", { components, created_by })),
+  design: (id: number) => req<Design>(`/api/designs/${id}`),
+  designs: (pid: number) => req<Design[]>(`/api/projects/${pid}/designs`),
+  designGlbUrl: (id: number) => `/api/designs/${id}/glb`,
+  exportUrl: (id: number) => `/api/designs/${id}/export`,
+  rules: () => req<RulesInfo>("/api/rules/active"),
+  projects: () => req<ProjectSummary[]>("/api/projects"),
+  createProject: (name: string, extra: { parent_id?: number | null; kind?: "project" | "master"; code?: string; description?: string } = {}) =>
+    req<{ id: number }>("/api/projects", json("POST", { name, ...extra })),
+  moveProject: (id: number, parent_id: number | null) => req<{ id: number }>(`/api/projects/${id}`, json("PATCH", { move: true, parent_id })),
+  masterTree: () => req<TreeNode[]>("/api/master-tree"),
+  projectTree: (id: number) => req<TreeNode>(`/api/projects/${id}/tree`),
+  vault: (id: number) => req<Vault>(`/api/projects/${id}/vault`),
+  vaultFileUrl: (root: number, project_id: number, path: string) => `/api/projects/${root}/vault/file?project_id=${project_id}&path=${encodeURIComponent(path)}`,
+  masterPackageUrl: (id: number) => `/api/projects/${id}/master-package`,
+  project: (id: number) => req<{ id: number; name: string; parent_id: number | null; kind: string; code: string; description: string; uploads: Upload[] }>(`/api/projects/${id}`),
+  upload: (pid: number, file: File, hint: string) => {
+    const f = new FormData(); f.append("file", file); f.append("part_hint", hint);
+    return req<Upload>(`/api/projects/${pid}/uploads`, { method: "POST", body: f });
+  },
+  uploadProgress: (pid: number, file: File, hint: string, onProgress: (pct: number) => void) => new Promise<Upload>((resolve, reject) => {
+    const f = new FormData(); f.append("file", file); f.append("part_hint", hint);
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/projects/${pid}/uploads`);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress((e.loaded / e.total) * 100); };
+    x.onload = () => { try { const j = JSON.parse(x.responseText); x.status < 300 ? resolve(j) : reject(new Error(typeof j.detail === "string" ? j.detail : "Upload failed")); } catch { reject(new Error("Upload failed")); } };
+    x.onerror = () => reject(new Error("Could not reach the server"));
+    x.send(f);
+  }),
+  getUpload: (id: number) => req<Upload>(`/api/uploads/${id}`),
+  confirm: (id: number, body: unknown) => req<Upload>(`/api/uploads/${id}/confirm`, json("POST", body)),
+  parts: (id: number) => req<{ upload: Upload; parts: PartInfo[] }>(`/api/uploads/${id}/parts`),
+  setMaterial: (partNo: string, material_id: string | null) => req<PartInfo>(`/api/parts/${partNo}/material`, json("PUT", { material_id })),
+  mass: (pid: number) => req<{ ruleset_id: string; placeholder_rules: boolean; tree: MassNode }>(`/api/projects/${pid}/mass`),
+  glbUrl: (id: number, v: string | null) => `/api/uploads/${id}/glb?v=${v ?? ""}`,
+};

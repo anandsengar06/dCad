@@ -1,0 +1,20 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: antenna_whip, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a whip antenna base (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-ANT-001
+  version: 1
+  description: Generic antenna base with whip (placeholder dimensions).
+  id: antenna_whip
+  component_type: antenna
+  display_name: Whip antenna
+  dimensions: {length_mm: 12.0, width_mm: 12.0, height_mm: 8.0}
+  mass_g: 4.0
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -4.0, v_mm: -4.0, diameter_mm: 2.0, fastener: m2_socket_8}
+      - {u_mm: 4.0, v_mm: 4.0, diameter_mm: 2.0, fastener: m2_socket_8}
+  connector_exit: {face: '-y', u_mm: 0, v_mm: 0, cable_diameter_mm: 1.5, min_bend_radius_mm: 10.0}
+  keep_out: {margin_mm: 5.0}
+  installable_in_sections: [fuselage, vertical_tail]
+  requires_access_hatch: false

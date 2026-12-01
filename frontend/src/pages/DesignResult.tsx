@@ -1,0 +1,306 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api, Design, DesignPart, Finding } from "../api";
+
+const ACTIVE = new Set(["QUEUED", "GENERATING"]);
+const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam" };
+const g = (v: number | null | undefined) => (v == null ? "-" : v >= 1000 ? `${(v / 1000).toFixed(2)} kg` : `${v.toFixed(1)} g`);
+
+function Kpi({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return <div className="kpi"><div className="eyebrow">{label}</div><div className="v">{value}</div>{sub && <div className="s">{sub}</div>}</div>;
+}
+
+function PartsTab({ parts }: { parts: DesignPart[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="card" style={{ padding: 4 }}>
+      <table><thead><tr><th>Item and name</th><th>Type</th><th>Material</th><th className="num">Mass</th><th>Features</th></tr></thead><tbody>
+        {[...parts].sort((a, b) => (a.item ?? "").localeCompare(b.item ?? "", undefined, { numeric: true })).map((p) => (
+          <>
+            <tr key={p.part_no} onClick={() => setOpen(open === p.part_no ? null : p.part_no)} style={{ cursor: "pointer" }}>
+              <td><span className="mono muted">{p.item}</span> <b>{p.label ?? p.part_no}</b><div className="muted">{p.assembly ? `${p.assembly} · ${p.subgroup} · ` : ""}<span className="mono">{p.part_no}</span></div></td>
+              <td><span className={"chip " + (p.standard ? "" : "accent")}>{KIND[p.kind] ?? p.kind}</span></td>
+              <td>{p.material_id.toUpperCase()}<div className="muted">{p.material_rule_id}</div></td>
+              <td className="num"><b>{g(p.mass_g)}</b>{p.qty > 1 && <div className="muted">x{p.qty}</div>}</td>
+              <td>{p.features.length} <span className="muted">{open === p.part_no ? "hide" : "show"}</span></td>
+            </tr>
+            {open === p.part_no && (
+              <tr key={p.part_no + "x"}><td colSpan={5} style={{ background: "var(--softer)" }}>
+                <div className="muted" style={{ marginBottom: 8 }}>{p.mass_note}</div>
+                <table><thead><tr><th>Feature</th><th>Rule</th><th>Parameters</th></tr></thead><tbody>
+                  {Object.entries(p.features.reduce<Record<string, { n: number; f: DesignPart["features"][0] }>>((a, f) => { const k = f.kind + f.rule_id; a[k] = a[k] ? { n: a[k].n + 1, f: a[k].f } : { n: 1, f }; return a; }, {})).map(([k, { n, f }]) => (
+                    <tr key={k}><td>{f.kind.replace("_", " ")} {n > 1 && <span className="muted">x{n}</span>}</td><td><code>{f.rule_id}</code> v{f.rule_version}</td>
+                      <td className="muted">{Object.entries(f.params).map(([a, b]) => `${a}: ${b}`).join(", ")}</td></tr>
+                  ))}
+                </tbody></table>
+              </td></tr>
+            )}
+          </>
+        ))}
+      </tbody></table>
+    </div>
+  );
+}
+
+function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) {
+  const [f, setF] = useState<string>("ALL");
+  const list = findings.filter((x) => f === "ALL" || x.status === f);
+  const order = { FAIL: 0, WARN: 1, PASS: 2 } as const;
+  return (
+    <div className="card">
+      <div className="row" style={{ marginBottom: 8 }}>
+        {["ALL", "FAIL", "WARN", "PASS"].map((s) => <button key={s} className={"sm " + (f === s ? "primary" : "")} onClick={() => setF(s)}>{s} {s !== "ALL" && findings.filter((x) => x.status === s).length}</button>)}
+      </div>
+      {[...list].sort((a, b) => order[a.status] - order[b.status]).map((x, i) => (
+        <div className="finding" key={i}>
+          <span className={"badge " + x.status}>{x.status}</span>
+          <div>
+            <div><b>{x.check}</b> {x.rule_id && <code>{x.rule_id}{x.rule_version ? ` v${x.rule_version}` : ""}</code>}</div>
+            <div>{x.message}</div>
+            {x.suggested_fix && x.status !== "PASS" && <div className="fix">Fix: {x.suggested_fix}</div>}
+          </div>
+          {x.part_no && <Link className="btn sm" to={`/designs/${did}/view?part=${x.part_no}`}>Show in 3D</Link>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ComponentsTab({ d }: { d: Design }) {
+  const nav = useNavigate();
+  const { data: defs } = useQuery({ queryKey: ["components"], queryFn: api.components });
+  const prevId = d.options?.previous_design_id as number | undefined;
+  const { data: prev } = useQuery({ queryKey: ["design", prevId], queryFn: () => api.design(prevId!), enabled: !!prevId });
+  const placed = d.summary?.components ?? [];
+  const current = (d.options?.components as any[] | undefined) ?? [];
+  const [cid, setCid] = useState(""); const [label, setLabel] = useState("");
+  const [span, setSpan] = useState(22); const [chord, setChord] = useState(45); const [rot, setRot] = useState(false);
+  const [ret, setRet] = useState<"screws" | "snap" | "auto">("screws");
+  const mut = useMutation({ mutationFn: (list: unknown[]) => api.setComponents(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
+  const wingOnly = (defs ?? []).filter((c) => c.sections.includes("wing"));
+  const dm = prev?.summary ? (d.summary!.panel_mass_kg - prev.summary.panel_mass_kg) * 1000 : null;
+  return (
+    <div data-testid="components-tab">
+      <p className="muted">Add or remove parts such as servos and strobes. Applying creates a <b>new design version</b>: pockets, hatch covers, cable channels, screws, assembly, nomenclature and documents are all regenerated together. This version is kept for comparison.</p>
+      {prevId && <div className="alert">Derived from <Link to={`/designs/${prevId}`}>design v{prev?.number ?? prevId}</Link>{dm !== null && <> · mass change {dm >= 0 ? "+" : ""}{dm.toFixed(1)} g</>}</div>}
+      <table><thead><tr><th>Installed</th><th>Part</th><th>Segment</th><th className="num">Span</th><th>Retention</th><th>Rule</th><th /></tr></thead><tbody>
+        {placed.length === 0 && <tr><td colSpan={7} className="muted">No components installed in this version.</td></tr>}
+        {placed.map((c, i) => (
+          <tr key={c.part_no}><td>{c.label}</td><td className="mono">{c.part_no}</td><td>{c.segment}</td><td className="num">{c.span_mm} mm</td><td title={c.retention_reason ?? ""}>{c.retention === "snap" ? "Snap-fit" : c.retention === "screws" ? "Screws" : (c.retention ?? "-")}{c.retention_requested === "auto" ? " (auto)" : ""}</td><td className="mono">{c.rule_id}</td>
+            <td><button disabled={mut.isPending} onClick={() => mut.mutate(current.filter((_, j) => j !== i))}>Remove &amp; regenerate</button></td></tr>))}
+      </tbody></table>
+      <div className="card" style={{ marginTop: 16 }}>
+        <b>Install a component</b>
+        <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
+          <select aria-label="Component" value={cid} onChange={(e) => setCid(e.target.value)}>
+            <option value="">Choose component...</option>
+            {wingOnly.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.dimensions_mm.join(" x ")} mm, {c.mass_g} g)</option>)}
+          </select>
+          <input aria-label="Label" placeholder="Label (e.g. Aileron servo)" value={label} onChange={(e) => setLabel(e.target.value)} />
+          <label>Span % <input aria-label="Span percent" type="number" min={0} max={100} value={span} onChange={(e) => setSpan(Number(e.target.value))} style={{ width: 70 }} /></label>
+          <label>Chord % <input aria-label="Chord percent" type="number" min={0} max={100} value={chord} onChange={(e) => setChord(Number(e.target.value))} style={{ width: 70 }} /></label>
+          <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={rot} onChange={(e) => setRot(e.target.checked)} />Rotate 90°</label>
+          <label>Retention <select aria-label="Retention" value={ret} onChange={(e) => setRet(e.target.value as "screws" | "snap" | "auto")}><option value="screws">Screws</option><option value="snap">Snap-fit</option><option value="auto">Auto (by rules)</option></select></label>
+          <button className="accent" disabled={!cid || mut.isPending}
+            onClick={() => mut.mutate([...current, { component_id: cid, label, span_frac: span / 100, chord_frac: chord / 100, rotate_90: rot, retention: ret }])}>Install &amp; regenerate</button>
+        </div>
+        {mut.error && <div className="alert bad" style={{ marginTop: 10 }}>{(mut.error as Error).message}</div>}
+        <p className="muted" style={{ marginBottom: 0 }}>If it does not fit, the new version fails with the exact space needed and how to fix it; this version stays unchanged.</p>
+      </div>
+    </div>
+  );
+}
+
+function ControlSurfacesTab({ d }: { d: Design }) {
+  const nav = useNavigate();
+  const { data: proj } = useQuery({ queryKey: ["project", d.project_id], queryFn: () => api.project(d.project_id) });
+  const sketches = (proj?.uploads ?? []).filter((u) => u.status === "REFERENCE" && /\.(dxf|svg)$/i.test(u.filename));
+  const placed = d.summary?.control_surfaces ?? [];
+  const current = (d.options?.control_surfaces as any[] | undefined) ?? [];
+  const [name, setName] = useState("Aileron"); const [a, setA] = useState(60); const [b, setB] = useState(92); const [h, setH] = useState(72);
+  const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
+  const mut = useMutation({ mutationFn: (list: unknown[]) => api.setControlSurfaces(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
+  const read = async () => { setRerr(""); try { const r = await api.sketchPolygons(Number(sk)); setPolys(r.polygons_mm); setPi(0); } catch (e) { setRerr((e as Error).message); setPolys([]); } };
+  const dims = (p: number[][]) => { const ys = p.map((q) => q[0]), xs = p.map((q) => q[1]); return `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} × ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm, span ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}`; };
+  return (
+    <div data-testid="cs-tab">
+      <p className="muted">Add a control surface from a sketch or numbers. The system cuts it from the wing, hinges it with a pin hinge from the rules, and <b>checks it against the spar, installed components, cable channels and segment joints</b> before building a new design version. If it disturbs anything, the version fails with the reason and this one is untouched.</p>
+      <table><thead><tr><th>Control surface</th><th>Part</th><th className="num">Span (mm)</th><th className="num">Nose r</th><th>Hinge</th><th /></tr></thead><tbody>
+        {placed.length === 0 && <tr><td colSpan={6} className="muted">None in this version.</td></tr>}
+        {placed.map((c, i) => <tr key={c.part_no}><td>{c.name}</td><td className="mono">{c.part_no}</td><td className="num">{c.span_mm[0]}–{c.span_mm[1]}</td><td className="num">{c.nose_radius_mm}</td><td>{c.hinges} × {c.pin}</td>
+          <td><button disabled={mut.isPending} onClick={() => mut.mutate(current.filter((_, j) => j !== i))}>Remove &amp; regenerate</button></td></tr>)}
+      </tbody></table>
+      <div className="grid2" style={{ marginTop: 16, alignItems: "start" }}>
+        <div className="card">
+          <b>From a sketch (DXF or SVG, plan view, mm)</b>
+          <p className="muted" style={{ margin: "6px 0" }}>Horizontal = span from root, vertical = distance aft. Front edge = hinge line. <a href={api.sketchTemplateUrl(d.upload_id)}>Download a template of this wing</a>, edit the CS outline, upload it in the project, then pick it here.</p>
+          {sketches.length === 0 ? <p className="muted">No DXF/SVG sketch uploaded in this project yet. Upload one from the dashboard.</p> : (
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              <select aria-label="Sketch file" value={sk} onChange={(e) => setSk(e.target.value)}><option value="">Choose sketch…</option>{sketches.map((u) => <option key={u.id} value={u.id}>{u.filename}</option>)}</select>
+              <button disabled={!sk} onClick={read}>Read sketch</button>
+            </div>)}
+          {rerr && <div className="alert bad" style={{ marginTop: 8 }}>{rerr}</div>}
+          {polys.length > 0 && <div style={{ marginTop: 10 }}>
+            <select aria-label="Outline" value={pi} onChange={(e) => setPi(Number(e.target.value))}>{polys.map((p, i) => <option key={i} value={i}>Outline {i + 1}: {dims(p)}</option>)}</select>{" "}
+            <input aria-label="Sketch surface name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 120 }} />{" "}
+            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, polygon_mm: polys[pi] }])}>Generate &amp; check</button></div>}
+        </div>
+        <div className="card">
+          <b>From numbers</b>
+          <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
+            <input aria-label="Surface name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 120 }} />
+            <label>Span from % <input aria-label="Span from percent" type="number" min={0} max={100} value={a} onChange={(e) => setA(Number(e.target.value))} style={{ width: 64 }} /></label>
+            <label>to % <input aria-label="Span to percent" type="number" min={0} max={100} value={b} onChange={(e) => setB(Number(e.target.value))} style={{ width: 64 }} /></label>
+            <label>Hinge at chord % <input aria-label="Hinge chord percent" type="number" min={20} max={95} value={h} onChange={(e) => setH(Number(e.target.value))} style={{ width: 64 }} /></label>
+            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, span_from_frac: a / 100, span_to_frac: b / 100, hinge_chord_frac: h / 100 }])}>Generate &amp; check</button>
+          </div>
+        </div>
+      </div>
+      {mut.error && <div className="alert bad" style={{ marginTop: 10 }}>{(mut.error as Error).message}</div>}
+      <p className="muted">Servo linkage and control horns are not generated yet; install a servo in the Components tab. Rule-checked, not structurally analysed.</p>
+    </div>
+  );
+}
+
+export default function DesignResult() {
+  const did = Number(useParams().did);
+  const [tab, setTab] = useState("parts");
+  const { data: d, error } = useQuery({ queryKey: ["design", did], queryFn: () => api.design(did),
+    refetchInterval: (q) => (ACTIVE.has(q.state.data?.status ?? "") ? 1500 : false) });
+  if (error) return <div className="alert bad">{(error as any).message}</div>;
+  if (!d) return <p className="muted">Loading...</p>;
+  const sum = d.summary;
+  const composite = d.method === "composite" || d.method === "foam_plastic";
+  const foamM = d.method === "foam_plastic";
+  return (
+    <>
+      <p><Link to={`/projects/${d.project_id}`}>&larr; Project</Link></p>
+      <div className="pagehead">
+        <div>
+          <div className="eyebrow">Design v{d.number} - {d.method === "print" ? (sum?.assembly ? "3D printed wing + fuselage" : "3D printed") : d.method}</div>
+          <h1>{d.status === "READY" ? "Manufacturing design" : d.status === "FAILED" ? "Design could not be generated" : "Generating design..."}</h1>
+          <p><span className={"badge " + d.status}>{d.status}</span> <span className="chip">{d.state}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
+            {d.rules_stale && <span className="chip warn" style={{ marginLeft: 8 }}>rules changed since</span>}</p>
+        </div>
+        {d.status === "READY" && <div className="row">
+          <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
+          <a className="btn accent" href={api.exportUrl(d.id)}>Download package</a></div>}
+      </div>
+
+      {ACTIVE.has(d.status) && (
+        <div className="card">
+          <b>Building the segments, ribs, spar channel and joints...</b>
+          <div style={{ height: 6, background: "var(--soft)", borderRadius: 99, overflow: "hidden", marginTop: 12 }}>
+            <div style={{ width: "40%", height: "100%", background: "var(--accent)", borderRadius: 99, animation: "slide 1.4s ease-in-out infinite" }} /></div>
+          <p className="muted" style={{ marginBottom: 0 }}>Booleans on lofted skins take a while: typically 30-90 seconds. You can leave this page open.</p>
+          <style>{`@keyframes slide{0%{margin-left:-40%}100%{margin-left:100%}}`}</style>
+        </div>
+      )}
+      {d.status === "FAILED" && d.error && (
+        <div className="alert bad" role="alert"><b>{d.error.code}</b>: {d.error.message}<br />{d.error.hint}
+          <p><Link to={`/uploads/${d.upload_id}/design`}>Change options and try again</Link></p></div>
+      )}
+
+      {d.status === "READY" && sum && d.parts && d.findings && (
+        <>
+          <div className="kpis">
+            {composite ? <>
+              <Kpi label="Parts" value={sum.parts_count ?? d.parts.length} sub={foamM ? `${sum.foam_pieces} foam pieces, ${sum.ribs} ribs, 2 skins` : `${sum.ribs} rib pieces, 2 skins, spar`} />
+              <Kpi label="Plies" value={sum.total_plies ?? 0} sub="whole layup, all laminates" />
+            </> : <>
+              <Kpi label="Segments" value={sum.segments} sub={`${(sum.printer_id ?? "").replace("bambu_", "").toUpperCase()}, ${sum.material_id.toUpperCase()}`} />
+              <Kpi label="Plates" value={sum.plates} sub="3MF files for Bambu Studio" />
+            </>}
+            <Kpi label="Panel mass" value={g(sum.panel_mass_kg * 1000)} sub={`${g(sum.printed_mass_kg * 1000)} ${composite ? "laminate" : "printed"} + ${g(sum.purchased_mass_kg * 1000)} bought`} />
+            <Kpi label="Checks" value={`${sum.findings.PASS} / ${sum.findings.WARN} / ${sum.findings.FAIL}`} sub="pass / review / fail" />
+          </div>
+          {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
+          <div className="tabs" role="tablist">
+            {[["parts", "Parts"], ["validation", "Validation"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["export", "Export"]].map(([k, l]) => (
+              <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
+          </div>
+          {tab === "parts" && <PartsTab parts={d.parts} />}
+          {tab === "components" && <ComponentsTab d={d} />}
+          {tab === "cs" && <ControlSurfacesTab d={d} />}
+          {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
+          {tab === "cut" && foamM && (
+            <div style={{ display: "grid", gap: 14 }}>
+              <div className="card" style={{ padding: 4 }}>
+                <h2 style={{ padding: "12px 12px 0" }}>Hot-wire cuts <span className="chip">kerf compensated</span></h2>
+                <table><thead><tr><th>Foam piece</th><th className="num">Wire span</th><th className="num">Plane A / B (y)</th><th>Block needed (A)</th><th className="num">Kerf</th></tr></thead><tbody>
+                  {sum.hotwire?.map((h) => (
+                    <tr key={h.part_no}><td><b>{h.part_no}</b></td><td className="num">{h.wire_span_mm.toFixed(0)} mm</td><td className="num">{h.plane_a_y_mm.toFixed(0)} / {h.plane_b_y_mm.toFixed(0)} mm</td>
+                      <td>{h.block_a_mm.map((v) => v.toFixed(0)).join(" x ")} mm incl. {h.margin_mm} mm margin</td><td className="num">{h.kerf_mm} mm</td></tr>))}
+                </tbody></table>
+                <p className="muted" style={{ padding: "0 12px" }}>Paths in hotwire/*.csv and a generic 4-axis .gcode template; set feed and axis mapping for your machine.</p>
+              </div>
+              <div className="card" style={{ padding: 4 }}>
+                <h2 style={{ padding: "12px 12px 0" }}>Laser-cut ribs</h2>
+                <table><thead><tr><th>Rib</th><th className="num">Lightening holes</th><th className="num">Laser kerf</th></tr></thead><tbody>
+                  {sum.flat?.map((f) => <tr key={f.part_no}><td><b>{f.part_no}</b> <span className="muted">laser/{f.part_no}.dxf</span></td><td className="num">{f.holes}</td><td className="num">{f.kerf_mm} mm</td></tr>)}
+                </tbody></table>
+                <p className="muted" style={{ padding: "0 12px" }}>Outline cut outside the nominal by half the kerf, holes inside; laser_sheet.dxf has every rib on one sheet (not nested).</p>
+              </div>
+            </div>
+          )}
+          {tab === "layup" && sum.layup && (
+            <div className="card" style={{ padding: 4 }}>
+              <table><thead><tr><th>Part</th><th>Material</th><th className="num">Plies</th><th>Fibre angles (deg, 0 = along span)</th><th className="num">Thickness</th></tr></thead><tbody>
+                {sum.layup.map((e) => (
+                  <tr key={e.part_no}><td><b>{e.part_no}</b><div className="muted">{e.name}</div></td><td>{e.material.toUpperCase()}</td><td className="num">{e.plies}</td>
+                    <td><code>{e.angles_deg.join(" / ")}</code></td>
+                    <td className="num">{e.laminate_thickness_mm} mm {!e.exact && <span className="chip warn">not whole plies</span>}</td></tr>
+                ))}
+              </tbody></table>
+              <p className="muted" style={{ padding: "0 12px" }}>Mould parting line at the chord line on {sum.mould_split?.length} stations; upper skin pulls +Z, lower skin -Z. Full ply list: ply_schedule.csv in the package.</p>
+            </div>
+          )}
+          {tab === "plan" && (
+            <div style={{ display: "grid", gap: 14 }}>
+              {d.plates?.map((pl) => (
+                <div key={pl.index} className="card">
+                  <div className="row between"><h2>Plate {pl.index}</h2><span className="chip">{pl.bed_mm.join(" x ")} mm bed</span></div>
+                  {pl.placements.map((pc) => {
+                    const p = d.parts!.find((x) => x.part_no === pc.part_no)!;
+                    const o = p.orientation!;
+                    return (
+                      <div key={pc.part_no} style={{ padding: "10px 0", borderTop: "1px solid var(--line2)" }}>
+                        <div className="row between"><b>{pc.part_no}</b>
+                          <span className="row" style={{ gap: 6 }}>
+                            <span className="chip">{o.size_mm.map((v) => v.toFixed(0)).join(" x ")} mm</span>
+                            <span className={"chip " + (o.supports_needed ? "warn" : "ok")}>{o.supports_needed ? "supports" : "no supports"}</span>
+                            <span className={"chip " + (o.stable ? "ok" : "warn")}>{o.stable ? "stable" : "brim advised"}</span></span></div>
+                        <div className="muted" style={{ marginTop: 4 }}>{o.reason}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === "export" && (
+            <div className="card">
+              <h2>Manufacturing package <span className="chip warn">DRAFT - unreleased</span></h2>
+              <ul style={{ lineHeight: 1.9 }}>
+                {composite ? <>
+                  <li><b>ply_schedule.csv</b> - every ply: part, order, material, fibre angle, area</li>
+                  <li><b>mould_split.csv</b> - parting line per station; <b>parts/</b> STEP and STL; <b>assembly.step</b></li>
+                  {foamM && <li><b>hotwire/</b> - kerf-compensated cut paths (.csv, .gcode, .json); <b>laser/</b> - rib DXF flat patterns and a sheet layout</li>}
+                  <li><b>bom.csv / bom.xlsx</b>, <b>findings.csv</b>, <b>manifest.json</b></li>
+                </> : <>
+                  <li><b>plates/*.3mf</b> - oriented and laid out for {(sum.printer_id ?? "").replace("bambu_", "").toUpperCase()}; open in Bambu Studio or OrcaSlicer</li>
+                  <li><b>parts/</b> - STEP and STL per part; <b>print/</b> - STL in print orientation</li>
+                  <li><b>assembly.step</b>, <b>bom.csv / bom.xlsx</b>, <b>print_sheet.csv / .md</b>, <b>findings.csv</b>, <b>manifest.json</b></li>
+                </>}
+              </ul>
+              <p className="muted">Marked unreleased until a reviewer approves it (approvals arrive in a later phase). Slicing and sending to the printer are not done here.</p>
+              <a className="btn accent" href={api.exportUrl(d.id)}>Download package (.zip)</a>
+            </div>
+          )}
+          <p className="muted">{d.disclaimer}</p>
+        </>
+      )}
+    </>
+  );
+}

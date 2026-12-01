@@ -1,0 +1,31 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  rules-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -e '.[dev]'
+      - name: Validate rule files and schemas
+        run: validate-rules --config-dir config
+      - name: Release gate (only on release branches/tags)
+        if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release')
+        run: validate-rules --config-dir config --require-released
+      - run: pytest
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -e '.[dev]'
+      - run: cd frontend && npm ci && npm run build
+      - name: Browser end-to-end
+        run: |
+          cd frontend && npm i --no-save playwright@1.48.0 && npx playwright install --with-deps chromium
+          (cd .. && JOB_BACKEND=inline uvicorn dronecad.app.main:app_factory --factory --port 8000 &) ; sleep 8
+          NODE_PATH=$PWD/node_modules node e2e/smoke.cjs http://localhost:8000 ../samples/cad /tmp/e2e-out

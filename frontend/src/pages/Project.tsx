@@ -1,0 +1,83 @@
+import { useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, Upload } from "../api";
+import { Design } from "../api";
+
+const HINTS = ["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"];
+const ACTIVE = new Set(["UPLOADED", "INGESTING", "PUBLISHING"]);
+
+function Row({ u }: { u: Upload }) {
+  return (
+    <tr>
+      <td>{u.filename}</td>
+      <td><span className={"badge " + u.status}>{u.status.replace("_", " ")}</span></td>
+      <td>
+        {u.status === "AWAITING_CONFIRMATION" && <Link className="btn primary" to={`/uploads/${u.id}/confirm`}>Review geometry</Link>}
+        {u.status === "READY" && <div className="row"><Link className="btn accent" to={`/uploads/${u.id}/design`}>Design for printing</Link>
+          <Link className="btn" to={`/uploads/${u.id}/view`}>Open viewer</Link>
+          <Link className="btn" to={`/uploads/${u.id}/confirm`}>Re-confirm</Link></div>}
+        {u.status === "REFERENCE" && <span className="chip">sketch / reference · stored in the vault</span>}
+        {u.status === "FAILED" && u.error && (
+          <div className="alert bad" role="alert"><b>{u.error.code}</b>: {u.error.message}<br /><span>{u.error.hint}</span></div>
+        )}
+        {u.rules_stale && <div className="alert warn">Rules changed since this was published; masses use the current rule set.</div>}
+      </td>
+    </tr>
+  );
+}
+
+export default function Project() {
+  const pid = Number(useParams().pid);
+  const qc = useQueryClient();
+  const file = useRef<HTMLInputElement>(null);
+  const [hint, setHint] = useState("auto");
+  const { data, error } = useQuery({
+    queryKey: ["project", pid], queryFn: () => api.project(pid),
+    refetchInterval: (q) => (q.state.data?.uploads.some((u) => ACTIVE.has(u.status)) ? 1000 : false),
+  });
+  const { data: designs } = useQuery({ queryKey: ["designs", pid], queryFn: () => api.designs(pid),
+    refetchInterval: (q) => (q.state.data?.some((d) => d.status === "QUEUED" || d.status === "GENERATING") ? 2000 : false) });
+  const up = useMutation({
+    mutationFn: (f: File) => api.upload(pid, f, hint),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["project", pid] }); if (file.current) file.current.value = ""; },
+  });
+  if (error) return <div className="alert bad">{(error as any).message}</div>;
+  return (
+    <>
+      <div className="pagehead"><div><div className="eyebrow">{data?.kind === "master" ? "Master project" : "Project"}{data?.parent_id ? <> · <Link to={`/projects/${data.parent_id}`}>parent</Link></> : null} · <Link to={`/projects/${pid}/organise`}>Organise / sub-projects / vault</Link></div><h1>{data?.name ?? "Project"}</h1></div>
+        <Link className="btn" to={`/projects/${pid}/mass`}>Mass and CG</Link></div>
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Upload rough CAD</h2>
+        <div className="row">
+          <input ref={file} type="file" accept=".step,.stp,.iges,.igs,.stl,.obj,.png,.jpg,.jpeg,.webp,.pdf,.svg,.dxf" aria-label="CAD file" />
+          <label>Part type{" "}
+            <select value={hint} onChange={(e) => setHint(e.target.value)} aria-label="Part type hint">
+              {HINTS.map((h) => <option key={h} value={h}>{h === "auto" ? "auto-detect" : h.replace("_", " ")}</option>)}
+            </select>
+          </label>
+          <button className="primary" disabled={up.isPending}
+            onClick={() => { const f = file.current?.files?.[0]; if (f) up.mutate(f); }}>Upload</button>
+        </div>
+        {up.error && <div className="alert bad" role="alert">{(up.error as any).message}</div>}
+        <p className="muted">STEP/STP, IGES/IGS, STL, OBJ. Mesh files are best-effort. Nothing is changed in your file; every healing step, unit and axis change is shown for your confirmation first.</p>
+      </div>
+      <h2>Files</h2>
+      <div className="card">
+        {data?.uploads.length === 0 ? <span className="muted">Nothing uploaded yet.</span> :
+          <table><thead><tr><th>File</th><th>Status</th><th></th></tr></thead>
+            <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} />)}</tbody></table>}
+      </div>
+      <h2>Designs</h2>
+      <div className="card">
+        {!designs?.length ? <span className="muted">No designs yet. Confirm a file, then choose "Design for printing".</span> :
+          <table><thead><tr><th>Version</th><th>Method</th><th>Status</th><th>Rule set</th><th></th></tr></thead><tbody>
+            {designs.map((d: Design) => (
+              <tr key={d.id}><td><b>v{d.number}</b></td><td>{d.method === "print" ? "3D printed" : d.method} <span className="muted">{d.options.printer_id} / {d.options.material_id}</span></td>
+                <td><span className={"badge " + d.status}>{d.status}</span></td><td><code>{d.ruleset_id}</code></td>
+                <td><Link className="btn sm" to={`/designs/${d.id}`}>Open</Link></td></tr>))}
+          </tbody></table>}
+      </div>
+    </>
+  );
+}

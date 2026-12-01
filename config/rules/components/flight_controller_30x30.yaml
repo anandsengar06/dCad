@@ -1,0 +1,22 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: flight_controller_30x30, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a 30.5 mm flight controller (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-FC-001
+  version: 1
+  description: Generic flight controller with 30.5 mm square M3 mounting pattern (placeholder).
+  id: flight_controller_30x30
+  component_type: flight_controller
+  display_name: Flight controller 30.5 mm
+  dimensions: {length_mm: 36.0, width_mm: 36.0, height_mm: 8.0}
+  mass_g: 8.0
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -15.25, v_mm: -15.25, diameter_mm: 3.2, fastener: m3_insert}
+      - {u_mm: 15.25, v_mm: -15.25, diameter_mm: 3.2, fastener: m3_insert}
+      - {u_mm: -15.25, v_mm: 15.25, diameter_mm: 3.2, fastener: m3_insert}
+      - {u_mm: 15.25, v_mm: 15.25, diameter_mm: 3.2, fastener: m3_insert}
+  connector_exit: {face: '+y', u_mm: 0, v_mm: 0, cable_diameter_mm: 6.0, min_bend_radius_mm: 15.0}
+  keep_out: {margin_mm: 2.0}
+  installable_in_sections: [fuselage]
+  requires_access_hatch: true

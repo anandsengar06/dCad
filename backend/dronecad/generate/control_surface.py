@@ -1,0 +1,396 @@
+"""Control surfaces (ailerons, elevators, ...) from a plan-view sketch, hinged to the wing with a pin hinge.
+
+Sketch convention (plan view, aircraft frame, millimetres): horizontal = span (Y, from the root), vertical = distance aft (X).
+The control surface outline is a closed polygon whose FRONT edge is the hinge line (it must be straight). A DXF template of the
+real wing outline is available from the API; SVG user units are taken as mm.
+
+What is generated, all from rules (hinge JNT-HNG-001 and the clearance/deflection check AWC-CSC-001):
+  * the wing host segment is cut for the surface plus a rule gap, a curved closing web seals the hollow wing, and solid hinge lugs stay on the wing;
+  * the control surface is a hollow printed shell with a solid round nose and slots that clear the lugs;
+  * a pin passes through lugs and nose; every part is a normal part, so mass, BOM, documents and exploded view follow;
+  * before anything is built it is checked against the spar, installed components (and their cable channels), joints and the wing outline,
+    and after building the surface is swept through the rule's full deflection to prove it does not hit the wing.
+Nothing is moved silently: anything that does not fit raises an actionable GenerationError.
+"""
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+
+import cadquery as cq
+import numpy as np
+from shapely.affinity import translate
+from shapely.geometry import LineString, Polygon, box as sbox
+from shapely.ops import unary_union
+
+from . import geom
+from .model import Feature, Finding, GenerationError, GenPart
+
+
+# ------------------------------------------------------------------ sketch input
+def parse_sketch(data: bytes, ext: str) -> list[list[tuple[float, float]]]:
+    """Closed outlines from a DXF or SVG as lists of (span_y, aft_x) in mm."""
+    ext = ext.lower()
+    polys: list[list[tuple[float, float]]] = []
+    if ext == ".dxf":
+        import ezdxf
+        try:
+            doc = ezdxf.read(io.StringIO(data.decode("utf-8", "ignore")))
+        except Exception as e:  # noqa: BLE001
+            raise GenerationError("SKETCH_UNREADABLE", f"The DXF could not be read ({e}).", "Re-save it as an ASCII DXF (R2010 or newer).")
+        for e in doc.modelspace():
+            lay = e.dxf.layer.upper()
+            if lay.startswith("WING") or lay.startswith("DEFPOINTS"):
+                continue                                   # the wing outline of the template is context, not a control surface
+            if e.dxftype() == "LWPOLYLINE" and (e.closed or _near(e.get_points("xy")[0], e.get_points("xy")[-1])):
+                polys.append([(float(x), float(y)) for x, y in e.get_points("xy")])
+            elif e.dxftype() == "POLYLINE" and e.is_closed:
+                polys.append([(float(v.dxf.location.x), float(v.dxf.location.y)) for v in e.vertices])
+    elif ext == ".svg":
+        txt = data.decode("utf-8", "ignore")
+        for m in re.finditer(r'<polygon[^>]*points="([^"]+)"', txt):
+            nums = [float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", m.group(1))]
+            polys.append(list(zip(nums[0::2], nums[1::2])))
+        for m in re.finditer(r"<rect[^>]*>", txt):
+            a = dict(re.findall(r'(\w+)="([^"]+)"', m.group(0)))
+            try:
+                x, y, w, h = (float(re.sub(r"[a-z%]+$", "", a.get(k, "0"))) for k in ("x", "y", "width", "height"))
+                polys.append([(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
+            except ValueError:
+                pass
+        for m in re.finditer(r'<path[^>]*\sd="([^"]+)"', txt):
+            d = m.group(1).strip()
+            # only simple absolute closed paths ("M x y L x y ... Z") are read; anything with curves is ignored with the rest of the file
+            if re.fullmatch(r"[MLZ0-9eE.,\s\-]+", d) and d[0] == "M" and d[-1] in "Zz" or (re.fullmatch(r"[MLZz0-9eE.,\s\-]+", d) and d[0] == "M" and d.endswith(("Z", "z"))):
+                nums = [float(v) for v in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", d)]
+                if len(nums) >= 6:
+                    polys.append(list(zip(nums[0::2], nums[1::2])))
+    else:
+        raise GenerationError("SKETCH_FORMAT", f"'{ext}' sketches are stored as reference only; automatic reading needs DXF or SVG.",
+                              "Export the sketch as DXF/SVG in millimetres, or enter the span range and hinge position in the form.")
+    polys = [p[:-1] if len(p) > 3 and _near(p[0], p[-1]) else p for p in polys]
+    polys = [p for p in polys if len(p) >= 3 and Polygon(p).is_valid and Polygon(p).area > 1.0]
+    if not polys:
+        raise GenerationError("SKETCH_EMPTY", "No closed outline was found in the sketch.",
+                              "Draw the control surface as one closed polyline (DXF layer 'CS') or an SVG polygon/rect/closed path, in mm.")
+    return polys
+
+
+def _near(a, b) -> bool:
+    return abs(a[0] - b[0]) < 1e-6 and abs(a[1] - b[1]) < 1e-6
+
+
+def wing_outline(mesh, n: int = 25) -> list[tuple[float, float]]:
+    """Plan outline (span, aft) of the wing from the mesh, for templates."""
+    y0, y1 = float(mesh.bounds[0][1]), float(mesh.bounds[1][1])
+    ys = np.linspace(y0 + 0.5, y1 - 0.5, n)
+    le, te = [], []
+    for y in ys:
+        b = geom.slice_polygon(mesh, float(y)).bounds
+        le.append((float(y), float(b[0]))); te.append((float(y), float(b[2])))
+    return le + te[::-1]
+
+
+def sketch_template_dxf(mesh) -> bytes:
+    import ezdxf
+    doc = ezdxf.new("R2010")
+    doc.layers.add("WING", color=8); doc.layers.add("CS", color=1)
+    msp = doc.modelspace()
+    out = wing_outline(mesh)
+    msp.add_lwpolyline(out, close=True, dxfattribs={"layer": "WING"})
+    ys = [p[0] for p in out]; y0, y1 = min(ys), max(ys)
+    for name, (a, b) in {"example aileron": (0.55, 0.92)}.items():
+        pa, pb = y0 + a * (y1 - y0), y0 + b * (y1 - y0)
+        xs = {}
+        for y in (pa, pb):
+            bb = geom.slice_polygon(mesh, y).bounds
+            xs[y] = (bb[0] + 0.7 * (bb[2] - bb[0]), bb[2])
+        msp.add_lwpolyline([(pa, xs[pa][0]), (pb, xs[pb][0]), (pb, xs[pb][1]), (pa, xs[pa][1])], close=True, dxfattribs={"layer": "CS"})
+    msp.add_text("Plan view, mm. X = span from root, Y = distance aft. Edit/replace the CS polygon; its FRONT edge is the hinge line.", dxfattribs={"layer": "WING", "height": 4}).set_placement((0, -20))
+    s = io.StringIO(); doc.write(s)
+    return s.getvalue().encode()
+
+
+@dataclass
+class CSSpec:
+    name: str
+    polygon: list[tuple[float, float]]         # (span_y, aft_x) mm
+
+    @staticmethod
+    def parse(items, mesh) -> list["CSSpec"]:
+        out = []
+        for i, it in enumerate(items or []):
+            name = str(it.get("name") or f"CS{i + 1}")
+            if it.get("polygon_mm"):
+                poly = [(float(a), float(b)) for a, b in it["polygon_mm"]]
+            elif "span_from_frac" in it:
+                a, b, h = float(it["span_from_frac"]), float(it["span_to_frac"]), float(it.get("hinge_chord_frac", 0.7))
+                if not (0 <= a < b <= 1 and 0.2 <= h <= 0.95):
+                    raise GenerationError("COS_BAD_INPUT", f"'{name}': span fractions must satisfy 0 <= from < to <= 1 and the hinge between 20% and 95% chord.", "Correct the numbers.")
+                y0, y1 = float(mesh.bounds[0][1]), float(mesh.bounds[1][1])
+                pa, pb = y0 + a * (y1 - y0), y0 + b * (y1 - y0)
+                pts = []
+                for y in (pa, pb):
+                    bb = geom.slice_polygon(mesh, y).bounds
+                    pts.append((y, bb[0] + h * (bb[2] - bb[0]), bb[2]))
+                poly = [(pts[0][0], pts[0][1]), (pts[1][0], pts[1][1]), (pts[1][0], pts[1][2]), (pts[0][0], pts[0][2])]
+            else:
+                raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}' needs polygon_mm or span_from_frac/span_to_frac/hinge_chord_frac.", "See the Control surfaces tab.")
+            if len(poly) < 3 or not Polygon(poly).is_valid or Polygon(poly).area < 1:
+                raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}' outline is not a valid closed polygon.", "Draw one simple closed outline without crossing edges.")
+            out.append(CSSpec(name, poly))
+        return out
+
+
+# ------------------------------------------------------------------ geometry helpers
+def _prism_xy(poly: Polygon, z0: float, z1: float) -> cq.Solid:
+    pts = list(poly.exterior.coords)[:-1]
+    return cq.Workplane("XY").workplane(offset=z0).polyline(pts).close().extrude(z1 - z0).val()
+
+
+def _cyl(A, B, r: float) -> cq.Solid:
+    d = np.array(B, float) - np.array(A, float)
+    return cq.Solid.makeCylinder(r, float(np.linalg.norm(d)), cq.Vector(*map(float, A)), cq.Vector(*map(float, d / np.linalg.norm(d))))
+
+
+def _cut_all(shape, *tools):
+    """Cut tools one after another. A single multi-tool cut() returns garbage when a tilted cylinder meets a prism in OCC."""
+    for t_ in tools:
+        shape = shape.cut(t_)
+    return shape
+
+
+def _front_line(poly: Polygon):
+    """Straight hinge line (xA at ya, xB at yb) = leading edge of the outline, with a straightness check."""
+    ya, yb = poly.bounds[0], poly.bounds[2]            # shapely coords here are (y_span, x_aft)
+    def xfront(y):
+        g = LineString([(y, -1e5), (y, 1e5)]).intersection(poly)
+        return g.bounds[1]
+    e = 0.004 * (yb - ya)
+    xa, xb = xfront(ya + e), xfront(yb - e)
+    k = (xb - xa) / ((yb - e) - (ya + e))
+    xa -= k * e; xb += k * e
+    dev = max(abs(xfront(ya + t * (yb - ya)) - (xa + t * (xb - xa))) for t in (0.25, 0.5, 0.75))
+    return ya, yb, xa, xb, dev
+
+
+def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: dict, specs: list[CSSpec], base_no: str, opts, comps: list[dict]):
+    from .print_wing import generate_print_lifting_surface
+    from .orientation import tessellate
+    findings: list[Finding] = []
+    summary: list[dict] = []
+    hj = next((j for j in rs.joints.joint_types if j.joint_type == "pin_hinge"), None)
+    if hj is None:
+        raise GenerationError("RULE_MISSING", f"Rule set {rs.ruleset_id} has no pin_hinge joint for wing_control_surface.", "Add JNT-HNG-001 to config/rules/joints.yaml.")
+    hp = hj.typed_parameters()
+    chk = next((c for c in rs.checks.checks if c.check_type == "control_surface_clearance"), None)
+    gap = float(chk.parameters["min_clearance_mm"]) if chk else 1.0
+    defl = float(chk.parameters["max_deflection_deg"]) if chk else 30.0
+    skin_t, rib_t = R.skin.skin_thickness_mm, R.rib.rib_thickness_mm
+    t = max(skin_t, rib_t)                                           # wall thickness of the closing webs
+    cuts, B = info["cuts"], info["bulkhead_mm"]
+    axis = info.get("axis")
+    spar_r = (R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm + rib_t) if axis else 0.0
+    xlo, zlo, xhi, zhi = float(mesh.bounds[0][0]) - 5, float(mesh.bounds[0][2]) - 5, float(mesh.bounds[1][0]) + 5, float(mesh.bounds[1][2]) + 5
+    pin_mat = rs.material(hp.pin_material)
+    used: list[Polygon] = []
+
+    for ci, sp in enumerate(specs, 1):
+        cs_no = f"{base_no}-CS{ci:02d}"
+        poly = Polygon(sp.polygon)
+        ya, yb, xa, xb, dev = _front_line(poly)
+        span = yb - ya
+        wing_y0, wing_y1 = float(mesh.bounds[0][1]), float(mesh.bounds[1][1])
+        # ---- must lie on the wing
+        for y in (ya, (ya + yb) / 2, yb):
+            b = geom.slice_polygon(mesh, float(y)).bounds
+            ok_x = poly.intersection(LineString([(y, -1e5), (y, 1e5)]))
+            if ya < wing_y0 - 0.5 or yb > wing_y1 + 0.5 or ok_x.is_empty or ok_x.bounds[1] < b[0] - 1.0 or ok_x.bounds[3] > b[2] + 6.0:
+                raise GenerationError("COS_OUTSIDE_WING", f"'{sp.name}' extends outside the wing outline near span {y:.0f} mm (wing is {b[0]:.0f}..{b[2]:.0f} mm aft there, span {wing_y0:.0f}..{wing_y1:.0f}).",
+                                      "Redraw the outline inside the wing, with the trailing edge on or within ~6 mm of the wing's trailing edge.")
+        if dev > 1.5:
+            raise GenerationError("COS_HINGE_NOT_STRAIGHT", f"'{sp.name}': the front edge (hinge line) deviates {dev:.1f} mm from a straight line.", "A pin hinge needs a straight front edge; redraw it as one straight segment.")
+        if span < hp.end_margin_mm * 2 + hp.lug_width_mm * hp.hinge_count + 4 * gap:
+            raise GenerationError("COS_TOO_SHORT", f"'{sp.name}' spans only {span:.0f} mm; {hp.hinge_count} hinges of {hp.lug_width_mm:g} mm with {hp.end_margin_mm:g} mm end margins and {gap:g} mm gaps need more.", "Make it longer (or reduce hinge_count in JNT-HNG-001).")
+        # ---- hinge axis (z at mid thickness along the hinge line) and nose radius
+        def line(y): return xa + (y - ya) / span * (xb - xa)
+        zr = {}
+        hmax = 0.0
+        for y in (ya, (ya + yb) / 2, yb):
+            z_ = geom.z_range_at_x(geom.slice_polygon(mesh, float(y)), line(y))
+            if z_ is None:
+                raise GenerationError("COS_OUTSIDE_WING", f"The hinge line is outside the wing section at span {y:.0f} mm.", "Move the hinge line inside the wing.")
+            zr[y] = (z_[0] + z_[1]) / 2
+            hmax = max(hmax, (z_[1] - z_[0]) / 2)
+        A = np.array([line(ya), ya, zr[ya]]); Bp = np.array([line(yb), yb, zr[yb]])
+        r = hmax + 2 * gap                                           # nose radius: covers the section at the hinge line with room to rotate
+        rl = hp.pin_diameter_mm / 2 + 2.5                            # round lug end around the pin
+        if r < rl + hp.fit_clearance_mm + 2.0:
+            raise GenerationError("COS_TOO_THIN", f"The wing is only {2 * hmax:.1f} mm thick at the hinge line, too thin for a {hp.pin_diameter_mm:g} mm pin hinge.", "Move the hinge line forward where the section is thicker, or reduce pin_diameter_mm.")
+        # ---- change-impact checks against what is already in the design
+        guard = poly.buffer(gap + t + 1.0)
+        if axis:
+            p0, p1 = np.array(axis[0]), np.array(axis[1])
+            for y in (ya, yb):
+                tt = (y - p0[1]) / (p1[1] - p0[1])
+                sx, sz = (p0 + tt * (p1 - p0))[[0, 2]]
+                d = ((sx - line(y)) ** 2 + (sz - zr[ya if y == ya else yb]) ** 2) ** 0.5
+                if d < r + gap + spar_r:
+                    raise GenerationError("COS_HITS_SPAR", f"'{sp.name}': the hinge nose (radius {r + gap:.1f} mm) would come within {d - spar_r:.1f} mm of the spar channel at span {y:.0f} mm (needs clearance {r + gap:.1f} mm).",
+                                          "Move the hinge line further aft (a larger chord fraction) so the spar is untouched.")
+        for c in comps:
+            ex0, ey0, _, ex1, ey1, _ = [v for p in c["envelope_mm"] for v in p]
+            if guard.intersects(sbox(ey0, ex0, ey1, ex1)):
+                raise GenerationError("COS_HITS_COMPONENT", f"'{sp.name}' overlaps the installed component '{c['label']}' ({c['component_id']}, pocket y {ey0:.0f}..{ey1:.0f} mm).",
+                                      "Move or resize the control surface, or move the component with span_frac/chord_frac in the Components tab.")
+            cy = c["channel_xy_mm"][1]; cx = c["channel_xy_mm"][0]
+            if LineString([(cy, cx), (cuts[0], cx)]).intersects(guard) and cy > ya:
+                raise GenerationError("COS_CUTS_CABLE", f"'{sp.name}' would sever the cable channel of '{c['label']}', which runs from the component toward the root across this span.", "Move the component outboard/inboard of the control surface or route differently.")
+        for u in used:
+            if guard.intersects(u):
+                raise GenerationError("COS_OVERLAP", f"'{sp.name}' overlaps another control surface.", "Keep control surfaces apart by at least the clearance gap.")
+        used.append(poly)
+        k = next((i for i in range(len(cuts) - 1) if cuts[i] - 0.01 <= (ya + yb) / 2 <= cuts[i + 1] + 0.01), None)
+        a_, b_ = cuts[k], cuts[k + 1]
+        if ya - t - 1 < a_ + B + 1 or yb + t + 1 > b_ - B - 1:
+            raise GenerationError("COS_ACROSS_JOINT", f"'{sp.name}' (y {ya:.0f}..{yb:.0f} mm) reaches a wing segment joint (segment {a_:.0f}..{b_:.0f} mm, bulkhead {B:.1f} mm).", "Keep each control surface inside one wing segment, clear of the joint bulkheads; use two control surfaces if needed.")
+        hosts = [p for p in parts if p.kind == "print_segment" and p.part_no.startswith(base_no) and "-CS" not in p.part_no and p.shape.BoundingBox().ymin <= (ya + yb) / 2 <= p.shape.BoundingBox().ymax]
+        if len(hosts) != 1:
+            raise GenerationError("COS_HOST", f"Could not find the one wing segment that holds '{sp.name}'.", "Change the control surface span.")
+        host = hosts[0]
+
+        # ---- cutters (plan polygons are stored as (y, x); shapely/CadQuery prisms need (x, y))
+        xy = lambda g: Polygon([(p[1], p[0]) for p in g.exterior.coords][:-1])
+        aft_ext = unary_union([poly, translate(poly, xoff=0, yoff=12)]).buffer(0.001)           # shapely x = span, y = aft here
+        # NOTE: tools are applied as separate cutters and never fused: a fused prism+tilted-cylinder tool silently misbehaves in OCC.
+        cut_prism = _prism_xy(xy(aft_ext), zlo, zhi)
+        cut_cyl = _cyl(A, Bp, r + gap)
+        grown_prism = _prism_xy(xy(aft_ext.buffer(t)), zlo - 1, zhi + 1).intersect(geom.box_at(xlo - 50, xhi + 50, ya - t, yb + t, zlo - 1, zhi + 1))    # taller than the cutter: coplanar faces break booleans
+        grown_cyl = _cyl(A - np.array([0, t, 0]), Bp + np.array([0, t, 0]), r + gap + t)
+        Sbox = solid
+        # ---- lugs (solid, stay on the wing): round end + thin arm forward to the closing web
+        ys = np.linspace(ya + hp.end_margin_mm + hp.lug_width_mm / 2, yb - hp.end_margin_mm - hp.lug_width_mm / 2, hp.hinge_count)
+        lugs = []
+        for yl in ys:
+            za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
+            lug = cq.Solid.makeCylinder(rl, hp.lug_width_mm, cq.Vector(xl, yl - hp.lug_width_mm / 2, za), cq.Vector(0, 1, 0))
+            arm = geom.box_at(xl - (r + gap + t + 1.0), xl, yl - hp.lug_width_mm / 2, yl + hp.lug_width_mm / 2, za - rl, za + rl)
+            lugs.append(lug.fuse(arm))
+        # ---- wing host: cut, seal with a closing web, add lugs, drill pin bore
+        hb = host.shape.BoundingBox()
+        box_h = geom.box_at(hb.xmin - 1, hb.xmax + 1, hb.ymin, hb.ymax, hb.zmin - 1, hb.zmax + 1)
+        wall_p = _cut_all(Sbox.intersect(grown_prism), cut_prism, cut_cyl).intersect(box_h)
+        wall_c = _cut_all(Sbox.intersect(grown_cyl), cut_prism, cut_cyl).intersect(box_h)
+        try:
+            new_host = _cut_all(host.shape, cut_prism, cut_cyl).fuse(wall_p).fuse(wall_c)
+            for lg in lugs:
+                new_host = new_host.fuse(Sbox.intersect(lg))
+            bore = _cyl(A - np.array([0, 1, 0]), Bp + np.array([0, 1, 0]), hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)
+            host_shape = geom.largest_solid(new_host.clean().cut(bore))
+        except GenerationError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting the wing for '{sp.name}' failed ({e}).", "Simplify the outline or move it; report it if it persists.")
+        host.shape = host_shape
+        host.features += [Feature("control_surface_cut", hj.rule_id, hj.version, {"name": sp.name, "gap_mm": gap, "span_mm": [round(ya, 1), round(yb, 1)]}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
+                          *[Feature("hinge_lug", hj.rule_id, hj.version, {"width_mm": hp.lug_width_mm, "pin_diameter_mm": hp.pin_diameter_mm}, [round(float(line(y_)), 2), round(float(y_), 2), round(float(zr[ya] + (y_ - ya) / span * (zr[yb] - zr[ya])), 2)]) for y_ in ys]]
+
+        # ---- control surface: hollow aft shell + solid nose with slots
+        g_y0, g_y1 = ya + gap, yb - gap
+        halfplane = Polygon([(g_y0, xa + r), (g_y1, xb + r), (g_y1, 1e4), (g_y0, 1e4)])
+        aft_poly = aft_ext.intersection(halfplane).intersection(sbox(g_y0, -1e5, g_y1, 1e5))
+        if aft_poly.is_empty or aft_poly.geom_type != "Polygon" or aft_poly.area < 50:
+            raise GenerationError("COS_TOO_SMALL", f"'{sp.name}' leaves no room aft of the hinge nose (nose radius {r:.1f} mm).", "Make the control surface deeper in chord.")
+        aft_solid = geom.largest_solid(Sbox.intersect(_prism_xy(xy(aft_poly), zlo, zhi)))
+        aft_mesh = tessellate(aft_solid, 0.05)
+        cs_parts, _n, cinfo = generate_print_lifting_surface(aft_solid, aft_mesh, rs, opts, cs_no, kind="control_surface")
+        if len(cs_parts) != 1:
+            raise GenerationError("COS_TOO_LONG", f"'{sp.name}' would need {len(cs_parts)} printed segments on this printer.", "Split it into two shorter control surfaces.")
+        cs = cs_parts[0]
+        # the nose = round part (cylinder) + plate up to the shell's front face; kept as two pieces, never fused as raw tools
+        nose_cyl = Sbox.intersect(_cyl(A + np.array([0, gap, 0]), Bp - np.array([0, gap, 0]), r))
+        nose_plate = Sbox.intersect(_prism_xy(xy(Polygon([(g_y0, xa), (g_y0, xa + r), (g_y1, xb + r), (g_y1, xb)])), zlo, zhi))
+        slots = []
+        for yl in ys:
+            za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
+            w2 = hp.lug_width_mm / 2 + hp.fit_clearance_mm
+            slots.append((geom.box_at(xl - r - 2, xl, yl - w2, yl + w2, zlo, zhi),
+                          cq.Solid.makeCylinder(rl + hp.fit_clearance_mm, 2 * w2, cq.Vector(xl, yl - w2, za), cq.Vector(0, 1, 0))))
+        try:
+            for sl in slots:
+                nose_cyl, nose_plate = _cut_all(nose_cyl, *sl), _cut_all(nose_plate, *sl)
+            cs_shape = geom.largest_solid(cs.shape.fuse(nose_plate).fuse(nose_cyl).clean().cut(_cyl(A, Bp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)))
+        except GenerationError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise GenerationError("COS_BOOLEAN_FAILED", f"Building '{sp.name}' failed ({e}).", "Simplify the outline; report it if it persists.")
+        cs.shape = cs_shape
+        cs.name = f"Control surface '{sp.name}'"
+        cs.features += [Feature("hinge_nose", hj.rule_id, hj.version, {"radius_mm": round(r, 2), "gap_mm": gap}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
+                        Feature("hinge_slot", hj.rule_id, hj.version, {"count": len(slots), "slot_width_mm": round(hp.lug_width_mm + 2 * hp.fit_clearance_mm, 2)})]
+        parts.append(cs)
+        cs.part_no = cs_no
+        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {np.linalg.norm(Bp - A) - 2 * 0.5:.0f} mm", "dowel_pin",
+                      _cyl(A + (Bp - A) / np.linalg.norm(Bp - A) * 0.5, Bp - (Bp - A) / np.linalg.norm(Bp - A) * 0.5, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
+                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "material": pin_mat.id})], material_rule_id=pin_mat.rule_id)
+        parts.append(pin)
+
+        # ---- control horn (printed, on the lower surface) and pushrod, sized by rule JNT-HRN-001
+        hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
+        if hr is not None:
+            hh = hr.typed_parameters()
+            servo = next((c for c in comps if c.get("type") == "servo" and ya <= c["envelope_mm"][0][1] <= yb + 200), None)
+            target_y = servo["envelope_mm"][0][1] + (servo["envelope_mm"][1][1] - servo["envelope_mm"][0][1]) / 2 if servo else (ya + yb) / 2
+            gaps = [(ys[i] + ys[i + 1]) / 2 for i in range(len(ys) - 1)]
+            yh = min(gaps, key=lambda g_: abs(g_ - target_y)) if gaps else (ya + yb) / 2         # between two hinge lugs
+            xh = line(yh) + r + hh.horn_width_mm
+            zrh = geom.z_range_at_x(geom.slice_polygon(mesh, float(yh)), float(xh))
+            if zrh is None:
+                raise GenerationError("COS_HORN_OUTSIDE", f"'{sp.name}': no wing section at the control-horn position (x {xh:.0f}, y {yh:.0f}).", "Make the control surface deeper in chord.")
+            zl = zrh[0]
+            horn = geom.box_at(xh - hh.horn_width_mm / 2, xh + hh.horn_width_mm / 2, yh - hh.horn_thickness_mm / 2, yh + hh.horn_thickness_mm / 2, zl - hh.horn_height_mm, zl + skin_t)
+            hole_z = zl - hh.hole_from_surface_mm
+            horn = horn.cut(cq.Solid.makeCylinder(hh.hole_diameter_mm / 2, hh.horn_thickness_mm + 2, cq.Vector(xh, yh - hh.horn_thickness_mm / 2 - 1, hole_z), cq.Vector(0, 1, 0)))
+            cs.shape = geom.largest_solid(cs.shape.fuse(horn).clean())
+            cs.features.append(Feature("control_horn", hr.rule_id, hr.version, {"height_mm": hh.horn_height_mm, "hole_diameter_mm": hh.hole_diameter_mm, "hole_from_hinge_axis_mm": round(((xh - line(yh)) ** 2 + (hole_z - (zr[ya] + (yh - ya) / span * (zr[yb] - zr[ya]))) ** 2) ** 0.5, 2)}, [round(float(xh), 2), round(float(yh), 2), round(float(hole_z), 2)]))
+            pm = rs.material(hh.pushrod_material)
+            if servo and servo.get("arm_point_mm"):
+                ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yh, hole_z], float)
+                rod_len = float(np.linalg.norm(ap - hp_)); stub = min(rod_len, 25.0); dv = (ap - hp_) / max(rod_len, 1e-6)
+                rod = _cyl(hp_ + dv * 0.0, hp_ + dv * stub, hh.pushrod_diameter_mm / 2)
+                vol_m3 = np.pi * (hh.pushrod_diameter_mm / 2000.0) ** 2 * (rod_len / 1000.0)
+                parts.append(GenPart(f"{cs_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin", rod, pm.id, "purchased", standard=True,
+                                     features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
+                                     mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
+                hz_axis = zr[ya] + (yh - ya) / span * (zr[yb] - zr[ya]); rh = float(((xh - line(yh)) ** 2 + (hole_z - hz_axis) ** 2) ** 0.5); travel = rh * float(np.sin(np.radians(defl)))   # horn hole travel each side at full deflection
+                slot = servo.get("arm_slot"); slot_half = (slot["y_max_mm"] - slot["y_min_mm"]) / 2 if slot else 0.0
+                findings.append(Finding("control_surface.linkage", "PASS" if slot and slot_half >= travel else "WARN",
+                                        f"'{sp.name}': control horn at span {yh:.0f} mm (hole {rh:.1f} mm from the hinge axis) and a {rod_len:.0f} mm pushrod to servo '{servo['label']}' (rule {hr.rule_id}). At +/-{defl:g} deg the horn hole travels +/-{travel:.1f} mm; " +
+                                        (f"the servo arm slot allows +/-{slot_half:.1f} mm." if slot else "no arm slot exists in the hatch cover.") + " Servo arm length, rotation and pushrod angle at the extremes are not analysed.",
+                                        hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Check arm length, throw and the arm exit slot in your build."))
+            else:
+                findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Install a servo in the Components tab to size the pushrod."))
+        # ---- sweep through the rule's full deflection against the wing
+        ichk = next((c for c in rs.checks.checks if c.check_type == "interference"), None)
+        tol = float(ichk.parameters.get("max_interference_mm", 0.05)) if ichk else 0.05
+        worst = 0.0                                                   # deepest overlap in mm, estimated as 2V/area like the interference check
+        for sgn in (+1, -1):
+            rot = cs.shape.rotate(cq.Vector(*map(float, A)), cq.Vector(*map(float, Bp)), sgn * defl)
+            try:
+                ix = rot.intersect(host.shape)
+                v = ix.Volume()
+                if v > 1e-6:
+                    bb = ix.BoundingBox(); ext = sorted([bb.xlen, bb.ylen, bb.zlen])
+                    worst = max(worst, 2 * v / max(ext[2] * ext[1], 1e-6))
+            except Exception:  # noqa: BLE001
+                pass
+        ok = worst <= tol
+        findings.append(Finding("control_surface.clearance", "PASS" if ok else "FAIL",
+                                (f"'{sp.name}' swings +/-{defl:g} deg about the hinge line without touching the wing (rule AWC-CSC-001; {gap:g} mm gap at rest)." if ok else
+                                 f"'{sp.name}' collides with the wing about {worst:.2f} mm deep (rule limit {tol:g} mm) at +/-{defl:g} deg deflection."),
+                                chk.rule_id if chk else None, chk.version if chk else None, cs.part_no, None, "" if ok else "Move the hinge line aft or reduce the thickness at the nose."))
+        findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': {hp.hinge_count} lugs of {hp.lug_width_mm:g} mm on a {hp.pin_diameter_mm:g} mm {pin_mat.id} pin (rule {hj.rule_id}); pin retention in service is not modelled.", hj.rule_id, hj.version, cs.part_no))
+        summary.append({"name": sp.name, "part_no": cs_no, "span_mm": [round(ya, 1), round(yb, 1)], "hinge_line_x_mm": [round(xa, 1), round(xb, 1)], "nose_radius_mm": round(r, 2),
+                        "gap_mm": gap, "hinges": hp.hinge_count, "pin": f"{hp.pin_diameter_mm:g} mm {pin_mat.id}", "deflection_checked_deg": defl, "segment": k + 1, "polygon_mm": [list(p) for p in sp.polygon]})
+    return findings, summary

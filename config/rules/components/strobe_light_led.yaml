@@ -1,0 +1,20 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: strobe_light_led, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for an LED strobe light (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-STB-001
+  version: 1
+  description: Generic LED anti-collision strobe (placeholder dimensions).
+  id: strobe_light_led
+  component_type: strobe_light
+  display_name: LED strobe light
+  dimensions: {length_mm: 30.0, width_mm: 20.0, height_mm: 10.0}
+  mass_g: 12.0
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -12.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+      - {u_mm: 12.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+  connector_exit: {face: '-x', u_mm: 0, v_mm: 0, cable_diameter_mm: 2.0, min_bend_radius_mm: 6.0}
+  keep_out: {margin_mm: 1.5}
+  installable_in_sections: [wing, fuselage, vertical_tail]
+  requires_access_hatch: true

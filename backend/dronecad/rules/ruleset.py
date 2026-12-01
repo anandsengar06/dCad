@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from .models import (ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
+                     PrintersFile, ProcessesFile, StructureFile)
+
+
+def canonical_json(data: Any) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+@dataclass(frozen=True)
+class RuleRef:
+    """Where a rule lives. Every generated feature stores the rule_id (+version) that produced it."""
+    rule_id: str
+    version: int
+    file: str
+    path: str
+
+
+@dataclass(frozen=True)
+class RuleSet:
+    """An immutable, fully validated set of company design rules."""
+    ruleset_id: str                          # content hash of the parsed data, e.g. "rs-3fa9c1d20b44"
+    file_versions: dict[str, str]            # relpath -> meta.file_version
+    placeholder_files: tuple[str, ...]       # files still marked PLACEHOLDER
+    data: dict[str, Any]                     # relpath -> plain parsed data (for diff/snapshot)
+    texts: dict[str, str]                    # relpath -> original YAML text (for snapshot/export)
+    materials: MaterialsFile
+    processes: ProcessesFile
+    structure: StructureFile
+    joints: JointsFile
+    mass_budget: MassBudgetFile
+    checks: ChecksFile
+    printers: PrintersFile
+    components: dict[str, ComponentFile]     # component id -> file
+    rule_index: dict[str, RuleRef] = field(default_factory=dict)
+    warnings: tuple[Any, ...] = ()
+
+    # ---- convenience lookups (typed) ----
+    def material(self, mid: str):
+        return next(m for m in self.materials.materials if m.id == mid)
+
+    def process(self, name: str):
+        return next(p for p in self.processes.processes if p.process == name)
+
+    def fastener(self, fid: str):
+        return next(f for f in self.joints.fastener_library if f.id == fid)
+
+    def printer(self, pid: str | None = None):
+        pid = pid or self.printers.default_printer
+        return next(p for p in self.printers.printers if p.id == pid)
+
+    def component(self, cid: str):
+        return self.components[cid].component
+
+    @property
+    def is_released(self) -> bool:
+        return not self.placeholder_files
+
+    def trace(self, rule_id: str) -> RuleRef:
+        """Resolve a rule_id recorded on a generated feature back to its source."""
+        return self.rule_index[rule_id]
+
+    def summary(self) -> dict:
+        return {"ruleset_id": self.ruleset_id, "file_versions": self.file_versions,
+                "placeholder_files": list(self.placeholder_files), "rule_count": len(self.rule_index)}
+
+
+def compute_ruleset_id(data: dict[str, Any]) -> str:
+    h = hashlib.sha256(canonical_json(data).encode()).hexdigest()
+    return "rs-" + h[:12]
+
+
+def collect_rules(data: dict[str, Any]) -> list[tuple[str, str, dict]]:
+    """Find every mapping that has a rule_id: returns (relpath, path, node)."""
+    found: list[tuple[str, str, dict]] = []
+
+    def walk(rel: str, node: Any, path: str):
+        if isinstance(node, dict):
+            if "rule_id" in node:
+                found.append((rel, path, node))
+            for k, v in node.items():
+                walk(rel, v, f"{path}.{k}" if path else k)
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(rel, v, f"{path}[{i}]")
+
+    for rel in sorted(data):
+        walk(rel, data[rel], "")
+    return found

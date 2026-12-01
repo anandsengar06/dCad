@@ -1,0 +1,56 @@
+"""Load the YAML-written JSON Schemas from /config/schemas into a `referencing` registry."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
+
+from .yamlio import parse
+
+# rule file (relative path) -> schema file stem. components/*.yaml share one schema.
+KIND_BY_FILE = {
+    "materials.yaml": "materials",
+    "processes.yaml": "processes",
+    "structure.yaml": "structure",
+    "joints.yaml": "joints",
+    "mass_budget.yaml": "mass_budget",
+    "printers.yaml": "printers",
+    "airworthiness_checks.yaml": "airworthiness_checks",
+}
+COMPONENT_KIND = "component"
+
+
+def kind_of(relpath: str) -> str | None:
+    if relpath in KIND_BY_FILE:
+        return KIND_BY_FILE[relpath]
+    if relpath.startswith("components/") and relpath.endswith(".yaml") and relpath.count("/") == 1:
+        return COMPONENT_KIND
+    return None
+
+
+class SchemaSet:
+    def __init__(self, schema_dir: Path):
+        self.dir = Path(schema_dir)
+        self.schemas: dict[str, dict] = {}
+        resources = []
+        for p in sorted(self.dir.glob("*.schema.yaml")):
+            data, _ = parse(p.read_text(encoding="utf-8"))
+            stem = p.name.removesuffix(".schema.yaml")
+            self.schemas[stem] = data
+            resources.append((data["$id"], Resource.from_contents(data, default_specification=DRAFT202012)))
+        self.registry = Registry().with_resources(resources)
+
+    def validator(self, kind: str) -> Draft202012Validator:
+        return Draft202012Validator(self.schemas[kind], registry=self.registry)
+
+    def check_all_schemas(self) -> list[str]:
+        """Return meta-schema errors for the schemas themselves (should be empty)."""
+        errs = []
+        for name, s in self.schemas.items():
+            try:
+                Draft202012Validator.check_schema(s)
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{name}.schema.yaml: {e}")
+        return errs

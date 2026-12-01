@@ -1,0 +1,173 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+meta:
+  schema_version: 1
+  file: joints
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Joint standards, fastener library and edge-distance rules (placeholder).
+  owner: engineering@example.com
+fastener_library:
+  - {rule_id: FST-M3-12, version: 1, description: ISO 4762 M3x12 socket head cap screw (placeholder mass), id: m3_socket_12, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 12, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 0.8, tool: 2.5 mm hex key}
+  - {rule_id: FST-M3-16, version: 1, description: ISO 4762 M3x16 socket head cap screw (placeholder mass), id: m3_socket_16, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 16, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 1.0, tool: 2.5 mm hex key}
+  - {rule_id: FST-M2-8, version: 1, description: ISO 4762 M2x8 socket head cap screw (placeholder mass), id: m2_socket_8, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 2.0, length_mm: 8, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, tool: 1.5 mm hex key}
+  - {rule_id: FST-QRP-3, version: 1, description: Ball-lock quick-release pin 3 mm (placeholder mass), id: qr_pin_3, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 24, head_diameter_mm: 8.0, head_height_mm: 3.0, mass_g: 1.5, tool: None (hand release)}
+  - {rule_id: FST-INS-M3, version: 1, description: M3 threaded insert for printed parts (placeholder mass), id: m3_insert, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 5.7, head_diameter_mm: 4.6, head_height_mm: 0, mass_g: 0.3, tool: Soldering iron with insert tip}
+edge_distance_rules:
+  - {rule_id: JNT-ED-001, version: 1, description: Fastener edge distance in carbon laminate (placeholder), material: cfrp_ud_prepreg, min_edge_distance_diameters: 3.0, min_spacing_diameters: 4.0}
+  - {rule_id: JNT-ED-002, version: 1, description: Fastener edge distance in glass laminate (placeholder), material: gfrp_fabric_prepreg, min_edge_distance_diameters: 3.0, min_spacing_diameters: 4.0}
+  - {rule_id: JNT-ED-003, version: 1, description: Fastener edge distance in carbon-nylon prints (placeholder), material: cf_nylon, min_edge_distance_diameters: 2.5, min_spacing_diameters: 3.5}
+  - {rule_id: JNT-ED-004, version: 1, description: Fastener edge distance in aluminium (placeholder), material: al_6061_t6, min_edge_distance_diameters: 2.0, min_spacing_diameters: 3.0}
+  - {rule_id: JNT-ED-006, version: 1, description: Fastener edge distance in PLA prints (placeholder), material: pla, min_edge_distance_diameters: 2.5, min_spacing_diameters: 3.5}
+  - {rule_id: JNT-ED-007, version: 1, description: Fastener edge distance in PETG prints (placeholder), material: petg, min_edge_distance_diameters: 2.5, min_spacing_diameters: 3.5}
+  - {rule_id: JNT-ED-005, version: 1, description: Fastener edge distance in plywood (placeholder), material: birch_ply, min_edge_distance_diameters: 3.0, min_spacing_diameters: 4.0}
+joint_types:
+  - rule_id: JNT-WF-001
+    version: 1
+    description: Wing-to-fuselage spar tube and sleeve (placeholder).
+    id: wf_spar_tube_sleeve
+    joint_type: spar_tube_sleeve
+    applies_to: wing_fuselage
+    parameters:
+      tube_outer_diameter_mm: 10
+      sleeve_wall_thickness_mm: 1.0
+      sleeve_length_mm: 60
+      sleeve_clearance_mm: 0.1
+      sleeve_material: al_6061_t6
+  - rule_id: JNT-WF-002
+    version: 1
+    description: Wing-to-fuselage retention bolts with doubler (placeholder).
+    id: wf_bolt_pattern
+    joint_type: bolt_pattern
+    applies_to: wing_fuselage
+    parameters:
+      fastener: m3_socket_16
+      fastener_count: 2
+      pitch_mm: 30
+      doubler_thickness_mm: 1.5
+  - rule_id: JNT-WF-003
+    version: 1
+    description: Wing-to-fuselage alignment pins (placeholder).
+    id: wf_alignment_pins
+    joint_type: alignment_pins
+    applies_to: wing_fuselage
+    parameters:
+      pin_diameter_mm: 3
+      pin_count: 2
+      fit_clearance_mm: 0.05
+      pin_material: stainless_a2
+  - rule_id: JNT-SS-001
+    version: 1
+    description: Section-to-section tongue and groove (placeholder).
+    id: ss_tongue_groove
+    joint_type: tongue_and_groove
+    applies_to: section_section
+    parameters:
+      tongue_depth_mm: 6
+      tongue_width_mm: 4
+      fit_clearance_mm: 0.15
+  - rule_id: JNT-HNG-001
+    version: 1
+    description: Pin hinge between a wing and its control surface, printed lugs on a straight pin (placeholder).
+    id: wing_cs_pin_hinge
+    joint_type: pin_hinge
+    applies_to: wing_control_surface
+    parameters:
+      hinge_count: 3
+      pin_diameter_mm: 2
+      pin_material: stainless_a2
+      lug_width_mm: 8
+      fit_clearance_mm: 0.25
+      end_margin_mm: 10
+  - rule_id: JNT-QR-001
+    version: 1
+    description: Tool-free quick-release ball-lock pin through a boss on the spar tube at each wing segment joint (placeholder).
+    id: ss_quick_release
+    joint_type: quick_release
+    applies_to: section_section
+    parameters:
+      pin_fastener: qr_pin_3
+      pin_count: 1
+      boss_wall_mm: 4
+      hole_clearance_mm: 0.2
+      tool_free: true
+  - rule_id: JNT-HRN-001
+    version: 1
+    description: Printed control horn on the lower surface of a control surface, with a straight wire pushrod (placeholder).
+    id: cs_control_horn
+    joint_type: control_horn
+    applies_to: wing_control_surface
+    parameters:
+      horn_height_mm: 12
+      horn_width_mm: 6
+      horn_thickness_mm: 3
+      hole_diameter_mm: 2
+      hole_from_surface_mm: 9
+      pushrod_diameter_mm: 1.5
+      pushrod_material: stainless_a2
+  - rule_id: JNT-SS-002
+    version: 1
+    description: Section-to-section alignment dowel pins in printed segments (placeholder).
+    id: ss_alignment_pins
+    joint_type: alignment_pins
+    applies_to: section_section
+    parameters:
+      pin_diameter_mm: 3
+      pin_count: 2
+      fit_clearance_mm: 0.2
+      pin_material: stainless_a2
+  - rule_id: JNT-QR-002
+    version: 1
+    description: Tool-free wing root retention - one ball-lock cross pin through a printed collar on the fuselage sleeve boss, the sleeve and the spar tube; replaces the root screws (placeholder).
+    id: wf_quick_release
+    joint_type: quick_release
+    applies_to: wing_fuselage
+    parameters:
+      pin_fastener: qr_pin_3
+      pin_count: 1
+      boss_wall_mm: 4
+      hole_clearance_mm: 0.2
+      tool_free: true
+  - rule_id: JNT-ACC-001
+    version: 1
+    description: Access hatch over the tool-free wing root pin (JNT-QR-002) in the fuselage top skin - opening = pin head + 2 x hand clearance, flush printed cover in a recess, screwed into a printed frame at the printed-material edge distance (placeholder).
+    id: wf_root_pin_access_hatch
+    joint_type: access_hatch
+    applies_to: wing_fuselage
+    parameters:
+      fastener: m2_socket_8
+      fastener_count: 4
+      hand_clearance_mm: 10
+      fit_clearance_mm: 0.2
+  - rule_id: JNT-HCH-001
+    version: 1
+    description: Access-hatch retention in laminate skins (composite and foam+plastic wings) - bonded glass doubler ring inside the lower skin around the opening, flush cover whose flange sits on the doubler, one screw per corner tapped into the doubler at the edge distance (placeholder).
+    id: laminate_hatch_retention
+    joint_type: hatch_retention
+    applies_to: component_hatch
+    parameters:
+      fastener: m2_socket_8
+      fastener_count: 4
+      doubler_material: gfrp_fabric_prepreg
+      doubler_thickness_mm: 1.0
+      doubler_bond_width_mm: 6
+  - rule_id: JNT-SNP-001
+    version: 1
+    description: Snap-fit retention for access-hatch cover plates in printed wings - the cover plate is printed flat with in-plane cantilever beams (L-shaped slots cut beside each beam) whose barbs click into a groove cut in the solid printed frame wall around the opening; replaces the frame recess, flange and screws. Strain check eps = 1.5 t y / L^2 against the allowable strain of the printed material (placeholder).
+    id: hatch_snap_fit
+    joint_type: snap_fit
+    applies_to: component_hatch
+    parameters:
+      beam_count: 2
+      beam_length_mm: 8
+      beam_thickness_mm: 1.2
+      barb_length_mm: 3
+      undercut_depth_mm: 0.4
+      lead_in_angle_deg: 45
+      retention_angle_deg: 60
+      fit_clearance_mm: 0.2
+      cover_plate_thickness_mm: 2.4
+      friction_coefficient_ratio: 0.4
+      positive_clamp_component_types: [battery]
+      material_limits:
+        - {material: pla, allowable_strain_pct: 1.8, flexural_modulus_mpa: 3000}
+        - {material: petg, allowable_strain_pct: 2.5, flexural_modulus_mpa: 2000}

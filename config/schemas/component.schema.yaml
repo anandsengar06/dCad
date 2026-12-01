@@ -1,0 +1,84 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/component.schema.json
+title: components/*.yaml (one file per component)
+type: object
+additionalProperties: false
+required: [meta, component]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  component:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, id, component_type, display_name, dimensions,
+               mass_g, mounting_pattern, connector_exit, keep_out, installable_in_sections,
+               requires_access_hatch]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      id: {$ref: 'common.schema.json#/$defs/ident'}
+      component_type: {enum: [servo, strobe_light, antenna, battery, flight_controller, other]}
+      display_name: {type: string, minLength: 1}
+      datasheet_ref: {type: string}
+      dimensions:
+        type: object
+        additionalProperties: false
+        required: [length_mm, width_mm, height_mm]
+        properties:
+          length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+      cg_offset_mm:
+        description: CG offset from the bounding-box centre (component axes).
+        $ref: 'common.schema.json#/$defs/vec3_mm'
+      mounting_pattern:
+        type: object
+        additionalProperties: false
+        required: [face, holes]
+        properties:
+          face: {$ref: 'common.schema.json#/$defs/face'}
+          holes:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [u_mm, v_mm, diameter_mm, fastener]
+              properties:
+                u_mm: {type: number, minimum: -100000, maximum: 100000}
+                v_mm: {type: number, minimum: -100000, maximum: 100000}
+                diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                fastener: {$ref: 'common.schema.json#/$defs/ident'}
+      connector_exit:
+        type: object
+        additionalProperties: false
+        required: [face, u_mm, v_mm, cable_diameter_mm, min_bend_radius_mm]
+        properties:
+          face: {$ref: 'common.schema.json#/$defs/face'}
+          u_mm: {type: number, minimum: -100000, maximum: 100000}
+          v_mm: {type: number, minimum: -100000, maximum: 100000}
+          cable_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          min_bend_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      keep_out:
+        type: object
+        additionalProperties: false
+        required: [margin_mm]
+        properties:
+          margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          zones:
+            description: Extra swept volumes, e.g. servo arm travel. Component axes, bounding boxes.
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [name, min_mm, max_mm]
+              properties:
+                name: {type: string, minLength: 1}
+                min_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+                max_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+      installable_in_sections:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/section'}
+      requires_access_hatch: {type: boolean}

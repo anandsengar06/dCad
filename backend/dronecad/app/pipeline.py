@@ -1,0 +1,259 @@
+"""The two geometry jobs. Pure functions of (stored upload, confirmation, active rule set).
+
+ingest_job : load + heal + propose units/orientation + classify + extract params  -> AWAITING_CONFIRMATION
+publish_job: apply ONLY what the user confirmed, create parts, GLB, mass inputs   -> READY
+"""
+from __future__ import annotations
+
+import json
+import logging
+import traceback
+from pathlib import Path
+
+import cadquery as cq
+import numpy as np
+
+from dronecad.geometry.analysis import analyse, apply_to_mesh
+from dronecad.geometry.errors import IngestError
+from dronecad.geometry.gltf import PartGeo, export_glb
+from dronecad.geometry.ingest import load_cad
+from dronecad.rules.ruleset import RuleSet
+
+from .db import Part, Upload
+from .storage import get_store
+
+log = logging.getLogger("dronecad.pipeline")
+
+CODE = {"wing": "WNG", "horizontal_tail": "HTL", "vertical_tail": "VTL", "control_surface": "CSF",
+        "fuselage": "FUS", "component": "CMP", "unknown": "UNK"}
+PART_CLASSES = tuple(CODE)
+
+
+def upload_dir(state_dir: Path, upload_id: int) -> Path:
+    d = state_dir / "uploads" / str(upload_id)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def ensure_upload_files(state_dir: Path, upload_id: int) -> None:
+    """Make sure this host has the upload's files (pulls from the artifact store if another host wrote them)."""
+    get_store().sync_down(f"uploads/{upload_id}", upload_dir(state_dir, upload_id))
+
+
+def push_upload_files(state_dir: Path, upload_id: int) -> None:
+    get_store().sync_up(upload_dir(state_dir, upload_id), f"uploads/{upload_id}")
+
+
+def original_path(state_dir: Path, up: Upload) -> Path:
+    return upload_dir(state_dir, up.id) / f"original{up.ext}"
+
+
+def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
+    with sm() as s:
+        up = s.get(Upload, upload_id)
+        up.status, up.error = "INGESTING", None
+        s.commit()
+        try:
+            ensure_upload_files(state_dir, upload_id)
+            L = load_cad(original_path(state_dir, up))
+            a = analyse(L.mesh, None if up.part_hint == "auto" else up.part_hint)
+            up.ingest = {
+                "source_kind": L.source_kind, "mesh_derived": L.mesh_derived, "volume_trusted": L.volume_trusted,
+                "n_solids": len(L.solids) if L.source_kind == "brep" else 1,
+                "changes": [c.to_dict() for c in L.changes], "warnings": L.warnings,
+                "analysis": a.to_dict(),
+            }
+            up.status = "AWAITING_CONFIRMATION"
+        except IngestError as e:
+            up.status, up.error = "FAILED", e.to_dict()
+        except Exception as e:  # noqa: BLE001
+            log.error("ingest crashed: %s", traceback.format_exc())
+            up.status, up.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while reading the file: {e}",
+                                             "hint": "This is a bug; please report the file."}
+        s.commit()
+
+
+def _transform_shape(shape: cq.Shape, scale: float, R, t) -> cq.Shape:
+    """Scale then apply the rigid transform p' = R p + t (same math as geometry.analysis.apply_to_mesh)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf
+    sh = shape.scale(scale) if scale != 1.0 else shape
+    M = np.hstack([np.asarray(R, float), np.asarray(t, float)[:, None]])
+    tr = gp_Trsf()
+    tr.SetValues(*[float(M[i][j]) for i in range(3) for j in range(4)])
+    return cq.Shape.cast(BRepBuilderAPI_Transform(sh.wrapped, tr, True).Shape())
+
+
+def publish_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
+    rs: RuleSet = rules_getter()
+    with sm() as s:
+        up = s.get(Upload, upload_id)
+        up.status = "PUBLISHING"
+        s.commit()
+        try:
+            ensure_upload_files(state_dir, upload_id)
+            c = up.confirm
+            L = load_cad(original_path(state_dir, up))
+            a = analyse(L.mesh, c["part_class"], unit_scale=c["unit_scale"])
+            if c.get("apply_orientation", True):
+                R, t = np.array(a.rotation), np.array(a.translation_mm)
+            else:
+                R, t = np.eye(3), np.zeros(3)
+            # existing part numbers for this class in the project (excluding this upload's old ones)
+            code = CODE[c["part_class"]]
+            for old in list(up.parts):
+                s.delete(old)
+            s.flush()
+            taken = {p.part_no.split("-")[1] for q in up.project.uploads if q.id != up.id for p in q.parts
+                     if p.part_no.startswith(code + "-")}
+            k = 1
+            while f"{k:03d}" in taken:
+                k += 1
+            base = f"{code}-{k:03d}"
+
+            geos, rows = [], []
+            n = len(L.solids) if L.source_kind == "brep" else 1
+            for i in range(n):
+                no = base if n == 1 else f"{base}-{i + 1:02d}"
+                if L.source_kind == "brep":
+                    sh = _transform_shape(L.solids[i], c["unit_scale"], R, t)
+                    mesh = apply_to_mesh(L.solid_meshes[i], c["unit_scale"], R, t)
+                    vol_mm3, cen = sh.Volume(), sh.Center()
+                    centroid = [cen.x, cen.y, cen.z]
+                    trusted = True
+                else:
+                    sh, mesh = None, apply_to_mesh(L.solid_meshes[0], c["unit_scale"], R, t)
+                    trusted = L.volume_trusted and mesh.is_watertight
+                    vol_mm3 = float(mesh.volume) if trusted else None
+                    centroid = [float(x) for x in (mesh.center_mass if trusted else mesh.bounds.mean(axis=0))]
+                bb = mesh.bounds
+                p = Part(upload_id=up.id, part_no=no, name=f"{c['part_class'].replace('_', ' ').title()} - {up.filename}"
+                         + (f" [{i + 1}/{n}]" if n > 1 else ""),
+                         part_class=c["part_class"], material_id=c.get("material_id"),
+                         volume_m3=None if vol_mm3 is None else vol_mm3 * 1e-9,
+                         centroid_m=[x * 1e-3 for x in centroid],
+                         bbox_mm=[round(float(x), 3) for x in bb.flatten()], volume_trusted=trusted,
+                         mesh_derived=L.mesh_derived)
+                s.add(p)
+                rows.append(p)
+                geos.append(PartGeo(no, mesh, sh, {"part_class": c["part_class"], "mesh_derived": L.mesh_derived}))
+            d = upload_dir(state_dir, up.id)
+            export_glb(geos, d / "model.glb")
+            if L.source_kind == "brep":
+                comp = cq.Compound.makeCompound([g.shape for g in geos])
+                cq.exporters.export(cq.Workplane(obj=comp), str(d / "normalized.step"), exportType="STEP")
+            up.ruleset_id = rs.ruleset_id
+            push_upload_files(state_dir, upload_id)
+            up.status = "READY"
+        except IngestError as e:
+            s.rollback()
+            up = s.get(Upload, upload_id)
+            up.status, up.error = "FAILED", e.to_dict()
+        except Exception as e:  # noqa: BLE001
+            s.rollback()
+            log.error("publish crashed: %s", traceback.format_exc())
+            up = s.get(Upload, upload_id)
+            up.status, up.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while publishing: {e}",
+                                             "hint": "This is a bug; please report the file."}
+        s.commit()
+
+
+# ---------------------------------------------------------------- Phase 2: design generation
+LIFTING = ("wing", "horizontal_tail", "vertical_tail", "control_surface")
+PRINTABLE = LIFTING + ("fuselage",)
+
+
+def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
+    """Generate a manufacturing design (print method) for a confirmed upload. Pure function of
+    (normalised geometry, rule set, options); records the rule-set id and kernel versions."""
+    import cadquery
+    from dronecad.export.package import write_package
+    from dronecad.generate.design import build_print_design
+    from dronecad.generate.model import GenerationError
+    from dronecad.generate.orientation import tessellate
+    from dronecad.generate.print_wing import PrintOptions
+
+    from .db import Design, DesignPart
+    rs: RuleSet = rules_getter()
+    with sm() as s:
+        d = s.get(Design, design_id)
+        d.status, d.error, d.ruleset_id = "GENERATING", None, rs.ruleset_id
+        d.kernel = {"cadquery": cadquery.__version__}
+        s.commit()
+        try:
+            up = s.get(Upload, d.upload_id)
+            if up.status != "READY" or not up.parts:
+                raise GenerationError("UPLOAD_NOT_CONFIRMED", "The source geometry is not confirmed yet.", "Confirm the geometry first.")
+            if len(up.parts) != 1:
+                raise GenerationError("ASSEMBLY_NOT_SUPPORTED", f"The upload has {len(up.parts)} solids; design generation needs one wing/tail solid.", "Upload one lifting surface per file.")
+            src = up.parts[0]
+            if src.part_class not in PRINTABLE:
+                raise GenerationError("UNSUPPORTED_PART_CLASS", f"The print generator builds lifting surfaces and fuselage sections; this part is '{src.part_class}'.",
+                                      "Components (servo, strobe, battery) are integrated into a section in Phase 3, not printed on their own.")
+            ensure_upload_files(state_dir, up.id)
+            step = upload_dir(state_dir, up.id) / "normalized.step"
+            if not step.exists():
+                raise GenerationError("NO_B_REP", "This upload is mesh-derived and has no B-rep to build from.", "Upload a STEP/IGES file.")
+            solid = cq.importers.importStep(str(step)).val().Solids()[0]
+            mesh = tessellate(solid, 0.05)
+            o = d.options
+            opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"))
+            if d.method == "composite":
+                from dronecad.export.package import write_composite_package
+                from dronecad.generate.composite_design import build_composite_design
+                res = build_composite_design(solid, mesh, rs, src.part_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+            elif d.method == "foam_plastic":
+                from dronecad.export.package import write_foam_package
+                from dronecad.generate.foam_design import build_foam_design
+                res = build_foam_design(solid, mesh, rs, src.part_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+            elif o.get("fuselage_upload_id"):
+                from dronecad.generate.joint_wf import build_wing_fuselage_design
+                fu = s.get(Upload, o["fuselage_upload_id"])
+                ensure_upload_files(state_dir, fu.id)
+                fstep = upload_dir(state_dir, fu.id) / "normalized.step"
+                if not fstep.exists():
+                    raise GenerationError("NO_B_REP", "The fuselage upload has no B-rep.", "Upload a STEP/IGES fuselage.")
+                fsolid = cq.importers.importStep(str(fstep)).val().Solids()[0]
+                res = build_wing_fuselage_design(solid, mesh, fsolid, tessellate(fsolid, 0.05), rs, opts, src.part_no, fu.parts[0].part_no,
+                                                 o.get("wing_x_mm"), 0.0, components=o.get("components") or None,
+                                                 control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
+            else:
+                res = build_print_design(solid, mesh, rs, opts, src.part_no, "fuselage" if src.part_class == "fuselage" else "wing", components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
+            R = res.summary
+            # persist parts
+            for p in res.parts:
+                bb = p.shape.BoundingBox()
+                c = p.shape.Center()
+                s.add(DesignPart(design_id=d.id, part_no=p.part_no, name=p.name, kind=p.kind, material_id=p.material_id,
+                                 material_rule_id=p.material_rule_id, process=p.process, standard=p.standard, qty=p.qty,
+                                 mass_kg=p.mass_kg, mass_note=p.mass_note, volume_m3=p.shape.Volume() * 1e-9,
+                                 centroid_m=[c.x * 1e-3, c.y * 1e-3, c.z * 1e-3],
+                                 bbox_mm=[round(v, 3) for v in (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)],
+                                 features=[f.to_dict() for f in p.features], orientation=p.orientation))
+            d.summary, d.findings, d.notes, d.plates = res.summary, [f.to_dict() for f in res.findings], res.notes, res.plates
+            # files
+            out = upload_dir(state_dir, up.id).parent.parent / "designs" / str(d.id)
+            meta = {"design_label": f"{up.project.name} / design v{d.number} ({src.part_no})", "ruleset_id": rs.ruleset_id,
+                    "placeholder_files": list(rs.placeholder_files), "method": d.method, "design_id": d.id}
+            if d.method == "composite":
+                write_composite_package(out / "package", res, rs, meta)
+            elif d.method == "foam_plastic":
+                write_foam_package(out / "package", res, rs, meta)
+            else:
+                from dronecad.generate.print_wing import pick_rules
+                Rr = pick_rules(rs, opts, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
+                write_package(out / "package", res, rs, Rr, meta)
+            geos = [PartGeo(p.part_no, tessellate(p.shape, 0.05), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
+            export_glb(geos, out / "model.glb")
+            get_store().sync_up(out, f"designs/{d.id}")
+            d.status = "READY"
+        except GenerationError as e:
+            s.rollback()
+            d = s.get(Design, design_id)
+            d.status, d.error = "FAILED", e.to_dict()
+        except Exception as e:  # noqa: BLE001
+            s.rollback()
+            log.error("generate crashed: %s", traceback.format_exc())
+            d = s.get(Design, design_id)
+            d.status, d.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while generating: {e}", "hint": "This is a bug; please report it."}
+        s.commit()

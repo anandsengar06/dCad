@@ -1,0 +1,209 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/joints.schema.json
+title: joints.yaml
+type: object
+additionalProperties: false
+required: [meta, fastener_library, edge_distance_rules, joint_types]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  fastener_library:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, standard, material, thread_diameter_mm,
+                 length_mm, head_diameter_mm, head_height_mm, mass_g, tool]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        standard: {type: string, minLength: 1}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        thread_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        head_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        head_height_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+        tool: {type: string, minLength: 1, description: Tool shown in assembly animation and instructions.}
+  edge_distance_rules:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, material, min_edge_distance_diameters, min_spacing_diameters]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        min_edge_distance_diameters: {type: number, minimum: 1, maximum: 10}
+        min_spacing_diameters: {type: number, minimum: 1, maximum: 20}
+  joint_types:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, joint_type, applies_to, parameters]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        joint_type: {enum: [spar_tube_sleeve, bolt_pattern, alignment_pins, tongue_and_groove, pin_hinge, quick_release, control_horn, hatch_retention, access_hatch, snap_fit]}
+        applies_to: {enum: [wing_fuselage, section_section, tail_fuselage, wing_control_surface, component_hatch]}
+        parameters: {type: object}
+      allOf:
+        - if: {properties: {joint_type: {const: spar_tube_sleeve}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [tube_outer_diameter_mm, sleeve_wall_thickness_mm, sleeve_length_mm,
+                           sleeve_clearance_mm, sleeve_material]
+                properties:
+                  tube_outer_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  sleeve_wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  sleeve_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  sleeve_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  sleeve_material: {$ref: 'common.schema.json#/$defs/ident'}
+        - if: {properties: {joint_type: {const: bolt_pattern}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [fastener, fastener_count, pitch_mm, doubler_thickness_mm]
+                properties:
+                  fastener: {$ref: 'common.schema.json#/$defs/ident'}
+                  fastener_count: {type: integer, minimum: 1, maximum: 64}
+                  pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  doubler_thickness_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        - if: {properties: {joint_type: {const: alignment_pins}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [pin_diameter_mm, pin_count, fit_clearance_mm, pin_material]
+                properties:
+                  pin_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  pin_count: {type: integer, minimum: 1, maximum: 16}
+                  fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  pin_material: {$ref: 'common.schema.json#/$defs/ident'}
+        - if: {properties: {joint_type: {const: control_horn}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [horn_height_mm, horn_width_mm, horn_thickness_mm, hole_diameter_mm, hole_from_surface_mm, pushrod_diameter_mm, pushrod_material]
+                properties:
+                  horn_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  horn_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  horn_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  hole_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  hole_from_surface_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  pushrod_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  pushrod_material: {$ref: 'common.schema.json#/$defs/ident'}
+        - if: {properties: {joint_type: {const: access_hatch}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [fastener, fastener_count, hand_clearance_mm, fit_clearance_mm]
+                properties:
+                  fastener: {$ref: 'common.schema.json#/$defs/ident'}
+                  fastener_count: {type: integer, enum: [2, 4]}
+                  hand_clearance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        - if: {properties: {joint_type: {const: hatch_retention}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [fastener, fastener_count, doubler_material, doubler_thickness_mm, doubler_bond_width_mm]
+                properties:
+                  fastener: {$ref: 'common.schema.json#/$defs/ident'}
+                  fastener_count: {type: integer, minimum: 4, maximum: 4}
+                  doubler_material: {$ref: 'common.schema.json#/$defs/ident'}
+                  doubler_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  doubler_bond_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        - if: {properties: {joint_type: {const: quick_release}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [pin_fastener, pin_count, boss_wall_mm, hole_clearance_mm, tool_free]
+                properties:
+                  pin_fastener: {$ref: 'common.schema.json#/$defs/ident'}
+                  pin_count: {type: integer, minimum: 1, maximum: 4}
+                  boss_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  hole_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  tool_free: {type: boolean}
+        - if: {properties: {joint_type: {const: pin_hinge}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [hinge_count, pin_diameter_mm, pin_material, lug_width_mm, fit_clearance_mm, end_margin_mm]
+                properties:
+                  hinge_count: {type: integer, minimum: 2, maximum: 12}
+                  pin_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  pin_material: {$ref: 'common.schema.json#/$defs/ident'}
+                  lug_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  end_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        - if: {properties: {joint_type: {const: tongue_and_groove}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [tongue_depth_mm, tongue_width_mm, fit_clearance_mm]
+                properties:
+                  tongue_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  tongue_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        - if: {properties: {joint_type: {const: snap_fit}}, required: [joint_type]}
+          then:
+            properties:
+              parameters:
+                type: object
+                additionalProperties: false
+                required: [beam_count, beam_length_mm, beam_thickness_mm, barb_length_mm, undercut_depth_mm, lead_in_angle_deg, retention_angle_deg,
+                           fit_clearance_mm, cover_plate_thickness_mm, friction_coefficient_ratio, positive_clamp_component_types, material_limits]
+                properties:
+                  beam_count: {type: integer, enum: [2, 4], description: In-plane cantilever beams in the cover plate (2 = one on each long edge, 4 = one on every edge).}
+                  beam_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  beam_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm', description: In-plane beam thickness in the deflection direction (t in eps = 1.5 t y / L^2).}
+                  barb_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm', description: Length of the barb along the free end of the beam.}
+                  undercut_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm', description: How far the barb overlaps the frame wall (hook depth).}
+                  lead_in_angle_deg: {type: number, exclusiveMinimum: 0, maximum: 80, description: Barb insertion face angle from the push direction.}
+                  retention_angle_deg: {type: number, exclusiveMinimum: 0, maximum: 90, description: Barb retention face angle from the push direction (90 = square and permanent).}
+                  fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  cover_plate_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm', description: Flush cover plate thickness = out-of-plane depth (width b) of every beam.}
+                  friction_coefficient_ratio: {type: number, minimum: 0, maximum: 2}
+                  positive_clamp_component_types:
+                    description: Component types whose covers must be clamped positively (screws); retention auto never snaps them.
+                    type: array
+                    items: {enum: [servo, strobe_light, antenna, battery, flight_controller, other]}
+                  material_limits:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [material, allowable_strain_pct, flexural_modulus_mpa]
+                      properties:
+                        material: {$ref: 'common.schema.json#/$defs/ident'}
+                        allowable_strain_pct: {type: number, exclusiveMinimum: 0, maximum: 50}
+                        flexural_modulus_mpa: {type: number, exclusiveMinimum: 0, maximum: 1000000}

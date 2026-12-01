@@ -1,0 +1,43 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/mass_budget.schema.json
+title: mass_budget.yaml
+type: object
+additionalProperties: false
+required: [meta, total_budget, section_budgets, cg_envelope]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  total_budget:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_empty_mass_g, tolerance_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_empty_mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+      tolerance_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  section_budgets:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, section, max_mass_g, tolerance_pct]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        section: {$ref: 'common.schema.json#/$defs/section'}
+        max_mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+        tolerance_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  cg_envelope:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, datum, cg_min_pct_mac, cg_max_pct_mac]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      datum: {enum: [mac_leading_edge]}
+      cg_min_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}
+      cg_max_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}

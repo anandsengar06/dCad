@@ -1,0 +1,15 @@
+# PLACEHOLDER VALUES - verify against your actual machines and installed nozzles.
+# H2S build volume 340x320x340 mm is from Bambu Lab's product page. nozzle_material for the H2S is NOT confirmed:
+# it is set to brass: the owner stocks only PLA and PETG and has both brass and hardened nozzles, so brass is the right
+# nozzle for these filaments. If CF filament is ever added, list it only on a printer whose nozzle_material is hardened_steel.
+meta:
+  schema_version: 1
+  file: printers
+  file_version: 0.2.0
+  status: PLACEHOLDER
+  description: Printer profiles for the 3D-print generator - owner's Bambu Lab H2S and A1 (placeholder values).
+  owner: engineering@example.com
+default_printer: bambu_h2s
+printers:
+  - {rule_id: PRN-H2S-001, version: 1, description: Bambu Lab H2S enclosed single-nozzle printer (placeholder profile; nozzle material unconfirmed), id: bambu_h2s, vendor: Bambu Lab, model: H2S, build_volume_mm: [340, 320, 340], nozzle_diameter_mm: 0.4, nozzle_material: brass, min_layer_height_mm: 0.08, max_layer_height_mm: 0.28, enclosed: true, ams_slot_count: 4, supported_materials: [pla, petg], export_formats: [3mf, stl]}
+  - {rule_id: PRN-A1-001, version: 1, description: Bambu Lab A1 open-frame printer with brass nozzle (placeholder profile), id: bambu_a1, vendor: Bambu Lab, model: A1, build_volume_mm: [256, 256, 256], nozzle_diameter_mm: 0.4, nozzle_material: brass, min_layer_height_mm: 0.08, max_layer_height_mm: 0.28, enclosed: false, ams_slot_count: 4, supported_materials: [pla, petg], export_formats: [3mf, stl]}

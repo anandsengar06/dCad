@@ -1,0 +1,45 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/printers.schema.json
+title: printers.yaml
+description: Printer profiles the print generator targets (build volume, nozzle, loadable materials).
+type: object
+additionalProperties: false
+required: [meta, default_printer, printers]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  default_printer: {$ref: 'common.schema.json#/$defs/ident'}
+  printers:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, vendor, model, build_volume_mm, nozzle_diameter_mm,
+                 nozzle_material, min_layer_height_mm, max_layer_height_mm, enclosed, ams_slot_count,
+                 supported_materials, export_formats]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        vendor: {type: string, minLength: 1}
+        model: {type: string, minLength: 1}
+        build_volume_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+        nozzle_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        nozzle_material: {enum: [brass, hardened_steel]}
+        min_layer_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_layer_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        enclosed: {type: boolean}
+        ams_slot_count: {type: integer, minimum: 0, maximum: 16}
+        supported_materials:
+          description: Material ids from materials.yaml with process print that this printer is allowed to print.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+        export_formats:
+          description: Files the export engine writes for this printer. 3mf opens in Bambu Studio / OrcaSlicer.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {enum: [3mf, stl]}

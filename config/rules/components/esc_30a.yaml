@@ -1,0 +1,21 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: esc_30a, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a 30 A brushless ESC (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-ESC-001
+  version: 1
+  description: Generic 30 A brushless electronic speed controller in a heat-shrink sleeve with a mounting plate (placeholder dimensions).
+  id: esc_30a
+  component_type: other
+  display_name: ESC 30 A
+  dimensions: {length_mm: 40.0, width_mm: 25.0, height_mm: 8.0}
+  mass_g: 25.0
+  cg_offset_mm: [0, 0, 0]
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -16.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+      - {u_mm: 16.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+  connector_exit: {face: '-x', u_mm: 0, v_mm: 0, cable_diameter_mm: 3.0, min_bend_radius_mm: 10.0}
+  keep_out: {margin_mm: 1.5}
+  installable_in_sections: [wing, fuselage]
+  requires_access_hatch: true

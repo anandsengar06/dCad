@@ -1,0 +1,12 @@
+.venv/
+.venv-win/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+state/
+dist/
+dist-installer/
+build/
+frontend/dist/
+*.egg-info/

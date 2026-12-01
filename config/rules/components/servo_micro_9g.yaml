@@ -1,0 +1,24 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: servo_micro_9g, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a 9 g micro servo (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-SRV-001
+  version: 1
+  description: Generic 9 g micro servo with mounting ears (placeholder dimensions).
+  id: servo_micro_9g
+  component_type: servo
+  display_name: Micro servo 9 g
+  dimensions: {length_mm: 23.0, width_mm: 12.2, height_mm: 22.5}
+  mass_g: 9.0
+  cg_offset_mm: [0, 0, 0]
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -14.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+      - {u_mm: 14.0, v_mm: 0, diameter_mm: 2.0, fastener: m2_socket_8}
+  connector_exit: {face: '-x', u_mm: 0, v_mm: -5.0, cable_diameter_mm: 2.5, min_bend_radius_mm: 8.0}
+  keep_out:
+    margin_mm: 1.0
+    zones:
+      - {name: servo_arm_sweep, min_mm: [-12.0, -14.0, 11.0], max_mm: [12.0, 14.0, 20.0]}
+  installable_in_sections: [wing, horizontal_tail, vertical_tail, control_surface]
+  requires_access_hatch: true

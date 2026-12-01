@@ -1,0 +1,128 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/structure.schema.json
+title: structure.yaml
+type: object
+additionalProperties: false
+required: [meta, rib_rules, spar_rules, skin_rules, lightening_hole_rules, foam_core_rules,
+           safety_factors, deflection_rules]
+$defs:
+  methods:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: {$ref: 'common.schema.json#/$defs/build_method'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  rib_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, applies_to_methods, process, material,
+                 rib_spacing_mm, rib_thickness_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        applies_to_methods: {$ref: '#/$defs/methods'}
+        process: {$ref: 'common.schema.json#/$defs/process'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        rib_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        rib_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  spar_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, applies_to_methods, process, material,
+                 spar_type, location_pct_chord]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        applies_to_methods: {$ref: '#/$defs/methods'}
+        process: {$ref: 'common.schema.json#/$defs/process'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        spar_type: {enum: [tube, cap_and_web, box]}
+        location_pct_chord: {type: number, minimum: 5, maximum: 90}
+        outer_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        cap_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        cap_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        web_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      allOf:
+        - if: {properties: {spar_type: {const: tube}}, required: [spar_type]}
+          then: {required: [outer_diameter_mm, wall_thickness_mm]}
+        - if: {properties: {spar_type: {const: cap_and_web}}, required: [spar_type]}
+          then: {required: [cap_width_mm, cap_thickness_mm, web_thickness_mm]}
+        - if: {properties: {spar_type: {const: box}}, required: [spar_type]}
+          then: {required: [cap_width_mm, cap_thickness_mm, web_thickness_mm]}
+  skin_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, applies_to_methods, process, material, skin_thickness_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        applies_to_methods: {$ref: '#/$defs/methods'}
+        process: {$ref: 'common.schema.json#/$defs/process'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        skin_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  lightening_hole_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process, min_hole_diameter_mm,
+                 max_hole_height_ratio, min_edge_distance_mm, min_web_between_holes_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process: {$ref: 'common.schema.json#/$defs/process'}
+        min_hole_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_hole_height_ratio: {type: number, exclusiveMinimum: 0, maximum: 0.95}
+        min_edge_distance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_web_between_holes_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  foam_core_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, material, max_segment_length_mm,
+                 min_core_thickness_mm, wire_margin_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        max_segment_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_core_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        wire_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  safety_factors:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, load_case, safety_factor]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        load_case: {enum: [limit, ultimate]}
+        safety_factor: {type: number, minimum: 1.0, maximum: 10}
+  deflection_rules:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, section, max_tip_deflection_pct_semispan]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        section: {$ref: 'common.schema.json#/$defs/section'}
+        max_tip_deflection_pct_semispan: {$ref: 'common.schema.json#/$defs/pct'}

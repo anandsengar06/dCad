@@ -1,0 +1,48 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/airworthiness_checks.schema.json
+title: airworthiness_checks.yaml
+description: >
+  Configurable checklist of design-rule checks. These are RULE CHECKS against the configured
+  rule set, not structural analysis and not a certification. Regulatory mapping is pluggable
+  through regulatory_refs.
+type: object
+additionalProperties: false
+required: [meta, checks]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  checks:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, check_type, enabled, severity_on_fail,
+                 applies_to_sections, parameters]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        check_type:
+          enum: [load_path_continuity, fastener_count, edge_distance, control_surface_clearance,
+                 access_hatch, wire_routing, min_thickness, interference, mass_budget, cg_envelope]
+        enabled: {type: boolean}
+        severity_on_fail: {enum: [WARN, FAIL]}
+        applies_to_sections:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: 'common.schema.json#/$defs/section'}
+        parameters:
+          type: object
+          additionalProperties: {type: [number, integer, boolean, string]}
+        regulatory_refs:
+          description: Pluggable mapping to external requirements. Empty until engineers fill it in.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [framework, clause]
+            properties:
+              framework: {type: string, minLength: 1}
+              clause: {type: string, minLength: 1}

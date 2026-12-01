@@ -1,0 +1,206 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+# Replace with company-approved values, then set meta.status to RELEASED.
+meta:
+  schema_version: 1
+  file: materials
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Material library for the drone design generator (placeholder example values).
+  owner: engineering@example.com
+materials:
+  - rule_id: MAT-CFRP-UD
+    version: 1
+    description: Unidirectional carbon prepreg laminate (placeholder values).
+    id: cfrp_ud_prepreg
+    family: composite
+    density_kg_m3: 1550
+    thickness_min_mm: 0.25
+    thickness_max_mm: 4.0
+    allowable_tensile_mpa: 1500
+    allowable_compressive_mpa: 1100
+    allowable_shear_mpa: 80
+    mass_allowance_pct: 8
+    processes: [composite]
+  - rule_id: MAT-GFRP-FAB
+    version: 1
+    description: Woven glass prepreg laminate (placeholder values).
+    id: gfrp_fabric_prepreg
+    family: composite
+    density_kg_m3: 1900
+    thickness_min_mm: 0.1
+    thickness_max_mm: 3.0
+    allowable_tensile_mpa: 500
+    allowable_compressive_mpa: 400
+    allowable_shear_mpa: 60
+    mass_allowance_pct: 8
+    processes: [composite]
+  - rule_id: MAT-CFTUBE
+    version: 1
+    description: Pultruded/rolled carbon tube stock used for spars (placeholder).
+    id: cf_tube_pultruded
+    family: composite
+    density_kg_m3: 1600
+    thickness_min_mm: 0.5
+    thickness_max_mm: 3.0
+    allowable_tensile_mpa: 1200
+    allowable_compressive_mpa: 800
+    allowable_shear_mpa: 70
+    mass_allowance_pct: 0
+    processes: [composite]
+  - rule_id: MAT-EPP30
+    version: 1
+    description: EPP foam 30 kg/m3 (placeholder values).
+    id: epp_30
+    family: foam
+    density_kg_m3: 30
+    thickness_min_mm: 3.0
+    thickness_max_mm: 200.0
+    allowable_tensile_mpa: 0.3
+    allowable_compressive_mpa: 0.2
+    allowable_shear_mpa: 0.15
+    mass_allowance_pct: 0
+    processes: [foam]
+  - rule_id: MAT-EPS20
+    version: 1
+    description: EPS foam 20 kg/m3 (placeholder values).
+    id: eps_20
+    family: foam
+    density_kg_m3: 20
+    thickness_min_mm: 3.0
+    thickness_max_mm: 200.0
+    allowable_tensile_mpa: 0.2
+    allowable_compressive_mpa: 0.15
+    allowable_shear_mpa: 0.1
+    mass_allowance_pct: 0
+    processes: [foam]
+  - rule_id: MAT-XPS35
+    version: 1
+    description: XPS foam 35 kg/m3 (placeholder values).
+    id: xps_35
+    family: foam
+    density_kg_m3: 35
+    thickness_min_mm: 3.0
+    thickness_max_mm: 200.0
+    allowable_tensile_mpa: 0.5
+    allowable_compressive_mpa: 0.3
+    allowable_shear_mpa: 0.2
+    mass_allowance_pct: 0
+    processes: [foam]
+  - rule_id: MAT-DEPRON
+    version: 1
+    description: Depron-type foam sheet (placeholder values).
+    id: depron_6
+    family: foam
+    density_kg_m3: 40
+    thickness_min_mm: 3.0
+    thickness_max_mm: 10.0
+    allowable_tensile_mpa: 0.6
+    allowable_compressive_mpa: 0.3
+    allowable_shear_mpa: 0.2
+    mass_allowance_pct: 0
+    processes: [foam, sheet]
+  - rule_id: MAT-PLA
+    version: 1
+    description: PLA filament, printed (placeholder values).
+    id: pla
+    family: polymer
+    density_kg_m3: 1240
+    thickness_min_mm: 0.8
+    thickness_max_mm: 50.0
+    allowable_tensile_mpa: 50
+    allowable_compressive_mpa: 60
+    allowable_shear_mpa: 30
+    mass_allowance_pct: 3
+    processes: [print]
+  - rule_id: MAT-PETG
+    version: 1
+    description: PETG filament, printed (placeholder values).
+    id: petg
+    family: polymer
+    density_kg_m3: 1270
+    thickness_min_mm: 0.8
+    thickness_max_mm: 50.0
+    allowable_tensile_mpa: 45
+    allowable_compressive_mpa: 50
+    allowable_shear_mpa: 30
+    mass_allowance_pct: 3
+    processes: [print]
+  - rule_id: MAT-PA12
+    version: 1
+    description: Nylon PA12, printed (placeholder values).
+    id: nylon_pa12
+    family: polymer
+    density_kg_m3: 1010
+    thickness_min_mm: 0.8
+    thickness_max_mm: 50.0
+    allowable_tensile_mpa: 48
+    allowable_compressive_mpa: 50
+    allowable_shear_mpa: 35
+    mass_allowance_pct: 3
+    processes: [print]
+  - rule_id: MAT-CFNYL
+    version: 1
+    description: Carbon-filled nylon, printed (placeholder values).
+    id: cf_nylon
+    requires_hardened_nozzle: true
+    family: polymer
+    density_kg_m3: 1150
+    thickness_min_mm: 0.8
+    thickness_max_mm: 50.0
+    allowable_tensile_mpa: 70
+    allowable_compressive_mpa: 75
+    allowable_shear_mpa: 40
+    mass_allowance_pct: 3
+    processes: [print]
+  - rule_id: MAT-AL6061
+    version: 1
+    description: Aluminium 6061-T6 (placeholder allowables).
+    id: al_6061_t6
+    family: metal
+    density_kg_m3: 2700
+    thickness_min_mm: 0.5
+    thickness_max_mm: 20.0
+    allowable_tensile_mpa: 276
+    allowable_compressive_mpa: 276
+    allowable_shear_mpa: 160
+    mass_allowance_pct: 0
+    processes: [metal, sheet]
+  - rule_id: MAT-SSA2
+    version: 1
+    description: A2 stainless steel for fasteners and pins (placeholder).
+    id: stainless_a2
+    family: metal
+    density_kg_m3: 7900
+    thickness_min_mm: 0.5
+    thickness_max_mm: 20.0
+    allowable_tensile_mpa: 500
+    allowable_compressive_mpa: 500
+    allowable_shear_mpa: 300
+    mass_allowance_pct: 0
+    processes: [metal]
+  - rule_id: MAT-BALSA
+    version: 1
+    description: Balsa sheet (placeholder values).
+    id: balsa
+    family: wood
+    density_kg_m3: 160
+    thickness_min_mm: 1.5
+    thickness_max_mm: 12.0
+    allowable_tensile_mpa: 20
+    allowable_compressive_mpa: 12
+    allowable_shear_mpa: 3
+    mass_allowance_pct: 5
+    processes: [sheet]
+  - rule_id: MAT-PLY
+    version: 1
+    description: Birch plywood (placeholder values).
+    id: birch_ply
+    family: wood
+    density_kg_m3: 680
+    thickness_min_mm: 0.8
+    thickness_max_mm: 6.0
+    allowable_tensile_mpa: 60
+    allowable_compressive_mpa: 40
+    allowable_shear_mpa: 10
+    mass_allowance_pct: 5
+    processes: [sheet]

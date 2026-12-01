@@ -1,0 +1,137 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api } from "../api";
+import { PrinterIcon } from "../components/Art";
+
+const METHODS = [
+  { id: "print", title: "3D printed", sub: "Segmented shell, ribs, carbon spar", on: true },
+  { id: "composite", title: "Composite", sub: "Skins, rear spar, ribs, ply schedule", on: true },
+  { id: "foam_plastic", title: "Foam + plywood", sub: "Hot-wire cores, laser-cut ribs", on: true },
+  { id: "hybrid", title: "Hybrid", sub: "Mix methods per section", on: false },
+];
+
+export default function DesignWorkspace() {
+  const uid = Number(useParams().uid);
+  const nav = useNavigate();
+  const { data: up } = useQuery({ queryKey: ["upload", uid], queryFn: () => api.getUpload(uid) });
+  const { data: rules } = useQuery({ queryKey: ["rules"], queryFn: api.rules });
+  const [method, setMethod] = useState("print");
+  const [printer, setPrinter] = useState("");
+  const [material, setMaterial] = useState("");
+  const [auto, setAuto] = useState(true);
+  const [segments, setSegments] = useState(2);
+  const [qr, setQr] = useState(true);
+  const [customInfill, setCustomInfill] = useState(false);
+  const [infill, setInfill] = useState(15);
+  const [who, setWho] = useState("");
+  const [fuse, setFuse] = useState("");
+  const [wingX, setWingX] = useState("");
+  const { data: proj } = useQuery({ queryKey: ["project", up?.project_id], queryFn: () => api.project(up!.project_id), enabled: !!up });
+  const fuselages = (proj?.uploads ?? []).filter((u) => u.id !== uid && u.status === "READY" && u.confirm?.part_class === "fuselage");
+  const isWing = up?.confirm?.part_class === "wing" || up?.confirm?.part_class === "horizontal_tail";
+  const pr = rules?.printers.find((p) => p.id === (printer || rules.printers.find((x) => x.default)?.id));
+  useEffect(() => { if (rules && !printer) setPrinter(rules.printers.find((p) => p.default)?.id ?? rules.printers[0].id); }, [rules]); // eslint-disable-line
+  useEffect(() => { if (pr && !pr.supported_materials.includes(material)) setMaterial(pr.supported_materials[0]); }, [pr?.id]); // eslint-disable-line
+  const go = useMutation({
+    mutationFn: () => api.createDesign(uid, { method, printer_id: method === "print" ? printer : null, material_id: method === "print" ? material : null, segments: auto ? null : segments,
+      infill_pct: customInfill ? infill : null, quick_release: method === "print" && qr, created_by: who.trim(),
+      fuselage_upload_id: fuse ? Number(fuse) : null, wing_x_mm: fuse && wingX !== "" ? Number(wingX) : null }),
+    onSuccess: (d) => nav(`/designs/${d.id}`),
+  });
+  const a = up?.ingest?.analysis;
+  return (
+    <>
+      <p><Link to={`/projects/${up?.project_id ?? ""}`}>&larr; Project</Link></p>
+      <div className="pagehead">
+        <div><div className="eyebrow">Design workspace</div><h1>New design</h1>
+          <p>{up?.filename}{a ? <> - {a.part_class.replace("_", " ")}{a.params.semispan_mm ? `, span ${a.params.semispan_mm} mm` : ""}</> : null}</p></div>
+      </div>
+
+      <div className="card">
+        <h2>1. Build method</h2>
+        <div className="tiles">
+          {METHODS.map((m) => (
+            <button key={m.id} className={"tile " + (!m.on ? "off" : m.id === method ? "on" : "")} disabled={!m.on} aria-pressed={m.id === method} onClick={() => setMethod(m.id)}>
+              <b>{m.title}</b><span>{m.on ? m.sub : "Coming next"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {method === "foam_plastic" && (
+        <div className="card soft">
+          <h2>Foam core wing</h2>
+          <p style={{ margin: 0 }}>Glass skins over a foam core, cut by hot wire in pieces between laser-cut plywood ribs, with the carbon spar through everything. You get kerf-compensated wire paths, rib DXF flat patterns, a ply schedule and a BOM. Printed fittings and hinges come with component integration.</p>
+        </div>
+      )}
+      {method === "composite" && (
+        <div className="card soft">
+          <h2>Composite panel</h2>
+          <p style={{ margin: 0 }}>Glass skins split at the chord line (two-part mould), carbon rear spar (web and caps), carbon ribs with lightening holes, carbon spar tube. Laminate thicknesses, ply angles, rib spacing and draft come from the rule set; the ply schedule and mould split lines are exported.</p>
+        </div>
+      )}
+      {method === "print" && <>
+      <div className="card">
+        <h2>2. Printer</h2>
+        <div className="tiles">
+          {rules?.printers.map((p) => (
+            <button key={p.id} className={"tile " + (p.id === printer ? "on" : "")} onClick={() => setPrinter(p.id)} aria-pressed={p.id === printer}>
+              <div className="row" style={{ gap: 8 }}><PrinterIcon /><b>{p.model}</b></div>
+              <span>{p.build_volume_mm.join(" x ")} mm</span>
+              <span>{p.enclosed ? "Enclosed" : "Open frame"} - {p.nozzle_diameter_mm} mm {p.nozzle_material.replace("_", " ")}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted" style={{ marginBottom: 0 }}>The wing is split into the fewest segments that fit this printer's build volume, cut on the rib grid.</p>
+      </div>
+
+      <div className="grid2">
+        <div className="card">
+          <h2>3. Material</h2>
+          <div className="row">
+            {pr?.supported_materials.map((m) => (
+              <button key={m} className={"tile " + (m === material ? "on" : "")} style={{ minWidth: 110 }} onClick={() => setMaterial(m)} aria-pressed={m === material}>
+                <b>{m.toUpperCase()}</b><span>{rules?.materials.find((x) => x.id === m)?.density_kg_m3} kg/m3</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted" style={{ marginBottom: 0 }}>Only filaments allowed on this printer in the rule set are offered.</p>
+        </div>
+        <div className="card">
+          <h2>4. Options</h2>
+          <label className="row"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Segments: automatic (fewest that fit)</label>
+          {!auto && <div className="row" style={{ marginTop: 8 }}><input type="number" min={1} max={40} value={segments} onChange={(e) => setSegments(Number(e.target.value))} aria-label="Segments" style={{ width: 90 }} /> segments</div>}
+          {method === "print" && <label className="row" style={{ marginTop: 12 }}><input type="checkbox" checked={qr} onChange={(e) => setQr(e.target.checked)} aria-label="Quick-release joints" /> Plug-and-play: tool-free quick-release pin at every segment joint (JNT-QR-001)</label>}
+          <label className="row" style={{ marginTop: 12 }}><input type="checkbox" checked={customInfill} onChange={(e) => setCustomInfill(e.target.checked)} /> Custom infill (rule default {rules?.print_defaults.infill_pct}%)</label>
+          {customInfill && <div className="row" style={{ marginTop: 8 }}><input type="range" min={0} max={100} value={infill} onChange={(e) => setInfill(Number(e.target.value))} aria-label="Infill" /> <b>{infill}%</b></div>}
+          <p className="muted" style={{ marginBottom: 0 }}>Infill only affects the estimated mass of the thick bulkheads; set the real value in your slicer.</p>
+        </div>
+      </div>
+
+      </>}
+      {method === "print" && isWing && fuselages.length > 0 && (
+        <div className="card">
+          <h2>5. Mount on a fuselage <span className="chip">optional</span></h2>
+          <div className="row">
+            <select value={fuse} onChange={(e) => setFuse(e.target.value)} aria-label="Fuselage">
+              <option value="">Wing only (no fuselage)</option>
+              {fuselages.map((f) => <option key={f.id} value={f.id}>{f.filename}</option>)}
+            </select>
+            {fuse && <label className="row">Wing leading edge at x <input type="number" step="1" placeholder="centred" value={wingX} onChange={(e) => setWingX(e.target.value)} aria-label="Wing x" style={{ width: 100 }} /> mm</label>}
+          </div>
+          <p className="muted" style={{ marginBottom: 0 }}>Builds the seat pad, spar sleeve and boss, bolts with heat-set inserts and alignment pins from the wing-to-fuselage joint rules, and checks the whole assembly for interference.</p>
+        </div>
+      )}
+
+      <div className="card row between">
+        <label className="row">Your name <input value={who} onChange={(e) => setWho(e.target.value)} aria-label="Created by" /></label>
+        <div className="row">
+          {go.error && <span className="alert bad" role="alert" style={{ margin: 0 }}>{(go.error as any).message}</span>}
+          <button className="accent" disabled={!who.trim() || (method === "print" && (!printer || !material)) || go.isPending || up?.status !== "READY"} onClick={() => go.mutate()}>Generate design</button>
+        </div>
+      </div>
+      {up && up.status !== "READY" && <div className="alert warn">Confirm the geometry first. <Link to={`/uploads/${uid}/confirm`}>Review geometry</Link></div>}
+    </>
+  );
+}

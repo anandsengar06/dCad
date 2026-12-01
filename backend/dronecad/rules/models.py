@@ -1,0 +1,513 @@
+"""Pydantic models for every rule file. These give typed access and enforce cross-field rules
+that JSON Schema cannot express. Field names carry units (mm, g, kg_m3, mpa, deg, pct...).
+
+The JSON Schemas in /config/schemas are the contract shown to engineers; a test guards against
+drift between those schemas and these models.
+"""
+from __future__ import annotations
+
+from typing import Annotated, Literal, Optional, Union
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+RuleId = Annotated[str, Field(pattern=r"^[A-Z]{2,6}(-[A-Z0-9]+)+$")]
+Ident = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
+Process = Literal["composite", "foam", "print", "metal", "sheet"]
+BuildMethod = Literal["composite", "foam_plastic", "print", "metal", "hybrid"]
+Section = Literal["wing", "fuselage", "horizontal_tail", "vertical_tail", "control_surface"]
+Face = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
+PosMm = Annotated[float, Field(gt=0, le=100000)]
+NonNegMm = Annotated[float, Field(ge=0, le=100000)]
+Pct = Annotated[float, Field(ge=0, le=100)]
+Vec3 = Annotated[list[float], Field(min_length=3, max_length=3)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Rule(Strict):
+    rule_id: RuleId
+    version: Annotated[int, Field(ge=1)]
+    description: Annotated[str, Field(min_length=10, max_length=500)]
+
+
+class Meta(Strict):
+    schema_version: Literal[1]
+    file: Ident
+    file_version: Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+    status: Literal["PLACEHOLDER", "RELEASED"]
+    description: Annotated[str, Field(min_length=10, max_length=500)]
+    owner: Optional[str] = None
+
+
+# ---------------------------------------------------------------- materials
+class Material(Rule):
+    id: Ident
+    family: Literal["composite", "foam", "polymer", "metal", "wood"]
+    density_kg_m3: Annotated[float, Field(ge=5, le=20000)]
+    thickness_min_mm: PosMm
+    thickness_max_mm: PosMm
+    allowable_tensile_mpa: Annotated[float, Field(gt=0, le=5000)]
+    allowable_compressive_mpa: Annotated[float, Field(gt=0, le=5000)]
+    allowable_shear_mpa: Annotated[float, Field(gt=0, le=5000)]
+    mass_allowance_pct: Annotated[float, Field(ge=0, le=50)] = 0.0
+    requires_hardened_nozzle: bool = False
+    processes: Annotated[list[Process], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.thickness_min_mm > self.thickness_max_mm:
+            raise ValueError("thickness_min_mm must be <= thickness_max_mm")
+        if len(set(self.processes)) != len(self.processes):
+            raise ValueError("processes must be unique")
+        return self
+
+
+class MaterialsFile(Strict):
+    meta: Meta
+    materials: Annotated[list[Material], Field(min_length=1)]
+
+
+# ---------------------------------------------------------------- processes
+class ProcessRule(Rule):
+    process: Process
+    min_wall_thickness_mm: PosMm
+    min_rib_thickness_mm: PosMm
+    min_internal_radius_mm: NonNegMm
+    tolerance_mm: PosMm
+    ply_angles_deg: Optional[list[Annotated[float, Field(ge=-90, le=90)]]] = None
+    ply_thickness_mm: Optional[PosMm] = None
+    min_core_thickness_mm: Optional[PosMm] = None
+    mould_draft_deg: Optional[Annotated[float, Field(ge=0, le=15)]] = None
+    kerf_mm: Optional[NonNegMm] = None
+    min_feature_size_mm: Optional[PosMm] = None
+    build_volume_mm: Optional[Vec3] = None
+    max_overhang_deg: Optional[Annotated[float, Field(ge=0, le=90)]] = None
+    layer_height_mm: Optional[PosMm] = None
+    line_width_mm: Optional[PosMm] = None
+    wall_line_count: Optional[Annotated[int, Field(ge=1, le=20)]] = None
+    default_infill_pct: Optional[Pct] = None
+    hole_clearance_mm: Optional[NonNegMm] = None
+    plate_margin_mm: Optional[NonNegMm] = None
+    part_gap_mm: Optional[NonNegMm] = None
+
+    _REQUIRED = {
+        "composite": ("ply_angles_deg", "ply_thickness_mm", "min_core_thickness_mm", "mould_draft_deg"),
+        "foam": ("kerf_mm",),
+        "sheet": ("kerf_mm", "min_feature_size_mm"),
+        "print": ("build_volume_mm", "max_overhang_deg", "layer_height_mm", "line_width_mm", "wall_line_count",
+                  "default_infill_pct", "hole_clearance_mm", "plate_margin_mm", "part_gap_mm"),
+        "metal": (),
+    }
+
+    @model_validator(mode="after")
+    def _check(self):
+        for f in self._REQUIRED[self.process]:
+            if getattr(self, f) is None:
+                raise ValueError(f"'{f}' is required when process is '{self.process}'")
+        return self
+
+
+class ProcessesFile(Strict):
+    meta: Meta
+    processes: Annotated[list[ProcessRule], Field(min_length=1)]
+
+
+# ---------------------------------------------------------------- printers
+class Printer(Rule):
+    id: Ident
+    vendor: Annotated[str, Field(min_length=1)]
+    model: Annotated[str, Field(min_length=1)]
+    build_volume_mm: Vec3
+    nozzle_diameter_mm: PosMm
+    nozzle_material: Literal["brass", "hardened_steel"]
+    min_layer_height_mm: PosMm
+    max_layer_height_mm: PosMm
+    enclosed: bool
+    ams_slot_count: Annotated[int, Field(ge=0, le=16)]
+    supported_materials: Annotated[list[Ident], Field(min_length=1)]
+    export_formats: Annotated[list[Literal["3mf", "stl"]], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if any(v <= 0 for v in self.build_volume_mm):
+            raise ValueError("build_volume_mm values must be positive")
+        if self.min_layer_height_mm > self.max_layer_height_mm:
+            raise ValueError("min_layer_height_mm must be <= max_layer_height_mm")
+        if len(set(self.supported_materials)) != len(self.supported_materials):
+            raise ValueError("supported_materials must be unique")
+        return self
+
+
+class PrintersFile(Strict):
+    meta: Meta
+    default_printer: Ident
+    printers: Annotated[list[Printer], Field(min_length=1)]
+
+
+# ---------------------------------------------------------------- structure
+class RibRule(Rule):
+    applies_to_methods: Annotated[list[BuildMethod], Field(min_length=1)]
+    process: Process
+    material: Ident
+    rib_spacing_mm: PosMm
+    rib_thickness_mm: PosMm
+
+
+class SparRule(Rule):
+    applies_to_methods: Annotated[list[BuildMethod], Field(min_length=1)]
+    process: Process
+    material: Ident
+    spar_type: Literal["tube", "cap_and_web", "box"]
+    location_pct_chord: Annotated[float, Field(ge=5, le=90)]
+    outer_diameter_mm: Optional[PosMm] = None
+    wall_thickness_mm: Optional[PosMm] = None
+    cap_width_mm: Optional[PosMm] = None
+    cap_thickness_mm: Optional[PosMm] = None
+    web_thickness_mm: Optional[PosMm] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        need = {"tube": ("outer_diameter_mm", "wall_thickness_mm"),
+                "cap_and_web": ("cap_width_mm", "cap_thickness_mm", "web_thickness_mm"),
+                "box": ("cap_width_mm", "cap_thickness_mm", "web_thickness_mm")}[self.spar_type]
+        for f in need:
+            if getattr(self, f) is None:
+                raise ValueError(f"'{f}' is required when spar_type is '{self.spar_type}'")
+        if self.spar_type == "tube" and self.wall_thickness_mm * 2 >= self.outer_diameter_mm:
+            raise ValueError("tube wall_thickness_mm must be less than half of outer_diameter_mm")
+        return self
+
+
+class SkinRule(Rule):
+    applies_to_methods: Annotated[list[BuildMethod], Field(min_length=1)]
+    process: Process
+    material: Ident
+    skin_thickness_mm: PosMm
+
+
+class LighteningHoleRule(Rule):
+    process: Process
+    min_hole_diameter_mm: PosMm
+    max_hole_height_ratio: Annotated[float, Field(gt=0, le=0.95)]
+    min_edge_distance_mm: PosMm
+    min_web_between_holes_mm: PosMm
+
+
+class FoamCoreRule(Rule):
+    material: Ident
+    max_segment_length_mm: PosMm
+    min_core_thickness_mm: PosMm
+    wire_margin_mm: NonNegMm
+
+
+class SafetyFactor(Rule):
+    load_case: Literal["limit", "ultimate"]
+    safety_factor: Annotated[float, Field(ge=1.0, le=10)]
+
+
+class DeflectionRule(Rule):
+    section: Section
+    max_tip_deflection_pct_semispan: Pct
+
+
+class StructureFile(Strict):
+    meta: Meta
+    rib_rules: list[RibRule]
+    spar_rules: list[SparRule]
+    skin_rules: list[SkinRule]
+    lightening_hole_rules: list[LighteningHoleRule]
+    foam_core_rules: list[FoamCoreRule]
+    safety_factors: list[SafetyFactor]
+    deflection_rules: list[DeflectionRule]
+
+
+# ---------------------------------------------------------------- joints
+class Fastener(Rule):
+    id: Ident
+    standard: Annotated[str, Field(min_length=1)]
+    material: Ident
+    thread_diameter_mm: PosMm
+    length_mm: PosMm
+    head_diameter_mm: PosMm
+    head_height_mm: NonNegMm
+    mass_g: Annotated[float, Field(gt=0, le=1000000)]
+    tool: Annotated[str, Field(min_length=1)]
+
+
+class EdgeDistanceRule(Rule):
+    material: Ident
+    min_edge_distance_diameters: Annotated[float, Field(ge=1, le=10)]
+    min_spacing_diameters: Annotated[float, Field(ge=1, le=20)]
+
+
+class SparTubeSleeve(Strict):
+    tube_outer_diameter_mm: PosMm
+    sleeve_wall_thickness_mm: PosMm
+    sleeve_length_mm: PosMm
+    sleeve_clearance_mm: NonNegMm
+    sleeve_material: Ident
+
+
+class BoltPattern(Strict):
+    fastener: Ident
+    fastener_count: Annotated[int, Field(ge=1, le=64)]
+    pitch_mm: PosMm
+    doubler_thickness_mm: NonNegMm
+
+
+class AlignmentPins(Strict):
+    pin_diameter_mm: PosMm
+    pin_count: Annotated[int, Field(ge=1, le=16)]
+    fit_clearance_mm: NonNegMm
+    pin_material: Ident
+
+
+class TongueAndGroove(Strict):
+    tongue_depth_mm: PosMm
+    tongue_width_mm: PosMm
+    fit_clearance_mm: NonNegMm
+
+
+class QuickRelease(Strict):
+    pin_fastener: Ident
+    pin_count: Annotated[int, Field(ge=1, le=4)]
+    boss_wall_mm: PosMm
+    hole_clearance_mm: NonNegMm
+    tool_free: bool
+
+
+class ControlHorn(Strict):
+    horn_height_mm: PosMm
+    horn_width_mm: PosMm
+    horn_thickness_mm: PosMm
+    hole_diameter_mm: PosMm
+    hole_from_surface_mm: PosMm
+    pushrod_diameter_mm: PosMm
+    pushrod_material: Ident
+
+
+class PinHinge(Strict):
+    hinge_count: Annotated[int, Field(ge=2, le=12)]
+    pin_diameter_mm: PosMm
+    pin_material: Ident
+    lug_width_mm: PosMm
+    fit_clearance_mm: NonNegMm
+    end_margin_mm: NonNegMm
+
+
+class HatchRetention(Strict):
+    """Access-hatch retention in laminate skins: bonded doubler ring inside the skin, flush cover with a flange on it, screws tapped into the doubler."""
+    fastener: Ident
+    fastener_count: Annotated[int, Field(ge=4, le=4)]          # one screw per corner of the opening
+    doubler_material: Ident
+    doubler_thickness_mm: PosMm
+    doubler_bond_width_mm: PosMm
+
+
+class AccessHatch(Strict):
+    """Access opening in the fuselage top skin over the tool-free wing root pin (JNT-QR-002): opening = pin head + 2 x hand clearance,
+    printed flush cover in a recess, screwed into a printed frame at the edge distance."""
+    fastener: Ident
+    fastener_count: Literal[2, 4]                               # 2 = one per long side, 4 = two per long side
+    hand_clearance_mm: PosMm
+    fit_clearance_mm: NonNegMm
+
+
+class SnapMaterialLimit(Strict):
+    material: Ident
+    allowable_strain_pct: Annotated[float, Field(gt=0, le=50)]
+    flexural_modulus_mpa: Annotated[float, Field(gt=0, le=1000000)]
+
+
+class SnapFit(Strict):
+    """Snap-fit hatch cover (printed wings): in-plane cantilever beams in a flat printed cover plate, barbs into a groove in the solid frame wall.
+    Strain check: eps = 1.5 * t * y / L^2 (rectangular cantilever, end deflection y) <= the printed material's allowable strain."""
+    beam_count: Literal[2, 4]
+    beam_length_mm: PosMm
+    beam_thickness_mm: PosMm
+    barb_length_mm: PosMm
+    undercut_depth_mm: PosMm
+    lead_in_angle_deg: Annotated[float, Field(gt=0, le=80)]
+    retention_angle_deg: Annotated[float, Field(gt=0, le=90)]
+    fit_clearance_mm: NonNegMm
+    cover_plate_thickness_mm: PosMm
+    friction_coefficient_ratio: Annotated[float, Field(ge=0, le=2)]
+    positive_clamp_component_types: list[Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "other"]]
+    material_limits: Annotated[list[SnapMaterialLimit], Field(min_length=1)]
+
+
+_JOINT_PARAMS = {
+    "snap_fit": SnapFit,
+    "access_hatch": AccessHatch,
+    "hatch_retention": HatchRetention,
+    "pin_hinge": PinHinge,
+    "control_horn": ControlHorn,
+    "quick_release": QuickRelease,
+    "spar_tube_sleeve": SparTubeSleeve,
+    "bolt_pattern": BoltPattern,
+    "alignment_pins": AlignmentPins,
+    "tongue_and_groove": TongueAndGroove,
+}
+
+
+class JointType(Rule):
+    id: Ident
+    joint_type: Literal["spar_tube_sleeve", "bolt_pattern", "alignment_pins", "tongue_and_groove", "pin_hinge", "quick_release", "control_horn", "hatch_retention", "access_hatch", "snap_fit"]
+    applies_to: Literal["wing_fuselage", "section_section", "tail_fuselage", "wing_control_surface", "component_hatch"]
+    parameters: dict
+
+    @model_validator(mode="after")
+    def _check(self):
+        # Validate the parameter block against the model for this joint_type; re-raise with a clear path.
+        _JOINT_PARAMS[self.joint_type].model_validate(self.parameters)
+        return self
+
+    def typed_parameters(self) -> BaseModel:
+        return _JOINT_PARAMS[self.joint_type].model_validate(self.parameters)
+
+
+class JointsFile(Strict):
+    meta: Meta
+    fastener_library: Annotated[list[Fastener], Field(min_length=1)]
+    edge_distance_rules: Annotated[list[EdgeDistanceRule], Field(min_length=1)]
+    joint_types: Annotated[list[JointType], Field(min_length=1)]
+
+
+# ---------------------------------------------------------------- mass budget
+class TotalBudget(Rule):
+    max_empty_mass_g: Annotated[float, Field(gt=0, le=1000000)]
+    tolerance_pct: Pct
+
+
+class SectionBudget(Rule):
+    section: Section
+    max_mass_g: Annotated[float, Field(gt=0, le=1000000)]
+    tolerance_pct: Pct
+
+
+class CgEnvelope(Rule):
+    datum: Literal["mac_leading_edge"]
+    cg_min_pct_mac: Pct
+    cg_max_pct_mac: Pct
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.cg_min_pct_mac >= self.cg_max_pct_mac:
+            raise ValueError("cg_min_pct_mac must be less than cg_max_pct_mac")
+        return self
+
+
+class MassBudgetFile(Strict):
+    meta: Meta
+    total_budget: TotalBudget
+    section_budgets: Annotated[list[SectionBudget], Field(min_length=1)]
+    cg_envelope: CgEnvelope
+
+
+# ---------------------------------------------------------------- airworthiness checks
+CheckType = Literal["load_path_continuity", "fastener_count", "edge_distance", "control_surface_clearance",
+                    "access_hatch", "wire_routing", "min_thickness", "interference", "mass_budget",
+                    "cg_envelope"]
+# Parameters each check type MUST provide (name -> python type). Extend when a check gains options.
+CHECK_REQUIRED_PARAMS: dict[str, dict[str, type]] = {
+    "fastener_count": {"min_fasteners_per_joint_count": int, "min_thread_engagement_factor": (int, float)},
+    "control_surface_clearance": {"min_clearance_mm": (int, float), "max_deflection_deg": (int, float)},
+    "interference": {"max_interference_mm": (int, float)},
+    "load_path_continuity": {"min_sleeve_engagement_factor": (int, float)},
+}
+
+
+class RegulatoryRef(Strict):
+    framework: Annotated[str, Field(min_length=1)]
+    clause: Annotated[str, Field(min_length=1)]
+
+
+class Check(Rule):
+    id: Ident
+    check_type: CheckType
+    enabled: bool
+    severity_on_fail: Literal["WARN", "FAIL"]
+    applies_to_sections: Annotated[list[Section], Field(min_length=1)]
+    parameters: dict[str, Union[int, float, bool, str]]
+    regulatory_refs: list[RegulatoryRef] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self):
+        for name, typ in CHECK_REQUIRED_PARAMS.get(self.check_type, {}).items():
+            if name not in self.parameters:
+                raise ValueError(f"parameter '{name}' is required for check_type '{self.check_type}'")
+            v = self.parameters[name]
+            if isinstance(v, bool) or not isinstance(v, typ):
+                raise ValueError(f"parameter '{name}' has wrong type for check_type '{self.check_type}'")
+        return self
+
+
+class ChecksFile(Strict):
+    meta: Meta
+    checks: Annotated[list[Check], Field(min_length=1)]
+
+
+# ---------------------------------------------------------------- components
+class Dimensions(Strict):
+    length_mm: PosMm
+    width_mm: PosMm
+    height_mm: PosMm
+
+
+class MountHole(Strict):
+    u_mm: float
+    v_mm: float
+    diameter_mm: PosMm
+    fastener: Ident
+
+
+class MountingPattern(Strict):
+    face: Face
+    holes: list[MountHole]
+
+
+class ConnectorExit(Strict):
+    face: Face
+    u_mm: float
+    v_mm: float
+    cable_diameter_mm: PosMm
+    min_bend_radius_mm: NonNegMm
+
+
+class KeepOutZone(Strict):
+    name: Annotated[str, Field(min_length=1)]
+    min_mm: Vec3
+    max_mm: Vec3
+
+    @model_validator(mode="after")
+    def _check(self):
+        if any(a >= b for a, b in zip(self.min_mm, self.max_mm)):
+            raise ValueError("every min_mm coordinate must be less than the matching max_mm coordinate")
+        return self
+
+
+class KeepOut(Strict):
+    margin_mm: NonNegMm
+    zones: list[KeepOutZone] = Field(default_factory=list)
+
+
+class Component(Rule):
+    id: Ident
+    component_type: Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "other"]
+    display_name: Annotated[str, Field(min_length=1)]
+    datasheet_ref: Optional[str] = None
+    dimensions: Dimensions
+    mass_g: Annotated[float, Field(gt=0, le=1000000)]
+    cg_offset_mm: Vec3 = Field(default_factory=lambda: [0.0, 0.0, 0.0])
+    mounting_pattern: MountingPattern
+    connector_exit: ConnectorExit
+    keep_out: KeepOut
+    installable_in_sections: Annotated[list[Section], Field(min_length=1)]
+    requires_access_hatch: bool
+
+
+class ComponentFile(Strict):
+    meta: Meta
+    component: Component

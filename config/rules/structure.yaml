@@ -1,0 +1,127 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+meta:
+  schema_version: 1
+  file: structure
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Structural layout rules - ribs, spars, skins, lightening holes, safety factors (placeholder).
+  owner: engineering@example.com
+rib_rules:
+  - rule_id: STR-RIB-001
+    version: 1
+    description: Composite wing ribs at fixed spacing (placeholder).
+    applies_to_methods: [composite, hybrid]
+    process: composite
+    material: cfrp_ud_prepreg
+    rib_spacing_mm: 80
+    rib_thickness_mm: 1.0
+  - rule_id: STR-RIB-002
+    version: 1
+    description: Laser-cut plywood ribs for foam/plastic hybrids (placeholder).
+    applies_to_methods: [foam_plastic, hybrid]
+    process: sheet
+    material: birch_ply
+    rib_spacing_mm: 150
+    rib_thickness_mm: 1.5
+  - rule_id: STR-RIB-003
+    version: 1
+    description: Printed ribs inside a printed wing shell (placeholder).
+    applies_to_methods: [print]
+    process: print
+    material: petg
+    rib_spacing_mm: 40
+    rib_thickness_mm: 1.2
+spar_rules:
+  - rule_id: STR-SPR-001
+    version: 1
+    description: Main spar carbon tube at 25 percent chord (placeholder).
+    applies_to_methods: [composite, foam_plastic, print, hybrid]
+    process: composite
+    material: cf_tube_pultruded
+    spar_type: tube
+    location_pct_chord: 25
+    outer_diameter_mm: 10
+    wall_thickness_mm: 1.0
+  - rule_id: STR-SPR-002
+    version: 1
+    description: Rear shear web spar at 65 percent chord (placeholder).
+    applies_to_methods: [composite]
+    process: composite
+    material: cfrp_ud_prepreg
+    spar_type: cap_and_web
+    location_pct_chord: 65
+    cap_width_mm: 8
+    cap_thickness_mm: 0.5
+    web_thickness_mm: 0.5
+skin_rules:
+  - rule_id: STR-SKN-001
+    version: 1
+    description: Composite wing skin (placeholder).
+    applies_to_methods: [composite]
+    process: composite
+    material: gfrp_fabric_prepreg
+    skin_thickness_mm: 0.5
+  - rule_id: STR-SKN-002
+    version: 1
+    description: Glass skin over foam core (placeholder).
+    applies_to_methods: [foam_plastic, hybrid]
+    process: composite
+    material: gfrp_fabric_prepreg
+    skin_thickness_mm: 0.4
+  - rule_id: STR-SKN-003
+    version: 1
+    description: Printed wing skin, outer walls of the part (placeholder).
+    applies_to_methods: [print]
+    process: print
+    material: petg
+    skin_thickness_mm: 1.2
+lightening_hole_rules:
+  - rule_id: STR-LHL-001
+    version: 1
+    description: Lightening holes in composite ribs (placeholder).
+    process: composite
+    min_hole_diameter_mm: 6
+    max_hole_height_ratio: 0.6
+    min_edge_distance_mm: 3
+    min_web_between_holes_mm: 4
+  - rule_id: STR-LHL-002
+    version: 1
+    description: Lightening holes in plywood ribs (placeholder).
+    process: sheet
+    min_hole_diameter_mm: 5
+    max_hole_height_ratio: 0.5
+    min_edge_distance_mm: 3
+    min_web_between_holes_mm: 4
+  - rule_id: STR-LHL-003
+    version: 1
+    description: Lightening holes in printed ribs (placeholder).
+    process: print
+    min_hole_diameter_mm: 6
+    max_hole_height_ratio: 0.55
+    min_edge_distance_mm: 3
+    min_web_between_holes_mm: 4
+foam_core_rules:
+  - rule_id: STR-FOAM-001
+    version: 1
+    description: EPP core segmentation for hot-wire cutting (placeholder).
+    material: epp_30
+    max_segment_length_mm: 600
+    min_core_thickness_mm: 4
+    wire_margin_mm: 5
+safety_factors:
+  - rule_id: STR-SF-001
+    version: 1
+    description: Factor applied to limit loads (placeholder).
+    load_case: limit
+    safety_factor: 1.0
+  - rule_id: STR-SF-002
+    version: 1
+    description: Ultimate factor on limit load (placeholder).
+    load_case: ultimate
+    safety_factor: 1.5
+deflection_rules:
+  - rule_id: STR-DEF-001
+    version: 1
+    description: Maximum wing tip deflection at limit load, percent of semi-span (placeholder).
+    section: wing
+    max_tip_deflection_pct_semispan: 15

@@ -1,0 +1,39 @@
+# Phase 1 stack. NOTE: written and syntax-checked, but not run in the build environment (no Docker daemon).
+services:
+  redis:
+    image: redis:7-alpine
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment: {MINIO_ROOT_USER: dronecad, MINIO_ROOT_PASSWORD: dronecad-secret}
+    volumes: [miniodata:/data]
+    ports: ["9001:9001"]
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: dronecad, POSTGRES_PASSWORD: dronecad, POSTGRES_DB: dronecad}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  api:
+    build: .
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://dronecad:dronecad@postgres/dronecad
+      REDIS_URL: redis://redis:6379/0
+      JOB_BACKEND: dramatiq
+      DRONECAD_STATE_DIR: /data
+      STORE_BACKEND: s3
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_BUCKET: dronecad
+      S3_ACCESS_KEY: dronecad
+      S3_SECRET_KEY: dronecad-secret
+    volumes: [state:/data]
+    depends_on: [redis, postgres, minio]
+  worker:
+    build: .
+    command: ["dramatiq", "dronecad.app.worker", "--processes", "2", "--threads", "1"]
+    environment: *env
+    volumes: [state:/data]
+    depends_on: [redis, postgres, minio]
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+volumes: {pgdata: {}, state: {}, miniodata: {}}

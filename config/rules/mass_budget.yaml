@@ -1,0 +1,27 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+meta:
+  schema_version: 1
+  file: mass_budget
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Mass budgets per section and allowed CG range (placeholder).
+  owner: engineering@example.com
+total_budget:
+  rule_id: MSB-TOT-001
+  version: 1
+  description: Maximum empty mass including components (placeholder).
+  max_empty_mass_g: 3500
+  tolerance_pct: 5
+section_budgets:
+  - {rule_id: MSB-SEC-001, version: 1, description: Wing mass budget (placeholder), section: wing, max_mass_g: 1200, tolerance_pct: 5}
+  - {rule_id: MSB-SEC-002, version: 1, description: Fuselage mass budget (placeholder), section: fuselage, max_mass_g: 1400, tolerance_pct: 5}
+  - {rule_id: MSB-SEC-003, version: 1, description: Horizontal tail mass budget (placeholder), section: horizontal_tail, max_mass_g: 200, tolerance_pct: 5}
+  - {rule_id: MSB-SEC-004, version: 1, description: Vertical tail mass budget (placeholder), section: vertical_tail, max_mass_g: 120, tolerance_pct: 5}
+  - {rule_id: MSB-SEC-005, version: 1, description: Control surfaces mass budget (placeholder), section: control_surface, max_mass_g: 150, tolerance_pct: 5}
+cg_envelope:
+  rule_id: MSB-CG-001
+  version: 1
+  description: Allowed CG range as percent of mean aerodynamic chord (placeholder).
+  datum: mac_leading_edge
+  cg_min_pct_mac: 25
+  cg_max_pct_mac: 35

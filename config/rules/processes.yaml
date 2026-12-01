@@ -1,0 +1,65 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+meta:
+  schema_version: 1
+  file: processes
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Per-process manufacturing limits (placeholder example values).
+  owner: engineering@example.com
+processes:
+  - rule_id: PRC-COMP-001
+    version: 1
+    description: Prepreg composite layup limits (placeholder).
+    process: composite
+    min_wall_thickness_mm: 0.4
+    min_rib_thickness_mm: 0.8
+    min_internal_radius_mm: 2.0
+    tolerance_mm: 0.2
+    ply_angles_deg: [0, 45, -45, 90]
+    ply_thickness_mm: 0.125
+    min_core_thickness_mm: 2.0
+    mould_draft_deg: 2.0
+  - rule_id: PRC-FOAM-001
+    version: 1
+    description: Hot-wire / CNC foam cutting limits (placeholder).
+    process: foam
+    min_wall_thickness_mm: 2.0
+    min_rib_thickness_mm: 3.0
+    min_internal_radius_mm: 1.0
+    tolerance_mm: 0.5
+    kerf_mm: 1.2
+  - rule_id: PRC-PRINT-001
+    version: 1
+    description: FDM 3D-printing limits (placeholder).
+    process: print
+    min_wall_thickness_mm: 0.8
+    min_rib_thickness_mm: 1.2
+    min_internal_radius_mm: 0.5
+    tolerance_mm: 0.3
+    build_volume_mm: [220, 220, 250]
+    max_overhang_deg: 45
+    layer_height_mm: 0.2
+    line_width_mm: 0.42
+    wall_line_count: 3
+    default_infill_pct: 15
+    hole_clearance_mm: 0.2
+    plate_margin_mm: 5
+    part_gap_mm: 6
+  - rule_id: PRC-METAL-001
+    version: 1
+    description: CNC-machined / formed metal limits (placeholder).
+    process: metal
+    min_wall_thickness_mm: 1.0
+    min_rib_thickness_mm: 1.5
+    min_internal_radius_mm: 1.0
+    tolerance_mm: 0.1
+  - rule_id: PRC-SHEET-001
+    version: 1
+    description: Laser / CNC cut sheet parts (balsa, ply, thin aluminium) limits (placeholder).
+    process: sheet
+    min_wall_thickness_mm: 0.8
+    min_rib_thickness_mm: 0.8
+    min_internal_radius_mm: 0.5
+    tolerance_mm: 0.15
+    kerf_mm: 0.2
+    min_feature_size_mm: 1.0

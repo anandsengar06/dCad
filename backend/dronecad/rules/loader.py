@@ -1,0 +1,188 @@
+"""Validation pipeline: YAML syntax -> JSON Schema -> Pydantic -> unit-name lint -> cross-file checks.
+
+`validate_texts` works on in-memory text, so Admin edits can be validated live without touching disk.
+`load_ruleset` reads a directory and raises RuleValidationError if anything is wrong.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+from dataclasses import replace
+from typing import Any
+
+from pydantic import ValidationError
+
+from .crossrefs import run_crossref_checks
+from .errors import RuleValidationError, ValidationIssue
+from .models import (ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
+                     PrintersFile, ProcessesFile, StructureFile)
+from .ruleset import RuleRef, RuleSet, collect_rules, compute_ruleset_id
+from .schemas import SchemaSet, kind_of
+from .yamlio import YamlSyntaxError, format_path, line_of, parse
+
+_MODEL_BY_KIND = {
+    "materials": MaterialsFile, "processes": ProcessesFile, "structure": StructureFile,
+    "joints": JointsFile, "mass_budget": MassBudgetFile, "airworthiness_checks": ChecksFile,
+    "component": ComponentFile, "printers": PrintersFile,
+}
+REQUIRED_FILES = ("materials.yaml", "processes.yaml", "structure.yaml", "joints.yaml",
+                  "mass_budget.yaml", "airworthiness_checks.yaml", "printers.yaml")
+
+_SCHEMA_CACHE: dict[str, SchemaSet] = {}
+
+
+def schema_set(schema_dir: Path) -> SchemaSet:
+    key = str(Path(schema_dir).resolve())
+    if key not in _SCHEMA_CACHE:
+        _SCHEMA_CACHE[key] = SchemaSet(Path(schema_dir))
+    return _SCHEMA_CACHE[key]
+
+
+def read_texts(rules_dir: Path) -> dict[str, str]:
+    rules_dir = Path(rules_dir)
+    texts: dict[str, str] = {}
+    for p in sorted(rules_dir.rglob("*.yaml")):
+        rel = p.relative_to(rules_dir).as_posix()
+        if kind_of(rel):
+            texts[rel] = p.read_text(encoding="utf-8")
+    return texts
+
+
+def _rule_id_at(data: Any, path: list) -> str | None:
+    """Nearest enclosing rule_id for an error path (so errors name the rule that produced them)."""
+    node, found = data, None
+    try:
+        if isinstance(node, dict) and "rule_id" in node:
+            found = node["rule_id"]
+        for key in path:
+            node = node[key]
+            if isinstance(node, dict) and isinstance(node.get("rule_id"), str):
+                found = node["rule_id"]
+    except (KeyError, IndexError, TypeError):
+        pass
+    return found
+
+
+def _validate_one(rel: str, text: str, schemas: SchemaSet):
+    """Return (data, model_or_None, issues) for a single file."""
+    issues: list[ValidationIssue] = []
+    kind = kind_of(rel)
+    if kind is None:
+        return None, None, [ValidationIssue(rel, "", "not a recognised rule file name", "yaml")]
+    try:
+        data, tree = parse(text)
+    except YamlSyntaxError as e:
+        return None, None, [ValidationIssue(rel, "", f"YAML syntax error: {e.message}", "yaml", line=e.line)]
+    if not isinstance(data, dict):
+        return data, None, [ValidationIssue(rel, "", "top level of the file must be a mapping", "yaml", line=1)]
+
+    # --- JSON Schema (primary contract; exact field + error)
+    schema_errors = sorted(schemas.validator(kind).iter_errors(data), key=lambda e: list(e.absolute_path))
+    for e in schema_errors:
+        path = list(e.absolute_path)
+        msg = e.message
+        if e.validator == "required":
+            msg = msg  # "'x' is a required property" -> path is the parent object
+        elif e.validator == "additionalProperties":
+            msg = msg.replace("were unexpected", "is not allowed").replace("was unexpected", "is not allowed")
+        issues.append(ValidationIssue(rel, format_path(path), _short(msg), "schema",
+                                      line=line_of(tree, path), rule_id=_rule_id_at(data, path)))
+    if schema_errors:
+        return data, None, issues
+
+    # --- Pydantic (typed model + cross-field rules)
+    try:
+        model = _MODEL_BY_KIND[kind].model_validate(data)
+    except ValidationError as e:
+        for d in e.errors():
+            path = list(d["loc"])
+            issues.append(ValidationIssue(rel, format_path(path), d["msg"].removeprefix("Value error, "), "model",
+                                          line=line_of(tree, path), rule_id=_rule_id_at(data, path)))
+        return data, None, issues
+    return data, model, issues
+
+
+def _line_for_path(tree, path: str):
+    if tree is None:
+        return None
+    toks: list = []
+    for part in re.findall(r"[^.\[\]]+|\[\d+\]", path):
+        toks.append(int(part[1:-1]) if part.startswith("[") else part)
+    return line_of(tree, toks)
+
+
+def _short(msg: str) -> str:
+    return msg if len(msg) <= 300 else msg[:297] + "..."
+
+
+def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | None, list[ValidationIssue]]:
+    """Validate a complete set of rule texts. Returns (RuleSet or None, issues incl. warnings)."""
+    schemas = schema_set(schema_dir)
+    issues: list[ValidationIssue] = []
+    data: dict[str, Any] = {}
+    models: dict[str, Any] = {}
+
+    for req in REQUIRED_FILES:
+        if req not in texts:
+            issues.append(ValidationIssue(req, "", "required rule file is missing", "yaml"))
+    for rel in sorted(texts):
+        d, m, iss = _validate_one(rel, texts[rel], schemas)
+        issues += iss
+        if d is not None:
+            data[rel] = d
+        if m is not None:
+            models[rel] = m
+
+    comps = {m.component.id: (rel, m) for rel, m in models.items() if kind_of(rel) == "component"}
+    issues += run_crossref_checks(
+        data, models.get("materials.yaml"), models.get("processes.yaml"), models.get("structure.yaml"),
+        models.get("joints.yaml"), models.get("mass_budget.yaml"), models.get("airworthiness_checks.yaml"), comps, models.get("printers.yaml"))
+
+    # attach line numbers to cross-file issues (they only know a field path)
+    trees = {}
+    for rel in texts:
+        try:
+            trees[rel] = parse(texts[rel])[1]
+        except YamlSyntaxError:
+            pass
+    issues = [replace(i, line=_line_for_path(trees.get(i.file), i.path)) if i.line is None and i.path else i
+              for i in issues]
+
+    # meta.file must match the file name for single-file kinds
+    for rel, mdl in models.items():
+        if kind_of(rel) != "component" and mdl.meta.file != rel.removesuffix(".yaml"):
+            issues.append(ValidationIssue(rel, "meta.file", f"meta.file '{mdl.meta.file}' must equal "
+                                          f"'{rel.removesuffix('.yaml')}'", "model"))
+
+    if any(i.severity == "ERROR" for i in issues):
+        return None, issues
+
+    placeholders = tuple(sorted(rel for rel, m in models.items() if m.meta.status == "PLACEHOLDER"))
+    for rel in placeholders:
+        issues.append(ValidationIssue(rel, "meta.status", "values are PLACEHOLDER examples, not approved "
+                                      "engineering data", "model", severity="WARNING"))
+    index = {}
+    for rel, path, node in collect_rules(data):
+        index[node["rule_id"]] = RuleRef(node["rule_id"], node["version"], rel, path)
+    rs = RuleSet(
+        ruleset_id=compute_ruleset_id(data),
+        file_versions={rel: m.meta.file_version for rel, m in sorted(models.items())},
+        placeholder_files=placeholders,
+        data=data, texts=dict(texts),
+        materials=models["materials.yaml"], processes=models["processes.yaml"],
+        structure=models["structure.yaml"], joints=models["joints.yaml"],
+        mass_budget=models["mass_budget.yaml"], checks=models["airworthiness_checks.yaml"],
+        printers=models["printers.yaml"],
+        components={cid: cf for cid, (_, cf) in comps.items()},
+        rule_index=index,
+        warnings=tuple(i for i in issues if i.severity == "WARNING"),
+    )
+    return rs, issues
+
+
+def load_ruleset(rules_dir: Path, schema_dir: Path) -> RuleSet:
+    """Load and validate a rules directory. Raises RuleValidationError listing every problem."""
+    rs, issues = validate_texts(read_texts(rules_dir), schema_dir)
+    if rs is None:
+        raise RuleValidationError(issues)
+    return rs

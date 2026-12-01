@@ -1,0 +1,51 @@
+"""Unit handling. Rule files carry units in field names; internally everything is canonical SI.
+
+Suffix -> (SI suffix, multiplier). Lengths -> m, mass -> kg, stress -> Pa, angle -> rad.
+"""
+from __future__ import annotations
+
+import math
+
+# suffix -> (si_suffix, factor to multiply the file value by)
+_SI: dict[str, tuple[str, float]] = {
+    "_mm": ("_m", 1e-3),
+    "_m": ("_m", 1.0),
+    "_g": ("_kg", 1e-3),
+    "_kg": ("_kg", 1.0),
+    "_kg_m3": ("_kg_m3", 1.0),
+    "_mpa": ("_pa", 1e6),
+    "_gpa": ("_pa", 1e9),
+    "_deg": ("_rad", math.pi / 180.0),
+    "_n": ("_n", 1.0),
+}
+# Dimensionless suffixes that are legal on numeric field names.
+_UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_factor", "_count",
+             "_diameters")
+# Numeric fields that legitimately carry no unit.
+_UNITLESS_NAMES = {"version", "schema_version", "minimum", "maximum"}
+
+# Longest suffix first so "_kg_m3" wins over "_m3"/"_kg".
+UNIT_SUFFIXES: tuple[str, ...] = tuple(sorted([*_SI, *_UNITLESS], key=len, reverse=True))
+
+
+def unit_suffix(name: str) -> str | None:
+    for s in UNIT_SUFFIXES:
+        if name.endswith(s):
+            return s
+    return None
+
+
+def has_valid_unit_name(name: str) -> bool:
+    return name in _UNITLESS_NAMES or unit_suffix(name) is not None
+
+
+def to_si(name: str, value):
+    """Convert a rule-file value to SI. Returns (si_name, si_value). Lists are converted element-wise."""
+    s = unit_suffix(name)
+    if s is None or s not in _SI:
+        return name, value
+    si_suffix, k = _SI[s]
+    new_name = name[: -len(s)] + si_suffix
+    if isinstance(value, (list, tuple)):
+        return new_name, [v * k for v in value]
+    return new_name, value * k

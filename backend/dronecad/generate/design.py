@@ -1,0 +1,129 @@
+"""Orchestrator for the print method: generate -> mass -> orientation -> plates -> validation."""
+from __future__ import annotations
+
+import cadquery as cq
+import trimesh
+
+from dronecad.rules.ruleset import RuleSet
+
+from .model import DesignResult, GenerationError, GenPart
+from .orientation import choose_orientation, layout_plates, tessellate
+from .print_wing import PrintOptions, generate_print_lifting_surface
+
+
+def print_part_mass(shape, material, proc, infill_pct: float, zones=()) -> tuple[float, str]:
+    """Estimated printed mass (kg).
+
+    Thin features (skins, ribs: thinner than two perimeters) print as solid walls whatever the infill. Only the
+    thick zones (bulkheads) have a core: core = zone volume - (zone surface area x perimeter depth), filled at
+    infill_pct. Allowance from the material rule. An estimate: the slicer's own report is authoritative."""
+    V = shape.Volume()                                         # mm3
+    depth = proc.wall_line_count * proc.line_width_mm
+    core = 0.0
+    for z in zones:
+        piece = shape.intersect(z)
+        if piece.Solids():
+            core += max(0.0, piece.Volume() - piece.Area() * depth)
+    eff = V - core * (1 - infill_pct / 100.0)
+    kg = eff * 1e-9 * material.density_kg_m3 * (1 + material.mass_allowance_pct / 100.0)
+    note = (f"{V / 1000:.1f} cm3 solid part, of which {core / 1000:.1f} cm3 is infillable core (bulkheads) at {infill_pct:g}% infill "
+            f"-> {eff / 1000:.1f} cm3 x {material.density_kg_m3:g} kg/m3 (+{material.mass_allowance_pct:g}% allowance); "
+            f"walls: {proc.wall_line_count} x {proc.line_width_mm:g} mm")
+    return kg, note
+
+
+def solid_mass(shape, material) -> tuple[float, str]:
+    kg = shape.Volume() * 1e-9 * material.density_kg_m3 * (1 + material.mass_allowance_pct / 100.0)
+    return kg, f"{shape.Volume() / 1000:.2f} cm3 x {material.density_kg_m3:g} kg/m3 (purchased part, solid)"
+
+
+def _rot_xy(x: float, y: float, deg: float) -> tuple[float, float]:
+    import math
+    c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return x * c - y * s_, x * s_ + y * c
+
+
+def generate_parts(solid, mesh, rs, opts, base_no, kind="wing", **kw):
+    """Generate parts for one body in its own (original) frame. kind='wing' or 'fuselage'."""
+    import numpy as np
+    if kind == "fuselage":
+        # lay the barrel along +Y (the segmenting axis), generate, then rotate everything back
+        solid_g = solid.rotate((0, 0, 0), (0, 0, 1), 90)
+        mesh_g = mesh.copy()
+        mesh_g.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 0, 1]))
+    else:
+        solid_g, mesh_g = solid, mesh
+    parts, notes, info = generate_print_lifting_surface(solid_g, mesh_g, rs, opts, base_no, kind="fuselage" if kind == "fuselage" else "wing", **kw)
+    if kind == "fuselage":
+        for p in parts:
+            p.shape = p.shape.rotate((0, 0, 0), (0, 0, 1), -90)
+            p.infill_zones = [z.rotate((0, 0, 0), (0, 0, 1), -90) for z in p.infill_zones]
+            for f in p.features:
+                if f.location_mm:
+                    x, y = _rot_xy(f.location_mm[0], f.location_mm[1], -90)
+                    f.location_mm = [round(x, 2), round(y, 2), f.location_mm[2]]
+    return parts, notes, info
+
+
+def finish_design(parts, notes, info, rs, opts, kind, extra_findings=None, sections=None) -> DesignResult:
+    """Mass, orientation, plate layout, validation and summary for a set of generated parts."""
+    from dronecad.validate.print_checks import run_print_checks
+    R = info["rules"]
+    infill = opts.infill_pct if opts.infill_pct is not None else R.proc.default_infill_pct
+    items = []
+    for p in parts:
+        if p.process == "print":
+            p.mass_kg, p.mass_note = print_part_mass(p.shape, R.material, R.proc, infill, p.infill_zones)
+            wing_like = p.part_no.startswith(("WNG", "HTL", "VTL", "CSF"))
+            p.orientation = choose_orientation(tessellate(p.shape), R.printer, R.proc, structural=wing_like,
+                                               span_axis=(0, 1, 0))
+            o = p.orientation["size_mm"]
+            if p.orientation["fits"]:
+                items.append((p.part_no, o[0], o[1]))
+        elif p.mass_kg is None:
+            p.mass_kg, p.mass_note = solid_mass(p.shape, rs.material(p.material_id))
+    plates = layout_plates(items, R.printer, R.proc)
+    notes = list(notes) + [f"Printer {R.printer.id} ({R.printer.model}), {R.material.id}, infill {infill:g}% (estimate; set the real infill in the slicer)."]
+    findings = run_print_checks(parts, rs, R, info, plates, infill, kind, extra_findings or [], sections)
+    printed = sum(p.mass_kg for p in parts if p.process == "print")
+    bought = sum(p.mass_kg * p.qty for p in parts if p.process != "print")
+    counts = {s: sum(1 for f in findings if f.status == s) for s in ("PASS", "WARN", "FAIL")}
+    summary = {"kind": kind, "printer_id": R.printer.id, "material_id": R.material.id, "segments": info["segments"],
+               "cuts_y_mm": [round(c, 2) for c in info["cuts"]], "infill_pct": infill, "printed_mass_kg": printed,
+               "purchased_mass_kg": bought, "panel_mass_kg": printed + bought, "plates": len(plates), "findings": counts,
+               "spar_axis_mm": info["axis"], "section": "fuselage" if kind == "fuselage" else kind,
+               "mirror_factor": 1 if kind in ("fuselage",) else 2}
+    summary.update(info.get("summary_extra", {}))
+    return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=plates)
+
+
+def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts: PrintOptions, base_no: str, kind: str = "wing", components=None, control_surfaces=None, quick_release: bool = False) -> DesignResult:
+    """kind='wing' (lifting surface, spar) or 'fuselage' (barrel along +X, frames + joints, no spar).
+    components: placements to install (wing only); the CAD, parts, mass and documents all follow from them."""
+    parts, notes, info = generate_parts(solid, mesh, rs, opts, base_no, kind)
+    extra: list = []
+    if kind == "wing" and info.get("axis") and quick_release:
+        from .quick_release import integrate_quick_release
+        qf, qsum = integrate_quick_release(parts, solid, mesh, rs, info["rules"], info, base_no)
+        extra += qf
+        if qsum:
+            info.setdefault("summary_extra", {})["quick_release"] = qsum
+            notes = list(notes) + [f"Plug-and-play: {len(qsum)} tool-free quick-release joint(s); drill the spar tube at the listed positions."]
+    if components:
+        from .components import Placement, integrate_components
+        if kind != "wing":
+            raise GenerationError("COMPONENTS_WING_ONLY", "Component installation is available for wing designs only for now.", "Install components in a wing design.")
+        comp_findings, placed = integrate_components(parts, mesh, rs, info["rules"], info, Placement.parse(components), base_no, solid)
+        extra = list(extra) + comp_findings                       # keep the quick-release findings added above
+        info.setdefault("summary_extra", {})["components"] = placed
+        notes = list(notes) + [f"{len(placed)} component(s) installed: " + ", ".join(c["label"] for c in placed) + "."]
+    if control_surfaces:
+        from .control_surface import CSSpec, integrate_control_surfaces
+        if kind != "wing":
+            raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on wing designs only for now.", "Use a wing upload.")
+        placed_c = info.get("summary_extra", {}).get("components", [])
+        cf, cs_sum = integrate_control_surfaces(parts, solid, mesh, rs, info["rules"], info, CSSpec.parse(control_surfaces, mesh), base_no, opts, placed_c)
+        extra = list(extra) + cf
+        info.setdefault("summary_extra", {})["control_surfaces"] = cs_sum
+        notes = list(notes) + [f"{len(cs_sum)} control surface(s) generated: " + ", ".join(c["name"] for c in cs_sum) + "."]
+    return finish_design(parts, notes, info, rs, opts, kind, extra_findings=extra)

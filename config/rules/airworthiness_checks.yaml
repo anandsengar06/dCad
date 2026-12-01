@@ -1,0 +1,21 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+# These are rule checks against this configuration. They are NOT structural analysis
+# and NOT a certification. Fill regulatory_refs when the regulatory mapping is decided.
+meta:
+  schema_version: 1
+  file: airworthiness_checks
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Configurable checklist run by the validation engine (placeholder).
+  owner: engineering@example.com
+checks:
+  - {rule_id: AWC-LPC-001, version: 1, description: Spar and joint load path is continuous across section joints, id: load_path_continuity, check_type: load_path_continuity, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing, horizontal_tail], parameters: {min_sleeve_engagement_factor: 5.0}, regulatory_refs: []}
+  - {rule_id: AWC-FST-001, version: 1, description: Minimum fastener count per structural joint, id: fastener_count, check_type: fastener_count, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing, fuselage, horizontal_tail], parameters: {min_fasteners_per_joint_count: 2, min_thread_engagement_factor: 1.5}, regulatory_refs: []}
+  - {rule_id: AWC-EDG-001, version: 1, description: Fastener edge distance and spacing per joints.yaml, id: edge_distance, check_type: edge_distance, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing, fuselage, horizontal_tail, vertical_tail], parameters: {}, regulatory_refs: []}
+  - {rule_id: AWC-CSC-001, version: 1, description: Control surface clearance through full deflection, id: control_surface_clearance, check_type: control_surface_clearance, enabled: true, severity_on_fail: FAIL, applies_to_sections: [control_surface], parameters: {min_clearance_mm: 1.0, max_deflection_deg: 30}, regulatory_refs: []}
+  - {rule_id: AWC-HAT-001, version: 1, description: Components needing service have an access hatch, id: access_hatch, check_type: access_hatch, enabled: true, severity_on_fail: WARN, applies_to_sections: [wing, fuselage], parameters: {}, regulatory_refs: []}
+  - {rule_id: AWC-WIR-001, version: 1, description: Wire routing respects connector bend radius and has a channel, id: wire_routing, check_type: wire_routing, enabled: true, severity_on_fail: WARN, applies_to_sections: [wing, fuselage], parameters: {}, regulatory_refs: []}
+  - {rule_id: AWC-THK-001, version: 1, description: Every part meets minimum wall thickness for its process, id: min_thickness, check_type: min_thickness, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing, fuselage, horizontal_tail, vertical_tail, control_surface], parameters: {}, regulatory_refs: []}
+  - {rule_id: AWC-INT-001, version: 1, description: No part-to-part interference beyond tolerance, id: interference, check_type: interference, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing, fuselage, horizontal_tail, vertical_tail, control_surface], parameters: {max_interference_mm: 0.05}, regulatory_refs: []}
+  - {rule_id: AWC-MAS-001, version: 1, description: Section and total mass within budget, id: mass_budget, check_type: mass_budget, enabled: true, severity_on_fail: WARN, applies_to_sections: [wing, fuselage, horizontal_tail, vertical_tail, control_surface], parameters: {}, regulatory_refs: []}
+  - {rule_id: AWC-CGE-001, version: 1, description: Assembly CG inside allowed envelope, id: cg_envelope, check_type: cg_envelope, enabled: true, severity_on_fail: FAIL, applies_to_sections: [wing], parameters: {}, regulatory_refs: []}

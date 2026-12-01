@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
+import { GizmoHelper, GizmoViewport, OrbitControls, OrthographicCamera, PerspectiveCamera, TransformControls, useGLTF } from "@react-three/drei";
+import * as THREE from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { useTheme, useViewer, ViewName } from "../store";
+import { buildSteps, ExplodeStep, PartBox } from "./explode";
+
+export const GOLD = "#f5b82e";
+export const CLASS_COLOR: Record<string, string> = {
+  wing: "#4f8cff", horizontal_tail: "#35b37e", vertical_tail: "#9b6bff", control_surface: "#ff8f3d",
+  fuselage: "#e0b341", component: "#e5534b", unknown: "#9aa4b2",
+  print_segment: "#5b8cff", spar_tube: "#2b2f3a", dowel_pin: "#ff8a3d", fastener: "#9aa4b2", spar_sleeve: "#c9b037",
+  foam_core: "#e8dcc4", skin: "#7fb2ff", spar_cap: "#2b2f3a", spar_web: "#5a6b8f", rib: "#35b37e",
+};
+// Directions are camera positions in aircraft axes (X aft, Y starboard, Z up). "front" looks at the nose.
+const DIRS: Record<ViewName, [number, number, number]> = {
+  iso: [-1, -1.2, 0.9], front: [-1, 0, 0.0001], back: [1, 0, 0.0001], left: [0, -1, 0.0001], right: [0, 1, 0.0001],
+  top: [0, 0.0001, 1], bottom: [0, 0.0001, -1],
+};
+
+export interface SceneProps {
+  url: string; classes: Record<string, string>; cgM?: number[] | null; onReady?: (partNos: string[]) => void; hero?: boolean;
+}
+
+const partOf = (o: THREE.Object3D, known: Set<string>): string | null => {
+  for (let n: THREE.Object3D | null = o; n; n = n.parent) {
+    const nm = n.name.replace(/__edges$/, "");
+    if (known.has(nm)) return nm;
+  }
+  return null;
+};
+
+function Model({ url, classes, onBounds, onReady }: { url: string; classes: Record<string, string>;
+  onBounds: (c: THREE.Vector3, r: number) => void; onReady?: (p: string[]) => void }) {
+  const gltf = useGLTF(url);
+  const scene = useMemo(() => {
+    const sc = gltf.scene.clone(true);
+    // Smooth shading only across gentle surfaces; keep real creases sharp so parts do not look warped.
+    sc.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !o.name.endsWith("__edges") && m.geometry?.attributes?.position) {
+        try { m.geometry = toCreasedNormals(m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, THREE.MathUtils.degToRad(32)); } catch { /* keep original */ }
+      }
+    });
+    return sc;
+  }, [gltf]);
+  const { mode, selected, hidden, isolated, select, explode, explodeAxis, moveMode, offsets, setOffset, stepScale, showTrace, sequential, setStepLabels, xray, xrayOpacity, partOpacity, stepOrder } = useViewer();
+  const edgeCol = useTheme((t) => t.theme) === "dark" ? "#d9dfea" : "#1b2433";
+  const known = useMemo(() => {
+    const s = new Set<string>();
+    scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.name && !o.name.endsWith("__edges")) s.add(o.name); });
+    return s;
+  }, [scene]);
+
+  useEffect(() => {
+    const box = new THREE.Box3().setFromObject(scene);
+    const c = box.getCenter(new THREE.Vector3());
+    onBounds(c, Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.01));
+    onReady?.([...known].sort());
+  }, [scene, known]); // eslint-disable-line
+
+  // exploded view: every part (and its edge lines) moves away from the assembly centre; positions are kept so 0 restores the assembly
+  const explodeInfo = useMemo(() => {
+    const centers = new Map<string, THREE.Vector3>();
+    const boxes = new Map<string, PartBox>();
+    const all = new THREE.Box3();
+    scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && known.has(o.name)) {
+        const b = new THREE.Box3().setFromObject(o);
+        centers.set(o.name, b.getCenter(new THREE.Vector3()));
+        boxes.set(o.name, { center: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) });
+        all.union(b);
+      }
+      o.userData.base = o.position.clone();
+    });
+    const sz = all.getSize(new THREE.Vector3());
+    const main = sz.x >= sz.y && sz.x >= sz.z ? 0 : sz.y >= sz.z ? 1 : 2;       // assembly's long axis = how it is built up
+    return { centers, boxes, centre: all.getCenter(new THREE.Vector3()), size: sz.length(), main, half: sz.clone().multiplyScalar(0.5) };
+  }, [scene, known]);
+
+  const steps: ExplodeStep[] = useMemo(() => buildSteps(explodeInfo.boxes, explodeInfo.centre, explodeInfo.size, explodeInfo.main, (p) => classes[p] ?? "unknown"), [explodeInfo, classes]);
+  useEffect(() => { setStepLabels(steps.map((x) => x.label)); }, [steps]); // eslint-disable-line
+  const stepOf = useMemo(() => { const m = new Map<string, { i: number; d: THREE.Vector3 }>(); steps.forEach((st, i) => st.deltas.forEach((d, p) => m.set(p, { i, d }))); return m; }, [steps]);
+  const progressOf = (i: number) => (sequential ? Math.min(1, Math.max(0, explode * steps.length - Math.max(stepOrder.indexOf(i), 0))) : Math.max(0, explode * (stepScale[i] ?? 1)));
+
+  const explodeOff = useMemo(() => (part: string): THREE.Vector3 => {
+    const K = 1.9, axisVec: Record<string, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+    const c = explodeInfo.centers.get(part);
+    const off = new THREE.Vector3();
+    if (explodeAxis === "cad") {
+      const st = stepOf.get(part);
+      if (st && explode > 0) off.copy(st.d).multiplyScalar(progressOf(st.i));
+    } else if (c && explode > 0) {
+      const d = c.clone().sub(explodeInfo.centre);
+      if (explodeAxis === "axial") {
+        // strictly along the assembly's own axis: every part keeps its transverse position, so spar, pins and holes stay collinear
+        off.setComponent(explodeInfo.main, d.getComponent(explodeInfo.main) * explode * K);
+      } else if (explodeAxis === "mating") {
+        // each part moves along its own mating axis: slender/in-line parts along the assembly axis, hatches / components / cross pins vertically
+        const vertical = /-HCH|-QR\d|-SCR$/.test(part) || classes[part] === "component";
+        if (vertical) off.z = (d.z >= -0.0005 && !/-HCH/.test(part) ? 1 : -1) * Math.max(Math.abs(d.z) * K, explodeInfo.size * 0.22) * explode;
+        else off.setComponent(explodeInfo.main, d.getComponent(explodeInfo.main) * explode * K);
+      } else if (explodeAxis === "radial") off.copy(d).multiplyScalar(explode * K);
+      else off.copy(axisVec[explodeAxis]).multiplyScalar(d.dot(axisVec[explodeAxis]) * explode * K * 1.3);
+    }
+    return off;
+  }, [explode, explodeAxis, explodeInfo, classes, stepOf, stepScale, sequential, steps, stepOrder]); // eslint-disable-line
+
+  useEffect(() => {
+    scene.traverse((o) => {
+      const part = partOf(o, known);
+      if (!part || !o.userData.base) return;
+      const u = offsets[part];
+      o.position.copy(o.userData.base).add(explodeOff(part));
+      if (u) o.position.add(new THREE.Vector3(u[0], u[1], u[2]));          // drag moves made by the user
+    });
+  }, [scene, known, explodeOff, offsets, explodeInfo]);
+
+  // trace lines + arrowheads from each part's assembled position to where the step takes it (SolidWorks-style explode lines)
+  const trace = useMemo(() => new THREE.Group(), []);
+  useEffect(() => {
+    trace.clear();
+    if (explodeAxis !== "cad" || !showTrace || explode <= 0) return;
+    const unit = explodeInfo.size;
+    const mat = new THREE.LineDashedMaterial({ color: new THREE.Color(GOLD), dashSize: unit * 0.012, gapSize: unit * 0.008, depthTest: false, transparent: true, opacity: 0.95 });
+    const coneMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(GOLD), depthTest: false });
+    steps.forEach((st, i) => st.deltas.forEach((d, part) => {
+      const f = progressOf(i); const c = explodeInfo.centers.get(part);
+      if (!c || f <= 0.01 || hidden.has(part)) return;
+      const a = c.clone(), b = c.clone().addScaledVector(d, f);
+      if (a.distanceTo(b) < unit * 0.01) return;
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), mat); line.computeLineDistances(); line.renderOrder = 5; trace.add(line);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(unit * 0.008, unit * 0.028, 12), coneMat);
+      cone.position.copy(b); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); cone.renderOrder = 5; trace.add(cone);
+    }));
+  }, [trace, steps, explode, explodeAxis, showTrace, sequential, stepScale, stepOrder, hidden, explodeInfo]); // eslint-disable-line
+
+  // drag handle: an empty object at the selected part's current centre
+  const proxy = useMemo(() => new THREE.Object3D(), []);
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!selected || dragging.current) return;
+    const c = explodeInfo.centers.get(selected);
+    if (!c) return;
+    const u = offsets[selected] ?? [0, 0, 0];
+    proxy.position.copy(c).add(explodeOff(selected)).add(new THREE.Vector3(u[0], u[1], u[2]));
+  }, [selected, explodeOff, offsets, explodeInfo, proxy]);
+
+  useEffect(() => {
+    scene.traverse((o) => {
+      const part = partOf(o, known);
+      if (!part) return;
+      const isEdge = o.name.endsWith("__edges") || (o.parent?.name ?? "").endsWith("__edges");
+      const visible = !hidden.has(part) && (isolated === null || isolated === part);
+      o.visible = visible && (!isEdge || mode !== "shaded");
+      if ((o as THREE.Mesh).isMesh) {
+        const m = o as THREE.Mesh;
+        const base = classes[part] ?? "unknown";
+        const sel = part === selected;
+        const op = partOpacity[part] ?? (xray ? xrayOpacity : 1);          // SolidWorks-style transparency: per part, or the whole assembly (X-ray)
+        m.material = new THREE.MeshStandardMaterial({
+          color: sel ? GOLD : CLASS_COLOR[base] ?? CLASS_COLOR.unknown, side: THREE.DoubleSide, metalness: 0.1, roughness: 0.6,
+          wireframe: mode === "wireframe", emissive: sel ? new THREE.Color(GOLD) : new THREE.Color("#000000"),
+          emissiveIntensity: sel ? 0.35 : 0, transparent: sel || op < 1, opacity: Math.min(op, sel ? 0.38 : 1), depthWrite: !(sel || op < 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        });
+        m.visible = visible;
+        m.renderOrder = sel ? 2 : 0;
+      } else if ((o as THREE.Line).isLine) {
+        (o as THREE.Line).material = new THREE.LineBasicMaterial({ color: part === selected ? GOLD : edgeCol, transparent: true, opacity: part === selected ? 1 : 0.4 });
+      }
+    });
+  }, [scene, mode, selected, hidden, isolated, classes, known, edgeCol, xray, xrayOpacity, partOpacity]);
+
+  const click = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    select(partOf(e.object, known));
+  };
+  return (
+    <>
+      <primitive object={scene} onClick={click} />
+      <primitive object={proxy} />
+      <primitive object={trace} />
+      {moveMode && selected && (
+        <TransformControls object={proxy} mode="translate" size={0.8}
+          onMouseDown={() => { dragging.current = true; }} onMouseUp={() => { dragging.current = false; }}
+          onObjectChange={() => {
+            const c = explodeInfo.centers.get(selected);
+            if (!c) return;
+            const b = c.clone().add(explodeOff(selected));
+            setOffset(selected, [proxy.position.x - b.x, proxy.position.y - b.y, proxy.position.z - b.z]);
+          }} />
+      )}
+    </>
+  );
+}
+
+function CameraRig({ center, radius }: { center: THREE.Vector3; radius: number }) {
+  const { view, ortho } = useViewer();
+  const { camera, controls, size } = useThree();
+  useEffect(() => {
+    const d = new THREE.Vector3(...DIRS[view.name]).normalize();
+    camera.up.set(0, 0, 1);
+    camera.position.copy(center).addScaledVector(d, radius * 3.2);
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      const oc = camera as THREE.OrthographicCamera;
+      oc.zoom = Math.min(size.width, size.height) / (radius * 2.6);
+      oc.updateProjectionMatrix();
+    }
+    camera.lookAt(center);
+    const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (c) { c.target.copy(center); c.update(); }
+  }, [view.n, ortho, center, radius, camera, controls, size.width, size.height]);
+  return null;
+}
+
+function ZoomRig({ radius }: { radius: number }) {
+  const zoom = useViewer((s) => s.zoom);
+  const { camera, controls } = useThree();
+  useEffect(() => {
+    if (zoom.n === 0) return;
+    const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+      const oc = camera as THREE.OrthographicCamera;
+      oc.zoom = Math.min(Math.max(oc.zoom / zoom.f, 20), 20000); oc.updateProjectionMatrix();
+    } else if (c) {
+      const v = camera.position.clone().sub(c.target);
+      const dist = Math.min(Math.max(v.length() * zoom.f, radius * 0.25), radius * 14);
+      camera.position.copy(c.target).add(v.normalize().multiplyScalar(dist));
+    }
+    c?.update();
+  }, [zoom.n]); // eslint-disable-line
+  return null;
+}
+
+export default function Scene({ url, classes, cgM, onReady, hero }: SceneProps) {
+  const theme = useTheme((t) => t.theme);
+  const ortho = useViewer((s) => s.ortho);
+  const showCg = useViewer((s) => s.showCg);
+  const select = useViewer((s) => s.select);
+  const center = useRef(new THREE.Vector3());
+  const radius = useRef(0.5);
+  const [, force] = useMemoState();
+  const [focus, setFocus] = useState(!hero);          // in the dashboard hero, wheel-zoom only after a click so the page still scrolls
+  const [spin, setSpin] = useState(!!hero);
+  return (
+    <div style={{ width: "100%", height: "100%" }} onPointerDownCapture={() => hero && setFocus(true)} onPointerLeave={() => hero && setFocus(false)}>
+    <Canvas flat onPointerMissed={() => !hero && select(null)} gl={{ preserveDrawingBuffer: true, antialias: true }} data-testid="viewer-canvas">
+      {ortho
+        ? <OrthographicCamera makeDefault near={0.001} far={100} position={[-1, -1, 1]} up={[0, 0, 1]} />
+        : <PerspectiveCamera makeDefault near={0.001} far={100} fov={40} position={[-1, -1, 1]} up={[0, 0, 1]} />}
+      <ambientLight intensity={1.1} />
+      <directionalLight position={[2, -3, 4]} intensity={1.5} />
+      <directionalLight position={[-3, 2, -1]} intensity={0.6} />
+      <Model url={url} classes={classes} onReady={onReady}
+        onBounds={(c, r) => { center.current.copy(c); radius.current = r; force(); }} />
+      {showCg && cgM && (
+        <mesh position={cgM as [number, number, number]}>
+          <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />
+        </mesh>
+      )}
+      {!hero && <gridHelper args={[2, 40, theme === "dark" ? "#2d3037" : "#c4c8cf", theme === "dark" ? "#16181c" : "#e3e5e9"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.0005]} />}
+      <OrbitControls makeDefault enableDamping={false} autoRotate={spin} autoRotateSpeed={0.8} enableZoom={focus} enablePan={!hero}
+        minDistance={radius.current * 0.25} maxDistance={radius.current * 14} onStart={() => setSpin(false)} />
+      <CameraRig center={center.current} radius={radius.current} />
+      {!hero && <GizmoHelper alignment="bottom-right" margin={[72, 72]}><GizmoViewport axisColors={["#ff5a4d", "#4dd27a", "#5b8cff"]} labelColor="#0b0d12" /></GizmoHelper>}
+      <ZoomRig radius={radius.current} />
+    </Canvas>
+    </div>
+  );
+}
+
+function useMemoState(): [number, () => void] {
+  const [n, setN] = useState(0);
+  return [n, () => setN((x) => x + 1)];
+}

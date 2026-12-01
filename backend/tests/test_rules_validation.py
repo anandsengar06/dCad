@@ -1,0 +1,263 @@
+import json
+
+import pytest
+
+from dronecad.rules import RuleValidationError, load_ruleset, validate_texts
+from dronecad.rules.cli import main as cli_main
+from dronecad.rules.lint import lint_schema_units
+from dronecad.rules.loader import schema_set
+from dronecad.rules.units import has_valid_unit_name, to_si
+
+from conftest import CONFIG
+
+
+def errors(texts, schema_dir):
+    rs, issues = validate_texts(texts, schema_dir)
+    return rs, [i for i in issues if i.severity == "ERROR"]
+
+
+def one(errs, **match):
+    hits = [e for e in errs if all(match[k] in getattr(e, k) for k in match)]
+    assert hits, f"no error matching {match}; got:\n" + "\n".join(e.format() for e in errs)
+    return hits[0]
+
+
+# ---------------------------------------------------------------- happy path
+def test_shipped_rules_load_and_are_flagged_placeholder(schema_dir):
+    rs = load_ruleset(CONFIG / "rules", schema_dir)
+    assert rs.ruleset_id.startswith("rs-")
+    assert len(rs.placeholder_files) == len(rs.file_versions)       # all example files
+    assert not rs.is_released
+    assert rs.material("cfrp_ud_prepreg").density_kg_m3 == 1550
+    assert set(rs.components) == {"servo_micro_9g", "strobe_light_led", "antenna_whip",
+                                  "battery_4s_1500", "flight_controller_30x30", "esc_30a"}
+
+
+def test_ruleset_id_is_deterministic_and_ignores_comments(texts, schema_dir):
+    a, _ = validate_texts(texts, schema_dir)
+    texts["materials.yaml"] = "# an extra comment\n" + texts["materials.yaml"]
+    b, _ = validate_texts(texts, schema_dir)
+    assert a.ruleset_id == b.ruleset_id
+    texts["materials.yaml"] = texts["materials.yaml"].replace("density_kg_m3: 1550", "density_kg_m3: 1560")
+    c, _ = validate_texts(texts, schema_dir)
+    assert c.ruleset_id != a.ruleset_id
+
+
+def test_every_rule_is_traceable(schema_dir):
+    rs = load_ruleset(CONFIG / "rules", schema_dir)
+    ref = rs.trace("STR-RIB-001")
+    assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
+    assert len(rs.rule_index) == 84
+
+
+def test_all_schemas_valid_and_numeric_fields_have_units(schema_dir):
+    s = schema_set(schema_dir)
+    assert s.check_all_schemas() == []
+    assert lint_schema_units(s) == []
+
+
+# ---------------------------------------------------------------- failure reporting (exact field + error)
+def test_yaml_syntax_error_has_line(texts, schema_dir):
+    texts["processes.yaml"] += "\n  bad: [unclosed\n"
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None
+    e = one(errs, file="processes.yaml", source="yaml")
+    assert e.line and "YAML" in e.message
+
+
+def test_duplicate_yaml_key_rejected(texts, schema_dir):
+    texts["mass_budget.yaml"] = texts["mass_budget.yaml"].replace(
+        "total_budget:", "total_budget:\n  max_empty_mass_g: 1\n", 1)
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None and any(e.source == "yaml" for e in errs)
+
+
+def test_negative_density_names_field_line_and_rule(texts, schema_dir):
+    texts["materials.yaml"] = texts["materials.yaml"].replace("density_kg_m3: 1550", "density_kg_m3: -5")
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None
+    e = one(errs, file="materials.yaml", path="materials[0].density_kg_m3")
+    assert e.source == "schema" and e.line and e.rule_id == "MAT-CFRP-UD"
+    assert "minimum" in e.message or "-5" in e.message
+
+
+def test_bad_enum_for_process(texts, schema_dir):
+    texts["structure.yaml"] = texts["structure.yaml"].replace("process: composite", "process: weaving", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file="structure.yaml", path="rib_rules[0].process")
+    assert "weaving" in e.message
+
+
+def test_missing_required_field(texts, schema_dir):
+    texts["processes.yaml"] = texts["processes.yaml"].replace("    kerf_mm: 1.2\n", "", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file="processes.yaml", path="processes[1]")
+    assert "kerf_mm" in e.message
+
+
+def test_unknown_field_rejected(texts, schema_dir):
+    texts["mass_budget.yaml"] = texts["mass_budget.yaml"].replace("  tolerance_pct: 5\nsection_budgets",
+                                                                 "  tolerance_pct: 5\n  surprise: 1\nsection_budgets")
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None and any("surprise" in e.message for e in errs)
+
+
+def test_conditional_requirement_spar_tube(texts, schema_dir):
+    texts["structure.yaml"] = texts["structure.yaml"].replace("    outer_diameter_mm: 10\n", "", 1)
+    rs, errs = errors(texts, schema_dir)
+    assert any("outer_diameter_mm" in e.message and "spar_rules[0]" in e.path for e in errs)
+
+
+def test_model_level_cross_field_rule(texts, schema_dir):
+    texts["materials.yaml"] = texts["materials.yaml"].replace("thickness_min_mm: 0.25", "thickness_min_mm: 9.0", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file="materials.yaml", source="model")
+    assert "thickness_min_mm must be <= thickness_max_mm" in e.message
+
+
+# ---------------------------------------------------------------- cross-file checks
+def test_unknown_material_in_structure(texts, schema_dir):
+    texts["structure.yaml"] = texts["structure.yaml"].replace("material: cfrp_ud_prepreg", "material: unobtainium", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, source="crossref", path="rib_rules[0].material")
+    assert "unobtainium" in e.message and e.rule_id == "STR-RIB-001"
+
+
+def test_material_does_not_support_process(texts, schema_dir):
+    texts["structure.yaml"] = texts["structure.yaml"].replace(
+        "    process: composite\n    material: cfrp_ud_prepreg\n    rib_spacing_mm: 80",
+        "    process: print\n    material: cfrp_ud_prepreg\n    rib_spacing_mm: 80", 1)
+    rs, errs = errors(texts, schema_dir)
+    one(errs, source="crossref", message="does not support process 'print'")
+
+
+def test_undefined_process_referenced(texts, schema_dir):
+    # remove the sheet process definition entirely
+    t = texts["processes.yaml"]
+    start = t.index("  - rule_id: PRC-SHEET-001")
+    texts["processes.yaml"] = t[:start]
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None
+    assert any("'sheet' is not defined in processes.yaml" in e.message or
+               "process 'sheet' which is not defined" in e.message for e in errs)
+
+
+def test_unknown_fastener_in_joint(texts, schema_dir):
+    texts["joints.yaml"] = texts["joints.yaml"].replace("fastener: m3_socket_16", "fastener: m9_nonexistent")
+    rs, errs = errors(texts, schema_dir)
+    one(errs, source="crossref", path="joint_types[1].parameters.fastener")
+
+
+def test_unknown_fastener_in_component(texts, schema_dir):
+    k = "components/servo_micro_9g.yaml"
+    texts[k] = texts[k].replace("fastener: m2_socket_8", "fastener: ghost_screw", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file=k, source="crossref")
+    assert "ghost_screw" in e.message
+
+
+def test_duplicate_rule_id_across_files(texts, schema_dir):
+    texts["mass_budget.yaml"] = texts["mass_budget.yaml"].replace("MSB-TOT-001", "STR-RIB-001")
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, source="crossref", message="not unique")
+    assert "STR-RIB-001" in e.message
+
+
+def test_skin_thickness_below_process_minimum(texts, schema_dir):
+    texts["structure.yaml"] = texts["structure.yaml"].replace("skin_thickness_mm: 0.5", "skin_thickness_mm: 0.15", 1)
+    rs, errs = errors(texts, schema_dir)
+    one(errs, source="crossref", message="below min_wall_thickness_mm")
+
+
+def test_component_file_name_must_match_id(texts, schema_dir):
+    texts["components/servo_renamed.yaml"] = texts.pop("components/servo_micro_9g.yaml")
+    rs, errs = errors(texts, schema_dir)
+    assert any("must match the file name" in e.message for e in errs)
+
+
+def test_missing_required_file(texts, schema_dir):
+    del texts["joints.yaml"]
+    rs, errs = errors(texts, schema_dir)
+    one(errs, file="joints.yaml", message="missing")
+
+
+def test_budget_sum_over_total_is_warning_not_error(texts, schema_dir):
+    texts["mass_budget.yaml"] = texts["mass_budget.yaml"].replace("max_empty_mass_g: 3500", "max_empty_mass_g: 1000")
+    rs, issues = validate_texts(texts, schema_dir)
+    assert rs is not None
+    assert any(i.severity == "WARNING" and "exceeds the total budget" in i.message for i in issues)
+
+
+def test_collects_multiple_errors_at_once(texts, schema_dir):
+    texts["materials.yaml"] = texts["materials.yaml"].replace("density_kg_m3: 1550", "density_kg_m3: -5")
+    texts["mass_budget.yaml"] = texts["mass_budget.yaml"].replace("cg_max_pct_mac: 35", "cg_max_pct_mac: 10")
+    rs, errs = errors(texts, schema_dir)
+    assert {e.file for e in errs} >= {"materials.yaml", "mass_budget.yaml"}
+
+
+# ---------------------------------------------------------------- units
+def test_unit_helpers():
+    assert to_si("min_wall_thickness_mm", 1.0) == ("min_wall_thickness_m", 0.001)
+    assert to_si("mass_g", 250) == ("mass_kg", 0.25)
+    assert to_si("allowable_tensile_mpa", 1.5) == ("allowable_tensile_pa", 1.5e6)
+    assert to_si("build_volume_mm", [220, 220, 250])[1] == pytest.approx([0.22, 0.22, 0.25])
+    assert to_si("density_kg_m3", 1550) == ("density_kg_m3", 1550)
+    assert has_valid_unit_name("rib_spacing_mm") and not has_valid_unit_name("rib_spacing")
+
+
+# ---------------------------------------------------------------- CLI
+def test_cli_ok_and_json(capsys):
+    assert cli_main(["--config-dir", str(CONFIG), "--format", "json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] and out["ruleset_id"].startswith("rs-") and out["errors"] == []
+
+
+def test_cli_require_released_fails_on_placeholders(capsys):
+    assert cli_main(["--config-dir", str(CONFIG), "--require-released"]) == 1
+
+
+def test_cli_fails_on_bad_file(tmp_path, capsys):
+    import shutil
+    cfg = tmp_path / "config"
+    shutil.copytree(CONFIG, cfg)
+    p = cfg / "rules" / "materials.yaml"
+    p.write_text(p.read_text().replace("density_kg_m3: 1550", "density_kg_m3: -5"))
+    assert cli_main(["--config-dir", str(cfg)]) == 1
+    assert "materials[0].density_kg_m3" in capsys.readouterr().out
+
+
+def test_cli_missing_dir():
+    assert cli_main(["--config-dir", "/nonexistent"]) == 2
+
+
+# ---------------------------------------------------------------- printers
+def test_default_printer_resolves(schema_dir):
+    rs = load_ruleset(CONFIG / "rules", schema_dir)
+    p = rs.printer()
+    assert p.id == "bambu_h2s" and p.build_volume_mm == [340, 320, 340] and "3mf" in p.export_formats
+    assert rs.printer("bambu_a1").build_volume_mm == [256, 256, 256] and not rs.printer("bambu_a1").enclosed
+
+
+def test_abrasive_filament_on_brass_nozzle_is_refused(texts, schema_dir):
+    texts["printers.yaml"] = texts["printers.yaml"].replace("supported_materials: [pla, petg]", "supported_materials: [pla, cf_nylon]", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file="printers.yaml", source="crossref", message="abrasive")
+    assert "cf_nylon" in e.message and e.rule_id == "PRN-H2S-001"
+
+
+def test_printer_material_must_be_printable_and_defined(texts, schema_dir):
+    texts["printers.yaml"] = texts["printers.yaml"].replace("supported_materials: [pla, petg]", "supported_materials: [pla, balsa]", 1)
+    _, errs = errors(texts, schema_dir)
+    one(errs, file="printers.yaml", message="does not support process 'print'")
+    texts["printers.yaml"] = texts["printers.yaml"].replace("[pla, balsa]", "[pla, ghost]", 1)
+    _, errs = errors(texts, schema_dir)
+    one(errs, file="printers.yaml", message="'ghost' is not defined")
+
+
+def test_unknown_default_printer_and_bad_layer_heights(texts, schema_dir):
+    texts["printers.yaml"] = texts["printers.yaml"].replace("default_printer: bambu_h2s", "default_printer: bambu_nope")
+    _, errs = errors(texts, schema_dir)
+    one(errs, path="default_printer", message="not defined")
+    texts["printers.yaml"] = texts["printers.yaml"].replace("min_layer_height_mm: 0.08", "min_layer_height_mm: 0.5", 1)
+    _, errs = errors(texts, schema_dir)
+    one(errs, source="model", message="min_layer_height_mm must be <= max_layer_height_mm")

@@ -1,0 +1,55 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/processes.schema.json
+title: processes.yaml
+type: object
+additionalProperties: false
+required: [meta, processes]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  processes:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process, min_wall_thickness_mm,
+                 min_rib_thickness_mm, min_internal_radius_mm, tolerance_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process: {$ref: 'common.schema.json#/$defs/process'}
+        min_wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_rib_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_internal_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        # composite
+        ply_angles_deg:
+          type: array
+          minItems: 1
+          items: {type: number, minimum: -90, maximum: 90}
+        ply_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_core_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        mould_draft_deg: {type: number, minimum: 0, maximum: 15}
+        # foam hot-wire and laser/sheet
+        kerf_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        min_feature_size_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        # 3D print
+        build_volume_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+        max_overhang_deg: {type: number, minimum: 0, maximum: 90}
+        layer_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        line_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        wall_line_count: {type: integer, minimum: 1, maximum: 20}
+        default_infill_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        hole_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        plate_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        part_gap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      allOf:
+        - if: {properties: {process: {const: composite}}, required: [process]}
+          then: {required: [ply_angles_deg, ply_thickness_mm, min_core_thickness_mm, mould_draft_deg]}
+        - if: {properties: {process: {const: foam}}, required: [process]}
+          then: {required: [kerf_mm]}
+        - if: {properties: {process: {const: sheet}}, required: [process]}
+          then: {required: [kerf_mm, min_feature_size_mm]}
+        - if: {properties: {process: {const: print}}, required: [process]}
+          then: {required: [build_volume_mm, max_overhang_deg, layer_height_mm, line_width_mm, wall_line_count, default_infill_pct, hole_clearance_mm, plate_margin_mm, part_gap_mm]}

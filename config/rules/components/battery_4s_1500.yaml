@@ -1,0 +1,16 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
+meta: {schema_version: 1, file: battery_4s_1500, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a 4S 1500 mAh battery (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-BAT-001
+  version: 1
+  description: Generic 4S 1500 mAh LiPo battery pack (placeholder dimensions and mass).
+  id: battery_4s_1500
+  component_type: battery
+  display_name: 4S 1500 mAh LiPo
+  dimensions: {length_mm: 75.0, width_mm: 35.0, height_mm: 30.0}
+  mass_g: 190.0
+  mounting_pattern: {face: '-z', holes: []}
+  connector_exit: {face: '+x', u_mm: 0, v_mm: 0, cable_diameter_mm: 5.0, min_bend_radius_mm: 20.0}
+  keep_out: {margin_mm: 3.0}
+  installable_in_sections: [fuselage]
+  requires_access_hatch: true
