@@ -70,7 +70,7 @@ export default function BalanceTab({ d }: { d: Design }) {
           <div className="s"><code>{b.envelope.rule_id}</code> v{b.envelope.rule_version}, warn ±{b.envelope.warn_margin_pct_mac}% MAC</div></div>
       </div>
       <div className="card"><h2>CG in the allowed range</h2><EnvelopeBar b={b} />
-        <p className="muted" style={{ marginBottom: 0 }}>{b.frame.note} Show it on the model: <Link to={`/designs/${d.id}/view?balance=1`}>open in 3D</Link> and switch on "CG / MAC".</p></div>
+        <p className="muted" style={{ marginBottom: 0 }}>{b.frame.note} <Link to={`/designs/${d.id}/view?balance=1`}>Show the CG and the allowed band on the model</Link> (3D viewer, "CG / MAC" toggle).</p></div>
 
       <div className="card" style={{ padding: 4 }}>
         <div className="row between" style={{ padding: "12px 12px 0" }}><h2 style={{ margin: 0 }}>Point masses</h2>
