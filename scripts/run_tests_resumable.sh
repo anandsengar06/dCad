@@ -6,7 +6,7 @@ RES=/tmp/test_results.txt; touch "$RES"
 for f in tests/test_*.py; do
   grep -q "^$f " "$RES" && continue
   start=$(date -u +%H:%M:%S)
-  out=$(../.venv/bin/python -m pytest "$f" -o addopts="" -p no:cacheprovider -q 2>&1 | tail -3)
+  out=$(flock /tmp/heavy_tests.lock ../.venv/bin/python -m pytest "$f" -o addopts="" -p no:cacheprovider -q 2>&1 | tail -3)
   code=$?
   summ=$(echo "$out" | grep -aE "passed|failed|error" | tail -1)
   echo "$f $start $(date -u +%H:%M:%S) $summ" >> "$RES"
