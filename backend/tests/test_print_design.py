@@ -200,7 +200,7 @@ def api(tmp_path_factory):
 
 def test_api_design_is_versioned_and_records_rules(api):
     d = api.get(f"/api/designs/{api.did}").json()
-    assert d["status"] == "READY" and d["number"] == 1 and d["state"] == "DRAFT"
+    assert d["status"] == "READY" and d["number"] == 1 and d["state"] == "READY"      # release workflow: a generated design is READY until someone submits it for review
     assert d["ruleset_id"] == api.get("/api/health").json()["ruleset_id"] and d["kernel"]["cadquery"]
     assert d["summary"]["segments"] == 2 and d["summary"]["findings"]["FAIL"] == 0
     assert "NOT" not in d["disclaimer"] or "not a structural analysis" in d["disclaimer"]
