@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from .models import (ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
+from .models import (BalanceFile, ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
                      PrintersFile, ProcessesFile, StructureFile)
 
 
@@ -40,6 +40,7 @@ class RuleSet:
     components: dict[str, ComponentFile]     # component id -> file
     rule_index: dict[str, RuleRef] = field(default_factory=dict)
     warnings: tuple[Any, ...] = ()
+    balance: BalanceFile | None = None       # optional file; None = the balance (CG) check cannot run with this set
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

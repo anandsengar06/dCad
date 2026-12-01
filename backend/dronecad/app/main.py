@@ -73,6 +73,12 @@ def _with_retention(items, default):
         raise HTTPException(422, f"{e.message} {e.hint}")
 
 
+class PointMassesIn(BaseModel):
+    point_masses: list = Field(description="[{name, mass_g, x_mm, y_mm, z_mm, box_mm?: [dx, dy, dz]}] in the design frame "
+                                           "(X aft, Y starboard, Z up); not mirrored. [] clears the list.")
+    updated_by: str = Field(min_length=1, max_length=100)
+
+
 class RulePreviewIn(BaseModel):
     file: str
     yaml_text: str
@@ -591,9 +597,91 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         src = design_dir(did) / "package"
         if d.status != "READY" or not src.exists():
             raise HTTPException(409, f"No package yet (status {d.status}).")
+        from dronecad.mass.balance import BalanceError
+        from .balance_service import refresh_package
+        try:                                                     # balance section always reflects the current point masses
+            refresh_package(src, balance_or_http(s, d))
+        except HTTPException as e:
+            refresh_package(src, None, BalanceError("BALANCE_NOT_RUN", str(e.detail)))
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
+
+    # ------------------------------------------------------------ Phase 3: centre of gravity and balance
+    snapshots: dict = {}
+
+    def balance_rules_for(d: Design):
+        """The design's own recorded rule set when it has balance rules, else the active one (said so in a WARN finding)."""
+        from dronecad.rules import RuleValidationError
+        act = rules.active
+        if not d.ruleset_id or d.ruleset_id == act.ruleset_id:
+            return act, []
+        if d.ruleset_id not in snapshots:
+            try:
+                snapshots[d.ruleset_id] = rules.get_snapshot(d.ruleset_id)
+            except (KeyError, RuleValidationError):
+                snapshots[d.ruleset_id] = None
+        own = snapshots[d.ruleset_id]
+        if own is not None and own.balance is not None:
+            return own, []
+        return act, [{"check": "balance.ruleset", "status": "WARN", "rule_id": act.balance.cg_limits.rule_id if act.balance else None,
+                      "rule_version": act.balance.cg_limits.version if act.balance else None, "part_no": None, "location_mm": None,
+                      "message": f"This design was generated with rule set {d.ruleset_id}, which has no balance rules (or its snapshot is unavailable); "
+                                 f"the balance is checked against the active rule set {act.ruleset_id}.",
+                      "suggested_fix": "Regenerate the design with the active rule set so geometry and balance use the same rules."}]
+
+    def balance_or_http(s, d: Design, **kw) -> dict:
+        from dronecad.mass.balance import BalanceError
+        from .balance_service import design_balance
+        if d.status != "READY":
+            raise HTTPException(409, f"BALANCE_NOT_READY: design {d.id} is {d.status}; the balance needs the generated parts. Wait for READY or regenerate it.")
+        rs, extra = balance_rules_for(d)
+        try:
+            rep = design_balance(d, s.get(Upload, d.upload_id), d.parts, rs, **kw)
+        except BalanceError as e:
+            raise HTTPException(409 if e.code == "BALANCE_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
+        rep["findings"] = extra + rep["findings"]
+        return rep
+
+    @app.get("/api/designs/{did}/balance")
+    def design_balance_ep(did: int, movable: Optional[str] = None, target: Literal["nearest", "middle"] = "nearest",
+                          ballast_x_mm: Optional[float] = None, s=Depends(db)):
+        """CG, %MAC, MAC, envelope, mass, moments of inertia, findings and a correction suggestion, computed on the fly from the
+        stored parts and point masses. Read-only: the suggestion never moves anything."""
+        s.expire_all()
+        if ballast_x_mm is not None and (ballast_x_mm != ballast_x_mm or abs(ballast_x_mm) > 100000):
+            raise HTTPException(422, "ballast_x_mm must be a finite number within +/-100000 mm.")
+        return balance_or_http(s, get_design(s, did), movable=movable, target=target, ballast_x_mm=ballast_x_mm)
+
+    @app.put("/api/designs/{did}/point-masses")
+    def design_point_masses(did: int, body: PointMassesIn, s=Depends(db)):
+        """Store the user's point masses (battery, payload, motor ...) on THIS design version (Design.options). Point masses do
+        not change geometry, so no new version is created; who/when is recorded and the package's balance section is rewritten."""
+        from dronecad.mass.balance import BalanceError, parse_point_masses
+        from .balance_service import refresh_package
+        d = get_design(s, did)
+        if d.state in ("APPROVED", "RELEASED"):
+            raise HTTPException(409, f"POINT_MASSES_LOCKED: design {d.id} is {d.state}; its documents are approved. Create a new design version to change the balance.")
+        if d.status != "READY":
+            raise HTTPException(409, f"BALANCE_NOT_READY: design {d.id} is {d.status}; point masses can be set once it is READY.")
+        try:
+            pms = parse_point_masses(body.point_masses)
+        except BalanceError as e:
+            raise HTTPException(422, f"{e.code}: {e.message} {e.hint}".strip())
+        when = datetime.now(timezone.utc).isoformat()
+        who = body.updated_by.strip()
+        log = list((d.options or {}).get("point_masses_log") or [])[-99:]
+        log.append({"by": who, "at": when, "count": len(pms), "total_g": round(sum(p.mass_kg for p in pms) * 1000, 3)})
+        d.options = {**(d.options or {}), "point_masses": [p.to_dict() for p in pms], "point_masses_updated": {"by": who, "at": when},
+                     "point_masses_log": log}
+        s.commit()
+        rep = balance_or_http(s, d)
+        pkg = st.state_dir / "designs" / str(d.id) / "package"
+        if not pkg.exists():
+            get_store().sync_down(f"designs/{d.id}", pkg.parent)
+        if refresh_package(pkg, rep):
+            get_store().sync_up(pkg.parent, f"designs/{d.id}")
+        return rep
 
     @app.get("/api/projects/{pid}/mass")
     def mass(pid: int, s=Depends(db)):

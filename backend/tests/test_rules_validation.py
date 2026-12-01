@@ -47,7 +47,7 @@ def test_every_rule_is_traceable(schema_dir):
     rs = load_ruleset(CONFIG / "rules", schema_dir)
     ref = rs.trace("STR-RIB-001")
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
-    assert len(rs.rule_index) == 84
+    assert len(rs.rule_index) == 86          # 84 + balance.yaml BAL-CG-001, BAL-MASS-001
 
 
 def test_all_schemas_valid_and_numeric_fields_have_units(schema_dir):

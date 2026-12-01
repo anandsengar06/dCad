@@ -233,3 +233,16 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .viewer aside .tree-item { gap: 8px; } .viewer aside .tree-item .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer aside .tree-item .name .mono { font-size: 10px; margin-right: 4px; }
 .viewer aside .tree-item button { display: none; } .viewer aside .tree-item:hover button, .viewer aside .tree-item.sel button { display: inline-flex; }
+
+/* balance: CG position in the allowed % MAC range (green inside, amber warn margins, red outside) */
+.cgbar { padding: 8px 0 4px; }
+.cgbar .track { position: relative; height: 14px; border: 1px solid var(--line); background: var(--softer); }
+.cgbar .zone { position: absolute; top: 0; bottom: 0; }
+.cgbar .zone.ok { background: color-mix(in srgb, var(--ok) 38%, transparent); }
+.cgbar .zone.warn { background: color-mix(in srgb, var(--warn) 38%, transparent); }
+.cgbar .zone.bad { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.cgbar .mark { position: absolute; top: -6px; bottom: -6px; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); }
+.cgbar .mark.ok { background: var(--ok); } .cgbar .mark.warn { background: var(--warn); } .cgbar .mark.bad { background: var(--bad); }
+.cgbar .scale { position: relative; height: 20px; font: 400 11px var(--mono); color: var(--muted); }
+.cgbar .scale span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
+.cgbar .scale .cgl { top: 4px; font-weight: 600; } .cgbar .scale .cgl.ok { color: var(--ok); } .cgbar .scale .cgl.warn { color: var(--warn); } .cgbar .scale .cgl.bad { color: var(--bad); }

@@ -18,6 +18,7 @@ KIND_BY_FILE = {
     "mass_budget.yaml": "mass_budget",
     "printers.yaml": "printers",
     "airworthiness_checks.yaml": "airworthiness_checks",
+    "balance.yaml": "balance",          # optional: without it the balance (CG) check cannot run; validation warns
 }
 COMPONENT_KIND = "component"
 

@@ -19,8 +19,48 @@ const DIRS: Record<ViewName, [number, number, number]> = {
   top: [0, 0.0001, 1], bottom: [0, 0.0001, -1],
 };
 
+/** Balance overlay in metres (aircraft frame): CG point, the allowed CG band (forward..aft limit x across the modelled
+ *  panel span) and the MAC chord line at its span station. Display only; nothing here moves geometry. */
+export interface BalanceOverlay {
+  cg: [number, number, number];
+  band: { x0: number; x1: number; y0: number; y1: number; z: number } | null;
+  mac: { x0: number; x1: number; y: number; z: number } | null;
+}
+
 export interface SceneProps {
   url: string; classes: Record<string, string>; cgM?: number[] | null; onReady?: (partNos: string[]) => void; hero?: boolean;
+  balance?: BalanceOverlay | null;
+}
+
+function BalanceMarks({ o, r }: { o: BalanceOverlay; r: number }) {
+  const group = useMemo(() => {
+    const g = new THREE.Group();
+    const s = Math.max(r * 0.022, 0.002);
+    const top = (m: THREE.Object3D) => { m.renderOrder = 10; g.add(m); };
+    const line = (pts: THREE.Vector3[], color: string, opacity = 1) => {
+      top(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity })));
+    };
+    if (o.band) {
+      const { x0, x1, y0, y1, z } = o.band;
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0)),
+        new THREE.MeshBasicMaterial({ color: "#5fd6a4", transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+      plane.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
+      plane.name = "balance-band";
+      top(plane);
+      line([new THREE.Vector3(x0, y0, z), new THREE.Vector3(x0, y1, z)], "#5fd6a4", 0.9);
+      line([new THREE.Vector3(x1, y0, z), new THREE.Vector3(x1, y1, z)], "#5fd6a4", 0.9);
+    }
+    if (o.mac) line([new THREE.Vector3(o.mac.x0, o.mac.y, o.mac.z), new THREE.Vector3(o.mac.x1, o.mac.y, o.mac.z)], "#ffffff", 0.95);
+    const c = new THREE.Vector3(...o.cg);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(s, 24, 16), new THREE.MeshBasicMaterial({ color: "#ffffff", depthTest: false }));
+    ball.position.copy(c); ball.name = "balance-cg"; top(ball);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(s * 1.45, s * 0.22, 8, 32), new THREE.MeshBasicMaterial({ color: GOLD, depthTest: false }));
+    ring.position.copy(c); top(ring);
+    for (const d of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)])
+      line([c.clone().addScaledVector(d, -s * 4), c.clone().addScaledVector(d, s * 4)], GOLD);
+    return g;
+  }, [o, r]);
+  return <primitive object={group} />;
 }
 
 const partOf = (o: THREE.Object3D, known: Set<string>): string | null => {
@@ -233,7 +273,7 @@ function ZoomRig({ radius }: { radius: number }) {
   return null;
 }
 
-export default function Scene({ url, classes, cgM, onReady, hero }: SceneProps) {
+export default function Scene({ url, classes, cgM, onReady, hero, balance }: SceneProps) {
   const theme = useTheme((t) => t.theme);
   const ortho = useViewer((s) => s.ortho);
   const showCg = useViewer((s) => s.showCg);
@@ -259,6 +299,7 @@ export default function Scene({ url, classes, cgM, onReady, hero }: SceneProps) 
           <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />
         </mesh>
       )}
+      {balance && <BalanceMarks o={balance} r={radius.current} />}
       {!hero && <gridHelper args={[2, 40, theme === "dark" ? "#2d3037" : "#c4c8cf", theme === "dark" ? "#16181c" : "#e3e5e9"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.0005]} />}
       <OrbitControls makeDefault enableDamping={false} autoRotate={spin} autoRotateSpeed={0.8} enableZoom={focus} enablePan={!hero}
         minDistance={radius.current * 0.25} maxDistance={radius.current * 14} onStart={() => setSpin(false)} />

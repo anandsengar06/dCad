@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from .crossrefs import run_crossref_checks
 from .errors import RuleValidationError, ValidationIssue
-from .models import (ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
+from .models import (BalanceFile, ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
                      PrintersFile, ProcessesFile, StructureFile)
 from .ruleset import RuleRef, RuleSet, collect_rules, compute_ruleset_id
 from .schemas import SchemaSet, kind_of
@@ -23,10 +23,13 @@ from .yamlio import YamlSyntaxError, format_path, line_of, parse
 _MODEL_BY_KIND = {
     "materials": MaterialsFile, "processes": ProcessesFile, "structure": StructureFile,
     "joints": JointsFile, "mass_budget": MassBudgetFile, "airworthiness_checks": ChecksFile,
-    "component": ComponentFile, "printers": PrintersFile,
+    "component": ComponentFile, "printers": PrintersFile, "balance": BalanceFile,
 }
 REQUIRED_FILES = ("materials.yaml", "processes.yaml", "structure.yaml", "joints.yaml",
                   "mass_budget.yaml", "airworthiness_checks.yaml", "printers.yaml")
+# Optional files: validated exactly like the others when present; when absent the feature that needs them cannot run and
+# validation reports a WARNING (so older rule-set snapshots without them still reload for design reproduction).
+OPTIONAL_FILES = {"balance.yaml": "the centre-of-gravity and balance check (BAL-* rules) cannot run until it is added"}
 
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
@@ -125,6 +128,10 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     for req in REQUIRED_FILES:
         if req not in texts:
             issues.append(ValidationIssue(req, "", "required rule file is missing", "yaml"))
+    for opt, effect in OPTIONAL_FILES.items():
+        if opt not in texts:
+            issues.append(ValidationIssue(opt, "", f"optional rule file is missing: {effect}. Copy it from the shipped "
+                                          "config/rules folder and adapt the values.", "yaml", severity="WARNING"))
     for rel in sorted(texts):
         d, m, iss = _validate_one(rel, texts[rel], schemas)
         issues += iss
@@ -136,7 +143,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     comps = {m.component.id: (rel, m) for rel, m in models.items() if kind_of(rel) == "component"}
     issues += run_crossref_checks(
         data, models.get("materials.yaml"), models.get("processes.yaml"), models.get("structure.yaml"),
-        models.get("joints.yaml"), models.get("mass_budget.yaml"), models.get("airworthiness_checks.yaml"), comps, models.get("printers.yaml"))
+        models.get("joints.yaml"), models.get("mass_budget.yaml"), models.get("airworthiness_checks.yaml"), comps, models.get("printers.yaml"),
+        models.get("balance.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -173,6 +181,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         structure=models["structure.yaml"], joints=models["joints.yaml"],
         mass_budget=models["mass_budget.yaml"], checks=models["airworthiness_checks.yaml"],
         printers=models["printers.yaml"],
+        balance=models.get("balance.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

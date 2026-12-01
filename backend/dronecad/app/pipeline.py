@@ -163,6 +163,17 @@ LIFTING = ("wing", "horizontal_tail", "vertical_tail", "control_surface")
 PRINTABLE = LIFTING + ("fuselage",)
 
 
+def _balance_into_package(pkg: Path, d, up, stored_parts, rs) -> None:
+    """Centre of gravity and balance section of the package documents, from the point masses stored on the design (carried
+    over from the previous version's options). A balance that cannot be computed is written as such, never hidden."""
+    from dronecad.mass.balance import BalanceError
+    from .balance_service import design_balance, refresh_package
+    try:
+        refresh_package(pkg, design_balance(d, up, stored_parts, rs))
+    except BalanceError as e:
+        refresh_package(pkg, None, e)
+
+
 def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
     """Generate a manufacturing design (print method) for a confirmed upload. Pure function of
     (normalised geometry, rule set, options); records the rule-set id and kernel versions."""
@@ -221,15 +232,17 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 res = build_print_design(solid, mesh, rs, opts, src.part_no, "fuselage" if src.part_class == "fuselage" else "wing", components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
             R = res.summary
             # persist parts
+            stored = []
             for p in res.parts:
                 bb = p.shape.BoundingBox()
                 c = p.shape.Center()
-                s.add(DesignPart(design_id=d.id, part_no=p.part_no, name=p.name, kind=p.kind, material_id=p.material_id,
+                stored.append(DesignPart(design_id=d.id, part_no=p.part_no, name=p.name, kind=p.kind, material_id=p.material_id,
                                  material_rule_id=p.material_rule_id, process=p.process, standard=p.standard, qty=p.qty,
                                  mass_kg=p.mass_kg, mass_note=p.mass_note, volume_m3=p.shape.Volume() * 1e-9,
                                  centroid_m=[c.x * 1e-3, c.y * 1e-3, c.z * 1e-3],
                                  bbox_mm=[round(v, 3) for v in (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)],
                                  features=[f.to_dict() for f in p.features], orientation=p.orientation))
+                s.add(stored[-1])
             d.summary, d.findings, d.notes, d.plates = res.summary, [f.to_dict() for f in res.findings], res.notes, res.plates
             # files
             out = upload_dir(state_dir, up.id).parent.parent / "designs" / str(d.id)
@@ -243,6 +256,7 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 from dronecad.generate.print_wing import pick_rules
                 Rr = pick_rules(rs, opts, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
                 write_package(out / "package", res, rs, Rr, meta)
+            _balance_into_package(out / "package", d, up, stored, rs)
             geos = [PartGeo(p.part_no, tessellate(p.shape, 0.05), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
             export_glb(geos, out / "model.glb")
             get_store().sync_up(out, f"designs/{d.id}")

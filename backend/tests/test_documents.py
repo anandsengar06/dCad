@@ -64,3 +64,13 @@ def test_design_and_assembly_docs_trace_rules_and_carry_the_disclaimer(pkg):
     ai = pkg.read("assembly_instructions.md").decode()
     assert "1." in ai and "airworthiness" in ai
     assert "Fuselage segment 1 (FUS-001-S01)" in ai
+
+
+def test_balance_section_and_findings_rows_are_in_the_package(pkg):
+    dd = pkg.read("design_document.md").decode()
+    assert dd.count("## 7. Centre of gravity and balance") == 1 and "Rule checks only" in dd
+    assert "not a wing" in dd                                   # a fuselage-only design has no MAC: said so, not hidden
+    rows = list(csv.DictReader(io.StringIO(pkg.read("findings.csv").decode())))
+    bal = {r["check"]: r for r in rows if r["check"].startswith("balance.")}
+    assert bal["balance.cg_envelope"]["status"] == "WARN" and bal["balance.cg_envelope"]["rule_id"] == "BAL-CG-001"
+    assert bal["balance.total_mass"]["rule_id"] == "BAL-MASS-001" and "balance.json" in pkg.namelist()

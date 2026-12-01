@@ -28,13 +28,16 @@ def test_field_names_match(schema_dir):
         (set(s["mass_budget"]["properties"]["total_budget"]["properties"]), M.TotalBudget),
         (set(s["mass_budget"]["properties"]["cg_envelope"]["properties"]), M.CgEnvelope),
         (set(s["component"]["properties"]["component"]["properties"]), M.Component),
+        (set(s["balance"]["properties"]["cg_limits"]["properties"]), M.CgLimits),
+        (set(s["balance"]["properties"]["mass_limits"]["properties"]), M.MassLimits),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
     assert set(s["common"]["$defs"]["meta"]["properties"]) == set(M.Meta.model_fields)
     top = {"materials": M.MaterialsFile, "processes": M.ProcessesFile, "structure": M.StructureFile,
            "joints": M.JointsFile, "mass_budget": M.MassBudgetFile,
-           "airworthiness_checks": M.ChecksFile, "component": M.ComponentFile, "printers": M.PrintersFile}
+           "airworthiness_checks": M.ChecksFile, "component": M.ComponentFile, "printers": M.PrintersFile,
+           "balance": M.BalanceFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 

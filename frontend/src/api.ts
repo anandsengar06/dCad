@@ -63,6 +63,23 @@ export interface Design {
     foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number } | null;
   notes?: string[]; findings?: Finding[]; plates?: { index: number; bed_mm: number[]; placements: { part_no: string; x: number; y: number }[] }[]; parts?: DesignPart[]; disclaimer?: string;
 }
+export interface PointMass { name: string; mass_g: number; x_mm: number; y_mm: number; z_mm: number; box_mm?: number[] }
+export interface Balance {
+  design_id: number; ruleset_id: string; design_ruleset_id: string | null; placeholder_rules: boolean; disclaimer: string;
+  frame: { axes: string; mirror_plane_y_mm: number; note: string; parts_modelled: number; mirror_copies_added: number };
+  total_mass_g: number; structure_mass_g: number; point_mass_total_g: number; cg_mm: number[]; cg_pct_mac: number | null;
+  mac: { length_mm: number; le_x_mm: number; te_x_mm: number; y_from_root_mm: number; station_y_mm: number; z_mm: number; semispan_mm: number;
+    root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number; root_le_mm: number[]; formula: string } | null;
+  no_mac_reason: string | null;
+  envelope: { rule_id: string; rule_version: number; forward_limit_pct_mac: number; aft_limit_pct_mac: number; warn_margin_pct_mac: number;
+    forward_x_mm: number | null; aft_x_mm: number | null; max_lateral_offset_mm: number | null; mass_rule_id: string; max_total_mass_g: number; mass_warn_margin_pct: number };
+  inertia_kg_m2: { ixx: number; iyy: number; izz: number; ixy: number; ixz: number; iyz: number; about: string; convention: string };
+  point_masses: PointMass[]; excluded_parts: { part_no: string; name: string; reason: string }[]; findings: Finding[];
+  suggestion: { target: string; needed: boolean; text: string; note: string; target_pct_mac?: number; target_x_mm?: number;
+    move: { name: string; mass_g: number; from_x_mm: number; to_x_mm: number; shift_x_mm: number; direction: string; chosen: string } | null;
+    ballast: { arm_x_mm: number; arm_source: string; mass_g: number | null; new_total_mass_g?: number; exceeds_mass_limit?: boolean; reason?: string } | null };
+  notes: string[]; point_masses_updated: { by: string; at: string } | null;
+}
 export interface DashProject { id: number; name: string; created_at: string; designs: number;
   uploads: { id: number; filename: string; status: string; part_class: string | null; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }[];
   latest_design: { id: number; number: number; status: string; state: string; method: string; summary: Design["summary"]; error: Design["error"]; warn: number; fail: number } | null }
@@ -85,6 +102,15 @@ export const api = {
   components: () => req<ComponentDef[]>("/api/components"),
   setComponents: (did: number, components: unknown[], created_by: string) => req<Design>(`/api/designs/${did}/components`, json("POST", { components, created_by })),
   design: (id: number) => req<Design>(`/api/designs/${id}`),
+  balance: (id: number, q: { movable?: string; target?: "nearest" | "middle"; ballast_x_mm?: number | null } = {}) => {
+    const p = new URLSearchParams();
+    if (q.movable) p.set("movable", q.movable);
+    if (q.target) p.set("target", q.target);
+    if (q.ballast_x_mm != null && Number.isFinite(q.ballast_x_mm)) p.set("ballast_x_mm", String(q.ballast_x_mm));
+    const qs = p.toString();
+    return req<Balance>(`/api/designs/${id}/balance${qs ? "?" + qs : ""}`);
+  },
+  setPointMasses: (id: number, point_masses: PointMass[], updated_by: string) => req<Balance>(`/api/designs/${id}/point-masses`, json("PUT", { point_masses, updated_by })),
   designs: (pid: number) => req<Design[]>(`/api/projects/${pid}/designs`),
   designGlbUrl: (id: number) => `/api/designs/${id}/glb`,
   exportUrl: (id: number) => `/api/designs/${id}/export`,

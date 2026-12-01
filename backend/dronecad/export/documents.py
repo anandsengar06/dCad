@@ -268,6 +268,81 @@ def write_assembly_instructions(out: Path, result, meta: dict, disclaimer: str) 
     (out / "assembly_instructions.md").write_text("\n".join(md))
 
 
+BAL_BEGIN = "<!-- BALANCE:BEGIN regenerated from the stored point masses on every change; do not edit by hand -->"
+BAL_END = "<!-- BALANCE:END -->"
+FINDINGS_HEADER = ["status", "check", "rule_id", "rule_version", "part_no", "location_mm", "message", "suggested_fix"]
+
+
+def balance_markdown(report: dict | None, disclaimer: str, error: dict | None = None) -> list[str]:
+    md = [BAL_BEGIN, "## 7. Centre of gravity and balance", "", f"> {disclaimer}", ""]
+    if report is None:
+        e = error or {"code": "BALANCE_NOT_RUN", "message": "The balance check did not run.", "hint": ""}
+        return md + [f"**Not computed** - {e['code']}: {e['message']} {e.get('hint', '')}".rstrip(), "", BAL_END]
+    r = report
+    md += [f"> {r['disclaimer']}", "",
+           f"- Frame: {r['frame']['axes']}. {r['frame']['note']}",
+           f"- Total mass: **{r['total_mass_g']:.1f} g** = structure and installed components {r['structure_mass_g']:.1f} g "
+           f"({r['frame']['parts_modelled']} modelled parts + {r['frame']['mirror_copies_added']} mirror copies) + point masses {r['point_mass_total_g']:.1f} g",
+           f"- CG: [{', '.join(f'{v:.1f}' for v in r['cg_mm'])}] mm"
+           + (f", **{r['cg_pct_mac']:.1f}% MAC**" if r["cg_pct_mac"] is not None else f" (no % MAC: {r['no_mac_reason']})")]
+    e = r["envelope"]
+    md.append(f"- Allowed: {e['forward_limit_pct_mac']:g}-{e['aft_limit_pct_mac']:g}% MAC, warn margin {e['warn_margin_pct_mac']:g}% MAC "
+              f"(`{e['rule_id']}` v{e['rule_version']}); max all-up mass {e['max_total_mass_g']:g} g (`{e['mass_rule_id']}` v{e['mass_rule_version']})"
+              + (f"; max lateral CG offset {e['max_lateral_offset_mm']:g} mm" if e["max_lateral_offset_mm"] is not None else ""))
+    if r["mac"]:
+        m = r["mac"]
+        md.append(f"- MAC: {m['length_mm']:.1f} mm, leading edge at x {m['le_x_mm']:.1f} mm, station y {m['station_y_mm']:.1f} mm "
+                  f"(trapezoid: semispan {m['semispan_mm']:g}, root {m['root_chord_mm']:g}, tip {m['tip_chord_mm']:g} mm, LE sweep {m['le_sweep_deg']:g} deg)")
+    i = r["inertia_kg_m2"]
+    md += [f"- Moments of inertia about the CG [kg m^2]: Ixx {i['ixx']:.5f}, Iyy {i['iyy']:.5f}, Izz {i['izz']:.5f}; "
+           f"products Ixy {i['ixy']:.5f}, Ixz {i['ixz']:.5f}, Iyz {i['iyz']:.5f}. {i['convention']}", ""]
+    if r["point_masses"]:
+        md += ["| Point mass | Mass (g) | x (mm) | y (mm) | z (mm) | Box (mm) |", "|---|---|---|---|---|---|"]
+        md += [f"| {p['name']} | {p['mass_g']:g} | {p['x_mm']:g} | {p['y_mm']:g} | {p['z_mm']:g} | {' x '.join(f'{v:g}' for v in p['box_mm']) if p.get('box_mm') else '-'} |"
+               for p in r["point_masses"]]
+        u = r.get("point_masses_updated") or {}
+        md += ["", f"Point masses last changed by {u.get('by', '?')} at {u.get('at', '?')}." if u else "", ""]
+    else:
+        md += ["No point masses entered (battery, motor, payload ...): the CG above is the modelled structure and installed components only.", ""]
+    md += ["Checks:", ""] + [f"- **{f['status']}** `{f['check']}` {f['rule_id'] or ''}: {f['message']}" + (f" Fix: {f['suggested_fix']}" if f["suggested_fix"] and f["status"] != "PASS" else "")
+                             for f in r["findings"]]
+    s = r["suggestion"]
+    md += ["", f"Suggestion: {s['text']}" if s.get("text") else "", ""] + [f"- {n}" for n in r.get("notes") or []] + ["", BAL_END]
+    return md
+
+
+def write_balance_section(out: Path, report: dict | None, disclaimer: str, error: dict | None = None) -> None:
+    """Replace the balance part of an existing package in place (idempotent): the 'Centre of gravity and balance' section of
+    design_document.md, the balance.* rows of findings.csv, balance.json, and the manifest hashes of those files."""
+    import hashlib
+    import json
+    dd = out / "design_document.md"
+    text = dd.read_text()
+    if BAL_BEGIN in text:
+        a, b = text.index(BAL_BEGIN), text.index(BAL_END, text.index(BAL_BEGIN)) + len(BAL_END)
+        text = text[:a].rstrip("\n") + text[b:]
+    dd.write_text(text.rstrip("\n") + "\n\n" + "\n".join(balance_markdown(report, disclaimer, error)) + "\n")
+    fc = out / "findings.csv"
+    rows = []
+    if fc.exists():
+        with fc.open(newline="") as f:
+            rows = [r for r in csv.reader(f)][1:]
+    rows = [r for r in rows if not (len(r) > 1 and r[1].startswith("balance."))]
+    for x in (report or {}).get("findings", []):
+        rows.append([x["status"], x["check"], x["rule_id"] or "", x["rule_version"] or "", x["part_no"] or "", x["location_mm"] or "", x["message"], x["suggested_fix"]])
+    with fc.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(FINDINGS_HEADER)
+        w.writerows(rows)
+    (out / "balance.json").write_text(json.dumps(report if report is not None else {"error": error}, indent=1, sort_keys=True))
+    mf = out / "manifest.json"
+    if mf.exists():
+        man = json.loads(mf.read_text())
+        for n in ("design_document.md", "findings.csv", "balance.json"):
+            man.setdefault("files", {})[n] = hashlib.sha256((out / n).read_bytes()).hexdigest()
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+
+
 def write_documents(out: Path, result, rs, meta: dict, disclaimer: str) -> None:
     """Called by every package writer just before the manifest is written."""
     p_kind = {p.part_no: p.kind for p in result.parts}

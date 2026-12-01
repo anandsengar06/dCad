@@ -406,6 +406,37 @@ class MassBudgetFile(Strict):
     cg_envelope: CgEnvelope
 
 
+# ---------------------------------------------------------------- balance (CG envelope, all-up mass)
+class CgLimits(Rule):
+    """BAL-CG-001: allowed CG range in % MAC aft of the MAC leading edge, warn band, optional lateral limit."""
+    datum: Literal["mac_leading_edge"]
+    forward_limit_pct_mac: Pct
+    aft_limit_pct_mac: Pct
+    warn_margin_pct_mac: Pct
+    max_lateral_offset_mm: Optional[NonNegMm] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.forward_limit_pct_mac >= self.aft_limit_pct_mac:
+            raise ValueError("forward_limit_pct_mac must be less than aft_limit_pct_mac")
+        if 2 * self.warn_margin_pct_mac >= self.aft_limit_pct_mac - self.forward_limit_pct_mac:
+            raise ValueError("warn_margin_pct_mac must be less than half of (aft_limit_pct_mac - forward_limit_pct_mac), "
+                             "otherwise every CG inside the envelope would be reported as WARN")
+        return self
+
+
+class MassLimits(Rule):
+    """BAL-MASS-001: maximum all-up mass incl. point masses; WARN within warn_margin_pct below it."""
+    max_total_mass_g: Annotated[float, Field(gt=0, le=1000000)]
+    warn_margin_pct: Pct
+
+
+class BalanceFile(Strict):
+    meta: Meta
+    cg_limits: CgLimits
+    mass_limits: MassLimits
+
+
 # ---------------------------------------------------------------- airworthiness checks
 CheckType = Literal["load_path_continuity", "fastener_count", "edge_distance", "control_surface_clearance",
                     "access_hatch", "wire_routing", "min_thickness", "interference", "mass_budget",

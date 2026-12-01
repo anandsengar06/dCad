@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, Design, DesignPart, Finding } from "../api";
+import BalanceTab from "../components/BalanceTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam" };
@@ -217,13 +218,14 @@ export default function DesignResult() {
           </div>
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["validation", "Validation"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
+          {tab === "balance" && <BalanceTab d={d} />}
           {tab === "cut" && foamM && (
             <div style={{ display: "grid", gap: 14 }}>
               <div className="card" style={{ padding: 4 }}>

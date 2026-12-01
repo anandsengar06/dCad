@@ -5,7 +5,7 @@ from collections import Counter
 from typing import Callable
 
 from .errors import ValidationIssue
-from .models import (ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
+from .models import (BalanceFile, ChecksFile, ComponentFile, JointsFile, MassBudgetFile, MaterialsFile,
                      PrintersFile, ProcessesFile, StructureFile)
 from .ruleset import collect_rules
 
@@ -13,7 +13,7 @@ from .ruleset import collect_rules
 def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | None,
                         s: StructureFile | None, j: JointsFile | None, mb: MassBudgetFile | None,
                         c: ChecksFile | None, comps: dict[str, tuple[str, ComponentFile]],
-                        prn: PrintersFile | None = None) -> list[ValidationIssue]:
+                        prn: PrintersFile | None = None, bal: BalanceFile | None = None) -> list[ValidationIssue]:
     """`comps` maps component id -> (relpath, file). Any model may be None if its file failed
     validation; checks that need it are skipped (the file error is already reported)."""
     out: list[ValidationIssue] = []
@@ -181,6 +181,20 @@ def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | 
                     if mat.requires_hardened_nozzle and pt.nozzle_material != "hardened_steel":
                         err("printers.yaml", path, f"material '{mid}' is abrasive (requires_hardened_nozzle) but printer "
                             f"'{pt.id}' has a {pt.nozzle_material} nozzle", pt.rule_id)
+    # 6c. balance: one CG envelope truth. BAL-CG-001 drives the balance check; MSB-CG-001 states the same envelope for the
+    #     mass budget. A mismatch is a WARNING (not an ERROR) so either file can still be edited through a single proposal.
+    if bal and mb:
+        cl, env = bal.cg_limits, mb.cg_envelope
+        if (cl.forward_limit_pct_mac, cl.aft_limit_pct_mac) != (env.cg_min_pct_mac, env.cg_max_pct_mac):
+            err("balance.yaml", "cg_limits",
+                f"CG envelope {cl.forward_limit_pct_mac:g}-{cl.aft_limit_pct_mac:g}% MAC differs from mass_budget.yaml "
+                f"{env.rule_id} ({env.cg_min_pct_mac:g}-{env.cg_max_pct_mac:g}% MAC); the balance check uses {cl.rule_id}. "
+                f"Make both files state the same limits.", cl.rule_id, sev="WARNING")
+        ml, tb = bal.mass_limits, mb.total_budget
+        if ml.max_total_mass_g < tb.max_empty_mass_g:
+            err("balance.yaml", "mass_limits.max_total_mass_g",
+                f"max all-up mass {ml.max_total_mass_g:g} g is below the empty-mass budget {tb.max_empty_mass_g:g} g "
+                f"({tb.rule_id}); an aircraft at its empty-mass budget could never pass {ml.rule_id}.", ml.rule_id, sev="WARNING")
     # 7. checks
     if c:
         for k, v in Counter(x.id for x in c.checks).items():

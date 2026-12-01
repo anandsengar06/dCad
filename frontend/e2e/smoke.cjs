@@ -101,6 +101,17 @@ const assert = require("assert");
   await page.screenshot({ path: path.join(out, "design_validation.png"), fullPage: true });
   await page.getByRole("tab", { name: "Print plan" }).click();
   await page.getByText("Plate 1").waitFor();
+  // 3a. balance: no point masses -> WARN; add a battery, save, the CG / suggestion update (nothing in the CAD moves)
+  await page.getByRole("tab", { name: "Balance" }).click();
+  await page.getByTestId("cg-bar").waitFor();
+  assert((await page.getByTestId("balance-tab").innerText()).includes("No point masses entered"), "balance warns without point masses");
+  await page.getByRole("button", { name: "Add point mass" }).click();
+  await page.getByLabel("Point mass 1 mass_g").fill("300");
+  await page.getByLabel("Saved by").fill("e2e");
+  await page.getByRole("button", { name: "Save point masses" }).click();
+  await page.getByText("last saved by e2e").waitFor();
+  assert((await page.getByTestId("balance-suggestion").innerText()).length > 10, "balance suggestion shown");
+  await page.screenshot({ path: path.join(out, "design_balance.png"), fullPage: true });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download package" }).first().click()]);
   assert(dl.suggestedFilename().includes("DRAFT"), "package must be labelled DRAFT");
   await page.getByRole("link", { name: "Open in 3D" }).click();
@@ -111,6 +122,12 @@ const assert = require("assert");
   await page.getByTestId("info").waitFor();
   assert((await page.getByTestId("info").innerText()).includes("PETG"));
   await page.screenshot({ path: path.join(out, "design_viewer.png") });
+  await page.getByRole("button", { name: "CG / MAC" }).click();
+  await page.getByTestId("balance-readout").waitFor();
+  assert((await page.getByTestId("balance-readout").innerText()).includes("% MAC"), "CG readout in % MAC");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, "design_viewer_cg.png") });
+  await page.getByRole("button", { name: "CG / MAC" }).click();
 
   // 3c. viewer: hide / show / X-ray / transparency / CAD-style explode steps / move part
   await page.getByRole("button", { name: "Hide all parts" }).click();

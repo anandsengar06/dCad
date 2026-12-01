@@ -1,0 +1,47 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/balance.schema.json
+title: balance.yaml
+description: >-
+  Centre-of-gravity envelope and all-up mass limit for the balance check. Percent-of-MAC values are measured aft from
+  the leading edge of the wing mean aerodynamic chord. Optional file: when it is absent the balance check cannot run
+  and validation reports a warning.
+type: object
+additionalProperties: false
+required: [meta, cg_limits, mass_limits]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  cg_limits:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, datum, forward_limit_pct_mac, aft_limit_pct_mac, warn_margin_pct_mac]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      datum: {enum: [mac_leading_edge]}
+      forward_limit_pct_mac:
+        description: Most forward allowed CG, percent MAC aft of the MAC leading edge.
+        $ref: 'common.schema.json#/$defs/pct'
+      aft_limit_pct_mac:
+        description: Most aft allowed CG, percent MAC aft of the MAC leading edge. Must be greater than forward_limit_pct_mac.
+        $ref: 'common.schema.json#/$defs/pct'
+      warn_margin_pct_mac:
+        description: A CG inside the envelope but closer than this to a limit is reported as WARN. Less than half the envelope width.
+        $ref: 'common.schema.json#/$defs/pct'
+      max_lateral_offset_mm:
+        description: Optional. Largest allowed distance of the CG from the aircraft centre plane (Y = 0).
+        $ref: 'common.schema.json#/$defs/nonneg_mm'
+  mass_limits:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_total_mass_g, warn_margin_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_total_mass_g:
+        description: Maximum all-up mass (modelled structure, installed components and point masses).
+        $ref: 'common.schema.json#/$defs/positive_g'
+      warn_margin_pct:
+        description: A total mass within this percentage below max_total_mass_g is reported as WARN.
+        $ref: 'common.schema.json#/$defs/pct'

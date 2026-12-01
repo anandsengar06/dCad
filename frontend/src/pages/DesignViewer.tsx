@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, DesignPart } from "../api";
 import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
-import Scene, { CLASS_COLOR } from "../components/Scene";
+import Scene, { BalanceOverlay, CLASS_COLOR } from "../components/Scene";
 import { RenderMode, useViewer, ViewName } from "../store";
 
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
@@ -41,6 +41,17 @@ export default function DesignViewer() {
   const { partOpacity, cyclePartOpacity, selected, select, hidden, toggleHidden, isolated, isolate, mode, setMode, ortho, setOrtho, setView, reset } = useViewer();
   const [q, setQ] = useState("");
   const { data: d } = useQuery({ queryKey: ["design", did], queryFn: () => api.design(did) });
+  const [showBal, setShowBal] = useState(sp.get("balance") === "1");
+  const { data: bal, error: balErr } = useQuery({ queryKey: ["balance", did, {}], queryFn: () => api.balance(did), enabled: showBal && d?.status === "READY", retry: false });
+  const overlay = useMemo<BalanceOverlay | null>(() => {
+    if (!bal) return null;
+    const m = bal.mac, e = bal.envelope, k = 1e-3;
+    return {
+      cg: [bal.cg_mm[0] * k, bal.cg_mm[1] * k, bal.cg_mm[2] * k],
+      band: m && e.forward_x_mm != null && e.aft_x_mm != null ? { x0: e.forward_x_mm * k, x1: e.aft_x_mm * k, y0: m.root_le_mm[1] * k, y1: (m.root_le_mm[1] + m.semispan_mm) * k, z: m.z_mm * k } : null,
+      mac: m ? { x0: m.le_x_mm * k, x1: m.te_x_mm * k, y: m.station_y_mm * k, z: m.z_mm * k } : null,
+    };
+  }, [bal]);
   useEffect(() => { reset(); const p = sp.get("part"); if (p) select(p); }, [did]); // eslint-disable-line
   const parts = d?.parts ?? [];
   const classes = useMemo(() => Object.fromEntries(parts.map((p) => [p.part_no, p.kind])), [parts]);
@@ -77,10 +88,14 @@ export default function DesignViewer() {
           <div className="grp">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)}>{v}</button>)}</div>
           <div className="grp">{MODES.map(([m, l]) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{l}</button>)}</div>
           <div className="grp"><button className={ortho ? "on" : ""} onClick={() => setOrtho(!ortho)}>{ortho ? "Orthographic" : "Perspective"}</button></div>
+          <div className="grp"><button className={showBal ? "on" : ""} aria-pressed={showBal} title="Centre of gravity marker and the allowed CG band (% MAC) on the wing" onClick={() => setShowBal(!showBal)}>CG / MAC</button></div>
+          {showBal && bal && <div className="grp" data-testid="balance-readout"><span className="mono" style={{ padding: "5px 10px", fontSize: 12 }}>
+            CG {bal.cg_pct_mac == null ? `x ${bal.cg_mm[0].toFixed(0)} mm (no MAC)` : `${bal.cg_pct_mac.toFixed(1)}% MAC`} · allowed {bal.envelope.forward_limit_pct_mac}–{bal.envelope.aft_limit_pct_mac}%</span></div>}
+          {showBal && balErr && <div className="grp"><span style={{ padding: "5px 10px", fontSize: 12, color: "var(--bad)" }}>{(balErr as Error).message}</span></div>}
         </div>
         <div className="vc-float"><ViewControls showView={false} explodable={true} /></div>
         <Suspense fallback={<p style={{ padding: 24 }}>Loading model...</p>}>
-          <Scene url={api.designGlbUrl(did) + `?v=${d.ruleset_id}`} classes={classes} />
+          <Scene url={api.designGlbUrl(did) + `?v=${d.ruleset_id}`} classes={classes} balance={showBal ? overlay : null} />
         </Suspense>
       </div>
       <aside className="right" aria-label="Part details"><Info part={parts.find((p) => p.part_no === selected)} findings={d.findings ?? []} /></aside>

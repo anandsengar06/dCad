@@ -1,0 +1,26 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+# Centre-of-gravity (CG) and balance limits used by the balance check (GET /api/designs/{id}/balance).
+# These are RULE CHECKS of a computed CG against a configured envelope, not a stability, structural or airworthiness analysis.
+# The CG envelope here should match mass_budget.yaml MSB-CG-001 (a cross-file check warns when they differ).
+meta:
+  schema_version: 1
+  file: balance
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Centre of gravity envelope and all-up mass limit for the balance check (placeholder).
+  owner: engineering@example.com
+cg_limits:
+  rule_id: BAL-CG-001
+  version: 1
+  description: Allowed CG range in percent of the wing mean aerodynamic chord, measured aft from the MAC leading edge (placeholder).
+  datum: mac_leading_edge
+  forward_limit_pct_mac: 25
+  aft_limit_pct_mac: 35
+  warn_margin_pct_mac: 2
+  max_lateral_offset_mm: 10
+mass_limits:
+  rule_id: BAL-MASS-001
+  version: 1
+  description: Maximum all-up mass (structure, installed components and entered point masses) (placeholder).
+  max_total_mass_g: 5000
+  warn_margin_pct: 5
