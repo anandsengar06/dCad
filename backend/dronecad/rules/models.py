@@ -660,7 +660,7 @@ class ComponentFile(Strict):
 
 
 # ---------------------------------------------------------------- DFM / production planning (dfm_processes.yaml, optional)
-DfmFamily = Literal["additive", "moulding", "foam_moulding", "composite", "cutting", "purchased", "forming"]
+DfmFamily = Literal["additive", "moulding", "foam_moulding", "composite", "cutting", "purchased", "forming", "machining"]
 Money = Annotated[float, Field(ge=0, le=100_000_000)]
 Seconds = Annotated[float, Field(ge=0, le=10_000_000)]
 
@@ -709,7 +709,7 @@ class DfmProcess(Rule):
     intended_use: Literal["prototype_bridge", "production", "low_volume", "purchased"]
     machine: Annotated[str, Field(min_length=1, max_length=200)]
     materials: Annotated[list[Ident], Field(min_length=1)]
-    shape_requirement: Literal["any", "flat_plate", "tube", "uniform_thickness"]
+    shape_requirement: Literal["any", "flat_plate", "tube", "uniform_thickness", "rotational"]
     min_wall_mm: PosMm
     max_wall_mm: PosMm
     min_draft_deg: Annotated[float, Field(ge=0, le=30)]

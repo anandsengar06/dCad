@@ -8,10 +8,16 @@ import Confirm from "./pages/Confirm";
 import Assembly from "./pages/Assembly";
 import Viewer from "./pages/Viewer";
 import UploadProduction from "./pages/UploadProduction";
+import UploadWorkInstructions from "./pages/UploadWorkInstructions";
+import UploadMoulding from "./pages/UploadMoulding";
+import UploadQuality from "./pages/UploadQuality";
+import UploadCnc from "./pages/UploadCnc";
 import MassPage from "./pages/Mass";
 import DesignWorkspace from "./pages/DesignWorkspace";
 import DesignResult from "./pages/DesignResult";
 import DesignViewer from "./pages/DesignViewer";
+import VariantSetPage from "./pages/Variants";
+import Techniques from "./pages/Techniques";
 import { Mark } from "./components/Art";
 import Login from "./pages/Login";
 import Users from "./pages/Users";
@@ -68,7 +74,7 @@ export default function App() {
         <Login me={me} onDone={() => setSignInOther(false)} /></div></div>}
       <header className="top">
         <Link to="/" className="brand"><span className="mark"><Mark size={18} /></span>DroneCAD</Link>
-        <nav className="nav"><NavLink to="/" end>Projects</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}</nav>
+        <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}</nav>
         <span className="spacer" />
         <ThemeToggle />
         <RuleChip />
@@ -85,9 +91,15 @@ export default function App() {
           <Route path="/uploads/:uid/assembly" element={<Assembly />} />
           <Route path="/uploads/:uid/view" element={<Viewer />} />
           <Route path="/uploads/:uid/production" element={<UploadProduction />} />
+          <Route path="/uploads/:uid/work-instructions" element={<UploadWorkInstructions />} />
+          <Route path="/uploads/:uid/moulding" element={<UploadMoulding />} />
+          <Route path="/uploads/:uid/quality" element={<UploadQuality />} />
+          <Route path="/uploads/:uid/cnc" element={<UploadCnc />} />
           <Route path="/uploads/:uid/design" element={<DesignWorkspace />} />
           <Route path="/designs/:did" element={<DesignResult />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
+          <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
+          <Route path="/techniques" element={<Techniques />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />

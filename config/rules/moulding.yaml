@@ -1,0 +1,234 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA, NOT A TOOL DESIGN.
+# Mould-ready geometry checks (parting line, draft, gates and flow, clamp force / press, shrinkage, ejection, tooling list) used by
+# GET /api/uploads/{id}/moulding and GET /api/designs/{id}/moulding. Every value is an example from public rules of thumb collected in
+# docs/MASS_PRODUCTION.md and docs/MOULDING.md; replace them with your toolmaker's and material supplier's data, then set
+# meta.status to RELEASED. The results are rule checks and estimates: NOT a mould-flow simulation, NOT a tool design approval,
+# NOT a structural analysis and NOT an airworthiness certification.
+meta:
+  schema_version: 1
+  file: moulding
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Mould-ready geometry and moulding checks - parting, draft, gating, shrink, ejection, tooling (placeholder example values).
+  owner: engineering@example.com
+parting:
+  rule_id: MLD-PL-001
+  version: 1
+  description: Parting line from the silhouette along the pull axis; side walls go to the non-ejection half (placeholder tolerances).
+  side_face_tolerance_deg: 0.5          # faces within this of parallel to the pull axis are side walls
+  planar_tolerance_mm: 0.05             # parting line counts as one flat parting plane within this
+  shutoff_min_draft_deg: 3.0            # walls around a through-hole shut-off need at least this draft
+  insert_margin_mm: 25                  # steel around the part in the exported core / cavity inserts
+  max_step_triangles_count: 6000        # larger inserts are exported as STL only (STEP sewing of big meshes is slow)
+draft:
+  - rule_id: MLD-DFT-INJ
+    version: 1
+    description: Injection moulding minimum draft per surface finish (polished core, textured cosmetic cavity) - placeholder.
+    process_family: injection
+    min_draft_polished_deg: 1.0
+    min_draft_textured_deg: 3.0
+  - rule_id: MLD-DFT-FOAM
+    version: 1
+    description: EPP / EPO / EPS bead-foam steam-chest moulding minimum draft per surface finish - placeholder.
+    process_family: foam
+    min_draft_polished_deg: 1.0
+    min_draft_textured_deg: 2.0
+  - rule_id: MLD-DFT-COMP
+    version: 1
+    description: Composite layup / infusion mould minimum draft for release - placeholder.
+    process_family: composite
+    min_draft_polished_deg: 2.0
+    min_draft_textured_deg: 3.0
+draft_correction:
+  rule_id: MLD-DCR-001
+  version: 1
+  description: Derived draft-corrected variant - planar side walls tilt about their parting-line edge; curved faces are refused.
+  planar_face_min_edge_angle_deg: 20     # neighbouring deficient faces meeting flatter than this are a tessellated curved surface
+  max_correction_deg: 5.0                # never tilt a face by more than this (bigger changes are a redesign, not a correction)
+injection:
+  rule_id: MLD-INJ-001
+  version: 1
+  description: Injection gating, clamp force, shot and mould-size estimate parameters (placeholder rules of thumb).
+  dfm_process: injection_moulding
+  cavity_pressure_mpa: 40               # ~3 t/in^2 starting point (docs/MASS_PRODUCTION.md 2.3)
+  clamp_safety_factor: 1.1
+  runner_allowance_pct: 10
+  max_gates_count: 8
+  gate_search_radius_ratio: 0.15         # single gate: thickest wall within this x part length of the centroid
+  gate_side: cavity
+  cavity_options_count: [1, 2, 4, 8]
+  max_shot_usage_pct: 80
+  cavity_spacing_mm: 40
+  mould_wall_margin_mm: 60
+  steel_above_cavity_mm: 40
+  stack_allowance_mm: 150
+  tool_density_kg_m3: 7850
+  mould_solid_fraction_pct: 70
+  family_mould_allowed: true
+foam:
+  rule_id: MLD-FOAM-001
+  version: 1
+  description: EPP / EPO bead-foam steam-chest moulding checks - wall, fusion thickness, fill guns, tool size (placeholder).
+  dfm_process: epp_foam_moulding
+  min_bead_layers_count: 2
+  bead_diameter_mm: 3.0
+  max_thickness_mm: 60                  # thicker sections risk poor fusion and long cooling
+  max_wall_variation_ratio: 3.0
+  fill_gun_spacing_mm: 150
+  cavity_options_count: [1, 2, 4]
+  cavity_spacing_mm: 50
+  mould_wall_margin_mm: 80
+  steel_above_cavity_mm: 30
+  stack_allowance_mm: 120
+  tool_density_kg_m3: 2700
+  mould_solid_fraction_pct: 35
+  max_tool_size_mm: [1400, 1100]
+  family_mould_allowed: true
+composite:
+  rule_id: MLD-COMP-001
+  version: 1
+  description: Composite layup / infusion mould checks - draft and parting only, no gate or ejector design (placeholder).
+  dfm_process: vacuum_infusion_composite
+  mould_wall_margin_mm: 80
+  steel_above_cavity_mm: 25
+  stack_allowance_mm: 0
+  tool_density_kg_m3: 1800
+  mould_solid_fraction_pct: 40
+presses:
+  - rule_id: MLD-PRS-150
+    version: 1
+    description: Plant injection press 150 t (placeholder press list - replace with the real plant list).
+    id: press_150t
+    clamp_force_n: 1471000
+    max_shot_weight_g: 350
+    tie_bar_spacing_mm: [470, 470]
+    max_mould_height_mm: 550
+  - rule_id: MLD-PRS-450
+    version: 1
+    description: Plant injection press 450 t (placeholder press list - replace with the real plant list).
+    id: press_450t
+    clamp_force_n: 4413000
+    max_shot_weight_g: 1500
+    tie_bar_spacing_mm: [810, 810]
+    max_mould_height_mm: 850
+  - rule_id: MLD-PRS-1000
+    version: 1
+    description: Plant injection press 1000 t (placeholder press list - replace with the real plant list).
+    id: press_1000t
+    clamp_force_n: 9807000
+    max_shot_weight_g: 5000
+    tie_bar_spacing_mm: [1250, 1150]
+    max_mould_height_mm: 1200
+  - rule_id: MLD-PRS-1600
+    version: 1
+    description: Plant injection press 1600 t (placeholder press list - replace with the real plant list).
+    id: press_1600t
+    clamp_force_n: 15691000
+    max_shot_weight_g: 9000
+    tie_bar_spacing_mm: [1600, 1400]
+    max_mould_height_mm: 1500
+materials:
+  - rule_id: MLD-MAT-ABS
+    version: 1
+    description: ABS moulding shrinkage and flow-length limit (placeholder; ABS 0.7-1.6 %, docs/MASS_PRODUCTION.md 2.3).
+    material: abs
+    process_family: injection
+    shrink_pct: 0.6
+    max_flow_length_ratio: 150
+  - rule_id: MLD-MAT-PA12
+    version: 1
+    description: PA12 moulding shrinkage and flow-length limit (placeholder; PA 0.5-1.5 %, moisture dependent).
+    material: nylon_pa12
+    process_family: injection
+    shrink_pct: 1.0
+    max_flow_length_ratio: 180
+  - rule_id: MLD-MAT-CFNYL
+    version: 1
+    description: Fibre-filled nylon proxy shrinkage (isotropic placeholder; filled grades shrink less but anisotropically) and flow limit.
+    material: cf_nylon
+    process_family: injection
+    shrink_pct: 0.3
+    max_flow_length_ratio: 120
+  - rule_id: MLD-MAT-PETG
+    version: 1
+    description: PETG moulding shrinkage and flow-length limit (placeholder values).
+    material: petg
+    process_family: injection
+    shrink_pct: 0.5
+    max_flow_length_ratio: 150
+  - rule_id: MLD-MAT-EPP
+    version: 1
+    description: EPP bead-foam moulding shrinkage to compensate in the tool (placeholder, supplier data needed).
+    material: epp_30
+    process_family: foam
+    shrink_pct: 1.8
+  - rule_id: MLD-MAT-EPO
+    version: 1
+    description: EPO bead-foam moulding shrinkage to compensate in the tool (placeholder, supplier data needed).
+    material: epo_30
+    process_family: foam
+    shrink_pct: 1.2
+  - rule_id: MLD-MAT-EPS
+    version: 1
+    description: EPS bead-foam moulding shrinkage to compensate in the tool (placeholder, supplier data needed).
+    material: eps_20
+    process_family: foam
+    shrink_pct: 0.6
+  - rule_id: MLD-MAT-GFRP
+    version: 1
+    description: Glass fabric laminate cure shrinkage allowance for the layup mould (placeholder).
+    material: gfrp_fabric_prepreg
+    process_family: composite
+    shrink_pct: 0.05
+  - rule_id: MLD-MAT-CFRP
+    version: 1
+    description: Carbon UD laminate cure shrinkage allowance for the layup mould (placeholder).
+    material: cfrp_ud_prepreg
+    process_family: composite
+    shrink_pct: 0.02
+ejection:
+  - rule_id: MLD-EJ-INJ
+    version: 1
+    description: Injection ejector pins on flat core-side faces, never on the cosmetic side (placeholder sizes and spacing).
+    process_family: injection
+    pin_diameters_mm: [3, 4, 6, 8, 10]
+    pin_grid_spacing_mm: 40
+    min_pin_spacing_mm: 25
+    min_pins_count: 2
+    max_pins_count: 40
+    edge_clearance_mm: 1.0
+    max_face_tilt_deg: 3.0
+    cosmetic_side: cavity
+  - rule_id: MLD-EJ-FOAM
+    version: 1
+    description: Bead-foam ejector pins / air ejectors on flat core-side faces, larger pins for soft foam (placeholder).
+    process_family: foam
+    pin_diameters_mm: [10, 16, 20, 25]
+    pin_grid_spacing_mm: 80
+    min_pin_spacing_mm: 50
+    min_pins_count: 2
+    max_pins_count: 30
+    edge_clearance_mm: 3.0
+    max_face_tilt_deg: 5.0
+    cosmetic_side: cavity
+spi_classes:
+  - rule_id: MLD-SPI-104
+    version: 1
+    description: SPI class 104 - mild steel / aluminium, under about 100,000 cycles (bridge tools).
+    spi_class: '104'
+    max_cycles_count: 100000
+  - rule_id: MLD-SPI-103
+    version: 1
+    description: SPI class 103 - P20 steel, medium production under about 500,000 cycles.
+    spi_class: '103'
+    max_cycles_count: 500000
+  - rule_id: MLD-SPI-102
+    version: 1
+    description: SPI class 102 - medium to high production, up to about 1,000,000 cycles.
+    spi_class: '102'
+    max_cycles_count: 1000000
+  - rule_id: MLD-SPI-101
+    version: 1
+    description: SPI class 101 - hardened steel, high production above 1,000,000 cycles.
+    spi_class: '101'
+    max_cycles_count: 1000000000

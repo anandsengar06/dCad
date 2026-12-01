@@ -1,0 +1,68 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA, NOT A TOOL DESIGN.
+# EPP moulded design method ('epp_moulded', docs/TECHNIQUES.md): two steam-chest moulded EPP shells per surface with an embedded
+# carbon spar tube, push-fit pockets for components, plastic covers and fittings, and foam control surfaces. Every value is an
+# example from public rules of thumb (docs/MASS_PRODUCTION.md 2.4, 'Reference products'); replace them with your moulder's and
+# material supplier's data, then set meta.status to RELEASED. Generated designs are RULE CHECKED: not a structural analysis,
+# not a mould / tool design approval and not an airworthiness certification.
+meta:
+  schema_version: 1
+  file: epp
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: EPP moulded shells, spar channel, push-fit pockets, fittings and control surfaces (placeholder example values).
+  owner: engineering@example.com
+
+shell:
+  rule_id: EPP-SHL-001
+  version: 1
+  description: Moulded EPP shell halves - material, parting plane, minimum wall, maximum section, moulded skin (placeholder).
+  material: epp_30
+  lifting_surface_parting: mid_thickness    # mid_thickness: half-way between upper and lower surface (through the spar axis); chord_plane: LE-TE line
+  fuselage_parting: vertical_centre         # vertical_centre: split on the XZ plane through the section centre (left / right shells)
+  min_wall_mm: 6.0                          # foam left between a pocket / channel / fitting and the outer surface
+  max_section_thickness_mm: 60              # thicker sections fuse and cool poorly (compare MLD-FOAM-001 max_thickness_mm)
+  fuselage_wall_mm: 10                      # wall of a moulded fuselage shell (the inside is hollow)
+  moulded_skin_thickness_mm: 0.5            # denser surface layer formed against the tool
+  moulded_skin_density_kg_m3: 60            # density of that skin layer (core density comes from materials.yaml)
+spar:
+  rule_id: EPP-SPR-001
+  version: 1
+  description: Carbon spar tube held in a moulded channel shared by the two shells (placeholder clearances).
+  spar_rule_id: STR-SPR-001                 # tube diameter, wall, material and chord position come from this structure rule
+  channel_radial_clearance_mm: 0.15         # channel radius = tube radius + this
+  channel_min_wall_mm: 3.0                  # foam above / below the tube; locally thinner than shell.min_wall_mm, reported by the moulding check
+  tip_closure_mm: 4.0                       # the channel stops this far inside the tip so the tube cannot slide out
+  axial_clearance_mm: 1.0                   # tube end to channel end
+  retention: bond                           # bond | snap: how the two shells hold the tube
+manufacturing_bom:
+  rule_id: EPP-BOM-001
+  version: 1
+  description: Process family and DFM process per generated part kind for the BOM and the cost estimate (placeholder mapping).
+  shell_dfm_process: epp_foam_moulding
+  fitting_dfm_process: injection_moulding
+  tube_dfm_process: purchased_tube
+pockets:
+  rule_id: EPP-PKT-001
+  version: 1
+  description: Push-fit pockets for components in the foam, cable channels and plastic cover plates (placeholder).
+  fit_allowance_mm: 0.2                     # per side added to the component body; negative = push-fit interference (crush)
+  keep_out_clearance_mm: 1.0                # per side around the component keep-out zones (connectors, cooling)
+  cable_channel_extra_mm: 1.0               # cable channel diameter = cable diameter + this
+  cover_thickness_mm: 1.5                   # thinnest point of the plastic cover plate
+  cover_material: petg                      # printed for pilot builds; the BOM maps it to injection moulding for volume
+  cover_clearance_mm: 0.1                   # cover to pocket opening, per side
+  cover_retention: tape                     # tape | push_fit: no snap geometry is generated for foam covers
+fittings:
+  rule_id: EPP-FIT-001
+  version: 1
+  description: Plastic root fitting (tube socket) moulded into the shells at the root (placeholder).
+  material: petg
+  wall_mm: 1.5
+  length_mm: 30
+control_surfaces:
+  rule_id: EPP-CS-001
+  version: 1
+  description: Foam control surfaces cut from the shells at the hinge line with a tape hinge (placeholder).
+  hinge_type: tape                          # tape | living (living hinges are not generated yet; the generator refuses them)
+  hinge_gap_mm: 1.0                         # gap between the wing shells and the control surface
+  tape_width_mm: 19                         # hinge tape width (consumable, listed in the BOM notes)

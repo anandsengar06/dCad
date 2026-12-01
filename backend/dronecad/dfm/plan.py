@@ -31,6 +31,7 @@ class PartIn:
     bbox_mm: Optional[list] = None
     kind: str = ""
     notes: list = field(default_factory=list)
+    cnc: Optional[dict] = None                # DFM process id -> CNC estimate (dronecad.cnc; stock, removal, setups) replacing the generic model
 
 
 def _f(check, status, message, rule, part_no, fix="", loc=None, process=None) -> dict:
@@ -92,6 +93,15 @@ def feasibility(p: PartIn, proc) -> tuple[str, list[dict], dict]:
                 out.append(_f("dfm.tube", "FAIL", f"Length {tube['length_mm']:g} mm exceeds the stock length {proc.max_stock_length_mm:g} mm.",
                               proc, p.part_no, "Split the tube with a joiner, or source longer stock.", None, proc.id))
             facts["tube"] = {"od_mm": tube["od_mm"], "id_mm": tube["id_mm"], "length_mm": tube["length_mm"], "kind": tube["kind"]}
+    elif proc.shape_requirement == "rotational":
+        rot = g.get("rotational") or {}
+        if not rot.get("is_rotational"):
+            out.append(_f("dfm.shape", "FAIL", f"Not a turned part: only {rot.get('rotational_area_pct') or 0:g}% of the surface is rotationally "
+                          "symmetric about one axis (or the cross-section is not round), so it cannot be turned on a lathe.", proc, p.part_no,
+                          "Mill it, or make it a body of revolution (pin, bushing, sleeve) with cross features as secondary operations.", None, proc.id))
+        else:
+            facts["rotational"] = {"axis": rot["axis"], "max_diameter_mm": rot["max_diameter_mm"], "length_mm": rot["length_mm"]}
+        thick_min, thick_max = wall["p10_mm"], wall["p90_mm"]
     elif proc.shape_requirement == "uniform_thickness":
         if not g["uniform_thickness"]:
             out.append(_f("dfm.shape", "FAIL", f"Wall is not uniform (10th-90th percentile {wall['p10_mm']}-{wall['p90_mm']} mm); sheet "
@@ -209,8 +219,13 @@ def cost(p: PartIn, proc, facts: dict, vol: Volume, dfm, rs, material: str) -> d
     cycle_s = proc.cycle_fixed_s + proc.cycle_per_cm3_s * v_cm3 + proc.cycle_per_dm2_s * area + proc.cycle_per_wall_mm2_s * wall * wall
     machine_eur = cycle_s / 3600 * proc.machine_rate_eur_per_h / proc.cavities_count
     labour_s = proc.labour_per_part_s + proc.labour_per_dm2_s * area
+    extra_eur = 0.0
+    cnc = (p.cnc or {}).get(proc.id)
+    if cnc:                     # CNC module estimate (stock, removal volume, setups, finish) replaces the generic cycle / material model
+        material_eur, cycle_s, machine_eur = cnc["material_eur"], cnc["cycle_s"], cnc["machine_eur"]
+        labour_s, extra_eur = cnc["labour_s"], cnc["finish_eur"] + cnc["setup_eur"]
     labour_eur = labour_s / 3600 * plant.labour_rate_eur_per_h
-    variable = (material_eur + machine_eur + labour_eur) * (1 + proc.scrap_pct / 100)
+    variable = (material_eur + machine_eur + labour_eur + extra_eur) * (1 + proc.scrap_pct / 100)
     parts_month = vol.per_month * p.qty
     months = plant.tooling_amortisation_months_count
     shots_month = parts_month / proc.cavities_count
@@ -237,7 +252,10 @@ def cost(p: PartIn, proc, facts: dict, vol: Volume, dfm, rs, material: str) -> d
             "tooling_lead_time_weeks": proc.tooling_lead_time_weeks,
             "unit_eur": [_r(low, 3), _r(high, 3)], "unit_mid_eur": _r((low + high) / 2, 4),
             "variable_mid_eur": variable * (proc.unit_cost_low_factor + proc.unit_cost_high_factor) / 2,
-            "tooling_mid_eur": (t_min + t_max) / 2, "below_economic_batch": vol.per_year * p.qty < proc.min_economic_batch_count}
+            "tooling_mid_eur": (t_min + t_max) / 2, "below_economic_batch": vol.per_year * p.qty < proc.min_economic_batch_count,
+            "machine_hours_per_month": _r(cycle_s * shots_month / 3600, 1),
+            "estimate_source": "cnc" if cnc else "dfm", "cnc_rule_ids": list(cnc["rule_ids"]) if cnc else [],
+            "finish_setup_eur": _r(extra_eur, 4)}
 
 
 def break_even(a_id: str, a: dict, b_id: str, b: dict, qty: int, months: int) -> Optional[dict]:
@@ -440,8 +458,10 @@ def _totals(rows: list[dict]) -> dict:
         t_lo += c["tooling_eur"][0]
         t_hi += c["tooling_eur"][1]
         tools += c["tool_sets"]
-        b = by_proc.setdefault(o["process"], {"process": o["process"], "parts": 0, "tool_sets": 0, "machines_needed": 0, "tooling_eur": [0.0, 0.0]})
+        b = by_proc.setdefault(o["process"], {"process": o["process"], "parts": 0, "tool_sets": 0, "machines_needed": 0, "tooling_eur": [0.0, 0.0],
+                                              "machine_hours_per_month": 0.0})
         b["parts"] += 1
+        b["machine_hours_per_month"] = _r(b["machine_hours_per_month"] + (c.get("machine_hours_per_month") or 0.0), 1)
         b["tool_sets"] += c["tool_sets"]
         b["machines_needed"] += c["machines_needed"]
         b["tooling_eur"] = [b["tooling_eur"][0] + c["tooling_eur"][0], b["tooling_eur"][1] + c["tooling_eur"][1]]

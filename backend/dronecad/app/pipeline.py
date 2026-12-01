@@ -236,6 +236,12 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 from dronecad.export.package import write_foam_package
                 from dronecad.generate.foam_design import build_foam_design
                 res = build_foam_design(solid, mesh, rs, src.part_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+            elif d.method == "epp_moulded":                         # EPP moulded shells + spar channel + push-fit pockets (docs/TECHNIQUES.md)
+                from dronecad.export.epp_package import write_epp_package
+                from dronecad.generate.epp_design import build_epp_design
+                res = build_epp_design(solid, mesh, rs, src.part_no, src.part_class, components=o.get("components") or None,
+                                       control_surfaces=o.get("control_surfaces") or None,
+                                       options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))})
             elif o.get("fuselage_upload_id"):
                 from dronecad.generate.joint_wf import build_wing_fuselage_design
                 fu = s.get(Upload, o["fuselage_upload_id"])
@@ -271,6 +277,8 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 write_composite_package(out / "package", res, rs, meta)
             elif d.method == "foam_plastic":
                 write_foam_package(out / "package", res, rs, meta)
+            elif d.method == "epp_moulded":
+                write_epp_package(out / "package", res, rs, meta)
             else:
                 from dronecad.generate.print_wing import pick_rules
                 Rr = pick_rules(rs, opts, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))

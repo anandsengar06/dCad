@@ -107,7 +107,7 @@ properties:
         version: {$ref: 'common.schema.json#/$defs/rule_version'}
         description: {$ref: 'common.schema.json#/$defs/description'}
         id: {$ref: 'common.schema.json#/$defs/ident'}
-        family: {enum: [additive, moulding, foam_moulding, composite, cutting, purchased, forming]}
+        family: {enum: [additive, moulding, foam_moulding, composite, cutting, purchased, forming, machining]}
         intended_use: {enum: [prototype_bridge, production, low_volume, purchased]}
         machine: {type: string, minLength: 1, maxLength: 200}
         materials:
@@ -115,7 +115,7 @@ properties:
           type: array
           minItems: 1
           items: {$ref: 'common.schema.json#/$defs/ident'}
-        shape_requirement: {enum: [any, flat_plate, tube, uniform_thickness]}
+        shape_requirement: {enum: [any, flat_plate, tube, uniform_thickness, rotational]}
         min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
         max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
         min_draft_deg: {type: number, minimum: 0, maximum: 30}

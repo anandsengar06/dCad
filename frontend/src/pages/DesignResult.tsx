@@ -6,9 +6,15 @@ import ReleasePanel from "../components/ReleasePanel";
 import { STATE_CHIP } from "../auth";
 import BalanceTab from "../components/BalanceTab";
 import ProductionTab from "../components/ProductionTab";
+import AssemblyTab from "../components/AssemblyTab";
+import MouldingTab from "../components/MouldingTab";
+import QualityTab from "../components/QualityTab";
+import CncTab from "../components/CncTab";
+import EppTab from "../components/EppTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
-const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam" };
+const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
+  foam_shell: "EPP moulded", control_surface: "EPP moulded", root_fitting: "Plastic", hatch_cover: "Plastic" };
 const g = (v: number | null | undefined) => (v == null ? "-" : v >= 1000 ? `${(v / 1000).toFixed(2)} kg` : `${v.toFixed(1)} g`);
 
 function Kpi({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
@@ -177,6 +183,7 @@ export default function DesignResult() {
   const sum = d.summary;
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
+  const eppM = d.method === "epp_moulded";
   return (
     <>
       <p><Link to={`/projects/${d.project_id}`}>&larr; Project</Link></p>
@@ -209,28 +216,36 @@ export default function DesignResult() {
       {d.status === "READY" && sum && d.parts && d.findings && (
         <>
           <div className="kpis">
-            {composite ? <>
+            {eppM ? <>
+              <Kpi label="Parts" value={sum.parts_count ?? d.parts.length} sub={`${(sum as any).shells?.length ?? 2} EPP shells, spar tube, fittings`} />
+              <Kpi label="Moulded parts" value={Object.keys((sum as any).moulding ?? {}).length} sub="run through the moulding checks" />
+            </> : composite ? <>
               <Kpi label="Parts" value={sum.parts_count ?? d.parts.length} sub={foamM ? `${sum.foam_pieces} foam pieces, ${sum.ribs} ribs, 2 skins` : `${sum.ribs} rib pieces, 2 skins, spar`} />
               <Kpi label="Plies" value={sum.total_plies ?? 0} sub="whole layup, all laminates" />
             </> : <>
               <Kpi label="Segments" value={sum.segments} sub={`${(sum.printer_id ?? "").replace("bambu_", "").toUpperCase()}, ${sum.material_id.toUpperCase()}`} />
               <Kpi label="Plates" value={sum.plates} sub="3MF files for Bambu Studio" />
             </>}
-            <Kpi label="Panel mass" value={g(sum.panel_mass_kg * 1000)} sub={`${g(sum.printed_mass_kg * 1000)} ${composite ? "laminate" : "printed"} + ${g(sum.purchased_mass_kg * 1000)} bought`} />
+            <Kpi label="Panel mass" value={g(sum.panel_mass_kg * 1000)} sub={`${g(sum.printed_mass_kg * 1000)} ${eppM ? "moulded / plastic" : composite ? "laminate" : "printed"} + ${g(sum.purchased_mass_kg * 1000)} bought`} />
             <Kpi label="Checks" value={`${sum.findings.PASS} / ${sum.findings.WARN} / ${sum.findings.FAIL}`} sub="pass / review / fail" />
           </div>
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Assembly"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
           {tab === "components" && <ComponentsTab d={d} />}
+          {tab === "epp" && eppM && <EppTab d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}
           {tab === "production" && <ProductionTab t="design" id={d.id} />}
+          {tab === "assembly" && <AssemblyTab t="design" id={d.id} />}
+          {tab === "moulding" && <MouldingTab t="design" id={d.id} />}
+          {tab === "quality" && <QualityTab t="design" id={d.id} />}
+          {tab === "cnc" && <CncTab t="design" id={d.id} />}
           {tab === "cut" && foamM && (
             <div style={{ display: "grid", gap: 14 }}>
               <div className="card" style={{ padding: 4 }}>

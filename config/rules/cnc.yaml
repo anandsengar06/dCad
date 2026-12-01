@@ -1,0 +1,548 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING, MACHINING OR COMMERCIAL DATA.
+# CNC machining rules (docs/CNC.md): machine classes, stock materials and standard stock sizes, tool library, threads / tap drills,
+# cutting-data placeholders per material class (for cycle-time ESTIMATES only), setup / tool-change times, minimum walls and
+# features, plate-cutting / nesting rules (kerf, spacing, tabs, edge distance), achievable tolerances per machine class, finishing
+# options, cost parameters, metal-to-plastic / foam joint methods with torque and cure placeholders, machined-part preparation steps
+# and machined-part inspection characteristics. Used by GET /api/{uploads|designs}/{id}/cnc, the production plan (cnc_* processes),
+# the work instructions and the quality plan. Every value is an example from public rules of thumb; replace them with your
+# machine shop's, tool supplier's and CAM programmer's data, then set meta.status to RELEASED.
+# The results are rule checks and ESTIMATES: NOT a CAM program, NOT a toolpath verification, NOT a process or machine approval
+# (the machinist / CAM programmer remains responsible), NOT a structural analysis and NOT an airworthiness certification.
+meta:
+  schema_version: 1
+  file: cnc
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: CNC machining rules - machines, stock, tools, threads, cutting data, plate nesting, tolerances, finishes, cost (placeholder).
+  owner: engineering@example.com
+
+classification:
+  rule_id: CNC-CLS-001
+  version: 1
+  description: How a part is classified as plate / prismatic / turned / not 3-axis machinable from its mesh (placeholder thresholds).
+  axis_tolerance_deg: 2.0                 # a face normal within this of an axis counts as along that axis
+  plate_min_profile_to_thickness_ratio: 3.0
+  plate_max_off_axis_area_pct: 1.0        # faces neither along nor across the thickness axis (bevels, curves across the thickness)
+  turned_min_rotational_area_pct: 92      # area whose normal lies in the plane through the axis (surface of revolution)
+  turned_max_cross_section_ratio: 1.05    # the two cross-section extents must be equal within this (round)
+  prismatic_max_free_form_area_pct: 10    # area not along a principal axis, not on a hole wall and not rotational about a hole axis
+  sharp_corner_min_turn_deg: 40           # a concave edge turning more than this = a sharp inside corner (uploads mesh fillets in <= 30 deg steps)
+  hole_min_arc_coverage_deg: 300          # a concave cylinder patch covering at least this angle is a hole (bore)
+  hole_circle_fit_tolerance_ratio: 0.03   # rms circle-fit residual / radius below this = round
+  max_analysis_triangles_count: 150000    # larger meshes are refused with CNC_MESH_TOO_LARGE (bounded run time)
+
+setups:
+  rule_id: CNC-SET-001
+  version: 1
+  description: Setups from the access directions of machined features (placeholder); 3-axis machines reach one direction per setup.
+  recess_tolerance_mm: 0.05               # a face this far below the part's extreme level along its normal is a machined floor
+  max_setups_3axis_count: 4               # more setups than this -> WARN: consider a 4th axis / 5-axis or a redesign
+  facing_flip: true                       # a part cut from oversize stock needs its back face faced: one extra flip setup
+
+allowances:
+  rule_id: CNC-ALW-001
+  version: 1
+  description: Machining allowance added to the part before choosing standard stock (placeholder).
+  block_allowance_mm: 1.5                 # per side, block / plate stock for milled parts
+  plate_thickness_allowance_mm: 0.0       # router plates are cut from sheet of the part thickness (no facing)
+  bar_diameter_allowance_mm: 1.0          # on the diameter, turned parts
+  bar_length_allowance_mm: 3.0            # facing + part-off width per part, turned parts
+  saw_kerf_mm: 2.0                        # cutting blanks from bar / plate
+
+machines:
+  - rule_id: CNC-MCH-MILL3
+    version: 1
+    description: 3-axis vertical machining centre for prismatic fittings, connectors and joint blocks (placeholder envelope and rate).
+    id: mill_3axis
+    kind: mill_3axis
+    label: 3-axis vertical machining centre
+    envelope_mm: [800, 500, 500]
+    machine_rate_eur_per_h: 70
+    setup_s: 1800                         # per batch and setup (fixture, zero, first-off check)
+    load_unload_s: 45                     # per part and setup
+    tool_change_s: 6
+    rapid_overhead_pct: 15                # rapids, approach, retract on top of the cutting time
+    achievable_tolerance_mm: 0.02
+    position_tolerance_mm: 0.05
+    flatness_tolerance_mm: 0.02
+    bore_tolerance_mm: 0.012              # reamed / bored H7-like bore band (placeholder)
+    dfm_process: cnc_milling_3axis
+  - rule_id: CNC-MCH-ROUTER
+    version: 1
+    description: 2.5D CNC router / plate cutter for ribs and plates (plywood, GFRP / CFRP, plastic and thin aluminium sheet) (placeholder).
+    id: router_2_5d
+    kind: router_2_5d
+    label: 2.5D CNC router (vacuum bed)
+    envelope_mm: [2500, 1250, 60]
+    machine_rate_eur_per_h: 55
+    setup_s: 600
+    load_unload_s: 120                    # per sheet
+    tool_change_s: 10
+    rapid_overhead_pct: 10
+    achievable_tolerance_mm: 0.1
+    position_tolerance_mm: 0.1
+    flatness_tolerance_mm: 0.3
+    bore_tolerance_mm: 0.05
+    dfm_process: cnc_router_plate
+  - rule_id: CNC-MCH-LASER
+    version: 1
+    description: CO2 / fibre laser cutter for thin plywood and plastic plates (placeholder bed and rate).
+    id: laser
+    kind: laser
+    label: Laser cutter
+    envelope_mm: [1300, 900, 10]
+    machine_rate_eur_per_h: 45
+    setup_s: 300
+    load_unload_s: 90
+    tool_change_s: 0
+    rapid_overhead_pct: 10
+    achievable_tolerance_mm: 0.15
+    position_tolerance_mm: 0.15
+    flatness_tolerance_mm: 0.3
+    bore_tolerance_mm: 0.1
+    dfm_process: cnc_laser_plate_cut
+  - rule_id: CNC-MCH-LATHE
+    version: 1
+    description: CNC lathe with bar feeder for pins, bushings, sleeves and spar sockets (placeholder capacity and rate).
+    id: lathe
+    kind: lathe
+    label: CNC lathe with bar feeder
+    envelope_mm: [300, 65, 65]
+    machine_rate_eur_per_h: 60
+    setup_s: 1500
+    load_unload_s: 10                     # bar-fed: part-off and pick
+    tool_change_s: 2
+    rapid_overhead_pct: 10
+    achievable_tolerance_mm: 0.02
+    position_tolerance_mm: 0.03
+    flatness_tolerance_mm: 0.02
+    bore_tolerance_mm: 0.01
+    max_turning_diameter_mm: 65
+    max_turning_length_mm: 300
+    dfm_process: cnc_turning
+
+stock_materials:
+  - rule_id: CNC-STK-AL6061
+    version: 1
+    description: Aluminium 6061-T6 plate and bar, the default for fittings and joint blocks (placeholder sizes and price).
+    id: al_6061_t6
+    material: al_6061_t6
+    label: Aluminium 6061-T6
+    material_class: aluminium
+    density_kg_m3: 2700
+    machinability_class: A
+    price_eur_per_kg: 6
+    plate_thicknesses_mm: [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80]
+    bar_diameters_mm: [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 50, 60]
+    sheet_size_mm: [2500, 1250]
+    min_wall_mm: 0.8
+    min_feature_mm: 0.5
+    finishes: [deburr, bead_blast, anodise_clear, anodise_hard]
+  - rule_id: CNC-STK-AL7075
+    version: 1
+    description: Aluminium 7075-T6 for highly loaded joiners and spar sockets (placeholder sizes and price).
+    id: al_7075_t6
+    label: Aluminium 7075-T6
+    material_class: aluminium
+    density_kg_m3: 2810
+    machinability_class: A
+    price_eur_per_kg: 12
+    plate_thicknesses_mm: [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50]
+    bar_diameters_mm: [6, 8, 10, 12, 16, 20, 25, 30, 40, 50]
+    sheet_size_mm: [2500, 1250]
+    min_wall_mm: 0.8
+    min_feature_mm: 0.5
+    finishes: [deburr, bead_blast, anodise_clear, anodise_hard]
+  - rule_id: CNC-STK-SS304
+    version: 1
+    description: Stainless steel 304 (A2) for pins, hinge brackets and wear parts (placeholder sizes and price).
+    id: ss_304
+    material: stainless_a2
+    label: Stainless steel 304 (A2)
+    material_class: stainless
+    density_kg_m3: 7900
+    machinability_class: C
+    price_eur_per_kg: 8
+    plate_thicknesses_mm: [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25]
+    bar_diameters_mm: [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30]
+    sheet_size_mm: [2000, 1000]
+    min_wall_mm: 0.5
+    min_feature_mm: 0.4
+    finishes: [deburr, bead_blast, passivate]
+  - rule_id: CNC-STK-SS316
+    version: 1
+    description: Stainless steel 316 (A4) where corrosion resistance matters (placeholder sizes and price).
+    id: ss_316
+    label: Stainless steel 316 (A4)
+    material_class: stainless
+    density_kg_m3: 8000
+    machinability_class: C
+    price_eur_per_kg: 11
+    plate_thicknesses_mm: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20]
+    bar_diameters_mm: [4, 5, 6, 8, 10, 12, 16, 20, 25]
+    sheet_size_mm: [2000, 1000]
+    min_wall_mm: 0.5
+    min_feature_mm: 0.4
+    finishes: [deburr, bead_blast, passivate]
+  - rule_id: CNC-STK-TI64
+    version: 1
+    description: Titanium grade 5 (Ti-6Al-4V) for the lightest highly loaded fittings, if the customer chooses it (placeholder).
+    id: ti_6al4v
+    label: Titanium Ti-6Al-4V (grade 5)
+    material_class: titanium
+    density_kg_m3: 4430
+    machinability_class: D
+    price_eur_per_kg: 60
+    plate_thicknesses_mm: [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25]
+    bar_diameters_mm: [4, 6, 8, 10, 12, 16, 20, 25, 30]
+    sheet_size_mm: [2000, 1000]
+    min_wall_mm: 0.6
+    min_feature_mm: 0.5
+    finishes: [deburr, bead_blast]
+  - rule_id: CNC-STK-PLY
+    version: 1
+    description: Aircraft birch plywood sheet for router / laser cut ribs and formers (placeholder sizes and price).
+    id: birch_ply
+    material: birch_ply
+    label: Birch plywood (aircraft grade)
+    material_class: wood
+    density_kg_m3: 680
+    machinability_class: A
+    price_eur_per_kg: 8
+    plate_thicknesses_mm: [0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12]
+    bar_diameters_mm: []
+    sheet_size_mm: [1250, 1250]
+    min_wall_mm: 2.0
+    min_feature_mm: 1.5
+    finishes: [deburr, edge_seal]
+  - rule_id: CNC-STK-GFRP
+    version: 1
+    description: GFRP (G10 / FR4) plate for ribs, doublers and electronics plates (placeholder sizes and price).
+    id: gfrp_plate
+    material: gfrp_fabric_prepreg
+    label: GFRP plate (G10 / FR4)
+    material_class: composite
+    density_kg_m3: 1850
+    machinability_class: B
+    price_eur_per_kg: 15
+    plate_thicknesses_mm: [0.5, 0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10]
+    bar_diameters_mm: []
+    sheet_size_mm: [1220, 1020]
+    min_wall_mm: 1.5
+    min_feature_mm: 1.0
+    finishes: [deburr, edge_seal]
+  - rule_id: CNC-STK-CFRP
+    version: 1
+    description: CFRP plate (quasi-isotropic) for stiff ribs and motor mounts (placeholder sizes and price).
+    id: cfrp_plate
+    material: cfrp_ud_prepreg
+    label: CFRP plate
+    material_class: composite
+    density_kg_m3: 1550
+    machinability_class: B
+    price_eur_per_kg: 60
+    plate_thicknesses_mm: [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6]
+    bar_diameters_mm: []
+    sheet_size_mm: [1000, 500]
+    min_wall_mm: 1.5
+    min_feature_mm: 1.0
+    finishes: [deburr, edge_seal]
+  - rule_id: CNC-STK-POM
+    version: 1
+    description: POM (acetal) sheet and rod for bushings, hinge blocks and low-friction parts (placeholder sizes and price).
+    id: pom
+    label: POM (acetal)
+    material_class: plastic
+    density_kg_m3: 1410
+    machinability_class: A
+    price_eur_per_kg: 9
+    plate_thicknesses_mm: [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50]
+    bar_diameters_mm: [6, 8, 10, 12, 16, 20, 25, 30, 40, 50, 60]
+    sheet_size_mm: [2000, 1000]
+    min_wall_mm: 1.0
+    min_feature_mm: 0.8
+    finishes: [deburr]
+  - rule_id: CNC-STK-PA6
+    version: 1
+    description: Nylon PA6 sheet and rod for bushings and spacers (placeholder sizes and price).
+    id: pa6
+    material: nylon_pa12
+    label: Nylon PA6 (cast)
+    material_class: plastic
+    density_kg_m3: 1150
+    machinability_class: A
+    price_eur_per_kg: 8
+    plate_thicknesses_mm: [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50]
+    bar_diameters_mm: [6, 8, 10, 12, 16, 20, 25, 30, 40, 50, 60]
+    sheet_size_mm: [2000, 1000]
+    min_wall_mm: 1.0
+    min_feature_mm: 0.8
+    finishes: [deburr]
+  - rule_id: CNC-STK-PEEK
+    version: 1
+    description: PEEK sheet and rod for hot or highly loaded plastic bushings (placeholder sizes and price).
+    id: peek
+    label: PEEK
+    material_class: plastic
+    density_kg_m3: 1300
+    machinability_class: B
+    price_eur_per_kg: 120
+    plate_thicknesses_mm: [3, 4, 5, 6, 8, 10, 12, 15, 20, 25]
+    bar_diameters_mm: [6, 8, 10, 12, 16, 20, 25, 30]
+    sheet_size_mm: [1000, 600]
+    min_wall_mm: 1.0
+    min_feature_mm: 0.8
+    finishes: [deburr]
+
+tooling:
+  rule_id: CNC-TOOL-001
+  version: 1
+  description: Tool library - end mills, drills, depth ratios and the internal-corner radius they leave (placeholder library).
+  end_mill_diameters_mm: [1, 2, 3, 4, 6, 8, 10, 12, 16]
+  preferred_corner_tool_diameter_mm: 6    # inside corners below this tool's radius need a small, slow tool (cycle time WARN)
+  max_pocket_depth_to_diameter_ratio: 4   # pocket depth / smallest pocket width (the tool that fits)
+  drill_diameters_mm: [1.0, 1.5, 1.6, 2.0, 2.05, 2.5, 3.0, 3.2, 3.3, 3.4, 4.0, 4.2, 4.5, 5.0, 5.5, 6.0, 6.6, 6.8, 8.0, 8.4, 9.0, 10.0, 10.2, 10.5, 12.0, 13.0]
+  drill_match_tolerance_mm: 0.05          # a hole within this of a drill diameter is drilled with it
+  max_hole_depth_to_diameter_ratio: 6     # standard twist drill; deeper -> peck / gun drill WARN
+  max_drilled_hole_diameter_mm: 13        # larger round holes are interpolated with an end mill (helical)
+  roughing_tool_diameter_mm: 10
+  chamfer_tool: true                      # one chamfer / deburr tool per setup
+
+threads:
+  - {rule_id: CNC-THR-M2, version: 1, description: "Metric coarse M2 thread - tap drill, clearance hole, gauge (placeholder).", thread: M2, nominal_diameter_mm: 2, pitch_mm: 0.4, tap_drill_mm: 1.6, clearance_hole_mm: 2.4, min_engagement_ratio: 1.5, gauge: "M2-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M25, version: 1, description: "Metric coarse M2.5 thread - tap drill, clearance hole, gauge (placeholder).", thread: M2.5, nominal_diameter_mm: 2.5, pitch_mm: 0.45, tap_drill_mm: 2.05, clearance_hole_mm: 2.9, min_engagement_ratio: 1.5, gauge: "M2.5-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M3, version: 1, description: "Metric coarse M3 thread - tap drill, clearance hole, gauge (placeholder).", thread: M3, nominal_diameter_mm: 3, pitch_mm: 0.5, tap_drill_mm: 2.5, clearance_hole_mm: 3.4, min_engagement_ratio: 1.5, gauge: "M3-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M4, version: 1, description: "Metric coarse M4 thread - tap drill, clearance hole, gauge (placeholder).", thread: M4, nominal_diameter_mm: 4, pitch_mm: 0.7, tap_drill_mm: 3.3, clearance_hole_mm: 4.5, min_engagement_ratio: 1.5, gauge: "M4-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M5, version: 1, description: "Metric coarse M5 thread - tap drill, clearance hole, gauge (placeholder).", thread: M5, nominal_diameter_mm: 5, pitch_mm: 0.8, tap_drill_mm: 4.2, clearance_hole_mm: 5.5, min_engagement_ratio: 1.5, gauge: "M5-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M6, version: 1, description: "Metric coarse M6 thread - tap drill, clearance hole, gauge (placeholder).", thread: M6, nominal_diameter_mm: 6, pitch_mm: 1.0, tap_drill_mm: 5.0, clearance_hole_mm: 6.6, min_engagement_ratio: 1.5, gauge: "M6-6H go / no-go thread plug gauge"}
+  - {rule_id: CNC-THR-M8, version: 1, description: "Metric coarse M8 thread - tap drill, clearance hole, gauge (placeholder).", thread: M8, nominal_diameter_mm: 8, pitch_mm: 1.25, tap_drill_mm: 6.8, clearance_hole_mm: 9.0, min_engagement_ratio: 1.5, gauge: "M8-6H go / no-go thread plug gauge"}
+
+cutting:
+  - rule_id: CNC-CUT-AL
+    version: 1
+    description: Cutting-data placeholders for aluminium (cycle-time estimate only; the CAM programmer sets real feeds and speeds).
+    material_class: aluminium
+    cutting_speed_m_per_min: 300
+    max_depth_of_cut_mm: 4
+    roughing_removal_rate_mm3_per_s: 800
+    finishing_area_rate_mm2_per_s: 120
+    drilling_feed_mm_per_min: 300
+    contour_feed_mm_per_min: 900
+    contour_depth_per_pass_mm: 3
+    turning_removal_rate_mm3_per_s: 900
+  - rule_id: CNC-CUT-SS
+    version: 1
+    description: Cutting-data placeholders for stainless steel (cycle-time estimate only).
+    material_class: stainless
+    cutting_speed_m_per_min: 90
+    max_depth_of_cut_mm: 1.5
+    roughing_removal_rate_mm3_per_s: 120
+    finishing_area_rate_mm2_per_s: 30
+    drilling_feed_mm_per_min: 80
+    contour_feed_mm_per_min: 200
+    contour_depth_per_pass_mm: 1
+    turning_removal_rate_mm3_per_s: 250
+  - rule_id: CNC-CUT-TI
+    version: 1
+    description: Cutting-data placeholders for titanium (cycle-time estimate only).
+    material_class: titanium
+    cutting_speed_m_per_min: 50
+    max_depth_of_cut_mm: 1.0
+    roughing_removal_rate_mm3_per_s: 70
+    finishing_area_rate_mm2_per_s: 20
+    drilling_feed_mm_per_min: 50
+    contour_feed_mm_per_min: 120
+    contour_depth_per_pass_mm: 0.8
+    turning_removal_rate_mm3_per_s: 120
+  - rule_id: CNC-CUT-WOOD
+    version: 1
+    description: Cutting-data placeholders for plywood on a router (cycle-time estimate only).
+    material_class: wood
+    cutting_speed_m_per_min: 600
+    max_depth_of_cut_mm: 6
+    roughing_removal_rate_mm3_per_s: 2000
+    finishing_area_rate_mm2_per_s: 300
+    drilling_feed_mm_per_min: 1500
+    contour_feed_mm_per_min: 3000
+    contour_depth_per_pass_mm: 6
+    turning_removal_rate_mm3_per_s: 2000
+  - rule_id: CNC-CUT-COMP
+    version: 1
+    description: Cutting-data placeholders for GFRP / CFRP plate (diamond-coated tools, dust extraction) (cycle-time estimate only).
+    material_class: composite
+    cutting_speed_m_per_min: 200
+    max_depth_of_cut_mm: 2
+    roughing_removal_rate_mm3_per_s: 150
+    finishing_area_rate_mm2_per_s: 60
+    drilling_feed_mm_per_min: 150
+    contour_feed_mm_per_min: 800
+    contour_depth_per_pass_mm: 2
+    turning_removal_rate_mm3_per_s: 150
+  - rule_id: CNC-CUT-PLAST
+    version: 1
+    description: Cutting-data placeholders for POM / PA / PEEK (cycle-time estimate only).
+    material_class: plastic
+    cutting_speed_m_per_min: 250
+    max_depth_of_cut_mm: 3
+    roughing_removal_rate_mm3_per_s: 600
+    finishing_area_rate_mm2_per_s: 100
+    drilling_feed_mm_per_min: 300
+    contour_feed_mm_per_min: 1500
+    contour_depth_per_pass_mm: 3
+    turning_removal_rate_mm3_per_s: 800
+
+plate_cutting:
+  rule_id: CNC-PLT-001
+  version: 1
+  description: Plate cutting and nesting rules - kerf, spacing, sheet margin, edge distance, corner radius, tabs, engraving (placeholder).
+  router_tool_diameter_mm: 3.175          # 1/8 in compression cutter; the kerf and the smallest inside corner radius on the router
+  laser_kerf_mm: 0.2
+  part_spacing_mm: 6                      # gap between nested parts (>= tool diameter + margin)
+  sheet_margin_mm: 10                     # clamp / vacuum edge kept free
+  min_hole_edge_distance_ratio: 1.5       # hole edge to outside edge >= ratio x plate thickness
+  min_web_ratio: 1.0                      # material between two cut-outs >= ratio x plate thickness (and >= the material min wall)
+  tabs: true                              # leave bridges so small parts do not move on the vacuum bed
+  tab_width_mm: 4
+  tab_thickness_mm: 1.0
+  tab_spacing_mm: 150
+  min_tabs_count: 2
+  engrave_text_height_mm: 3
+  mirror_pairs_together: true             # left / right parts are placed next to each other in the nest
+  pierce_s: 1.5
+  sheet_load_s: 120
+
+finishes:
+  - {rule_id: CNC-FIN-DEBURR, version: 1, description: "Deburr / break sharp edges (all machined parts) (placeholder cost).", id: deburr, label: "Deburr and break edges", material_classes: [aluminium, stainless, titanium, wood, composite, plastic], cost_per_part_eur: 0.4, area_cost_eur_per_m2: 0, build_up_mm: 0, lead_time_h: 0}
+  - {rule_id: CNC-FIN-BEAD, version: 1, description: "Bead blast for a uniform matt surface before anodising (placeholder cost).", id: bead_blast, label: "Bead blast", material_classes: [aluminium, stainless, titanium], cost_per_part_eur: 0.3, area_cost_eur_per_m2: 20, build_up_mm: 0, lead_time_h: 8}
+  - {rule_id: CNC-FIN-ANOD2, version: 1, description: "Sulphuric (type II) clear or coloured anodise - mask bores and threads that must stay to size (placeholder).", id: anodise_clear, label: "Anodise type II", material_classes: [aluminium], cost_per_part_eur: 0.5, area_cost_eur_per_m2: 60, build_up_mm: 0.006, lead_time_h: 72}
+  - {rule_id: CNC-FIN-ANOD3, version: 1, description: "Hard (type III) anodise for wear faces - growth per surface is about half the coating (placeholder).", id: anodise_hard, label: "Hard anodise type III", material_classes: [aluminium], cost_per_part_eur: 1.0, area_cost_eur_per_m2: 120, build_up_mm: 0.0125, lead_time_h: 120}
+  - {rule_id: CNC-FIN-PASS, version: 1, description: "Passivation of stainless steel parts (placeholder cost).", id: passivate, label: "Passivate", material_classes: [stainless], cost_per_part_eur: 0.3, area_cost_eur_per_m2: 15, build_up_mm: 0, lead_time_h: 48}
+  - {rule_id: CNC-FIN-SEAL, version: 1, description: "Edge sealing of plywood and composite plate edges (lacquer / thin epoxy) (placeholder).", id: edge_seal, label: "Edge seal", material_classes: [wood, composite], cost_per_part_eur: 0.15, area_cost_eur_per_m2: 0, build_up_mm: 0.05, lead_time_h: 4}
+
+cost:
+  rule_id: CNC-COST-001
+  version: 1
+  description: Cost and capacity parameters for machined parts; the DFM plant (DFM-PLANT-001) gives hours and labour rate when present (placeholder).
+  batches_per_month_count: 4              # a setup is paid once per batch
+  labour_per_part_s: 30                   # inspection / packing labour outside the machine
+  scrap_pct: 3
+  unit_cost_low_factor: 0.85
+  unit_cost_high_factor: 1.4
+  machine_hours_per_month_h: 252          # used only when dfm_processes.yaml is absent
+  labour_rate_eur_per_h: 40               # used only when dfm_processes.yaml is absent
+  max_loading_pct: 85                     # used only when dfm_processes.yaml is absent
+  default_finish: deburr
+
+metal_joints:
+  - rule_id: CNC-JNT-PRESS
+    version: 1
+    description: Machined metal bushing pressed into an injection-moulded plastic boss (placeholder interference and method).
+    family_other: injection_moulded
+    method: press_fit
+    joint: Press-fit metal bushing in a moulded boss
+    adhesive: null
+    instruction: Press the bushing square into the boss with the arbor press and the stop; no hammering. Check it is flush and does not turn.
+  - rule_id: CNC-JNT-FOAM
+    version: 1
+    description: Machined insert / socket bonded into an EPP / EPO foam pocket (placeholder adhesive).
+    family_other: foam_moulded
+    method: bond
+    joint: Bonded insert in a foam pocket
+    adhesive: cnc_foam_epoxy
+    instruction: Scuff the insert, clean it, coat the pocket and the insert, push in to the stop, wipe off squeeze-out.
+  - rule_id: CNC-JNT-COMP
+    version: 1
+    description: Screw from the composite or plate part into a tapped machined metal block (placeholder torque).
+    family_other: composite
+    method: screw
+    joint: Screw into a tapped metal block
+    adhesive: null
+    instruction: Fit the metal block in its seat, insert the screws through the clearance holes and tighten into the tapped block to the torque.
+  - rule_id: CNC-JNT-PLATE
+    version: 1
+    description: Screw from a plate-cut rib or plate into a tapped machined fitting (placeholder torque).
+    family_other: plate_cut
+    method: screw
+    joint: Screw into a tapped metal fitting
+    adhesive: null
+    instruction: Align the plate on the fitting, insert the screws and tighten into the tapped holes to the torque.
+  - rule_id: CNC-JNT-PRINT
+    version: 1
+    description: Machined part retained in a printed part by a retaining compound (placeholder adhesive).
+    family_other: printed
+    method: bond
+    joint: Retained (bonded) metal insert in a printed part
+    adhesive: cnc_retaining_compound
+    instruction: Degrease both faces, apply retaining compound to the metal part, fit to the stop, do not move until the fixture time is over.
+  - rule_id: CNC-JNT-METAL
+    version: 1
+    description: Two machined metal parts joined by screws into tapped holes (placeholder torque).
+    family_other: machined
+    method: screw
+    joint: Screwed metal-to-metal joint
+    adhesive: null
+    instruction: Assemble on the dowels / spigot, insert screws with threadlocker and tighten to the torque in a cross pattern.
+  - rule_id: CNC-JNT-ANY
+    version: 1
+    description: Any other part located on a machined fitting by dowel pins (pinned joint) (placeholder).
+    family_other: any
+    method: alignment_pin
+    joint: Pinned joint (dowel pins into reamed holes)
+    adhesive: null
+    instruction: Push the dowel pins into the reamed holes of the machined part first, then locate the mating part on the pins.
+
+joint_adhesives:
+  - rule_id: CNC-ADH-RET
+    version: 1
+    description: Anaerobic retaining compound for bushings and inserts in printed parts (placeholder cure data).
+    id: cnc_retaining_compound
+    name: Anaerobic retaining compound (high strength)
+    surface_prep: Degrease metal and plastic with IPA; prime passive surfaces (stainless, anodised aluminium) with activator.
+    mix: One component - no mixing.
+    mix_s: 0
+    apply_s: 20
+    open_time_s: 300
+    fixture_clamp_s: 600
+    full_cure_h: 24
+    conditions: 20-25 deg C; cure is slower on passive metals without activator.
+    ppe: [Nitrile gloves, Safety glasses]
+  - rule_id: CNC-ADH-FOAM
+    version: 1
+    description: Flexible two-part epoxy for metal inserts in EPP / EPO foam (placeholder cure data).
+    id: cnc_foam_epoxy
+    name: Flexible two-part epoxy for foam inserts
+    surface_prep: Scuff the metal (P180), degrease with IPA; flame or plasma treat the EPP pocket.
+    mix: Static mixer nozzle, 1:1 by volume.
+    mix_s: 20
+    apply_s: 40
+    open_time_s: 600
+    fixture_clamp_s: 1800
+    full_cure_h: 24
+    conditions: 20-25 deg C, below 60 % relative humidity.
+    ppe: [Nitrile gloves, Safety glasses]
+
+joint_torque:
+  - {rule_id: CNC-TRQ-M2, version: 1, description: "M2 A2 screw into tapped aluminium (placeholder torque).", thread_diameter_mm: 2, receiving: tapped_metal, torque_n_m: 0.3, tolerance_pct: 10, threadlocker: "medium strength (cure before test)", tool: "Torque-limiting driver 0.05-0.6 N m"}
+  - {rule_id: CNC-TRQ-M25, version: 1, description: "M2.5 A2 screw into tapped aluminium (placeholder torque).", thread_diameter_mm: 2.5, receiving: tapped_metal, torque_n_m: 0.5, tolerance_pct: 10, threadlocker: "medium strength (cure before test)", tool: "Torque-limiting driver 0.2-1.5 N m"}
+  - {rule_id: CNC-TRQ-M3, version: 1, description: "M3 A2 screw into tapped aluminium (placeholder torque).", thread_diameter_mm: 3, receiving: tapped_metal, torque_n_m: 0.9, tolerance_pct: 10, threadlocker: "medium strength (cure before test)", tool: "Torque-limiting driver 0.2-1.5 N m"}
+  - {rule_id: CNC-TRQ-M4, version: 1, description: "M4 A2 screw into tapped aluminium (placeholder torque).", thread_diameter_mm: 4, receiving: tapped_metal, torque_n_m: 2.0, tolerance_pct: 10, threadlocker: "medium strength (cure before test)", tool: "Torque wrench 1-5 N m"}
+  - {rule_id: CNC-TRQ-M5, version: 1, description: "M5 A2 screw into tapped aluminium (placeholder torque).", thread_diameter_mm: 5, receiving: tapped_metal, torque_n_m: 4.0, tolerance_pct: 10, threadlocker: "medium strength (cure before test)", tool: "Torque wrench 2-10 N m"}
+
+machined_part_steps:
+  rule_id: CNC-WI-001
+  version: 1
+  description: Preparation steps for every machined part before it is bonded or fastened in assembly (placeholder times).
+  steps:
+    - {title: Receive machined parts, instruction: "Check part number, revision, quantity and the material certificate / CoC against the order; quarantine anything without paperwork.", verification: "Paperwork matches the part number and revision.", time_s: 10}
+    - {title: Deburr check, instruction: "Feel every edge and hole entry with a glove; break any remaining burr with the deburring tool. No sharp edges on bonding or cable faces.", verification: "No burrs or sharp edges.", time_s: 15}
+    - {title: Inspect critical dimensions, instruction: "Check the critical characteristics of the machined-part inspection plan (bores, threads with the go / no-go gauge, hole positions) at the sample frequency of the control plan.", verification: "Gauge results recorded on the traveller.", time_s: 30}
+    - {title: Check finish, instruction: "Check the finish (anodise colour and coverage, passivation, edge seal) and that masked bores and threads are clean.", verification: "Finish as specified, masked features clean.", time_s: 10}
+    - {title: Prepare for joining, instruction: "Degrease bonding faces with IPA, keep threads clean and dry; place the part in its kit pocket.", verification: "Part clean and kitted.", time_s: 10}
+
+inspection:
+  - {rule_id: CNC-QC-HOLE, version: 1, description: "Machined (drilled) hole diameter - tolerance of the machine class (placeholder).", kind: machined_hole_diameter, classification: major, tolerance_from: achievable, gauge: "Pin gauge go / no-go or bore gauge"}
+  - {rule_id: CNC-QC-POS, version: 1, description: "Machined hole position to the part datums - position tolerance of the machine class (placeholder).", kind: machined_hole_position, classification: major, tolerance_from: position, gauge: "CMM or go / no-go position fixture"}
+  - {rule_id: CNC-QC-BORE, version: 1, description: "Bore for a spar tube, pin or bushing - reamed / bored band of the machine class (placeholder).", kind: machined_bore_diameter, classification: critical, tolerance_from: bore, gauge: "Bore gauge (first-off) and go / no-go plug gauge (production)"}
+  - {rule_id: CNC-QC-THR, version: 1, description: "Tapped thread - go / no-go thread plug gauge of the thread rule (placeholder).", kind: machined_thread, classification: major, tolerance_from: thread_gauge, gauge: "Thread plug gauge go / no-go"}
+  - {rule_id: CNC-QC-FLAT, version: 1, description: "Flatness of the datum / mounting face - flatness of the machine class (placeholder).", kind: machined_flatness, classification: minor, tolerance_from: flatness, gauge: "Surface plate and dial indicator or CMM"}
+  - {rule_id: CNC-QC-OD, version: 1, description: "Turned outside diameter (pin, bushing, spigot) - achievable tolerance of the lathe (placeholder).", kind: turned_diameter, classification: major, tolerance_from: achievable, gauge: "Micrometer"}

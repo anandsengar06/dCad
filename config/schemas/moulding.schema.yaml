@@ -1,0 +1,238 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/moulding.schema.json
+title: moulding.yaml
+description: >-
+  Mould-ready geometry and moulding check rules: parting line tolerances, minimum draft per process family and surface finish,
+  the derived draft-correction limits, injection gating / clamp / mould-size parameters, the plant press list, bead-foam checks,
+  composite mould checks, per-material shrinkage and flow-length limits, ejector pin rules and SPI mould classes. Used by
+  GET /api/uploads/{id}/moulding and GET /api/designs/{id}/moulding. Rule checks and estimates only: not a mould-flow
+  simulation, not a tool design approval. Optional file: when it is absent the moulding checks cannot run and validation warns.
+type: object
+additionalProperties: false
+required: [meta, parting, draft, draft_correction, injection, foam, composite, presses, materials, ejection, spi_classes]
+$defs:
+  family: {enum: [injection, foam, composite]}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  parting:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, side_face_tolerance_deg, planar_tolerance_mm, shutoff_min_draft_deg, insert_margin_mm,
+               max_step_triangles_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      side_face_tolerance_deg:
+        description: Faces within this angle of parallel to the pull axis are side walls (assigned to the non-ejection half).
+        type: number
+        minimum: 0
+        maximum: 10
+      planar_tolerance_mm:
+        description: The parting line is one flat parting plane when all its points lie within this along the pull axis.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      shutoff_min_draft_deg: {type: number, minimum: 0, maximum: 30}
+      insert_margin_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_step_triangles_count: {type: integer, minimum: 0, maximum: 1000000}
+  draft:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process_family, min_draft_polished_deg, min_draft_textured_deg]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process_family: {$ref: '#/$defs/family'}
+        min_draft_polished_deg: {type: number, minimum: 0, maximum: 30}
+        min_draft_textured_deg:
+          description: Applies to the cosmetic (textured) side when the part's finish is 'textured'; must be >= the polished value.
+          type: number
+          minimum: 0
+          maximum: 30
+  draft_correction:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, planar_face_min_edge_angle_deg, max_correction_deg]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      planar_face_min_edge_angle_deg:
+        description: Two deficient faces meeting at less than this dihedral angle are a tessellated curved face (refused).
+        type: number
+        minimum: 0
+        maximum: 90
+      max_correction_deg: {type: number, exclusiveMinimum: 0, maximum: 30}
+  injection:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, dfm_process, cavity_pressure_mpa, clamp_safety_factor, runner_allowance_pct, max_gates_count,
+               gate_search_radius_ratio, gate_side, cavity_options_count, max_shot_usage_pct, cavity_spacing_mm, mould_wall_margin_mm,
+               steel_above_cavity_mm, stack_allowance_mm, tool_density_kg_m3, mould_solid_fraction_pct, family_mould_allowed]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      dfm_process:
+        description: dfm_processes.yaml process id whose cycle model and tooling cost this family uses.
+        $ref: 'common.schema.json#/$defs/ident'
+      cavity_pressure_mpa:
+        description: Clamp force = projected area x this pressure x cavities x clamp_safety_factor.
+        type: number
+        exclusiveMinimum: 0
+        maximum: 300
+      clamp_safety_factor: {type: number, minimum: 1, maximum: 3}
+      runner_allowance_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      max_gates_count: {type: integer, minimum: 1, maximum: 64}
+      gate_search_radius_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      gate_side: {enum: [cavity, core]}
+      cavity_options_count:
+        type: array
+        minItems: 1
+        items: {type: integer, minimum: 1, maximum: 64}
+      max_shot_usage_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      cavity_spacing_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      mould_wall_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      steel_above_cavity_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      stack_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      tool_density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 20000}
+      mould_solid_fraction_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      family_mould_allowed: {type: boolean}
+  foam:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, dfm_process, min_bead_layers_count, bead_diameter_mm, max_thickness_mm, max_wall_variation_ratio,
+               fill_gun_spacing_mm, cavity_options_count, cavity_spacing_mm, mould_wall_margin_mm, steel_above_cavity_mm, stack_allowance_mm,
+               tool_density_kg_m3, mould_solid_fraction_pct, max_tool_size_mm, family_mould_allowed]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+      min_bead_layers_count:
+        description: Minimum wall = bead layers x bead diameter.
+        type: integer
+        minimum: 1
+        maximum: 20
+      bead_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_thickness_mm:
+        description: Thicker sections risk poor bead fusion in the core and long cooling (cycle time).
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      max_wall_variation_ratio: {type: number, minimum: 1, maximum: 1000}
+      fill_gun_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cavity_options_count:
+        type: array
+        minItems: 1
+        items: {type: integer, minimum: 1, maximum: 64}
+      cavity_spacing_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      mould_wall_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      steel_above_cavity_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      stack_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      tool_density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 20000}
+      mould_solid_fraction_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      max_tool_size_mm:
+        description: Largest tool footprint (length, width) the steam-chest machines take.
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: {type: number, exclusiveMinimum: 0, maximum: 100000}
+      family_mould_allowed: {type: boolean}
+  composite:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, dfm_process, mould_wall_margin_mm, steel_above_cavity_mm, stack_allowance_mm,
+               tool_density_kg_m3, mould_solid_fraction_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+      mould_wall_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      steel_above_cavity_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      stack_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      tool_density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 20000}
+      mould_solid_fraction_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+  presses:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, clamp_force_n, max_shot_weight_g, tie_bar_spacing_mm, max_mould_height_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        clamp_force_n: {type: number, exclusiveMinimum: 0, maximum: 1000000000}
+        max_shot_weight_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+        tie_bar_spacing_mm:
+          description: Horizontal and vertical clear space between the tie bars (the mould must pass between them).
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: {type: number, exclusiveMinimum: 0, maximum: 100000}
+        max_mould_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  materials:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, material, process_family, shrink_pct]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        process_family: {$ref: '#/$defs/family'}
+        shrink_pct:
+          description: Linear moulding shrinkage; mould cavity size = part size x (1 + shrink_pct / 100).
+          type: number
+          minimum: 0
+          maximum: 10
+        max_flow_length_ratio:
+          description: Injection only - longest flow path from a gate divided by the nominal wall must stay at or below this.
+          type: number
+          exclusiveMinimum: 0
+          maximum: 2000
+  ejection:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process_family, pin_diameters_mm, pin_grid_spacing_mm, min_pin_spacing_mm, min_pins_count,
+                 max_pins_count, edge_clearance_mm, max_face_tilt_deg, cosmetic_side]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process_family: {$ref: '#/$defs/family'}
+        pin_diameters_mm:
+          type: array
+          minItems: 1
+          items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        pin_grid_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_pin_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_pins_count: {type: integer, minimum: 1, maximum: 1000}
+        max_pins_count: {type: integer, minimum: 1, maximum: 1000}
+        edge_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        max_face_tilt_deg: {type: number, minimum: 0, maximum: 45}
+        cosmetic_side: {enum: [cavity, core, none]}
+  spi_classes:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, spi_class, max_cycles_count]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        spi_class: {enum: ['101', '102', '103', '104', '105']}
+        max_cycles_count: {type: integer, minimum: 1, maximum: 10000000000}

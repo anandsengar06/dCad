@@ -22,6 +22,13 @@ KIND_BY_FILE = {
     "ingest_classification.yaml": "ingest_classification",   # optional: assembly import thresholds (built-in defaults without it)
     "dfm_processes.yaml": "dfm_processes",   # optional: DFM / production plan (cannot run without it; validation warns)
     "roles.yaml": "roles",              # optional: roles/permissions/release policy (built-in defaults without it)
+    "moulding.yaml": "moulding",        # optional: mould-ready geometry / moulding checks (cannot run without it)
+    "variants.yaml": "variants",        # optional: product variants (variant sets cannot be created without it)
+    "quality.yaml": "quality",          # optional: inspection and quality plan (cannot run without it; validation warns)
+    "workinst.yaml": "workinst",        # optional: assembly work instructions, torque / cure steps, fixtures (cannot run without it)
+    "techniques.yaml": "techniques",    # optional: manufacturing technique catalogue and suitability screening (cannot run without it)
+    "epp.yaml": "epp",                  # optional: EPP moulded design method rules (the epp_moulded method cannot run without it)
+    "cnc.yaml": "cnc",                  # optional: CNC machining rules (the CNC analysis / nesting cannot run without it)
 }
 COMPONENT_KIND = "component"
 

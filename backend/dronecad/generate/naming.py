@@ -64,6 +64,11 @@ def describe(parts) -> dict[str, Named]:
             label, key = "Spar sleeve", (1, 1)
         elif rest in ("SKU", "SKL"):
             label, key = ("Upper skin" if rest == "SKU" else "Lower skin"), (2, rest)
+        elif rest in ("SHU", "SHL", "SHP", "SHS"):                      # EPP moulded shells (epp_moulded method)
+            label = {"SHU": "Upper foam shell", "SHL": "Lower foam shell", "SHP": "Left foam shell", "SHS": "Right foam shell"}[rest]
+            key = (2, {"SHL": 0, "SHU": 1, "SHP": 0, "SHS": 1}[rest])
+        elif rest == "RFT":
+            sub, rank, label, key = HARDWARE, 1, "Root fitting", (5, 0)
         elif rest in ("CPU", "CPL"):
             label, key = ("Rear spar cap, upper" if rest == "CPU" else "Rear spar cap, lower"), (3, rest)
         elif rest == "WEB":
@@ -112,7 +117,7 @@ def describe(parts) -> dict[str, Named]:
             tag, nm = m.group(1), comp_label[(pre, m.group(1))]
             sub, rank = nm, 20 + sum(ord(c) for c in tag) % 40
             if rest.startswith("HCH"):
-                label, key = f"{nm}: hatch cover", (1,)
+                label, key = f"{nm}: {'pocket cover' if p.name.startswith('Access cover for') else 'hatch cover'}", (1,)
             elif rest.startswith("HDB"):
                 label, key = f"{nm}: hatch reinforcing ring", (2,)
             elif m.group(2) == "RSC":

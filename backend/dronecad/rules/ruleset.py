@@ -44,6 +44,13 @@ class RuleSet:
     ingest_classification: Any = None        # optional IngestClassificationFile; None = assembly import uses built-in defaults
     dfm: Any = None                          # optional DfmProcessesFile (dfm_processes.yaml); None = no production plan
     roles: Any = None                        # optional RolesFile (roles.yaml); None = built-in default roles/release policy
+    moulding: Any = None                     # optional MouldingFile (moulding.yaml); None = no moulding checks / tooling list
+    variants: Any = None                     # optional VariantsFile (variants.yaml); None = no variant sets
+    quality: Any = None                      # optional QualityFile (quality.yaml); None = no inspection / quality plan
+    workinst: Any = None                     # optional WorkInstFile (workinst.yaml); None = no work instructions / fixtures
+    techniques: Any = None                   # optional TechniquesFile (techniques.yaml); None = no technique catalogue / selector
+    epp: Any = None                          # optional EppFile (epp.yaml); None = the epp_moulded design method cannot run
+    cnc: Any = None                          # optional CncFile (cnc.yaml); None = no CNC machining analysis / nesting
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

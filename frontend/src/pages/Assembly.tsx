@@ -2,13 +2,15 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, AsmBody, AsmBodyIn, AssemblyView, Material } from "../api";
+import { FAMILY_LABEL, techApi, UPLOAD_CLASS, VERDICT_LABEL } from "../techniquesApi";
 
 /** Multi-body (assembly) confirmation: every body with its PROPOSED role, confidence and reason (citing the ING-* rule), the
  *  person's role / material / process family per body (bulk-apply to a selection), then one confirmation by name. Nothing is
  *  used until confirmed; the uploaded file is never changed. */
 
 type Draft = { role: string; material_id: string; include: boolean; accept_volume: boolean; process_family: string };
-const PF_LABEL: Record<string, string> = { foam_moulded: "Foam moulded", injection_moulded: "Injection moulded", composite: "Composite", purchased: "Purchased", plate_cut: "Plate cut" };
+const PF_LABEL: Record<string, string> = { foam_moulded: "Foam moulded", injection_moulded: "Injection moulded", composite: "Composite", purchased: "Purchased", plate_cut: "Plate cut", ...FAMILY_LABEL,
+  machined: "Machined (CNC)", cnc_milled_metal_fitting: "CNC milled fitting", cnc_turned_hardware: "CNC turned hardware", cnc_routed_plate: "CNC routed plate" };
 const STATUS_TONE: Record<string, string> = { OK: "OK", REPAIRED: "PASS", OPEN_SURFACE: "WARN", INVALID: "FAIL" };
 
 function initDraft(b: AsmBody, defMat: string): Draft {
@@ -92,6 +94,25 @@ export default function Assembly() {
   const [who, setWho] = useState("");
   const [open, setOpen] = useState<number | null>(null);
   const [bulk, setBulk] = useState({ role: "", material_id: "", process_family: "" });
+  // technique per body (techniques.yaml): sets the process family tag; stored as a technique choice (who / when) once the body has a part number
+  const { data: cat } = useQuery({ queryKey: ["techniques", "catalogue"], queryFn: () => techApi.catalogue({}) });
+  const { data: tch } = useQuery({ queryKey: ["techchoices", uid], queryFn: () => techApi.uploadChoices(uid), enabled: !!ready });
+  const [techSel, setTechSel] = useState<Record<number, string>>({});
+  const [techMsg, setTechMsg] = useState<string | null>(null);
+  const saveTech = async (pairs: { part_no: string; technique_id: string }[]) => {
+    try {
+      for (const x of pairs) await techApi.choose(uid, { ...x, accepted_by: who.trim() });
+      if (pairs.length) setTechMsg(`Technique saved for ${pairs.length} bod${pairs.length === 1 ? "y" : "ies"} by ${who.trim()}.`);
+      qc.invalidateQueries({ queryKey: ["techchoices", uid] });
+    } catch (e: any) { setTechMsg(e.message); }
+  };
+  const pickTech = (b: AsmBody, tid: string) => {
+    const t = cat?.techniques.find((x) => x.id === tid);
+    setTechSel((m) => ({ ...m, [b.index]: tid }));
+    if (t) set(b.index, { process_family: t.process_family });
+    if (t && b.part_no && who.trim()) saveTech([{ part_no: b.part_no, technique_id: tid }]);
+    else if (t) setTechMsg(b.part_no ? "Enter your name below to save the technique choice." : "The technique is saved when you confirm the bodies.");
+  };
 
   useEffect(() => {
     if (!v) return;
@@ -134,7 +155,11 @@ export default function Assembly() {
       });
       return api.confirmBodies(uid, { confirmed_by: who.trim(), apply_orientation: orient, default_material_id: defMat || null, bodies });
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["upload", uid] }); qc.invalidateQueries({ queryKey: ["bodies", uid] }); qc.invalidateQueries({ queryKey: ["parts", uid] }); },
+    onSuccess: (nv) => {
+      qc.invalidateQueries({ queryKey: ["upload", uid] }); qc.invalidateQueries({ queryKey: ["bodies", uid] }); qc.invalidateQueries({ queryKey: ["parts", uid] });
+      saveTech(nv.bodies.filter((b) => b.part_no && techSel[b.index] && tch?.current[b.part_no]?.technique_id !== techSel[b.index])
+        .map((b) => ({ part_no: b.part_no as string, technique_id: techSel[b.index] })));
+    },
   });
 
   if (!up) return <p>Loading...</p>;
@@ -190,7 +215,7 @@ export default function Assembly() {
           <table data-testid="asm-table">
             <thead><tr>
               <th><input type="checkbox" aria-label="Select all shown" checked={allSel} onChange={toggleAll} /></th>
-              <th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Incl.</th>
+              <th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Technique</th><th>Incl.</th>
               <th className="num">Volume [cm3]</th><th>Size [mm]</th><th>Status</th><th>Mirror</th><th className="num">Mass [g]</th><th />
             </tr></thead>
             <tbody>
@@ -211,7 +236,21 @@ export default function Assembly() {
                       <td><select aria-label={`Material ${b.label}`} value={d.material_id} onChange={(e) => set(b.index, { material_id: e.target.value })}>
                         <option value="">{defMat ? `(default: ${defMat})` : "(none)"}</option>{mats.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}</select></td>
                       <td><select aria-label={`Process ${b.label}`} value={d.process_family} onChange={(e) => set(b.index, { process_family: e.target.value })}>
-                        <option value="">-</option>{v.process_families.map((p) => <option key={p} value={p}>{PF_LABEL[p] ?? p}</option>)}</select></td>
+                        <option value="">-</option>{v.process_families.map((p) => <option key={p} value={p}>{PF_LABEL[p] ?? p}</option>)}</select>
+                        {b.suggested_process && d.process_family !== b.suggested_process.process_family && <div className="muted" style={{ fontSize: 11 }} title={b.suggested_process.reason}>
+                          suggested: <button className="sm" data-testid={`suggest-${b.label}`} onClick={() => set(b.index, { process_family: b.suggested_process!.process_family })}>{b.suggested_process.label}</button></div>}</td>
+                      <td>{(() => {
+                        const cls = UPLOAD_CLASS[d.role];
+                        const cur = techSel[b.index] ?? (b.part_no ? tch?.current[b.part_no]?.technique_id : undefined) ?? "";
+                        const fams = [...new Set((cat?.techniques ?? []).map((t) => t.process_family))];
+                        return <select aria-label={`Technique ${b.label}`} value={cur} onChange={(e) => pickTech(b, e.target.value)} title="Sets the process family; saved with your name">
+                          <option value="">-</option>
+                          {fams.map((f) => <optgroup key={f} label={PF_LABEL[f] ?? f}>
+                            {(cat?.techniques ?? []).filter((t) => t.process_family === f && (!cls || t.applies_to.includes(cls))).map((t) =>
+                              <option key={t.id} value={t.id}>{t.label} ({VERDICT_LABEL[t.verdict].toLowerCase()} at {cat!.volume_per_month.toLocaleString()}/mo)</option>)}
+                          </optgroup>)}
+                        </select>;
+                      })()}{b.part_no && tch?.current[b.part_no] && <div className="muted">by {tch.current[b.part_no].by}</div>}</td>
                       <td><input type="checkbox" aria-label={`Include ${b.label}`} checked={d.include} onChange={(e) => set(b.index, { include: e.target.checked })} /></td>
                       <td className="num">{b.volume_cm3 === null ? <span className="muted">none</span> : b.volume_cm3.toFixed(2)}</td>
                       <td>{b.box_dims_mm.map((x) => x.toFixed(0)).join(" x ")}</td>
@@ -222,7 +261,7 @@ export default function Assembly() {
                       <td className="num">{srv != null ? srv.toFixed(1) : est !== null ? <span title="estimate from the selected material">~{est.toFixed(1)}</span> : "-"}</td>
                       <td><button className="sm" onClick={() => setOpen(open === b.index ? null : b.index)} aria-label={`Details ${b.label}`}>{b.issues.length + b.changes.length ? `${b.issues.length + b.changes.length} note(s)` : "info"}</button></td>
                     </tr>
-                    {open === b.index && <tr><td colSpan={13}>
+                    {open === b.index && <tr><td colSpan={14}>
                       <div className="muted">{b.source_type}, {b.n_faces} faces, area {(b.area_mm2 / 100).toFixed(1)} cm2, centroid [{b.centroid_mm.map((x) => fmt(x)).join(", ")}] mm, {b.mesh_triangles} triangles</div>
                       {b.changes.map((c, i) => <div key={i}><b>{c.code}</b>: {c.detail} <span className="muted">[{c.rule_id}]</span></div>)}
                       {b.issues.map((x, i) => <div key={i} className={"alert " + (x.severity === "FAIL" ? "bad" : "warn")}><b>{x.code}</b>: {x.message} <div className="muted">{x.hint} [{x.rule_id}]</div></div>)}
@@ -246,6 +285,7 @@ export default function Assembly() {
         <p><button className="primary" disabled={!who.trim() || submit.isPending || v.status === "PUBLISHING"} onClick={() => submit.mutate()}>
           {v.status === "READY" ? "Re-confirm and rebuild parts" : "Confirm roles and build parts"}</button></p>
         {submit.error && <div className="alert bad" role="alert">{(submit.error as any).message}</div>}
+        {techMsg && <div className="alert warn" data-testid="tech-msg">{techMsg}</div>}
         <p className="muted">Each included body becomes a part (ASM-nnn-Bxxx). Mass = volume x density (+ allowance) of the material rule. Open surfaces and unaccepted invalid bodies are listed but excluded from mass. Design generation works on single wing / tail / fuselage files, not on a whole assembly.</p>
       </div>
     </>

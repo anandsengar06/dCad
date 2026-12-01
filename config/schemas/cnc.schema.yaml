@@ -1,0 +1,379 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/cnc.schema.json
+title: cnc.yaml
+description: >-
+  CNC machining rules: part classification thresholds, setup counting, machining allowances, machine classes (3-axis mill, 2.5D
+  router, laser, lathe) with envelopes, rates, times and achievable tolerances, stock materials with standard plate / bar / sheet
+  sizes, the tool library, metric threads with tap drills and gauges, cutting-data placeholders per material class, plate cutting
+  and nesting (kerf, spacing, tabs, edge distance), finishing options, cost parameters, metal-to-plastic / foam joint methods with
+  torque and cure placeholders, machined-part preparation steps and machined-part inspection characteristics. Used by
+  GET /api/{uploads|designs}/{id}/cnc, the production plan, the work instructions and the quality plan. Rule checks and
+  estimates only: not a CAM program, not a toolpath verification, not a process approval. Optional file: when it is absent the
+  CNC analysis cannot run (CNC_RULES_MISSING) and validation warns.
+type: object
+additionalProperties: false
+required: [meta, classification, setups, allowances, machines, stock_materials, tooling, threads, cutting, plate_cutting, finishes, cost,
+           metal_joints, joint_adhesives, joint_torque, machined_part_steps, inspection]
+$defs:
+  material_class: {enum: [aluminium, stainless, titanium, wood, composite, plastic]}
+  family: {enum: [foam_moulded, injection_moulded, composite, plate_cut, printed, machined, purchased, any]}
+  money: {type: number, minimum: 0, maximum: 100000000}
+  seconds: {type: number, minimum: 0, maximum: 10000000}
+  rate: {type: number, exclusiveMinimum: 0, maximum: 10000000}
+  text: {type: string, minLength: 1, maxLength: 300}
+  ratio: {type: number, exclusiveMinimum: 0, maximum: 1000}
+  mm_list:
+    type: array
+    items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  classification:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, axis_tolerance_deg, plate_min_profile_to_thickness_ratio, plate_max_off_axis_area_pct,
+               turned_min_rotational_area_pct, turned_max_cross_section_ratio, prismatic_max_free_form_area_pct, sharp_corner_min_turn_deg,
+               hole_min_arc_coverage_deg, hole_circle_fit_tolerance_ratio, max_analysis_triangles_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      axis_tolerance_deg: {type: number, exclusiveMinimum: 0, maximum: 15}
+      plate_min_profile_to_thickness_ratio: {type: number, minimum: 1, maximum: 1000}
+      plate_max_off_axis_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      turned_min_rotational_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      turned_max_cross_section_ratio: {type: number, minimum: 1, maximum: 2}
+      prismatic_max_free_form_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      sharp_corner_min_turn_deg: {type: number, exclusiveMinimum: 0, maximum: 90}
+      hole_min_arc_coverage_deg: {type: number, minimum: 90, maximum: 360}
+      hole_circle_fit_tolerance_ratio: {type: number, exclusiveMinimum: 0, maximum: 0.5}
+      max_analysis_triangles_count: {type: integer, minimum: 100, maximum: 5000000}
+  setups:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, recess_tolerance_mm, max_setups_3axis_count, facing_flip]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      recess_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_setups_3axis_count: {type: integer, minimum: 1, maximum: 6}
+      facing_flip: {type: boolean}
+  allowances:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, block_allowance_mm, plate_thickness_allowance_mm, bar_diameter_allowance_mm,
+               bar_length_allowance_mm, saw_kerf_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      block_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      plate_thickness_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      bar_diameter_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      bar_length_allowance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      saw_kerf_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  machines:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, kind, label, envelope_mm, machine_rate_eur_per_h, setup_s, load_unload_s, tool_change_s,
+                 rapid_overhead_pct, achievable_tolerance_mm, position_tolerance_mm, flatness_tolerance_mm, bore_tolerance_mm, dfm_process]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        kind: {enum: [mill_3axis, router_2_5d, laser, lathe]}
+        label: {$ref: '#/$defs/text'}
+        envelope_mm:
+          description: Work envelope X x Y x Z (lathe - length x diameter x diameter).
+          $ref: 'common.schema.json#/$defs/vec3_mm'
+        machine_rate_eur_per_h: {$ref: '#/$defs/money'}
+        setup_s:
+          description: Per batch and setup (fixturing, zero, first-off check).
+          $ref: '#/$defs/seconds'
+        load_unload_s:
+          description: Per part and setup (mill, lathe) or per sheet (router, laser).
+          $ref: '#/$defs/seconds'
+        tool_change_s: {$ref: '#/$defs/seconds'}
+        rapid_overhead_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        achievable_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        position_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        flatness_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        bore_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_turning_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_turning_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        dfm_process:
+          description: dfm_processes.yaml process id this machine class stands for in the production plan.
+          $ref: 'common.schema.json#/$defs/ident'
+  stock_materials:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, material_class, density_kg_m3, machinability_class, price_eur_per_kg,
+                 plate_thicknesses_mm, bar_diameters_mm, sheet_size_mm, min_wall_mm, min_feature_mm, finishes]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        material:
+          description: Optional materials.yaml id this stock stands for (parts with that material use this stock).
+          $ref: 'common.schema.json#/$defs/ident'
+        label: {$ref: '#/$defs/text'}
+        material_class: {$ref: '#/$defs/material_class'}
+        density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 25000}
+        machinability_class:
+          description: A = free machining ... D = difficult (cutting data come from the material class).
+          enum: [A, B, C, D]
+        price_eur_per_kg: {$ref: '#/$defs/money'}
+        plate_thicknesses_mm:
+          description: Standard plate / sheet thicknesses, strictly ascending.
+          $ref: '#/$defs/mm_list'
+        bar_diameters_mm:
+          description: Standard round bar diameters, strictly ascending (empty = no bar stock).
+          $ref: '#/$defs/mm_list'
+        sheet_size_mm:
+          description: Standard sheet length x width used for nesting.
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_feature_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        finishes:
+          type: array
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+  tooling:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, end_mill_diameters_mm, preferred_corner_tool_diameter_mm, max_pocket_depth_to_diameter_ratio,
+               drill_diameters_mm, drill_match_tolerance_mm, max_hole_depth_to_diameter_ratio, max_drilled_hole_diameter_mm,
+               roughing_tool_diameter_mm, chamfer_tool]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      end_mill_diameters_mm:
+        description: End mills in the library, strictly ascending; the smallest sets the minimum internal corner radius (= tool radius).
+        $ref: '#/$defs/mm_list'
+        minItems: 1
+      preferred_corner_tool_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_pocket_depth_to_diameter_ratio: {$ref: '#/$defs/ratio'}
+      drill_diameters_mm:
+        description: Drills in the library, strictly ascending.
+        $ref: '#/$defs/mm_list'
+        minItems: 1
+      drill_match_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_hole_depth_to_diameter_ratio: {$ref: '#/$defs/ratio'}
+      max_drilled_hole_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      roughing_tool_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      chamfer_tool: {type: boolean}
+  threads:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, thread, nominal_diameter_mm, pitch_mm, tap_drill_mm, clearance_hole_mm, min_engagement_ratio, gauge]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        thread: {type: string, pattern: '^M[0-9]+(\.[0-9]+)?$'}
+        nominal_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        tap_drill_mm:
+          description: Must be smaller than the nominal diameter; a drilled hole of this size is proposed as this thread.
+          $ref: 'common.schema.json#/$defs/positive_mm'
+        clearance_hole_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_engagement_ratio: {$ref: '#/$defs/ratio'}
+        gauge: {$ref: '#/$defs/text'}
+  cutting:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, material_class, cutting_speed_m_per_min, max_depth_of_cut_mm, roughing_removal_rate_mm3_per_s,
+                 finishing_area_rate_mm2_per_s, drilling_feed_mm_per_min, contour_feed_mm_per_min, contour_depth_per_pass_mm,
+                 turning_removal_rate_mm3_per_s]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        material_class: {$ref: '#/$defs/material_class'}
+        cutting_speed_m_per_min: {$ref: '#/$defs/rate'}
+        max_depth_of_cut_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        roughing_removal_rate_mm3_per_s: {$ref: '#/$defs/rate'}
+        finishing_area_rate_mm2_per_s: {$ref: '#/$defs/rate'}
+        drilling_feed_mm_per_min: {$ref: '#/$defs/rate'}
+        contour_feed_mm_per_min: {$ref: '#/$defs/rate'}
+        contour_depth_per_pass_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        turning_removal_rate_mm3_per_s: {$ref: '#/$defs/rate'}
+  plate_cutting:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, router_tool_diameter_mm, laser_kerf_mm, part_spacing_mm, sheet_margin_mm,
+               min_hole_edge_distance_ratio, min_web_ratio, tabs, tab_width_mm, tab_thickness_mm, tab_spacing_mm, min_tabs_count,
+               engrave_text_height_mm, mirror_pairs_together, pierce_s, sheet_load_s]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      router_tool_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      laser_kerf_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      part_spacing_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      sheet_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_hole_edge_distance_ratio: {$ref: '#/$defs/ratio'}
+      min_web_ratio: {$ref: '#/$defs/ratio'}
+      tabs: {type: boolean}
+      tab_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tab_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tab_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_tabs_count: {type: integer, minimum: 0, maximum: 50}
+      engrave_text_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      mirror_pairs_together: {type: boolean}
+      pierce_s: {$ref: '#/$defs/seconds'}
+      sheet_load_s: {$ref: '#/$defs/seconds'}
+  finishes:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, material_classes, cost_per_part_eur, area_cost_eur_per_m2, build_up_mm, lead_time_h]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        label: {$ref: '#/$defs/text'}
+        material_classes:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/material_class'}
+        cost_per_part_eur: {$ref: '#/$defs/money'}
+        area_cost_eur_per_m2: {$ref: '#/$defs/money'}
+        build_up_mm:
+          description: Dimensional growth per surface (masked bores and threads keep their size).
+          $ref: 'common.schema.json#/$defs/nonneg_mm'
+        lead_time_h: {type: number, minimum: 0, maximum: 10000}
+  cost:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, batches_per_month_count, labour_per_part_s, scrap_pct, unit_cost_low_factor, unit_cost_high_factor,
+               machine_hours_per_month_h, labour_rate_eur_per_h, max_loading_pct, default_finish]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      batches_per_month_count: {type: integer, minimum: 1, maximum: 1000}
+      labour_per_part_s: {$ref: '#/$defs/seconds'}
+      scrap_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      unit_cost_low_factor: {type: number, exclusiveMinimum: 0, maximum: 10}
+      unit_cost_high_factor: {type: number, exclusiveMinimum: 0, maximum: 10}
+      machine_hours_per_month_h: {type: number, exclusiveMinimum: 0, maximum: 744}
+      labour_rate_eur_per_h: {$ref: '#/$defs/money'}
+      max_loading_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      default_finish: {$ref: 'common.schema.json#/$defs/ident'}
+  metal_joints:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, family_other, method, joint, adhesive, instruction]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        family_other:
+          description: Process family of the part the machined part is joined to ('any' = catch-all).
+          $ref: '#/$defs/family'
+        method:
+          description: Joining method; must be defined in workinst.yaml joining_methods.
+          enum: [press_fit, bond, screw, alignment_pin]
+        joint: {$ref: '#/$defs/text'}
+        adhesive:
+          description: Adhesive id (joint_adhesives here or workinst.yaml adhesives); null for mechanical joints.
+          anyOf: [{type: 'null'}, {$ref: 'common.schema.json#/$defs/ident'}]
+        instruction: {type: string, minLength: 1, maxLength: 500}
+  joint_adhesives:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, name, surface_prep, mix, mix_s, apply_s, open_time_s, fixture_clamp_s, full_cure_h, conditions, ppe]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        name: {$ref: '#/$defs/text'}
+        surface_prep: {$ref: '#/$defs/text'}
+        mix: {$ref: '#/$defs/text'}
+        mix_s: {$ref: '#/$defs/seconds'}
+        apply_s: {$ref: '#/$defs/seconds'}
+        open_time_s: {$ref: '#/$defs/seconds'}
+        fixture_clamp_s: {$ref: '#/$defs/seconds'}
+        full_cure_h: {type: number, minimum: 0, maximum: 10000}
+        conditions: {$ref: '#/$defs/text'}
+        ppe:
+          type: array
+          items: {$ref: '#/$defs/text'}
+  joint_torque:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, thread_diameter_mm, receiving, torque_n_m, tolerance_pct, threadlocker, tool]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        thread_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        receiving: {enum: [tapped_metal]}
+        torque_n_m: {type: number, exclusiveMinimum: 0, maximum: 1000}
+        tolerance_pct: {type: number, minimum: 0, maximum: 50}
+        threadlocker: {$ref: '#/$defs/text'}
+        tool: {$ref: '#/$defs/text'}
+  machined_part_steps:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, steps]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      steps:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [title, instruction, verification, time_s]
+          properties:
+            title: {$ref: '#/$defs/text'}
+            instruction: {type: string, minLength: 1, maxLength: 500}
+            verification: {$ref: '#/$defs/text'}
+            time_s: {$ref: '#/$defs/seconds'}
+  inspection:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, kind, classification, tolerance_from, gauge]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        kind: {enum: [machined_hole_diameter, machined_hole_position, machined_bore_diameter, machined_thread, machined_flatness, turned_diameter]}
+        classification: {enum: [critical, major, minor]}
+        tolerance_from: {enum: [achievable, position, flatness, bore, thread_gauge]}
+        gauge: {$ref: '#/$defs/text'}

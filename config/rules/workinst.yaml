@@ -1,0 +1,484 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA, NOT A PROCESS QUALIFICATION.
+# Assembly work instructions, joining methods, torque values, adhesive / cure steps, station model, precedence rules,
+# quality-gate scheme, end-of-line tests, PPE text and jig / fixture parameters. Used by
+# GET /api/{uploads|designs}/{id}/work-instructions and /fixtures (backend/dronecad/workinst, docs/WORK_INSTRUCTIONS.md).
+# EVERY torque value, cure time, labour time and PPE text here is an EXAMPLE: company engineers must replace them with values
+# from their qualified processes (adhesive datasheets, fastener / insert supplier data, own trials) through the rule approval
+# flow, then set meta.status to RELEASED. Rule-checked work instructions are NOT a structural analysis, NOT a process
+# qualification and NOT an airworthiness certification. Times in seconds (_s) or hours (_h); torque in newton metres (_n_m).
+meta:
+  schema_version: 1
+  file: workinst
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
+  owner: engineering@example.com
+labour:
+  rule_id: WI-LAB-001
+  version: 1
+  description: Placeholder labour model for work-instruction steps (handling per part, kitting per part, step grouping, line balance target).
+  part_handling_s: 15
+  kitting_per_part_s: 6
+  max_parts_per_step_count: 12
+  line_balance_pct: 85
+  max_fixtures_warn_count: 20
+zoning:
+  rule_id: WI-ZONE-001
+  version: 1
+  description: How the parts of an uploaded multi-body assembly are assigned to sub-assembly zones (wing L/R, fuselage, tail, final) from their bounding boxes.
+  wing_min_abs_y_pct: 25
+  tail_min_x_pct: 72
+  final_min_span_pct: 45
+classification:
+  rule_id: WI-CLS-001
+  version: 1
+  description: Part category (for precedence), process family (for the joining method) and hardware joining method, from part number, design part kind or confirmed upload role. First match wins.
+  hardware_categories: [fastener, insert, pin, hinge_pin, quick_release, sleeve]
+  entries:
+    - {source: part_no_regex, value: '-QR\d+$', category: quick_release, family: hardware, method: quick_release_pin}
+    - {source: part_no_regex, value: '-INS\d+$', category: insert, family: hardware, method: heat_set_insert}
+    - {source: part_no_regex, value: '-CS\d+-PIN$', category: hinge_pin, family: hardware, method: hinge_pin}
+    - {source: part_no_regex, value: '-CS\d+-(HRN|PRD)$', category: horn_pushrod, family: printed}
+    - {source: part_no_regex, value: '-CS\d+(-.*)?$', category: control_surface, family: printed}
+    - {source: part_no_regex, value: '-HF\d+$', category: hinge_fitting, family: printed}
+    - {source: part_no_regex, value: '-(HCH[A-Z0-9]*|ACC\d+)$', category: hatch, family: printed}
+    - {source: part_no_regex, value: '-HDB[A-Z0-9]*$', category: rib, family: printed}
+    - {source: design_kind, value: fastener, category: fastener, family: hardware, method: screw}
+    - {source: design_kind, value: dowel_pin, category: pin, family: hardware, method: alignment_pin}
+    - {source: design_kind, value: spar_sleeve, category: sleeve, family: hardware, method: bond}
+    - {source: design_kind, value: spar_tube, category: spar, family: purchased}
+    - {source: design_kind, value: spar_cap, category: spar, family: composite}
+    - {source: design_kind, value: spar_web, category: spar, family: composite}
+    - {source: design_kind, value: rib, category: rib}
+    - {source: design_kind, value: foam_core, category: core, family: foam_moulded}
+    - {source: design_kind, value: skin, category: skin, family: composite}
+    - {source: design_kind, value: print_segment, category: segment, family: printed}
+    - {source: design_kind, value: hinge_fitting, category: hinge_fitting, family: printed}
+    - {source: design_kind, value: hatch_cover, category: hatch, family: printed}
+    - {source: design_kind, value: hatch_doubler, category: rib, family: printed}
+    - {source: design_kind, value: component, category: component, family: component}
+    - {source: upload_role, value: spar_tube, category: spar, family: purchased}
+    - {source: upload_role, value: rib_plate, category: rib}
+    - {source: upload_role, value: core, category: core}
+    - {source: upload_role, value: skin, category: skin}
+    - {source: upload_role, value: block, category: rib}
+    - {source: upload_role, value: hardware, category: pin, family: hardware, method: press_fit}
+    - {source: upload_role, value: complex, category: component, family: component}
+    - {source: upload_role, value: unknown, category: other}
+joint_inference:
+  rule_id: WI-JNT-001
+  version: 1
+  description: Joints are inferred from touching bounding boxes (gap below) plus the generated joint hardware; the method of a structural pair comes from its retaining hardware, else from the process-family pair rules.
+  contact_gap_mm: 1.0
+pair_methods:
+  - rule_id: WI-PAIR-FOAM
+    version: 1
+    description: "Moulded foam to moulded foam - bonded with a foam-safe adhesive (placeholder)."
+    family_a: "foam_moulded"
+    family_b: "foam_moulded"
+    method: "bond"
+    adhesive: "foam_safe_ca"
+  - rule_id: WI-PAIR-FOAM-TUBE
+    version: 1
+    description: "Bought tube or spar in moulded foam - moulded in (insert placed in the tool; customer decision vs bonded in) (placeholder)."
+    family_a: "foam_moulded"
+    family_b: "purchased"
+    method: "insert_moulded"
+  - rule_id: WI-PAIR-IM
+    version: 1
+    description: "Injection-moulded to injection-moulded (e.g. fuselage half shells) - snap fits (customer decision vs bond or weld) (placeholder)."
+    family_a: "injection_moulded"
+    family_b: "injection_moulded"
+    method: "snap_fit"
+  - rule_id: WI-PAIR-IM-FOAM
+    version: 1
+    description: "Injection-moulded bracket to moulded foam - bonded with a fast epoxy (placeholder)."
+    family_a: "injection_moulded"
+    family_b: "foam_moulded"
+    method: "bond"
+    adhesive: "epoxy_2k_fast"
+  - rule_id: WI-PAIR-COMP
+    version: 1
+    description: "Composite to composite - structural room-temperature epoxy (placeholder)."
+    family_a: "composite"
+    family_b: "composite"
+    method: "bond"
+    adhesive: "epoxy_2k_rt"
+  - rule_id: WI-PAIR-COMP-ANY
+    version: 1
+    description: "Composite to any other structure - structural room-temperature epoxy (placeholder)."
+    family_a: "composite"
+    family_b: "any"
+    method: "bond"
+    adhesive: "epoxy_2k_rt"
+  - rule_id: WI-PAIR-PRINT
+    version: 1
+    description: "Printed part to printed part - fast epoxy on the tongue and groove (placeholder)."
+    family_a: "printed"
+    family_b: "printed"
+    method: "bond"
+    adhesive: "epoxy_2k_fast"
+  - rule_id: WI-PAIR-PRINT-TUBE
+    version: 1
+    description: "Printed part on a bought tube - fast epoxy in the spar channel (placeholder)."
+    family_a: "printed"
+    family_b: "purchased"
+    method: "bond"
+    adhesive: "epoxy_2k_fast"
+  - rule_id: WI-PAIR-PLATE
+    version: 1
+    description: "Laser or CNC cut plate to any structure - fast epoxy (placeholder)."
+    family_a: "plate_cut"
+    family_b: "any"
+    method: "bond"
+    adhesive: "epoxy_2k_fast"
+  - rule_id: WI-PAIR-COMPONENT
+    version: 1
+    description: "Component (servo, electronics) placed in its pocket; retained by its own screws or hatch (placeholder)."
+    family_a: "component"
+    family_b: "any"
+    method: "place"
+  - rule_id: WI-PAIR-PURCH
+    version: 1
+    description: "Bought part to bought part - press fit (placeholder)."
+    family_a: "purchased"
+    family_b: "purchased"
+    method: "press_fit"
+  - rule_id: WI-PAIR-DEFAULT
+    version: 1
+    description: "Any other touching pair - fast epoxy bond until the customer decides the joint (placeholder)."
+    family_a: "any"
+    family_b: "any"
+    method: "bond"
+    adhesive: "epoxy_2k_fast"
+joining_methods:
+  - rule_id: WI-JOIN-SCREW
+    version: 1
+    description: "Screwed joint (placeholder labour and tools)."
+    method: "screw"
+    retains: true
+    labour_per_joint_s: 25
+    tools: ["Torque-limiting screwdriver with the listed bit"]
+    instruction: "Start every screw by hand two turns, then drive to the listed torque with the torque-limiting driver. Do not exceed it on plastic."
+    verification: "Torque-audit one screw per step per shift; mark each torqued screw with a paint dot."
+    ppe: ["Safety glasses"]
+  - rule_id: WI-JOIN-INSERT
+    version: 1
+    description: "Heat-set threaded insert pressed into a printed or moulded boss (placeholder)."
+    method: "heat_set_insert"
+    retains: true
+    labour_per_joint_s: 35
+    tools: ["Soldering station with insert tip", "Insert press or depth stop"]
+    instruction: "Press the insert square into the boss with the hot tip until flush; hold flat for 5 s while it sets. Do not twist."
+    verification: "Insert flush (no proud edge) and square; first piece per shift pull-tested by quality."
+    ppe: ["Safety glasses", "Heat-resistant glove on the holding hand"]
+  - rule_id: WI-JOIN-SNAP
+    version: 1
+    description: "Snap-fit joint (placeholder)."
+    method: "snap_fit"
+    retains: true
+    labour_per_joint_s: 8
+    tools: ["None (hand)"]
+    instruction: "Align the snap beams with their grooves and press until every beam clicks. Do not lever with tools."
+    verification: "Every snap engaged (visual, flush seam); pull test by hand."
+    ppe: []
+  - rule_id: WI-JOIN-PRESS
+    version: 1
+    description: "Press-fit joint (placeholder)."
+    method: "press_fit"
+    retains: true
+    labour_per_joint_s: 15
+    tools: ["Arbor press or soft mallet"]
+    instruction: "Align the parts and press fully home in one straight motion."
+    verification: "Fully seated; no cracks around the bore."
+    ppe: ["Safety glasses"]
+  - rule_id: WI-JOIN-ALIGN
+    version: 1
+    description: "Alignment dowel pins (locate only; the joint is made by the pair method) (placeholder)."
+    method: "alignment_pin"
+    retains: false
+    labour_per_joint_s: 10
+    tools: ["Soft mallet"]
+    instruction: "Fit the dowel pins into the first part before closing the joint; dry-fit the mating part first."
+    verification: "Pins fully seated; mating part closes without force."
+    ppe: []
+  - rule_id: WI-JOIN-BOND
+    version: 1
+    description: "Adhesive bond - prep, mix, apply, clamp in fixture, cure (placeholder labour; times from the adhesive rule)."
+    method: "bond"
+    retains: true
+    labour_per_joint_s: 90
+    tools: ["Abrasive pad (grit per adhesive rule)", "Lint-free wipes and solvent", "Static mixer cartridge gun", "Bond-line shims"]
+    instruction: "Dry-fit first. Prepare both surfaces, mix, apply within the open time, close the joint and clamp it in the listed fixture for the listed fixture time. Do not move it before the fixture time ends."
+    verification: "Continuous squeeze-out bead; no voids at the edge; witness coupon from every batch."
+    ppe: ["Nitrile gloves", "Safety glasses", "Local extraction"]
+  - rule_id: WI-JOIN-WELD
+    version: 1
+    description: "Hot-melt or plastic weld (placeholder; welding parameters come from the welding supplier)."
+    method: "hot_melt_weld"
+    retains: true
+    labour_per_joint_s: 60
+    tools: ["Hot-melt gun or plastic welder per supplier joint design"]
+    instruction: "Apply the weld per the supplier joint design; hold aligned until it has cooled."
+    verification: "Continuous weld; no burn-through."
+    ppe: ["Heat-resistant gloves", "Safety glasses", "Local extraction"]
+  - rule_id: WI-JOIN-INSMOULD
+    version: 1
+    description: "Insert-moulded (the part is moulded around the insert in the tool) - inspection only on the line (placeholder)."
+    method: "insert_moulded"
+    retains: true
+    labour_per_joint_s: 5
+    tools: ["None"]
+    instruction: "No assembly - the insert is moulded in. Check the insert is present and not loose."
+    verification: "Insert present, fully embedded, no movement by hand."
+    ppe: []
+  - rule_id: WI-JOIN-QR
+    version: 1
+    description: "Tool-free quick-release ball-lock pin (placeholder)."
+    method: "quick_release_pin"
+    retains: true
+    labour_per_joint_s: 10
+    tools: ["None (hand)"]
+    instruction: "Push the button, insert the pin fully through the drilled holes and release; the balls must lock."
+    verification: "Pin cannot be pulled out without pressing the button."
+    ppe: []
+  - rule_id: WI-JOIN-HINGE
+    version: 1
+    description: "Hinge pin through the hinge lugs (placeholder)."
+    method: "hinge_pin"
+    retains: true
+    labour_per_joint_s: 30
+    tools: ["Hinge alignment rod", "Side cutters"]
+    instruction: "Hold the control surface in the hinge alignment fixture, push the hinge pin through all lugs, then check free movement."
+    verification: "Surface moves freely end to end; gap even along the hinge line."
+    ppe: ["Safety glasses"]
+  - rule_id: WI-JOIN-PLACE
+    version: 1
+    description: "Place a component in its pocket (retained by its listed screws or hatch) (placeholder)."
+    method: "place"
+    retains: false
+    labour_per_joint_s: 20
+    tools: ["None (hand)"]
+    instruction: "Place the component in its pocket with the connector toward the cable channel; route the cable before closing."
+    verification: "Component seated flat; cable not pinched."
+    ppe: ["ESD wrist strap for electronics"]
+torque:
+  - {rule_id: WI-TRQ-M3-INS, version: 1, description: M3 machine screw into a brass heat-set insert (placeholder torque)., thread_diameter_mm: 3, receiving: heat_set_insert, torque_n_m: 0.6, tolerance_pct: 10, threadlocker: none, tool: Torque-limiting driver 0.2-1.5 N m with 2.5 mm hex bit}
+  - {rule_id: WI-TRQ-M3-PRINT, version: 1, description: M3 screw directly into printed plastic (placeholder torque)., thread_diameter_mm: 3, receiving: printed_plastic, torque_n_m: 0.35, tolerance_pct: 15, threadlocker: none, tool: Torque-limiting driver 0.2-1.5 N m with 2.5 mm hex bit}
+  - {rule_id: WI-TRQ-M2-PRINT, version: 1, description: M2 screw directly into printed plastic (placeholder torque)., thread_diameter_mm: 2, receiving: printed_plastic, torque_n_m: 0.15, tolerance_pct: 15, threadlocker: none, tool: Torque-limiting driver 0.05-0.6 N m with 1.5 mm hex bit}
+  - {rule_id: WI-TRQ-M3-MOULD, version: 1, description: M3 screw into a moulded plastic boss (placeholder torque)., thread_diameter_mm: 3, receiving: moulded_plastic, torque_n_m: 0.45, tolerance_pct: 15, threadlocker: none, tool: Torque-limiting driver 0.2-1.5 N m}
+  - {rule_id: WI-TRQ-M3-METAL, version: 1, description: M3 A2 screw into aluminium or a nut (placeholder torque)., thread_diameter_mm: 3, receiving: metal, torque_n_m: 0.9, tolerance_pct: 10, threadlocker: medium strength (cure before test), tool: Torque-limiting driver 0.2-1.5 N m}
+adhesives:
+  - rule_id: WI-ADH-EP-FAST
+    version: 1
+    description: "Two-part fast epoxy (placeholder datasheet values)."
+    id: "epoxy_2k_fast"
+    name: "Two-part fast-cure epoxy (example)"
+    surface_prep: "Abrade with 180-grit pad, wipe with isopropanol, let flash off 2 min. Bond within 30 min of preparation."
+    mix: "1:1 by volume through a static mixer; discard the first 5 cm bead."
+    mix_s: 30
+    apply_s: 45
+    open_time_s: 300
+    fixture_clamp_s: 1200
+    full_cure_h: 24
+    conditions: "18-25 C workshop air (example)"
+    ppe: ["Nitrile gloves", "Safety glasses"]
+  - rule_id: WI-ADH-EP-RT
+    version: 1
+    description: "Two-part structural room-temperature epoxy (placeholder datasheet values)."
+    id: "epoxy_2k_rt"
+    name: "Two-part structural epoxy (example)"
+    surface_prep: "Remove peel ply or abrade with 120-grit, wipe with isopropanol, let flash off. Bond within 60 min."
+    mix: "2:1 by weight (scale) or static mixer; record the batch number."
+    mix_s: 60
+    apply_s: 90
+    open_time_s: 2700
+    fixture_clamp_s: 21600
+    full_cure_h: 24
+    conditions: "20-25 C; heat-assisted cure shortens the fixture time (example)"
+    ppe: ["Nitrile gloves", "Safety glasses", "Local extraction"]
+  - rule_id: WI-ADH-FOAM-CA
+    version: 1
+    description: "Foam-safe cyanoacrylate with activator for EPP/EPO (placeholder; EPP needs surface activation)."
+    id: "foam_safe_ca"
+    name: "Foam-safe CA with activator (example)"
+    surface_prep: "Wipe dust off; flame or plasma activate EPP surfaces per the qualified process; activator on one face."
+    mix: "One part - no mixing."
+    mix_s: 0
+    apply_s: 20
+    open_time_s: 30
+    fixture_clamp_s: 90
+    full_cure_h: 2
+    conditions: "18-25 C (example)"
+    ppe: ["Nitrile gloves", "Safety glasses", "Local extraction (CA vapour)"]
+stations:
+  - {rule_id: WI-STN-KIT, version: 1, description: Kitting - pick every part of one aircraft into a kit tray (placeholder target time)., id: kitting, code: KIT, name: Kitting, target_time_s: 300}
+  - {rule_id: WI-STN-WR, version: 1, description: Right (starboard) wing sub-assembly (placeholder target time)., id: wing_right, code: WGR, name: Wing right (starboard), target_time_s: 600}
+  - {rule_id: WI-STN-WL, version: 1, description: Left (port) wing sub-assembly (placeholder target time)., id: wing_left, code: WGL, name: Wing left (port), target_time_s: 600}
+  - {rule_id: WI-STN-FUS, version: 1, description: Fuselage sub-assembly (placeholder target time)., id: fuselage, code: FUS, name: Fuselage, target_time_s: 600}
+  - {rule_id: WI-STN-TAIL, version: 1, description: Tail sub-assembly (placeholder target time)., id: tail, code: TAL, name: Tail, target_time_s: 300}
+  - {rule_id: WI-STN-FIN, version: 1, description: Final assembly - join the sub-assemblies (placeholder target time)., id: final, code: FAS, name: Final assembly, target_time_s: 480}
+  - {rule_id: WI-STN-TST, version: 1, description: End-of-line test (placeholder target time)., id: test, code: TST, name: End-of-line test, target_time_s: 600}
+sequencing:
+  rule_id: WI-SEQ-001
+  version: 1
+  description: Deterministic tie-breaker for the assembly order - category rank below, then span or length position from the root or nose, then part number.
+  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, hinge_pin, horn_pushrod, hatch, fastener, quick_release, other]
+  hardware_rule_id: WI-PREC-HW
+precedence:
+  - rule_id: WI-PREC-HW
+    version: 1
+    description: "Joining hardware is fitted after every part it joins; alignment pins after the first part and before the second."
+    before: []
+    after: []
+  - rule_id: WI-PREC-001
+    version: 1
+    description: "Spars and tubes before ribs, cores, segments and skins (they are threaded or bonded onto the spar)."
+    before: ["spar"]
+    after: ["rib", "core", "segment", "skin"]
+  - rule_id: WI-PREC-002
+    version: 1
+    description: "Ribs and cores before the skins that cover them."
+    before: ["rib", "core"]
+    after: ["skin"]
+  - rule_id: WI-PREC-003
+    version: 1
+    description: "Components (servos, electronics) and cables before the hatches and skins that close them in; fuselage halves last."
+    before: ["component", "cable"]
+    after: ["skin", "hatch"]
+  - rule_id: WI-PREC-004
+    version: 1
+    description: "The structure that receives a component before the component."
+    before: ["segment", "core", "rib"]
+    after: ["component"]
+  - rule_id: WI-PREC-005
+    version: 1
+    description: "Threaded inserts before the screws that go into them."
+    before: ["insert"]
+    after: ["fastener"]
+  - rule_id: WI-PREC-006
+    version: 1
+    description: "The wing is closed (segments and skins) before the hinge fitting is installed."
+    before: ["segment", "skin"]
+    after: ["hinge_fitting"]
+  - rule_id: WI-PREC-007
+    version: 1
+    description: "Hinge fitting and control surface before the hinge pin."
+    before: ["hinge_fitting", "control_surface"]
+    after: ["hinge_pin"]
+  - rule_id: WI-PREC-008
+    version: 1
+    description: "Hinge pin before the control horn and pushrod (rigging last)."
+    before: ["hinge_pin"]
+    after: ["horn_pushrod"]
+  - rule_id: WI-PREC-009
+    version: 1
+    description: "Wing hinge fitting before the control surface that hangs on it."
+    before: ["hinge_fitting"]
+    after: ["control_surface"]
+tests:
+  - rule_id: WI-TST-WEIGH
+    version: 1
+    description: "Weigh the finished aircraft (placeholder)."
+    id: "weigh"
+    name: "Weigh the aircraft"
+    applies_to: "always"
+    time_s: 60
+    instruction: "Weigh on the calibrated scale without battery; record the mass on the traveller."
+    references: ["BAL-MASS-001"]
+  - rule_id: WI-TST-CG
+    version: 1
+    description: "Centre-of-gravity check on the balance stand (placeholder)."
+    id: "cg_balance"
+    name: "CG / balance check"
+    applies_to: "always"
+    time_s: 180
+    instruction: "Fit the flight battery and payload at their marked positions; balance on the CG stand at the marked limits; record the CG."
+    references: ["BAL-CG-001"]
+  - rule_id: WI-TST-SERVO
+    version: 1
+    description: "Servo function and direction check (placeholder)."
+    id: "servo_function"
+    name: "Servo function check"
+    applies_to: "servos"
+    time_s: 120
+    instruction: "Power the servos from the test box; command neutral, full up and full down; check direction, no buzzing at rest and no binding."
+    references: []
+  - rule_id: WI-TST-TRAVEL
+    version: 1
+    description: "Control-surface travel and free movement check (placeholder)."
+    id: "surface_travel"
+    name: "Control-surface travel"
+    applies_to: "control_surfaces"
+    time_s: 120
+    instruction: "Measure the deflection at full command with the travel gauge against the travel in the control-surface rule; check free movement and an even hinge gap."
+    references: ["AWC-CSC-001"]
+quality:
+  rule_id: WI-QC-001
+  version: 1
+  description: Quality checkpoints handed to the inspection plan - one per bond, torque, snap or insert step and a gate at the end of every station. Ids QC-<station code>-<nn> (three-letter code), station gate QC-<station code>-00; same id format as the quality plan (docs/QUALITY_PLAN.md 6).
+  prefix: QC
+  checkpoint_methods: [bond, screw, snap_fit, heat_set_insert, hinge_pin, quick_release_pin, insert_moulded, hot_melt_weld]
+safety:
+  rule_id: WI-PPE-001
+  version: 1
+  description: General workplace safety text printed on every station page (placeholder - replace with the company safety instructions).
+  general: [Wear safety glasses at every station., Read the adhesive and solvent safety data sheets before first use., Keep the bench clear - one kit tray per aircraft.]
+fixtures:
+  wing_cradle:
+    rule_id: WI-FIX-CRADLE
+    version: 1
+    description: Wing bonding / joining cradle - laser-cut saddles that follow the wing lower surface at span stations on a base plate (placeholder dimensions).
+    stations_pct: [10, 35, 65, 90]
+    saddle_thickness_mm: 9
+    base_thickness_mm: 12
+    liner_clearance_mm: 1.5
+    saddle_min_height_mm: 25
+    chord_margin_mm: 15
+    base_margin_mm: 40
+    tab_width_mm: 20
+    locating_pin_diameter_mm: 8
+    kerf_mm: 0.2
+    profile_samples_count: 121
+    material: 9 mm birch plywood or 10 mm POM / HDPE saddles (laser or CNC cut), 12 mm aluminium or MDF base plate; 1.5 mm felt or PE foam liner.
+  fuselage_clamp:
+    rule_id: WI-FIX-FUS
+    version: 1
+    description: Fuselage half-shell clamp - saddles following the lower fuselage at length stations plus top clamp straps (placeholder dimensions).
+    stations_pct: [15, 50, 85]
+    saddle_thickness_mm: 9
+    base_thickness_mm: 12
+    liner_clearance_mm: 1.5
+    saddle_min_height_mm: 25
+    chord_margin_mm: 15
+    base_margin_mm: 40
+    tab_width_mm: 20
+    locating_pin_diameter_mm: 8
+    kerf_mm: 0.2
+    profile_samples_count: 121
+    material: 9 mm birch plywood or POM saddles, aluminium base plate, toggle clamps with soft pads; ratchet straps over the top shell.
+  tail_alignment:
+    rule_id: WI-FIX-TAIL
+    version: 1
+    description: Tail alignment jig - holds the fuselage on its datum and sets the tail incidence and fin perpendicularity (definition only, placeholder).
+    material: Aluminium extrusion frame with printed or POM locating blocks.
+  hinge_alignment:
+    rule_id: WI-FIX-HINGE
+    version: 1
+    description: Control-surface hinge alignment - a straight ground rod through every lug while the pin is fitted (definition only, placeholder).
+    material: Ground steel rod of the hinge pin diameter plus 1 mm spacer shims for the hinge gap.
+  drill_template:
+    rule_id: WI-FIX-DRILL
+    version: 1
+    description: Drilling template for quick-release and pin holes in spar tubes - a strip with an end stop and the hole positions (placeholder).
+    strip_width_mm: 30
+    strip_thickness_mm: 6
+    end_stop_mm: 10
+    drill_clearance_mm: 0.1
+    kerf_mm: 0.2
+    material: 6 mm aluminium or steel strip with hardened drill bushes; V-block for the tube.
+  test_fixture:
+    rule_id: WI-FIX-TEST
+    version: 1
+    description: End-of-line test stand - CG balance stand, servo test box and control-surface travel gauges (definition only, placeholder).
+    material: Aluminium stand with knife-edge CG supports at the CG limits; printed travel gauges per surface.

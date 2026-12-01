@@ -139,8 +139,10 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
         off.setComponent(explodeInfo.main, d.getComponent(explodeInfo.main) * explode * K);
       } else if (explodeAxis === "mating") {
         // each part moves along its own mating axis: slender/in-line parts along the assembly axis, hatches / components / cross pins vertically
-        const vertical = /-HCH|-QR\d|-SCR$/.test(part) || classes[part] === "component";
-        if (vertical) off.z = (d.z >= -0.0005 && !/-HCH/.test(part) ? 1 : -1) * Math.max(Math.abs(d.z) * K, explodeInfo.size * 0.22) * explode;
+        // EPP moulded shells (-SHU upper / -SHL lower) open like their mould halves: upper up, lower down
+        const vertical = /-HCH|-QR\d|-SCR$|-SH[UL]$/.test(part) || classes[part] === "component";
+        const up = /-SHU$/.test(part) || (!/-SHL$/.test(part) && d.z >= -0.0005 && !/-HCH/.test(part));
+        if (vertical) off.z = (up ? 1 : -1) * Math.max(Math.abs(d.z) * K, explodeInfo.size * (/-SH[UL]$/.test(part) ? 0.12 : 0.22)) * explode;
         else off.setComponent(explodeInfo.main, d.getComponent(explodeInfo.main) * explode * K);
       } else if (explodeAxis === "radial") off.copy(d).multiplyScalar(explode * K);
       else off.copy(axisVec[explodeAxis]).multiplyScalar(d.dot(axisVec[explodeAxis]) * explode * K * 1.3);

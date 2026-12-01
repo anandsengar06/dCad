@@ -15,7 +15,7 @@ from dronecad.dfm.geometry import GeoConfig, analyse
 from dronecad.dfm.plan import PartIn, production_plan
 
 MAX_PARTS = 2000
-CACHE_VERSION = "dfm-geo-1"
+CACHE_VERSION = "dfm-geo-2"        # 2: + rotational (turned part) measurement
 _MEM: dict[str, dict] = {}
 
 

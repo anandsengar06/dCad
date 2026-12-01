@@ -32,7 +32,8 @@ from .errors import IngestError
 ROLES = ("skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown")
 ROLE_LABEL = {"skin": "Skin / shell", "rib_plate": "Rib / plate", "core": "Core / solid panel", "spar_tube": "Spar / tube", "hardware": "Rod / pin / hardware",
               "block": "Block / former / bulkhead", "complex": "Complex (motor / electronics-like)", "unknown": "Unknown"}
-PROCESS_FAMILIES = ("foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut")
+PROCESS_FAMILIES = ("foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut",   # last two: techniques.yaml
+                    "machined", "cnc_milled_metal_fitting", "cnc_turned_hardware", "cnc_routed_plate")          # CNC machining (docs/CNC.md)
 AXES = "XYZ"
 
 

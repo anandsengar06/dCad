@@ -1,0 +1,232 @@
+"""techniques.yaml (manufacturing technique catalogue) and epp.yaml (EPP moulded design method) rule models.
+
+Pydantic models (typed access + cross-field checks) and the cross-file checks the loader runs: DFM processes, materials and the
+structure spar rule exist, technique ids are unique, a definition-only technique names a technique with a generator to use
+meanwhile, the EPP wall is not thinner than the bead-foam moulding minimum. Both files are optional: without techniques.yaml the
+technique endpoints answer TECHNIQUES_RULES_MISSING; without epp.yaml the epp_moulded method fails with EPP_RULES_MISSING.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from typing import Annotated, Literal, Optional
+
+from pydantic import Field, model_validator
+
+from .errors import ValidationIssue
+from .models import Ident, Meta, NonNegMm, PosMm, Rule, RuleId, Strict
+
+PartClassT = Literal["wing", "tail", "fuselage", "control_surface", "fittings", "spar", "rib_plate"]
+PART_CLASSES: tuple[str, ...] = ("wing", "tail", "fuselage", "control_surface", "fittings", "spar", "rib_plate")
+GeneratorMethod = Literal["print", "composite", "foam_plastic", "epp_moulded", "definition_only"]
+GENERATOR_METHODS: tuple[str, ...] = ("print", "composite", "foam_plastic", "epp_moulded")
+TechFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut", "machined"]
+Count = Annotated[int, Field(ge=1, le=10_000_000)]
+Text = Annotated[str, Field(min_length=1, max_length=300)]
+TextList = Annotated[list[Text], Field(min_length=1, max_length=20)]
+
+
+class TecSelection(Rule):
+    possible_band_factor: Annotated[float, Field(ge=1, le=100)]
+    default_volume_per_month_count: Count
+    blocking_dfm_checks: Annotated[list[Annotated[str, Field(pattern=r"^dfm\.[a-z_]+$")]], Field(min_length=1)]
+
+
+class Technique(Rule):
+    id: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_]*$", max_length=64)]
+    label: Annotated[str, Field(min_length=1, max_length=60)]
+    summary: Annotated[str, Field(min_length=10, max_length=400)]
+    applies_to: Annotated[list[PartClassT], Field(min_length=1)]
+    generator_method: GeneratorMethod
+    generator_part_classes: list[PartClassT]
+    use_instead: Optional[str] = None
+    dfm_processes: list[Ident]
+    process_family: TechFamily
+    volume_min_per_month_count: Count
+    volume_max_per_month_count: Count
+    tooling_required: bool
+    lead_time_class: Literal["days", "weeks", "months"]
+    materials: Annotated[list[Ident], Field(min_length=1)]
+    generates: TextList
+    limitations: TextList
+    pros: TextList
+    cons: TextList
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.volume_min_per_month_count > self.volume_max_per_month_count:
+            raise ValueError("volume_min_per_month_count must be <= volume_max_per_month_count")
+        if len(set(self.applies_to)) != len(self.applies_to):
+            raise ValueError("applies_to must be unique")
+        if not set(self.generator_part_classes) <= set(self.applies_to):
+            raise ValueError("generator_part_classes must be a subset of applies_to")
+        if self.generator_method == "definition_only":
+            if self.generator_part_classes:
+                raise ValueError("a definition_only technique has no generator_part_classes")
+            if not self.use_instead:
+                raise ValueError("a definition_only technique must name use_instead (the technique to use until a generator exists)")
+        else:
+            if not self.generator_part_classes:
+                raise ValueError("a technique with a generator must list generator_part_classes")
+            if self.use_instead:
+                raise ValueError("use_instead is only for definition_only techniques")
+        return self
+
+
+class TechniquesFile(Strict):
+    meta: Meta
+    selection: TecSelection
+    techniques: Annotated[list[Technique], Field(min_length=1)]
+
+    def technique(self, tid: str) -> Optional[Technique]:
+        return next((t for t in self.techniques if t.id == tid), None)
+
+    def for_method(self, method: str) -> Optional[Technique]:
+        return next((t for t in self.techniques if t.generator_method == method), None)
+
+
+def run_techniques_crossrefs(tf: TechniquesFile | None, materials, dfm) -> list[ValidationIssue]:
+    out: list[ValidationIssue] = []
+    if tf is None:
+        return out
+    F = "techniques.yaml"
+
+    def err(path: str, msg: str, rule_id: str | None = None, sev: str = "ERROR"):
+        out.append(ValidationIssue(file=F, path=path, message=msg, source="crossref", severity=sev, rule_id=rule_id))
+
+    for k, v in Counter(t.id for t in tf.techniques).items():
+        if v > 1:
+            err("techniques", f"technique id '{k}' is defined {v} times")
+    for k, v in Counter(t.generator_method for t in tf.techniques if t.generator_method != "definition_only").items():
+        if v > 1:
+            err("techniques", f"generator_method '{k}' is mapped by {v} techniques; expected one (the design stores one technique per method)")
+    ids = {t.id: t for t in tf.techniques}
+    mat_ids = {m.id for m in materials.materials} if materials else None
+    dfm_ids = {p.id for p in dfm.processes} if dfm else None
+    for i, t in enumerate(tf.techniques):
+        if t.use_instead is not None:
+            alt = ids.get(t.use_instead)
+            if alt is None:
+                err(f"techniques[{i}].use_instead", f"use_instead '{t.use_instead}' is not a technique in this file", t.rule_id)
+            elif alt.generator_method == "definition_only":
+                err(f"techniques[{i}].use_instead", f"use_instead '{t.use_instead}' has no generator either", t.rule_id)
+        for j, m in enumerate(t.materials):
+            if mat_ids is not None and m not in mat_ids:
+                err(f"techniques[{i}].materials[{j}]", f"material '{m}' is not defined in materials.yaml", t.rule_id)
+        for j, p in enumerate(t.dfm_processes):
+            if dfm_ids is not None and p not in dfm_ids:
+                err(f"techniques[{i}].dfm_processes[{j}]", f"DFM process '{p}' is not defined in dfm_processes.yaml", t.rule_id)
+    if dfm is None:
+        err("techniques", "dfm_processes.yaml is missing: the envelope check of the technique suitability cannot run", tf.selection.rule_id,
+            "WARNING")
+    return out
+
+
+# ------------------------------------------------------------------ epp.yaml
+class EppShell(Rule):
+    material: Ident
+    lifting_surface_parting: Literal["mid_thickness", "chord_plane"]
+    fuselage_parting: Literal["vertical_centre"]
+    min_wall_mm: PosMm
+    max_section_thickness_mm: PosMm
+    fuselage_wall_mm: PosMm
+    moulded_skin_thickness_mm: NonNegMm
+    moulded_skin_density_kg_m3: Annotated[float, Field(ge=5, le=2000)]
+
+
+class EppSpar(Rule):
+    spar_rule_id: RuleId
+    channel_radial_clearance_mm: NonNegMm
+    channel_min_wall_mm: PosMm
+    tip_closure_mm: NonNegMm
+    axial_clearance_mm: NonNegMm
+    retention: Literal["bond", "snap"]
+
+
+class EppBom(Rule):
+    shell_dfm_process: Ident
+    fitting_dfm_process: Ident
+    tube_dfm_process: Ident
+
+
+class EppPockets(Rule):
+    fit_allowance_mm: Annotated[float, Field(ge=-2, le=2)]
+    keep_out_clearance_mm: NonNegMm
+    cable_channel_extra_mm: NonNegMm
+    cover_thickness_mm: PosMm
+    cover_material: Ident
+    cover_clearance_mm: Annotated[float, Field(gt=0, le=2)]
+    cover_retention: Literal["tape", "push_fit"]
+
+
+class EppFittings(Rule):
+    material: Ident
+    wall_mm: PosMm
+    length_mm: PosMm
+
+
+class EppControlSurfaces(Rule):
+    hinge_type: Literal["tape", "living"]
+    hinge_gap_mm: PosMm
+    tape_width_mm: PosMm
+
+
+class EppFile(Strict):
+    meta: Meta
+    shell: EppShell
+    spar: EppSpar
+    manufacturing_bom: EppBom
+    pockets: EppPockets
+    fittings: EppFittings
+    control_surfaces: EppControlSurfaces
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.shell.moulded_skin_thickness_mm >= self.shell.min_wall_mm:
+            raise ValueError("shell.moulded_skin_thickness_mm must be thinner than shell.min_wall_mm")
+        return self
+
+
+def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm) -> list[ValidationIssue]:
+    out: list[ValidationIssue] = []
+    if ef is None:
+        return out
+    F = "epp.yaml"
+
+    def err(path: str, msg: str, rule_id: str | None = None, sev: str = "ERROR"):
+        out.append(ValidationIssue(file=F, path=path, message=msg, source="crossref", severity=sev, rule_id=rule_id))
+
+    if materials is not None:
+        mats = {m.id: m for m in materials.materials}
+        for path, mid, rid, fam in (("shell.material", ef.shell.material, ef.shell.rule_id, "foam"),
+                                    ("pockets.cover_material", ef.pockets.cover_material, ef.pockets.rule_id, "polymer"),
+                                    ("fittings.material", ef.fittings.material, ef.fittings.rule_id, "polymer")):
+            m = mats.get(mid)
+            if m is None:
+                err(path, f"material '{mid}' is not defined in materials.yaml", rid)
+            elif m.family != fam:
+                err(path, f"material '{mid}' is a {m.family} material; expected a {fam} material", rid)
+    if structure is not None:
+        sp = next((r for r in structure.spar_rules if r.rule_id == ef.spar.spar_rule_id), None)
+        if sp is None:
+            err("spar.spar_rule_id", f"structure.yaml has no spar rule '{ef.spar.spar_rule_id}'", ef.spar.rule_id)
+        elif sp.spar_type != "tube":
+            err("spar.spar_rule_id", f"spar rule '{ef.spar.spar_rule_id}' is a {sp.spar_type}; the EPP channel holds a tube", ef.spar.rule_id)
+    if moulding is not None:
+        fm = moulding.foam
+        bead_min = fm.min_bead_layers_count * fm.bead_diameter_mm
+        if ef.shell.min_wall_mm < bead_min:
+            err("shell.min_wall_mm", f"min_wall_mm {ef.shell.min_wall_mm:g} mm is below the bead-foam moulding minimum "
+                f"{fm.min_bead_layers_count} x {fm.bead_diameter_mm:g} mm = {bead_min:g} mm ({fm.rule_id}); thin walls are reported "
+                "by the moulding check", ef.shell.rule_id, "WARNING")
+        if ef.shell.max_section_thickness_mm > fm.max_thickness_mm:
+            err("shell.max_section_thickness_mm", f"max_section_thickness_mm {ef.shell.max_section_thickness_mm:g} mm exceeds the moulding "
+                f"rule's max_thickness_mm {fm.max_thickness_mm:g} mm ({fm.rule_id})", ef.shell.rule_id, "WARNING")
+    else:
+        err("shell", "moulding.yaml is missing: the EPP shells cannot be run through the moulding checks", ef.shell.rule_id, "WARNING")
+    if dfm is not None:
+        ids = {p.id for p in dfm.processes}
+        b = ef.manufacturing_bom
+        for name in ("shell_dfm_process", "fitting_dfm_process", "tube_dfm_process"):
+            if getattr(b, name) not in ids:
+                err(f"manufacturing_bom.{name}", f"DFM process '{getattr(b, name)}' is not defined in dfm_processes.yaml", b.rule_id)
+    return out
