@@ -128,7 +128,7 @@ def _shape_color(ctool, shape, lab=None):
     from OCP.XCAFDoc import XCAFDoc_ColorType
     c = Quantity_Color()
     for t in (XCAFDoc_ColorType.XCAFDoc_ColorSurf, XCAFDoc_ColorType.XCAFDoc_ColorGen):
-        if ctool.GetColor(shape, t, c) or (lab is not None and ctool.GetColor(lab, t, c)):
+        if ctool.GetColor(shape, t, c):
             return [round(c.Red(), 4), round(c.Green(), 4), round(c.Blue(), 4)]
     return None
 

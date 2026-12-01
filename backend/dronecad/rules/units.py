@@ -18,7 +18,11 @@ _SI: dict[str, tuple[str, float]] = {
     "_deg": ("_rad", math.pi / 180.0),
     "_n": ("_n", 1.0),
     "_s": ("_s", 1.0),
+    "_h": ("_s", 3600.0),
+    "_weeks": ("_s", 604800.0),
 }
+# Legal suffixes that are explicit but not converted to SI (money; DFM cost rules). The currency is EUR by convention.
+_NON_SI = ("_eur", "_eur_per_h", "_eur_per_kg")
 # Dimensionless suffixes that are legal on numeric field names.
 _UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_factor", "_count",
              "_diameters")
@@ -26,7 +30,7 @@ _UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_fact
 _UNITLESS_NAMES = {"version", "schema_version", "minimum", "maximum"}
 
 # Longest suffix first so "_kg_m3" wins over "_m3"/"_kg".
-UNIT_SUFFIXES: tuple[str, ...] = tuple(sorted([*_SI, *_UNITLESS], key=len, reverse=True))
+UNIT_SUFFIXES: tuple[str, ...] = tuple(sorted([*_SI, *_UNITLESS, *_NON_SI], key=len, reverse=True))
 
 
 def unit_suffix(name: str) -> str | None:

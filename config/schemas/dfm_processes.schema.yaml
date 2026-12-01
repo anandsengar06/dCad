@@ -1,0 +1,163 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/dfm_processes.schema.json
+title: dfm_processes.yaml
+description: >-
+  Design-for-manufacture (DFM) and production-planning rules: per-process geometric limits, cost and cycle-time model
+  parameters, material prices, plant availability and the assembly labour model. Used by the production plan
+  (GET /api/uploads/{id}/production, GET /api/designs/{id}/production). Every value produces an ESTIMATE, not a quote,
+  and nothing here is a process qualification. Optional file: when it is absent the production plan cannot run and
+  validation reports a warning. Money is in EUR (suffix _eur).
+type: object
+additionalProperties: false
+required: [meta, plant, assembly, material_prices, processes]
+$defs:
+  money: {type: number, minimum: 0, maximum: 100000000}
+  seconds: {type: number, minimum: 0, maximum: 10000000}
+  count: {type: integer, minimum: 0, maximum: 1000000000}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  plant:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, shifts_per_day_count, hours_per_shift_h, working_days_per_month_count, oee_pct,
+               labour_rate_eur_per_h, tooling_amortisation_months_count, max_loading_pct, default_volumes_per_month_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      shifts_per_day_count: {type: integer, minimum: 1, maximum: 3}
+      hours_per_shift_h: {type: number, exclusiveMinimum: 0, maximum: 12}
+      working_days_per_month_count: {type: integer, minimum: 1, maximum: 31}
+      oee_pct:
+        description: Overall equipment effectiveness applied to machine hours (availability x performance x quality).
+        type: number
+        exclusiveMinimum: 0
+        maximum: 100
+      labour_rate_eur_per_h: {$ref: '#/$defs/money'}
+      tooling_amortisation_months_count:
+        description: Tooling is amortised over the parts made in this many months at the chosen rate.
+        type: integer
+        minimum: 1
+        maximum: 240
+      max_loading_pct:
+        description: A machine/tool loaded above this share of its available hours counts as full (another one is added).
+        type: number
+        exclusiveMinimum: 0
+        maximum: 100
+      default_volumes_per_month_count:
+        description: Aircraft-per-month scenarios shown by default (the first is the default volume).
+        type: array
+        minItems: 1
+        maxItems: 6
+        items: {type: integer, minimum: 1, maximum: 1000000}
+  assembly:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, bonded_joint_labour_s, fastened_joint_labour_s, part_handling_labour_s,
+               end_of_line_test_s, bond_cure_s, line_balance_pct, hardware_max_dimension_mm, contact_gap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      bonded_joint_labour_s: {$ref: '#/$defs/seconds'}
+      fastened_joint_labour_s: {$ref: '#/$defs/seconds'}
+      part_handling_labour_s: {$ref: '#/$defs/seconds'}
+      end_of_line_test_s: {$ref: '#/$defs/seconds'}
+      bond_cure_s:
+        description: Time a bonded joint must stay in its fixture; sets the number of fixtures in the loop (cure / takt).
+        $ref: '#/$defs/seconds'
+      line_balance_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      hardware_max_dimension_mm:
+        description: Parts whose largest dimension is at most this are treated as purchased hardware (fasteners, inserts, pins).
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      contact_gap_mm:
+        description: Two parts whose bounding boxes are closer than this are counted as one joint.
+        $ref: 'common.schema.json#/$defs/nonneg_mm'
+  material_prices:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, material, price_eur_per_kg]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        process:
+          description: Optional DFM process id; when set the price applies only to that process (e.g. powder vs pellets).
+          $ref: 'common.schema.json#/$defs/ident'
+        price_eur_per_kg: {$ref: '#/$defs/money'}
+  processes:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, family, intended_use, machine, materials, shape_requirement,
+                 min_wall_mm, max_wall_mm, min_draft_deg, min_inside_radius_mm, max_rib_to_wall_ratio, max_wall_variation_ratio,
+                 max_envelope_mm, achievable_tolerance_mm, undercut_handling, undercut_tooling_adder_eur,
+                 tooling_cost_min_eur, tooling_cost_max_eur, tooling_lead_time_weeks, tool_life_shots_count, cavities_count,
+                 machine_rate_eur_per_h, labour_per_part_s, labour_per_dm2_s, cycle_fixed_s, cycle_per_cm3_s, cycle_per_dm2_s,
+                 cycle_per_wall_mm2_s, material_utilisation_pct, scrap_pct, unit_cost_low_factor, unit_cost_high_factor,
+                 min_economic_batch_count]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        family: {enum: [additive, moulding, foam_moulding, composite, cutting, purchased, forming]}
+        intended_use: {enum: [prototype_bridge, production, low_volume, purchased]}
+        machine: {type: string, minLength: 1, maxLength: 200}
+        materials:
+          description: Material ids (materials.yaml) this process can make; the first is the default.
+          type: array
+          minItems: 1
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+        shape_requirement: {enum: [any, flat_plate, tube, uniform_thickness]}
+        min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        min_draft_deg: {type: number, minimum: 0, maximum: 30}
+        min_inside_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        max_rib_to_wall_ratio:
+          description: Design guidance printed in the report (ribs are not recognised automatically, so it is not checked).
+          type: number
+          exclusiveMinimum: 0
+          maximum: 5
+        max_wall_variation_ratio:
+          description: Largest allowed ratio of thick (90th percentile) to thin (10th percentile) wall.
+          type: number
+          minimum: 1
+          maximum: 1000
+        max_length_to_wall_ratio:
+          description: Optional. Longest dimension / nominal wall above this is a warpage warning.
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100000
+        max_envelope_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+        achievable_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        undercut_handling: {enum: [not_applicable, slides, split_mould, not_possible]}
+        undercut_tooling_adder_eur: {$ref: '#/$defs/money'}
+        tooling_cost_min_eur: {$ref: '#/$defs/money'}
+        tooling_cost_max_eur: {$ref: '#/$defs/money'}
+        tooling_lead_time_weeks: {type: number, minimum: 0, maximum: 520}
+        tool_life_shots_count: {type: integer, minimum: 1, maximum: 1000000000}
+        cavities_count: {type: integer, minimum: 1, maximum: 64}
+        machine_rate_eur_per_h: {$ref: '#/$defs/money'}
+        labour_per_part_s: {$ref: '#/$defs/seconds'}
+        labour_per_dm2_s: {$ref: '#/$defs/seconds'}
+        cycle_fixed_s: {$ref: '#/$defs/seconds'}
+        cycle_per_cm3_s: {$ref: '#/$defs/seconds'}
+        cycle_per_dm2_s: {$ref: '#/$defs/seconds'}
+        cycle_per_wall_mm2_s:
+          description: Cooling/cure term proportional to the square of the nominal wall (moulding).
+          $ref: '#/$defs/seconds'
+        material_utilisation_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+        scrap_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        unit_cost_low_factor: {type: number, exclusiveMinimum: 0, maximum: 10}
+        unit_cost_high_factor: {type: number, exclusiveMinimum: 0, maximum: 10}
+        min_economic_batch_count: {$ref: '#/$defs/count'}
+        tube_od_min_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        tube_od_max_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_stock_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}

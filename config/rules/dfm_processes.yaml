@@ -1,0 +1,421 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING OR COMMERCIAL DATA.
+# Design-for-manufacture (DFM) limits and production cost model per process, used by the production plan
+# (GET /api/uploads/{id}/production, GET /api/designs/{id}/production). Every cost is an ESTIMATE range, not a quote; nothing here
+# is a process qualification, a structural analysis or an airworthiness/production approval.
+# Values are rough ranges from public sources collected in docs/MASS_PRODUCTION.md; replace them with your suppliers' quotes and
+# your own rates, then set meta.status to RELEASED. Money in EUR. Material densities come from materials.yaml.
+# Known gap: materials.yaml has no PP / ABS / PA-GF / EPO grades yet, so moulding uses the nearest existing ids (nylon_pa12,
+# cf_nylon as a fibre-filled proxy, epp_30, eps_20) until those materials are added.
+meta:
+  schema_version: 1
+  file: dfm_processes
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: DFM limits, cost and cycle-time model per production process (placeholder example values).
+  owner: engineering@example.com
+plant:
+  rule_id: DFM-PLANT-001
+  version: 1
+  description: Plant availability, labour rate, tooling amortisation and default volume scenarios (placeholder).
+  shifts_per_day_count: 2
+  hours_per_shift_h: 8
+  working_days_per_month_count: 21
+  oee_pct: 75
+  labour_rate_eur_per_h: 40
+  tooling_amortisation_months_count: 24
+  max_loading_pct: 85
+  default_volumes_per_month_count: [1000, 3000, 5000]
+assembly:
+  rule_id: DFM-ASM-001
+  version: 1
+  description: Assembly labour per joint and per part, end-of-line test, bond cure in fixture, line balance (placeholder).
+  bonded_joint_labour_s: 240
+  fastened_joint_labour_s: 45
+  part_handling_labour_s: 15
+  end_of_line_test_s: 600
+  bond_cure_s: 1800
+  line_balance_pct: 85
+  hardware_max_dimension_mm: 25
+  contact_gap_mm: 1.0
+material_prices:
+  - {rule_id: DFM-MAT-PLA, version: 1, description: PLA filament price (placeholder)., material: pla, price_eur_per_kg: 20}
+  - {rule_id: DFM-MAT-PETG, version: 1, description: PETG filament price (placeholder)., material: petg, price_eur_per_kg: 22}
+  - {rule_id: DFM-MAT-PA12, version: 1, description: PA12 moulding pellets price (placeholder)., material: nylon_pa12, price_eur_per_kg: 8}
+  - {rule_id: DFM-MAT-PA12-SLS, version: 1, description: PA12 powder price for SLS/MJF incl. refresh (placeholder)., material: nylon_pa12, process: sls_mjf_farm, price_eur_per_kg: 60}
+  - {rule_id: DFM-MAT-PA12-FDM, version: 1, description: PA12 filament price for FDM (placeholder)., material: nylon_pa12, process: fdm_farm, price_eur_per_kg: 50}
+  - {rule_id: DFM-MAT-CFNYL, version: 1, description: Fibre-filled nylon moulding compound price (placeholder)., material: cf_nylon, price_eur_per_kg: 12}
+  - {rule_id: DFM-MAT-CFNYL-FDM, version: 1, description: Carbon-filled nylon filament price for FDM (placeholder)., material: cf_nylon, process: fdm_farm, price_eur_per_kg: 70}
+  - {rule_id: DFM-MAT-EPP30, version: 1, description: EPP bead price 30 g/l (placeholder)., material: epp_30, price_eur_per_kg: 6}
+  - {rule_id: DFM-MAT-EPS20, version: 1, description: EPS bead price 20 g/l (placeholder)., material: eps_20, price_eur_per_kg: 3}
+  - {rule_id: DFM-MAT-GFRP, version: 1, description: Glass fabric plus resin price per kg laminate (placeholder)., material: gfrp_fabric_prepreg, price_eur_per_kg: 15}
+  - {rule_id: DFM-MAT-CFRP, version: 1, description: Carbon fabric/UD plus resin price per kg laminate (placeholder)., material: cfrp_ud_prepreg, price_eur_per_kg: 60}
+  - {rule_id: DFM-MAT-CFTUBE, version: 1, description: Bought carbon tube price per kg (placeholder)., material: cf_tube_pultruded, price_eur_per_kg: 80}
+  - {rule_id: DFM-MAT-PLY, version: 1, description: Birch plywood sheet price (placeholder)., material: birch_ply, price_eur_per_kg: 8}
+  - {rule_id: DFM-MAT-AL6061, version: 1, description: Aluminium 6061 sheet/tube price (placeholder)., material: al_6061_t6, price_eur_per_kg: 6}
+  - {rule_id: DFM-MAT-SSA2, version: 1, description: A2 stainless sheet price (placeholder)., material: stainless_a2, price_eur_per_kg: 8}
+processes:
+  - rule_id: DFM-PRC-FDM
+    version: 1
+    description: FDM print farm; prototype and bridge production only at thousands per month (placeholder).
+    id: fdm_farm
+    family: additive
+    intended_use: prototype_bridge
+    machine: Desktop FDM printer farm (about 320 mm cube build volume)
+    materials: [petg, pla, nylon_pa12, cf_nylon]
+    shape_requirement: any
+    min_wall_mm: 0.8
+    max_wall_mm: 50
+    min_draft_deg: 0
+    min_inside_radius_mm: 0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 100
+    max_envelope_mm: [320, 320, 320]
+    achievable_tolerance_mm: 0.3
+    undercut_handling: not_applicable
+    undercut_tooling_adder_eur: 0
+    tooling_cost_min_eur: 0
+    tooling_cost_max_eur: 0
+    tooling_lead_time_weeks: 0
+    tool_life_shots_count: 1000000000
+    cavities_count: 1
+    machine_rate_eur_per_h: 1.5
+    labour_per_part_s: 300
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 600
+    cycle_per_cm3_s: 120
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 90
+    scrap_pct: 5
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.5
+    min_economic_batch_count: 0
+  - rule_id: DFM-PRC-SLS
+    version: 1
+    description: SLS / MJF powder-bed print farm; prototype and bridge production (placeholder).
+    id: sls_mjf_farm
+    family: additive
+    intended_use: prototype_bridge
+    machine: MJF/SLS (recommended build 356 x 280 x 356 mm)
+    materials: [nylon_pa12]
+    shape_requirement: any
+    min_wall_mm: 1.0
+    max_wall_mm: 20
+    min_draft_deg: 0
+    min_inside_radius_mm: 0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 20
+    max_envelope_mm: [356, 280, 356]
+    achievable_tolerance_mm: 0.3
+    undercut_handling: not_applicable
+    undercut_tooling_adder_eur: 0
+    tooling_cost_min_eur: 0
+    tooling_cost_max_eur: 0
+    tooling_lead_time_weeks: 0
+    tool_life_shots_count: 1000000000
+    cavities_count: 1
+    machine_rate_eur_per_h: 40
+    labour_per_part_s: 180
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 120
+    cycle_per_cm3_s: 30
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 80
+    scrap_pct: 3
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.4
+    min_economic_batch_count: 0
+  - rule_id: DFM-PRC-IM
+    version: 1
+    description: Injection moulding (solid walls, incl. glass/fibre-filled), large-press placeholder envelope (placeholder).
+    id: injection_moulding
+    family: moulding
+    intended_use: production
+    machine: Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)
+    materials: [nylon_pa12, cf_nylon, petg]
+    shape_requirement: any
+    min_wall_mm: 0.8
+    max_wall_mm: 4.0
+    min_draft_deg: 1.0
+    min_inside_radius_mm: 0.5
+    max_rib_to_wall_ratio: 0.6
+    max_wall_variation_ratio: 2.0
+    max_length_to_wall_ratio: 300
+    max_envelope_mm: [1400, 800, 400]
+    achievable_tolerance_mm: 0.1
+    undercut_handling: slides
+    undercut_tooling_adder_eur: 8000
+    tooling_cost_min_eur: 15000
+    tooling_cost_max_eur: 150000
+    tooling_lead_time_weeks: 10
+    tool_life_shots_count: 500000
+    cavities_count: 1
+    machine_rate_eur_per_h: 90
+    labour_per_part_s: 30
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 25
+    cycle_per_cm3_s: 0.02
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 2.0
+    material_utilisation_pct: 97
+    scrap_pct: 2
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.4
+    min_economic_batch_count: 2000
+  - rule_id: DFM-PRC-SFM
+    version: 1
+    description: Structural foam / low-pressure injection moulding for large thick-walled parts, aluminium tools possible (placeholder).
+    id: structural_foam_moulding
+    family: moulding
+    intended_use: production
+    machine: Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)
+    materials: [nylon_pa12, cf_nylon]
+    shape_requirement: any
+    min_wall_mm: 4.0
+    max_wall_mm: 12.7
+    min_draft_deg: 1.0
+    min_inside_radius_mm: 1.0
+    max_rib_to_wall_ratio: 0.7
+    max_wall_variation_ratio: 2.0
+    max_length_to_wall_ratio: 250
+    max_envelope_mm: [1600, 1000, 500]
+    achievable_tolerance_mm: 0.3
+    undercut_handling: slides
+    undercut_tooling_adder_eur: 6000
+    tooling_cost_min_eur: 10000
+    tooling_cost_max_eur: 80000
+    tooling_lead_time_weeks: 8
+    tool_life_shots_count: 250000
+    cavities_count: 1
+    machine_rate_eur_per_h: 110
+    labour_per_part_s: 45
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 60
+    cycle_per_cm3_s: 0.01
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 2.5
+    material_utilisation_pct: 97
+    scrap_pct: 3
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.5
+    min_economic_batch_count: 1000
+  - rule_id: DFM-PRC-EPP
+    version: 1
+    description: EPP / EPS bead-foam steam-chest moulding, spars moulded in or bonded in afterwards (placeholder).
+    id: epp_foam_moulding
+    family: foam_moulding
+    intended_use: production
+    machine: Steam-chest shape moulding machine, cast aluminium tool (envelope is the tool cavity placeholder)
+    materials: [epp_30, eps_20]
+    shape_requirement: any
+    min_wall_mm: 8.0
+    max_wall_mm: 150
+    min_draft_deg: 1.0
+    min_inside_radius_mm: 2.0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 20
+    max_envelope_mm: [1300, 1000, 400]
+    achievable_tolerance_mm: 1.0
+    undercut_handling: slides
+    undercut_tooling_adder_eur: 5000
+    tooling_cost_min_eur: 20000
+    tooling_cost_max_eur: 80000
+    tooling_lead_time_weeks: 10
+    tool_life_shots_count: 200000
+    cavities_count: 1
+    machine_rate_eur_per_h: 70
+    labour_per_part_s: 60
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 150
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 0.02
+    material_utilisation_pct: 95
+    scrap_pct: 3
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.5
+    min_economic_batch_count: 1000
+  - rule_id: DFM-PRC-VI
+    version: 1
+    description: Vacuum infusion of glass/carbon laminate in one-sided composite moulds; low tooling, long cycle (placeholder).
+    id: vacuum_infusion_composite
+    family: composite
+    intended_use: low_volume
+    machine: One-sided composite mould, vacuum bag, oven cure
+    materials: [gfrp_fabric_prepreg, cfrp_ud_prepreg]
+    shape_requirement: any
+    min_wall_mm: 0.5
+    max_wall_mm: 25
+    min_draft_deg: 2.0
+    min_inside_radius_mm: 2.0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 50
+    max_envelope_mm: [3000, 1500, 800]
+    achievable_tolerance_mm: 0.5
+    undercut_handling: split_mould
+    undercut_tooling_adder_eur: 3000
+    tooling_cost_min_eur: 3000
+    tooling_cost_max_eur: 20000
+    tooling_lead_time_weeks: 4
+    tool_life_shots_count: 300
+    cavities_count: 1
+    machine_rate_eur_per_h: 15
+    labour_per_part_s: 1800
+    labour_per_dm2_s: 60
+    cycle_fixed_s: 14400
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 30
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 75
+    scrap_pct: 5
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.5
+    min_economic_batch_count: 0
+  - rule_id: DFM-PRC-PCM
+    version: 1
+    description: Prepreg compression moulding in heated matched metal tools; medium to high volume composite (placeholder).
+    id: prepreg_compression_composite
+    family: composite
+    intended_use: production
+    machine: Heated press with matched metal tool
+    materials: [cfrp_ud_prepreg, gfrp_fabric_prepreg]
+    shape_requirement: any
+    min_wall_mm: 0.5
+    max_wall_mm: 10
+    min_draft_deg: 2.0
+    min_inside_radius_mm: 2.0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 10
+    max_envelope_mm: [1500, 1000, 300]
+    achievable_tolerance_mm: 0.2
+    undercut_handling: split_mould
+    undercut_tooling_adder_eur: 15000
+    tooling_cost_min_eur: 40000
+    tooling_cost_max_eur: 200000
+    tooling_lead_time_weeks: 14
+    tool_life_shots_count: 50000
+    cavities_count: 1
+    machine_rate_eur_per_h: 120
+    labour_per_part_s: 600
+    labour_per_dm2_s: 20
+    cycle_fixed_s: 900
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 80
+    scrap_pct: 4
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.5
+    min_economic_batch_count: 1000
+  - rule_id: DFM-PRC-PLATE
+    version: 1
+    description: CNC router / laser / waterjet profile cutting of flat plates (plywood, CFRP plate, aluminium) (placeholder).
+    id: cnc_laser_plate_cut
+    family: cutting
+    intended_use: production
+    machine: CNC router or laser, 2500 x 1250 mm bed
+    materials: [birch_ply, cfrp_ud_prepreg, al_6061_t6]
+    shape_requirement: flat_plate
+    min_wall_mm: 0.8
+    max_wall_mm: 25
+    min_draft_deg: 0
+    min_inside_radius_mm: 0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 1000
+    max_envelope_mm: [2500, 1250, 25]
+    achievable_tolerance_mm: 0.15
+    undercut_handling: not_applicable
+    undercut_tooling_adder_eur: 0
+    tooling_cost_min_eur: 0
+    tooling_cost_max_eur: 500
+    tooling_lead_time_weeks: 1
+    tool_life_shots_count: 1000000000
+    cavities_count: 1
+    machine_rate_eur_per_h: 60
+    labour_per_part_s: 60
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 30
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 15
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 70
+    scrap_pct: 2
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.3
+    min_economic_batch_count: 0
+  - rule_id: DFM-PRC-TUBE
+    version: 1
+    description: Purchased pultruded / roll-wrapped carbon or aluminium tube, cut to length in a jig (placeholder).
+    id: purchased_tube
+    family: purchased
+    intended_use: purchased
+    machine: Bought stock tube, abrasive cut-off saw with length stop
+    materials: [cf_tube_pultruded, al_6061_t6]
+    shape_requirement: tube
+    min_wall_mm: 0.3
+    max_wall_mm: 10
+    min_draft_deg: 0
+    min_inside_radius_mm: 0
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 1000
+    max_envelope_mm: [2000, 100, 100]
+    achievable_tolerance_mm: 0.1
+    undercut_handling: not_applicable
+    undercut_tooling_adder_eur: 0
+    tooling_cost_min_eur: 0
+    tooling_cost_max_eur: 300
+    tooling_lead_time_weeks: 1
+    tool_life_shots_count: 1000000000
+    cavities_count: 1
+    machine_rate_eur_per_h: 30
+    labour_per_part_s: 60
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 60
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 0
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 90
+    scrap_pct: 1
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.3
+    min_economic_batch_count: 0
+    tube_od_min_mm: 1
+    tube_od_max_mm: 60
+    max_stock_length_mm: 2000
+  - rule_id: DFM-PRC-SHEET
+    version: 1
+    description: Sheet-metal laser cut and press-brake bent brackets of uniform thickness (placeholder).
+    id: sheet_metal
+    family: forming
+    intended_use: production
+    machine: Fibre laser plus press brake
+    materials: [al_6061_t6, stainless_a2]
+    shape_requirement: uniform_thickness
+    min_wall_mm: 0.5
+    max_wall_mm: 6
+    min_draft_deg: 0
+    min_inside_radius_mm: 0.5
+    max_rib_to_wall_ratio: 1.0
+    max_wall_variation_ratio: 1.3
+    max_envelope_mm: [2500, 1250, 300]
+    achievable_tolerance_mm: 0.13
+    undercut_handling: not_applicable
+    undercut_tooling_adder_eur: 0
+    tooling_cost_min_eur: 0
+    tooling_cost_max_eur: 3000
+    tooling_lead_time_weeks: 2
+    tool_life_shots_count: 1000000000
+    cavities_count: 1
+    machine_rate_eur_per_h: 80
+    labour_per_part_s: 90
+    labour_per_dm2_s: 0
+    cycle_fixed_s: 120
+    cycle_per_cm3_s: 0
+    cycle_per_dm2_s: 10
+    cycle_per_wall_mm2_s: 0
+    material_utilisation_pct: 75
+    scrap_pct: 2
+    unit_cost_low_factor: 0.8
+    unit_cost_high_factor: 1.3
+    min_economic_batch_count: 0
