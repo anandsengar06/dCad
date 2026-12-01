@@ -1,0 +1,322 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/workinst.schema.json
+title: workinst.yaml
+description: >-
+  Assembly work instructions: part classification, joint inference, joining methods (labour, tools, PPE, verification),
+  screw torque per thread size and receiving material, adhesives (surface prep, mixing, open time, fixture-clamp time, full
+  cure), stations with target times, assembly precedence rules and tie-breakers, end-of-line tests, the quality checkpoint
+  scheme and jig / fixture parameters. Used by GET /api/{uploads|designs}/{id}/work-instructions and /fixtures. Optional file:
+  when it is absent the work instructions cannot be generated and validation reports a warning. Every value is a PLACEHOLDER
+  until company engineers replace it; rule-checked work instructions are not a process qualification and not a structural or
+  airworthiness approval. Times in seconds (_s) or hours (_h), torque in newton metres (_n_m).
+type: object
+additionalProperties: false
+required: [meta, labour, zoning, classification, joint_inference, pair_methods, joining_methods, torque, adhesives, stations,
+           sequencing, precedence, tests, quality, safety, fixtures]
+$defs:
+  seconds: {type: number, minimum: 0, maximum: 10000000}
+  text: {type: string, minLength: 1, maxLength: 600}
+  texts:
+    type: array
+    maxItems: 20
+    items: {$ref: '#/$defs/text'}
+  method:
+    description: Joining method. Every method used anywhere must have a joining_methods rule.
+    enum: [screw, heat_set_insert, snap_fit, press_fit, alignment_pin, bond, hot_melt_weld, insert_moulded, quick_release_pin, hinge_pin, place]
+  family:
+    description: Process family of a part (uploads use the family confirmed on the assembly page).
+    enum: [printed, foam_moulded, injection_moulded, composite, plate_cut, purchased, hardware, component, unknown]
+  category:
+    description: Assembly category used by the precedence rules and the tie-breaker.
+    enum: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, hinge_pin, horn_pushrod,
+           hatch, fastener, quick_release, other]
+  pcts:
+    type: array
+    minItems: 1
+    maxItems: 12
+    items: {type: number, minimum: 0, maximum: 100}
+  cradle:
+    description: A saddle cradle generated from the part geometry (laser/CNC-cut saddles on a base plate).
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, stations_pct, saddle_thickness_mm, base_thickness_mm, liner_clearance_mm, saddle_min_height_mm,
+               chord_margin_mm, base_margin_mm, tab_width_mm, locating_pin_diameter_mm, kerf_mm, profile_samples_count, material]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      stations_pct:
+        description: Saddle stations in % of the span (wing) or length (fuselage) of the sub-assembly, measured from its root / nose.
+        $ref: '#/$defs/pcts'
+      saddle_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      base_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      liner_clearance_mm:
+        description: Gap between the part surface and the saddle (taken by a soft liner).
+        $ref: 'common.schema.json#/$defs/nonneg_mm'
+      saddle_min_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      chord_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      base_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      tab_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      locating_pin_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      kerf_mm: {type: number, minimum: 0, maximum: 5}
+      profile_samples_count: {type: integer, minimum: 11, maximum: 2001}
+      material: {$ref: '#/$defs/text'}
+  definition:
+    description: A fixture that is described (purpose, datums, clamp points, quantity) but not generated as CAD.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, material]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      material: {$ref: '#/$defs/text'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  labour:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, part_handling_s, kitting_per_part_s, max_parts_per_step_count, line_balance_pct, max_fixtures_warn_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      part_handling_s: {$ref: '#/$defs/seconds'}
+      kitting_per_part_s: {$ref: '#/$defs/seconds'}
+      max_parts_per_step_count: {type: integer, minimum: 1, maximum: 200}
+      line_balance_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      max_fixtures_warn_count:
+        description: A station needing more fixtures in the loop than this gets a WARN (prefer faster cure or mechanical joints).
+        type: integer
+        minimum: 1
+        maximum: 100000
+  zoning:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, wing_min_abs_y_pct, tail_min_x_pct, final_min_span_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      wing_min_abs_y_pct:
+        description: A part whose centre is further out than this share of the half span (|y|) belongs to a wing.
+        $ref: 'common.schema.json#/$defs/pct'
+      tail_min_x_pct:
+        description: A part whose centre is aft of this share of the overall length belongs to the tail.
+        $ref: 'common.schema.json#/$defs/pct'
+      final_min_span_pct:
+        description: A part that crosses the centreline and spans more than this share of the span joins the sub-assemblies (final assembly).
+        $ref: 'common.schema.json#/$defs/pct'
+  classification:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, hardware_categories, entries]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      hardware_categories:
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/category'}
+      entries:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [source, value, category]
+          properties:
+            source: {enum: [part_no_regex, design_kind, upload_role]}
+            value: {type: string, minLength: 1, maxLength: 200}
+            category: {$ref: '#/$defs/category'}
+            family: {$ref: '#/$defs/family'}
+            method: {$ref: '#/$defs/method'}
+  joint_inference:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, contact_gap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      contact_gap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  pair_methods:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, family_a, family_b, method]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        family_a: {anyOf: [{$ref: '#/$defs/family'}, {const: any}]}
+        family_b: {anyOf: [{$ref: '#/$defs/family'}, {const: any}]}
+        method: {$ref: '#/$defs/method'}
+        adhesive: {$ref: 'common.schema.json#/$defs/ident'}
+  joining_methods:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, method, retains, labour_per_joint_s, tools, instruction, verification, ppe]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        method: {$ref: '#/$defs/method'}
+        retains:
+          description: True when the method holds the joint together (false for locating-only pins and placed components).
+          type: boolean
+        labour_per_joint_s: {$ref: '#/$defs/seconds'}
+        tools: {$ref: '#/$defs/texts'}
+        instruction: {$ref: '#/$defs/text'}
+        verification: {$ref: '#/$defs/text'}
+        ppe: {$ref: '#/$defs/texts'}
+  torque:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, thread_diameter_mm, receiving, torque_n_m, tolerance_pct, threadlocker, tool]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        thread_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        receiving: {enum: [heat_set_insert, printed_plastic, moulded_plastic, metal, composite, foam]}
+        torque_n_m: {type: number, exclusiveMinimum: 0, maximum: 1000}
+        tolerance_pct: {type: number, minimum: 0, maximum: 50}
+        threadlocker: {$ref: '#/$defs/text'}
+        tool: {$ref: '#/$defs/text'}
+  adhesives:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, name, surface_prep, mix, mix_s, apply_s, open_time_s, fixture_clamp_s, full_cure_h, conditions, ppe]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        name: {$ref: '#/$defs/text'}
+        surface_prep: {$ref: '#/$defs/text'}
+        mix: {$ref: '#/$defs/text'}
+        mix_s: {$ref: '#/$defs/seconds'}
+        apply_s: {$ref: '#/$defs/seconds'}
+        open_time_s: {$ref: '#/$defs/seconds'}
+        fixture_clamp_s:
+          description: Time the joint must stay clamped in its fixture (handling strength). Fixtures in the loop = this / takt.
+          $ref: '#/$defs/seconds'
+        full_cure_h:
+          description: Time to full cure (no load or test before it). Work in progress = this / takt.
+          type: number
+          minimum: 0
+          maximum: 10000
+        conditions: {$ref: '#/$defs/text'}
+        ppe: {$ref: '#/$defs/texts'}
+  stations:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, code, name, target_time_s]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {enum: [kitting, wing_right, wing_left, fuselage, tail, final, test]}
+        code: {type: string, pattern: '^[A-Z]{3}$', description: 'three letters: checkpoint ids QC-<code>-<nn> follow the quality-plan format'}
+        name: {$ref: '#/$defs/text'}
+        target_time_s: {$ref: '#/$defs/seconds'}
+  sequencing:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, category_order, hardware_rule_id]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      category_order:
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/category'}
+      hardware_rule_id:
+        description: The precedence rule cited for 'hardware after the parts it joins'.
+        $ref: 'common.schema.json#/$defs/rule_id'
+  precedence:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, before, after]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        before: {type: array, items: {$ref: '#/$defs/category'}}
+        after: {type: array, items: {$ref: '#/$defs/category'}}
+  tests:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, name, applies_to, time_s, instruction, references]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        name: {$ref: '#/$defs/text'}
+        applies_to: {enum: [always, servos, control_surfaces]}
+        time_s: {$ref: '#/$defs/seconds'}
+        instruction: {$ref: '#/$defs/text'}
+        references: {type: array, items: {$ref: 'common.schema.json#/$defs/rule_id'}}
+  quality:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, prefix, checkpoint_methods]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      prefix: {type: string, pattern: '^[A-Z]{2,4}$'}
+      checkpoint_methods: {type: array, items: {$ref: '#/$defs/method'}}
+  safety:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, general]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      general: {$ref: '#/$defs/texts'}
+  fixtures:
+    type: object
+    additionalProperties: false
+    required: [wing_cradle, fuselage_clamp, tail_alignment, hinge_alignment, drill_template, test_fixture]
+    properties:
+      wing_cradle: {$ref: '#/$defs/cradle'}
+      fuselage_clamp: {$ref: '#/$defs/cradle'}
+      tail_alignment: {$ref: '#/$defs/definition'}
+      hinge_alignment: {$ref: '#/$defs/definition'}
+      test_fixture: {$ref: '#/$defs/definition'}
+      drill_template:
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, strip_width_mm, strip_thickness_mm, end_stop_mm, drill_clearance_mm, kerf_mm, material]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          strip_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          strip_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          end_stop_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          drill_clearance_mm: {type: number, minimum: 0, maximum: 5}
+          kerf_mm: {type: number, minimum: 0, maximum: 5}
+          material: {$ref: '#/$defs/text'}

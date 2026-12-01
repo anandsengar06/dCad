@@ -1,0 +1,233 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING OR COMMERCIAL DATA.
+# Manufacturing technique catalogue (docs/TECHNIQUES.md): one entry per way DroneCAD can make (or define) a part, in plain
+# language, with the design generator it maps to, the DFM processes (dfm_processes.yaml ids) used for the envelope / cost
+# checks, the process family tag it gives assembly bodies, its typical monthly volume window, tooling and lead time, materials,
+# what the software generates for it and what it does not do yet. GET /api/techniques ranks the catalogue for a volume and a
+# part class with a suitability verdict (recommended / possible / not_suitable) and the reasons, each citing a rule id.
+# The volume windows are rough ranges from docs/MASS_PRODUCTION.md; replace them with your own plant and supplier data, then
+# set meta.status to RELEASED. A verdict is a rule-based screening, NOT a quote, NOT a process qualification, NOT a structural
+# analysis and NOT an airworthiness certification.
+meta:
+  schema_version: 1
+  file: techniques
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Manufacturing technique catalogue and suitability screening rules (placeholder example values).
+  owner: engineering@example.com
+
+selection:
+  rule_id: TEC-SEL-001
+  version: 1
+  description: How a technique's suitability is decided from volume window, part class and the DFM envelope (placeholder).
+  possible_band_factor: 3                 # a volume within [min / factor, max * factor] but outside [min, max] is 'possible'
+  default_volume_per_month_count: 1000    # used when the request gives no volume
+  blocking_dfm_checks: [dfm.envelope, dfm.shape, dfm.tube]   # a FAIL of these in every primary DFM process -> not_suitable
+  # any other DFM FAIL on the part lowers 'recommended' to 'possible' (the change is listed as a reason)
+
+techniques:
+  - rule_id: TEC-PRT-001
+    version: 1
+    description: FDM / SLS printed sections and fittings for prototypes and bridge production (placeholder window).
+    id: 3d_printed
+    label: 3D printed
+    summary: Printed wing, tail and fuselage segments with a carbon spar, plus printed fittings. No tooling; for prototypes and the first tens of aircraft.
+    applies_to: [wing, tail, fuselage, control_surface, fittings]
+    generator_method: print
+    generator_part_classes: [wing, tail, fuselage, control_surface]
+    dfm_processes: [fdm_farm, sls_mjf_farm]
+    process_family: printed
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 100
+    tooling_required: false
+    lead_time_class: days
+    materials: [petg, pla, nylon_pa12, cf_nylon]
+    generates: [Printed segments sized to the printer, ribs and bulkheads, spar channel, segment joints, 3MF plates and print sheet, BOM]
+    limitations: [Print time and labour per part do not scale to thousands per month, Straight-spar lifting surfaces and fuselage barrels only]
+    pros: [No tooling, Design changes cost nothing, Fast first parts]
+    cons: [Slow per part, Heavier than foam for the same wing, Layer-direction weakness]
+  - rule_id: TEC-CMP-001
+    version: 1
+    description: Glass / carbon laminate skins, ribs and spars in split moulds for the composite variant (placeholder window).
+    id: composite_layup
+    label: Composite layup
+    summary: Glass skins in a two-part mould, carbon rear spar and ribs, carbon spar tube, with a ply schedule. The premium, lower-volume variant.
+    applies_to: [wing, tail, control_surface, fuselage]
+    generator_method: composite
+    generator_part_classes: [wing, tail, control_surface]
+    dfm_processes: [vacuum_infusion_composite, prepreg_compression_composite]
+    process_family: composite
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 500
+    tooling_required: true
+    lead_time_class: weeks
+    materials: [gfrp_fabric_prepreg, cfrp_ud_prepreg]
+    generates: [Upper and lower skins split at the chord line, Rear spar web and caps, Carbon ribs with lightening holes, Ply schedule and mould split lines, BOM]
+    limitations: [Ply flat patterns and mould tooling are not generated, No wing-to-fuselage joint yet, Fuselage shells are not generated]
+    pros: [Stiffest and lightest per strength, Cheap one-sided moulds for low volume]
+    cons: [Hours per part (infusion), Skilled labour, Long cure ties up moulds]
+  - rule_id: TEC-FHW-001
+    version: 1
+    description: Hot-wire-cut foam core with glass skins and laser-cut plywood ribs, no moulds (placeholder window).
+    id: foam_core_hotwire
+    label: Foam core, hot-wire cut
+    summary: Foam core pieces cut by hot wire between laser-cut plywood ribs, glass skins and a carbon spar. No moulds; good for pre-series.
+    applies_to: [wing, tail, control_surface]
+    generator_method: foam_plastic
+    generator_part_classes: [wing, tail, control_surface]
+    dfm_processes: []
+    process_family: foam_cut
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 400
+    tooling_required: false
+    lead_time_class: days
+    materials: [epp_30, eps_20, xps_35, birch_ply, gfrp_fabric_prepreg]
+    generates: [Foam core pieces with kerf-compensated hot-wire paths, Laser DXF rib flat patterns and sheet, Glass skins and ply schedule, Spar tube, BOM]
+    limitations: [No DFM process rule for hot-wire cutting so no cost estimate or envelope check, Skins are laid by hand]
+    pros: [No tooling, Fast to change, Light]
+    cons: [Many hand operations per wing, Part-to-part variation, Assembly time]
+  - rule_id: TEC-EPP-001
+    version: 1
+    description: Steam-chest moulded EPP shells with an embedded carbon spar tube, push-fit pockets and plastic fittings (placeholder window).
+    id: epp_moulded
+    label: EPP moulded
+    summary: Two moulded EPP foam shells per surface with a carbon spar tube held in a moulded channel, push-fit pockets for servos and electronics, plastic fittings and covers. The volume route for thousands per month.
+    applies_to: [wing, tail, fuselage, control_surface]
+    generator_method: epp_moulded
+    generator_part_classes: [wing, tail, control_surface, fuselage]
+    dfm_processes: [epp_foam_moulding]
+    process_family: foam_moulded
+    volume_min_per_month_count: 300
+    volume_max_per_month_count: 10000
+    tooling_required: true
+    lead_time_class: months
+    materials: [epp_30, epo_30]
+    generates: [Upper and lower (or left and right) EPP shells split on the rule parting plane, Spar tube channel and purchased tube, Push-fit component pockets with cable channels and plastic covers, Plastic root fitting, Foam control surfaces with a tape hinge, Moulding checks per shell, BOM with make or buy and process family]
+    limitations: [Bead fusion quality and steam-chest design are not modelled, No mould or tool design, Living hinges are not generated, Servo linkage is not generated]
+    pros: [Minutes per part at volume, Push-fit assembly, Robust and crash tolerant, Consistent parts]
+    cons: [Steam-chest tools cost tens of thousands and take months, Design changes after tooling are expensive, Lower stiffness than composite]
+  - rule_id: TEC-INJ-001
+    version: 1
+    description: Injection-moulded plastic shells (fuselage halves), hatches and fittings (placeholder window).
+    id: injection_moulded_shell
+    label: Injection-moulded plastic shell
+    summary: Fuselage half-shells, hatches, servo trays and fittings moulded in plastic. Needs steel or aluminium tools and a press.
+    applies_to: [fuselage, fittings]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: 3d_printed
+    dfm_processes: [injection_moulding, structural_foam_moulding]
+    process_family: injection_moulded
+    volume_min_per_month_count: 1000
+    volume_max_per_month_count: 100000
+    tooling_required: true
+    lead_time_class: months
+    materials: [abs, nylon_pa12, cf_nylon, petg]
+    generates: [Moulding checks and tooling list for uploaded shells (Moulding tab), DFM cost and capacity estimate]
+    limitations: [No shell generator yet - the part geometry must come from CAD, No gate or cooling design]
+    pros: [Seconds per part, Tight repeatable tolerances, Lowest unit cost at volume]
+    cons: [Expensive tools and large presses for long shells, Warpage risk on long thin parts]
+  - rule_id: TEC-PLT-001
+    version: 1
+    description: CNC router or laser profile-cut plates (ribs, mounting plates) from plywood, G10 or carbon sheet (placeholder window).
+    id: plate_cut_ribs
+    label: Plate cut (laser / CNC)
+    summary: Flat ribs and mounting plates cut from sheet. No tooling at any volume.
+    applies_to: [rib_plate, fittings]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: foam_core_hotwire
+    dfm_processes: [cnc_laser_plate_cut]
+    process_family: plate_cut
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 100000
+    tooling_required: false
+    lead_time_class: days
+    materials: [birch_ply, cfrp_ud_prepreg, al_6061_t6]
+    generates: [Rib DXF flat patterns inside the foam core method, DFM cost estimate for flat plates]
+    limitations: [No stand-alone plate generator - plates come with the foam core method or from CAD]
+    pros: [No tooling, Accurate profiles, Cheap at any volume]
+    cons: [Flat parts only, Nesting and sheet waste]
+  - rule_id: TEC-TUB-001
+    version: 1
+    description: Purchased pultruded or roll-wrapped carbon tubes cut to length for spars and joiners (placeholder window).
+    id: purchased_tube_spar
+    label: Purchased tube spar
+    summary: Catalogue carbon tubes cut to length, used as the spar in every lifting-surface technique.
+    applies_to: [spar]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: epp_moulded
+    dfm_processes: [purchased_tube]
+    process_family: purchased
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 1000000
+    tooling_required: false
+    lead_time_class: days
+    materials: [cf_tube_pultruded, al_6061_t6]
+    generates: [Spar tube part with length and diameter inside every lifting-surface design]
+    limitations: [Generated only as part of a wing or tail design, not on its own]
+    pros: [Catalogue item, Consistent stiffness, No tooling]
+    cons: [Supplier lead time and minimum order quantities]
+  - rule_id: TEC-CNC-MILL
+    version: 1
+    description: 3-axis CNC milled metal fittings, connectors, wing joiners, spar sockets and joint blocks (placeholder window; docs/CNC.md).
+    id: cnc_milled_metal_fitting
+    label: CNC milled metal fitting
+    summary: Prismatic aluminium or stainless fittings, wing joiners, spar sockets, hinge brackets and pin / bolt blocks milled from plate or block stock on a 3-axis machine.
+    applies_to: [fittings]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: 3d_printed
+    dfm_processes: [cnc_milling_3axis]
+    process_family: machined
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 500
+    tooling_required: false
+    lead_time_class: days
+    materials: [al_6061_t6, stainless_a2]
+    generates: [CNC analysis per part (class, setups, inside-corner and hole checks, thread proposals), Stock blank STEP and machining brief, Cycle-time and cost estimate with machine hours per month, Machined-part inspection characteristics and work-instruction steps]
+    limitations: [No CAM program or toolpath - programmed in the customer's CAM system, 3-axis only (no 5-axis), No fixture design, Cutting data are placeholders]
+    pros: [No hard tooling, Tight tolerances on bores and threads, Strong metal joints between plastic and foam parts]
+    cons: [Minutes of machine time per part, Buy-to-fly material waste, Needs many machines above a few hundred per month - consider castings or moulded-in inserts]
+  - rule_id: TEC-CNC-TURN
+    version: 1
+    description: CNC turned pins, bushings, sleeves and spar sockets from bar stock on a bar-fed lathe (placeholder window; docs/CNC.md).
+    id: cnc_turned_hardware
+    label: CNC turned hardware
+    summary: Round parts - hinge and joint pins, press-fit bushings, sleeves, spar sockets and spacers - turned from aluminium, stainless or plastic bar.
+    applies_to: [fittings, spar]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: 3d_printed
+    dfm_processes: [cnc_turning]
+    process_family: machined
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 20000
+    tooling_required: false
+    lead_time_class: days
+    materials: [al_6061_t6, stainless_a2, nylon_pa12]
+    generates: [Turned-part detection with axis and bar stock, Bar blank STEP and machining brief, Cycle-time and cost estimate, Bore / diameter / thread inspection characteristics]
+    limitations: [Cross holes are a secondary operation (live tooling or mill), No CAM program, Cutting data are placeholders]
+    pros: [Seconds to a minute per part on a bar feeder, Very repeatable diameters, Cheap at volume]
+    cons: [Round parts only, Bar remnant waste]
+  - rule_id: TEC-CNC-PLATE
+    version: 1
+    description: CNC router cut ribs and plates nested on standard sheets with drilled holes and pockets (placeholder window; docs/CNC.md).
+    id: cnc_routed_plate
+    label: CNC routed plate
+    summary: Ribs, formers and mounting plates routed from plywood, G10 / GFRP, CFRP or aluminium sheet, nested on standard sheets with tabs and engraved part numbers.
+    applies_to: [rib_plate, fittings]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: foam_core_hotwire
+    dfm_processes: [cnc_router_plate]
+    process_family: machined
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 100000
+    tooling_required: false
+    lead_time_class: days
+    materials: [birch_ply, gfrp_fabric_prepreg, cfrp_ud_prepreg, al_6061_t6]
+    generates: [Plate profile checks (router inside radius, edge distance, webs), Nested sheet DXF per sheet (CUT HOLES ENGRAVE TABS) with SVG preview, Sheet utilisation and sheets per N aircraft, Cost per part from the sheet share]
+    limitations: [Bounding-box shelf nesting (not true-shape), Nominal geometry in the DXF - the CAM system applies tool-radius compensation, No G-code]
+    pros: [No tooling at any volume, Accurate profiles and holes in one setup, Scales with more sheets and machines]
+    cons: [Flat parts only, Sheet waste between profiles, Dust extraction for composite sheet]

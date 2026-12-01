@@ -20,6 +20,7 @@ from dronecad.rules import RuleSetManager
 
 from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
+from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from .jobs import JobRunner
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
@@ -39,7 +40,10 @@ class ConfirmIn(BaseModel):
 
 
 class DesignIn(BaseModel):
-    method: Literal["print", "composite", "foam_plastic", "metal", "hybrid"] = "print"
+    method: Literal["print", "composite", "foam_plastic", "epp_moulded", "metal", "hybrid"] = "print"
+    technique_id: Optional[str] = Field(None, description="techniques.yaml id chosen in the technique picker; must map to `method` (stored on the design)")
+    volume_per_month: Optional[float] = Field(None, gt=0, le=10_000_000, description="epp_moulded: aircraft per month for the moulding / tooling checks")
+    draft_fix: bool = Field(False, description="epp_moulded: ask the moulding module for its DERIVED draft-corrected copy (recorded only; design geometry unchanged)")
     printer_id: Optional[str] = None
     material_id: Optional[str] = None
     segments: Optional[int] = Field(None, ge=1, le=40)
@@ -115,7 +119,8 @@ class MaterialIn(BaseModel):
 
 
 AsmRole = Literal["skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown"]
-ProcessFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut"]
+ProcessFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut",   # + techniques.yaml families
+                        "machined", "cnc_milled_metal_fitting", "cnc_turned_hardware", "cnc_routed_plate"]                # + CNC machining (docs/CNC.md)
 
 
 class BodyConfirmIn(BaseModel):
@@ -156,6 +161,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(AccessMiddleware, access=access)
     install_auth(app, access)
     install_release(app, st, sm, rules, runner)
+    from dronecad.variants.api import install_variants      # product variants from one source design (docs/VARIANTS.md)
+    install_variants(app, st, sm, rules, runner)
+    from .workinst_service import install_workinst            # assembly work instructions, torque / cure steps, fixtures (docs/WORK_INSTRUCTIONS.md)
+    install_workinst(app, st, sm, rules)
+    from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
+    install_techniques(app, st, sm, rules)
 
     def db():
         with sm() as s:
@@ -523,12 +534,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts). Design "
                                      "generation builds one wing, tail or fuselage section at a time: export that section as its own STEP file "
                                      "and upload it. The assembly stays available for the part list, mass and viewer.")
-        if body.method not in ("print", "composite", "foam_plastic"):
-            raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic.")
+        if body.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
+            raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic, epp_moulded.")
         rs = rules.active
-        if body.method in ("composite", "foam_plastic"):
-            if not up.parts or up.parts[0].part_class not in ("wing", "horizontal_tail", "vertical_tail", "control_surface"):
-                raise HTTPException(422, f"The {body.method} method builds lifting surfaces (wing, tail); this upload is not one.")
+        tech = technique_for_design(rs, body.method, body.technique_id)
+        if body.method in ("composite", "foam_plastic", "epp_moulded"):
+            allowed = ("wing", "horizontal_tail", "vertical_tail", "control_surface") + (("fuselage",) if body.method == "epp_moulded" else ())
+            if not up.parts or up.parts[0].part_class not in allowed:
+                raise HTTPException(422, f"The {body.method} method builds {'lifting surfaces and fuselage sections' if body.method == 'epp_moulded' else 'lifting surfaces (wing, tail)'}; this upload is not one.")
+            if body.method == "epp_moulded" and rs.epp is None:
+                raise HTTPException(409, f"EPP_RULES_MISSING: rule set {rs.ruleset_id} has no epp.yaml. Add config/rules/epp.yaml through the rule approval flow.")
+            if body.method == "epp_moulded" and up.parts[0].part_class == "fuselage" and (body.components or body.control_surfaces):
+                raise HTTPException(422, "COMPONENTS_WING_ONLY: push-fit pockets and control surfaces are generated in EPP lifting surfaces only for now.")
             if body.fuselage_upload_id is not None:
                 raise HTTPException(422, "Wing-to-fuselage joints are available for the print method only so far.")
             for c in body.components:
@@ -537,8 +554,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             n = s.query(Design).filter(Design.project_id == up.project_id).count() + 1
             d = Design(project_id=up.project_id, upload_id=up.id, number=n, method=body.method, created_by=body.created_by.strip(),
                        options={"printer_id": None, "material_id": None, "segments": None, "infill_pct": None, "fuselage_upload_id": None, "wing_x_mm": None,
-                                "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces})
+                                "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces,
+                                "technique_id": tech, **({"volume_per_month": body.volume_per_month, "draft_fix": body.draft_fix} if body.method == "epp_moulded" else {})})
             s.add(d); s.commit()
+            record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
             runner.enqueue("generate", d.id)
             s.refresh(d)
             return design_dict(d, full=False)
@@ -564,11 +583,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    options={"printer_id": pr.id, "material_id": body.material_id or pr.supported_materials[0],
                             "segments": body.segments, "infill_pct": body.infill_pct,
                             "fuselage_upload_id": body.fuselage_upload_id, "wing_x_mm": body.wing_x_mm, "components": _with_retention(body.components, body.default_retention), "quick_release": body.quick_release,
-                            "default_retention": body.default_retention})
+                            "default_retention": body.default_retention, "technique_id": tech})
         for c in body.components:
             if c.get("component_id") not in rs.components:
                 raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
         s.add(d); s.commit()
+        record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
         runner.enqueue("generate", d.id)
         s.refresh(d)
         return design_dict(d, full=False)
@@ -588,8 +608,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Change the installed components: creates a NEW design version (same options, new component list) so the CAD,
         assembly, parts, mass and documents are all regenerated together. The old version stays for comparison."""
         old = get_design(s, did)
-        if old.method not in ("print", "composite", "foam_plastic"):
-            raise HTTPException(422, "Component installation is available for the print, composite and foam_plastic methods only for now.")
+        if old.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
+            raise HTTPException(422, "Component installation is available for the print, composite, foam_plastic and epp_moulded methods only for now.")
         rs = rules.active
         for c in body.components:
             if c.get("component_id") not in rs.components:
@@ -638,8 +658,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """New design version with this control-surface list (each: name + polygon_mm, or span_from_frac/span_to_frac/hinge_chord_frac).
         Existing components are kept and re-checked against the new surfaces; a conflict fails the new version with the reason."""
         old = get_design(s, did)
-        if old.method not in ("print", "composite", "foam_plastic"):
-            raise HTTPException(422, "Control surfaces are available for the print, composite and foam_plastic methods only for now.")
+        if old.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
+            raise HTTPException(422, "Control surfaces are available for the print, composite, foam_plastic and epp_moulded methods only for now.")
         n = s.query(Design).filter(Design.project_id == old.project_id).count() + 1
         d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method, created_by=body.created_by.strip(),
                    options={**old.options, "control_surfaces": body.control_surfaces, "previous_design_id": old.id})
@@ -702,6 +722,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             write_package_files(src, pl, f"design v{d.number}", stored)
         except HTTPException as e:
             write_package_files(src, None, f"design v{d.number}", error={"code": "PRODUCTION_PLAN_NOT_RUN", "message": str(e.detail), "hint": ""})
+        app.state.moulding_package(s, d, src)                     # moulding report, tooling list, inserts (moulding_service.py)
+        app.state.workinst_package(s, d, src)                     # assembly/ work instructions + fixtures (workinst_service.py)
+        app.state.quality_package(s, d, src)                      # inspection / quality plan, control plan, FAI form (quality_service.py)
+        app.state.cnc_package(s, d, src)                          # cnc/ machining briefs, nested sheets, stock blanks, cnc_plan.csv (cnc_service.py)
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
@@ -822,7 +846,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 parts = ps.upload_parts(obj, upload_dir(st.state_dir, obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
             else:
                 parts = ps.design_parts(obj, s.get(Upload, obj.upload_id), design_dir(obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
+            cnc_notes = app.state.cnc_production(parts, rs, kind, obj, (upload_dir(st.state_dir, obj.id) if kind == "upload" else design_dir(obj.id)) / "model.glb",
+                                                 float(vpm), s) if getattr(app.state, "cnc_production", None) else []   # CNC estimates (cnc_service.py)
             plan = ps.plan_for(parts, rs, volume_per_month=vpm, prefer=prefer or None, material=material or None, assumptions=stored)
+            if cnc_notes:
+                plan.setdefault("notes", []).extend(cnc_notes)
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
@@ -889,6 +917,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def design_production_assumptions(did: int, body: ProductionAssumptionsIn, s=Depends(db)):
         return _save_assumptions(s, "design", get_design(s, did), body)
 
+    # ------------------------------------------------------------ inspection and quality plan (quality_service.py)
+    from .quality_service import install_quality
+    install_quality(app, rules=rules, db=db, get_upload=get_upload, get_design=get_design, production_or_http=production_or_http,
+                    ProductionQuery=ProductionQuery, balance_or_http=balance_or_http)
+
     @app.get("/api/projects/{pid}/mass")
     def mass(pid: int, s=Depends(db)):
         p = s.get(Project, pid)
@@ -902,6 +935,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ruleset_id": rs.ruleset_id, "placeholder_rules": not rs.is_released,
                 "unit_note": "SI internally (kg, m); *_g and *_mm are display values.",
                 "tree": tree}
+
+    moulding_service.install(app, st, sm, rules, get_upload, get_design, design_dir)   # mould-ready geometry checks (docs/MOULDING.md)
+    from . import cnc_service
+    cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():

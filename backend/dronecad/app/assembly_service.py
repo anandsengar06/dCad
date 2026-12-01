@@ -140,6 +140,7 @@ def publish(s, state_dir: Path, up, rs, Part) -> None:
 
 # ------------------------------------------------------------------ view
 def bodies_view(up, rs) -> dict:
+    from dronecad.cnc.suggest import suggest_process
     A = up.ingest["assembly"]
     c = up.confirm if (up.confirm or {}).get("kind") == "assembly" else None
     by_index = {}
@@ -154,6 +155,7 @@ def bodies_view(up, rs) -> dict:
         cb = c["bodies"][bd["index"]] if c else None
         p = by_index.get(bd["index"]) if up.status == "READY" else None
         row["confirmed"] = cb
+        row["suggested_process"] = suggest_process(bd, rs)          # CNC machining proposal (dronecad.cnc.suggest); roles unchanged
         row["part_no"] = p.part_no if p else None
         if p is not None:
             mi = PartMassInput(p.part_no, p.name, p.volume_m3, tuple(p.centroid_m) if p.centroid_m else None, p.material_id,

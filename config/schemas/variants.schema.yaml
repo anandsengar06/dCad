@@ -1,0 +1,172 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/variants.schema.json
+title: variants.yaml
+description: >-
+  Product variants from one source design: the variant methods (generator, part-number suffix, role -> process/material map
+  for multi-body assemblies, design process -> DFM process map), the interfaces that must be identical across variants, the
+  shared hardware and the comparison, balance and propagation settings. Optional file: without it the variant endpoints answer
+  VARIANT_RULES_MISSING and validation reports a warning.
+type: object
+additionalProperties: false
+required: [meta, variants, interfaces, shared_hardware, comparison, balance, propagation]
+$defs:
+  process_family:
+    description: Production family of a part in a variant.
+    enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut, printed, machined]
+  severity:
+    enum: [PASS, WARN, FAIL]
+  role_entry:
+    type: object
+    additionalProperties: false
+    required: [role, process_family, material]
+    properties:
+      role:
+        description: Confirmed assembly body role (geometry/assembly.py ROLES).
+        enum: [skin, rib_plate, core, spar_tube, hardware, block, complex, unknown]
+      process_family: {$ref: '#/$defs/process_family'}
+      material: {$ref: 'common.schema.json#/$defs/ident'}
+      dfm_process:
+        description: Preferred DFM process id (dfm_processes.yaml) for the cost estimate; omitted = cheapest feasible / purchased hardware.
+        $ref: 'common.schema.json#/$defs/ident'
+      thickness_override_mm:
+        description: >-
+          Optional wall thickness for a MASS ESTIMATE of this role in this variant (body surface area / 2 x thickness, or the full
+          area for an open surface). The body geometry is never changed.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+  process_entry:
+    type: object
+    additionalProperties: false
+    required: [design_process, process_family]
+    properties:
+      design_process:
+        description: Process of a generated design part (processes.yaml process, or purchased for bought parts).
+        enum: [composite, foam, print, metal, sheet, purchased]
+      process_family: {$ref: '#/$defs/process_family'}
+      dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  variants:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, display_name, part_suffix, design_method, role_map, process_map]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        display_name: {type: string, minLength: 1, maxLength: 100}
+        part_suffix:
+          description: Suffix appended to variant-specific part numbers (<part_no>-<suffix>); stable, never derived from database ids.
+          type: string
+          pattern: '^V[A-Z0-9]{1,3}$'
+        design_method:
+          description: Generator used for wing / tail uploads (the existing print, composite or foam_plastic design method).
+          enum: [print, composite, foam_plastic]
+        design_options:
+          description: Print method only - options passed to the print generator.
+          type: object
+          additionalProperties: false
+          properties:
+            printer_id: {$ref: 'common.schema.json#/$defs/ident'}
+            material_id: {$ref: 'common.schema.json#/$defs/ident'}
+            infill_pct: {$ref: 'common.schema.json#/$defs/pct'}
+            segments_count: {type: integer, minimum: 1, maximum: 40}
+            quick_release: {type: boolean}
+        machined_parts:
+          description: >-
+            Optional, default keep. keep = bodies tagged machined (or a cnc_* technique) keep their tag, material and process in this
+            variant (docs/CNC.md); remap = the role_map applies to them like to every other body.
+          enum: [keep, remap]
+        role_map:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/role_entry'}
+        process_map:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/process_entry'}
+  interfaces:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, interface, position_tolerance_mm, severity_on_mismatch, severity_when_not_modelled]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        interface: {enum: [root_joint, spar, component_pockets, hinge_lines, mounting_holes]}
+        position_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        diameter_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        feature_kinds:
+          description: mounting_holes only - generated feature kinds that count as mounting holes.
+          type: array
+          minItems: 1
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+        severity_on_mismatch: {$ref: '#/$defs/severity'}
+        severity_when_not_modelled: {$ref: '#/$defs/severity'}
+  shared_hardware:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, severity_when_missing]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        match_kind: {$ref: 'common.schema.json#/$defs/ident'}
+        match_role: {enum: [skin, rib_plate, core, spar_tube, hardware, block, complex, unknown]}
+        match_component_type: {$ref: 'common.schema.json#/$defs/ident'}
+        dimension_tolerance_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        severity_when_missing: {$ref: '#/$defs/severity'}
+  comparison:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, reference_variant, mass_delta_warn_pct, cg_delta_warn_pct_mac, cost_delta_warn_pct,
+               default_volume_per_month_count, common_part_volume_tolerance_pct, common_part_position_tolerance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      reference_variant: {$ref: 'common.schema.json#/$defs/ident'}
+      mass_delta_warn_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      cg_delta_warn_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}
+      cost_delta_warn_pct: {type: number, minimum: 0, maximum: 10000}
+      default_volume_per_month_count: {type: integer, minimum: 1, maximum: 10000000}
+      common_part_volume_tolerance_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      common_part_position_tolerance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  balance:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, battery_point_mass_name, max_battery_position_spread_mm, severity_on_spread]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      battery_point_mass_name:
+        description: Point mass that should sit at ONE position in every variant (case-insensitive name match); else the heaviest.
+        type: string
+        minLength: 1
+        maxLength: 100
+      max_battery_position_spread_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      severity_on_spread: {$ref: '#/$defs/severity'}
+  propagation:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, shared_inputs, severity_on_drift]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      shared_inputs:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [components, control_surfaces, quick_release, default_retention, point_masses]}
+      severity_on_drift: {$ref: '#/$defs/severity'}

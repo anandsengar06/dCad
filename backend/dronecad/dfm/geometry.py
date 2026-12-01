@@ -207,6 +207,57 @@ def tube_shape(mesh, axes, ext, centre) -> dict:
     return res
 
 
+def rotational_shape(mesh, axes, ext, centre, tol_deg: float = 2.0, min_area_pct: float = 92.0, max_cross_ratio: float = 1.05,
+                     min_curved_pct: float = 20.0) -> dict:
+    """Surface of revolution about one box axis (turned part): the two cross-section extents are equal within `max_cross_ratio`
+    and >= `min_area_pct` of the area has normals in the plane through the axis. Per triangle the radial direction is the
+    bisector of its two angularly most separated vertices (exact for tessellated cylinders and cones); faces normal to the axis
+    (shoulders, end faces) count as rotational. At least `min_curved_pct` of the area must be curved (normals along no box axis), so
+    square and other polygon bars are not turned parts. Returns axis, max diameter, length and the rotational area share."""
+    res = {"is_rotational": False, "axis": None, "axis_index": None, "max_diameter_mm": None, "length_mm": None, "rotational_area_pct": 0.0}
+    area = mesh.area_faces
+    total = float(area.sum()) or 1.0
+    best = None
+    for k in range(3):
+        cross = [float(ext[i]) for i in range(3) if i != k]
+        if min(cross) <= 0 or max(cross) / min(cross) > max_cross_ratio:
+            continue
+        a = axes[k] / np.linalg.norm(axes[k])
+        rel = mesh.vertices - centre
+        radial = rel - np.outer(rel @ a, a)
+        rn = np.linalg.norm(radial, axis=1)
+        R = float(rn.max())
+        if R <= 0:
+            continue
+        unit = np.where(rn[:, None] > 1e-9 * R, radial / np.maximum(rn, 1e-12)[:, None], 0.0)
+        u = unit[mesh.faces]                                              # (F, 3, 3) unit radial per vertex
+        d01, d02, d12 = (u[:, 0] * u[:, 1]).sum(1), (u[:, 0] * u[:, 2]).sum(1), (u[:, 1] * u[:, 2]).sum(1)
+        pair = np.argmin(np.stack([d01, d02, d12], 1), axis=1)
+        i0 = np.array([0, 0, 1])[pair]
+        i1 = np.array([1, 2, 2])[pair]
+        idx = np.arange(len(mesh.faces))
+        mid = u[idx, i0] + u[idx, i1]
+        mn = np.linalg.norm(mid, axis=1)
+        mid = mid / np.maximum(mn, 1e-12)[:, None]
+        t = np.cross(np.broadcast_to(a, mid.shape), mid)
+        n = mesh.face_normals
+        along = np.abs(n @ a) > math.cos(math.radians(tol_deg))
+        ok = along | ((mn > 1e-9) & (np.abs((n * t).sum(1)) < math.sin(math.radians(tol_deg))))
+        pct = 100.0 * float(area[ok].sum()) / total
+        aligned = (np.abs(n @ np.asarray(axes, float).T) > math.cos(math.radians(tol_deg))).any(1)
+        curved = 100.0 * float(area[ok & ~aligned].sum()) / total
+        if curved < min_curved_pct:
+            pct = min(pct, curved)
+        if best is None or pct > best[0]:
+            best = (pct, k, a, R)
+    if best is None:
+        return res
+    pct, k, a, R = best
+    res.update({"axis": [_r(v, 4) for v in a], "axis_index": int(k), "max_diameter_mm": _r(2 * R), "length_mm": _r(ext[k]),
+                "rotational_area_pct": _r(pct, 2), "is_rotational": bool(pct >= min_area_pct)})
+    return res
+
+
 # ------------------------------------------------------------------ draft, undercut, sharp corners
 def _regions(mesh, mask: np.ndarray, values: np.ndarray, cfg: GeoConfig) -> list[dict]:
     """Connected regions of flagged triangles: area, min value, area-weighted centre, bbox; largest first."""
@@ -380,6 +431,7 @@ class PartGeometry:
     plate: dict
     tube: dict
     uniform_thickness: bool
+    rotational: dict                  # surface of revolution (turned part), dronecad.dfm.geometry.rotational_shape
     pull: dict                        # chosen pull report
     pull_axis: str
     pull_candidates: list = field(default_factory=list)
@@ -404,6 +456,7 @@ def analyse(mesh: trimesh.Trimesh, pull: str = "auto", draft_limits: list[float]
     wall = wall_thickness(mesh, cfg)
     plate = plate_shape(mesh, axes, ext)
     tube = tube_shape(mesh, axes, ext, centre)
+    rot = rotational_shape(mesh, axes, ext, centre)
     if plate["is_plate"]:
         wall = {**wall, "plate_thickness_mm": plate["thickness_mm"]}
     if tube["is_tube"]:
@@ -418,5 +471,5 @@ def analyse(mesh: trimesh.Trimesh, pull: str = "auto", draft_limits: list[float]
     return PartGeometry(triangles=int(len(mesh.faces)), watertight=bool(wt), volume_cm3=None if vol is None else _r(vol / 1000, 4),
                         area_dm2=_r(mesh.area / 1e4, 4), bbox_mm=[_r(v, 2) for v in (*lo, *hi)],
                         extents_mm=[_r(v, 2) for v in sorted(ext, reverse=True)], wall=wall, plate=plate, tube=tube,
-                        uniform_thickness=uniform, pull=chosen, pull_axis=chosen["axis"], pull_candidates=summary,
+                        uniform_thickness=uniform, rotational=rot, pull=chosen, pull_axis=chosen["axis"], pull_candidates=summary,
                         sharp_corners=sharp_inside_corners(mesh, cfg), notes=notes)

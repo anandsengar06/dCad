@@ -48,6 +48,39 @@ from .roles import RolesFile, run_roles_crossrefs
 _MODEL_BY_KIND["roles"] = RolesFile
 OPTIONAL_FILES["roles.yaml"] = "the server uses the built-in default roles, release policy (REL-SOD-001) and login limits"
 
+# Mould-ready geometry and moulding checks (moulding.yaml): without it the moulding endpoints answer MOULDING_RULES_MISSING
+from .moulding_model import MouldingFile, run_moulding_crossrefs
+_MODEL_BY_KIND["moulding"] = MouldingFile
+OPTIONAL_FILES["moulding.yaml"] = "the moulding checks and tooling list (MLD-* rules) cannot run until it is added"
+
+# Product variants from one source design (variants.yaml): without it the variant endpoints answer VARIANT_RULES_MISSING
+from .variants_model import VariantsFile, run_variants_crossrefs
+_MODEL_BY_KIND["variants"] = VariantsFile
+OPTIONAL_FILES["variants.yaml"] = "product variants (VAR-* rules: variant sets, interface identity checks) cannot be created until it is added"
+
+# Inspection and quality plan (quality.yaml): without it the quality endpoints answer QUALITY_RULES_MISSING
+from .quality_model import QualityFile, run_quality_crossrefs
+_MODEL_BY_KIND["quality"] = QualityFile
+OPTIONAL_FILES["quality.yaml"] = "the inspection and quality plan (QLT-* rules: characteristics, stacks, sampling, control plan) cannot run until it is added"
+
+# Assembly work instructions, torque / cure steps, jigs and fixtures (workinst.yaml): without it the endpoints answer WORKINST_RULES_MISSING
+from .workinst import WorkInstFile, run_workinst_crossrefs
+_MODEL_BY_KIND["workinst"] = WorkInstFile
+OPTIONAL_FILES["workinst.yaml"] = "assembly work instructions, torque / cure steps and fixtures (WI-* rules) cannot be generated until it is added"
+
+# Manufacturing technique catalogue (techniques.yaml) and the EPP moulded design method (epp.yaml), docs/TECHNIQUES.md:
+# without them the technique endpoints answer TECHNIQUES_RULES_MISSING and the epp_moulded method fails with EPP_RULES_MISSING
+from .techniques_model import EppFile, TechniquesFile, run_epp_crossrefs, run_techniques_crossrefs
+_MODEL_BY_KIND["techniques"] = TechniquesFile
+_MODEL_BY_KIND["epp"] = EppFile
+OPTIONAL_FILES["techniques.yaml"] = "the manufacturing technique catalogue and suitability screening (TEC-* rules) cannot run until it is added"
+OPTIONAL_FILES["epp.yaml"] = "the EPP moulded design method (EPP-* rules) cannot generate designs until it is added"
+
+# CNC machining (cnc.yaml), docs/CNC.md: without it the CNC endpoints answer CNC_RULES_MISSING
+from .cnc_model import CncFile, run_cnc_crossrefs
+_MODEL_BY_KIND["cnc"] = CncFile
+OPTIONAL_FILES["cnc.yaml"] = "the CNC machining analysis, nesting and machined-part estimates (CNC-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -165,6 +198,14 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_ingest_crossrefs(models.get("ingest_classification.yaml"), models.get("airworthiness_checks.yaml"))
     issues += run_dfm_crossrefs(models.get("dfm_processes.yaml"), models.get("materials.yaml"))
     issues += run_roles_crossrefs(models.get("roles.yaml"))
+    issues += run_moulding_crossrefs(models.get("moulding.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"))
+    issues += run_variants_crossrefs(models.get("variants.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"), models.get("printers.yaml"))
+    issues += run_workinst_crossrefs(models.get("workinst.yaml"), models.get("joints.yaml"), models.get("airworthiness_checks.yaml"), models.get("balance.yaml"))
+    issues += run_quality_crossrefs(models.get("quality.yaml"), models.get("dfm_processes.yaml"), models.get("airworthiness_checks.yaml"))
+    issues += run_techniques_crossrefs(models.get("techniques.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"))
+    issues += run_epp_crossrefs(models.get("epp.yaml"), models.get("materials.yaml"), models.get("structure.yaml"), models.get("moulding.yaml"),
+                                models.get("dfm_processes.yaml"))
+    issues += run_cnc_crossrefs(models.get("cnc.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"), models.get("workinst.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -205,6 +246,13 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         ingest_classification=models.get("ingest_classification.yaml"),
         dfm=models.get("dfm_processes.yaml"),
         roles=models.get("roles.yaml"),
+        moulding=models.get("moulding.yaml"),
+        variants=models.get("variants.yaml"),
+        workinst=models.get("workinst.yaml"),
+        quality=models.get("quality.yaml"),
+        techniques=models.get("techniques.yaml"),
+        epp=models.get("epp.yaml"),
+        cnc=models.get("cnc.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

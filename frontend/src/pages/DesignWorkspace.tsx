@@ -3,13 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { PrinterIcon } from "../components/Art";
-
-const METHODS = [
-  { id: "print", title: "3D printed", sub: "Segmented shell, ribs, carbon spar", on: true },
-  { id: "composite", title: "Composite", sub: "Skins, rear spar, ribs, ply schedule", on: true },
-  { id: "foam_plastic", title: "Foam + plywood", sub: "Hot-wire cores, laser-cut ribs", on: true },
-  { id: "hybrid", title: "Hybrid", sub: "Mix methods per section", on: false },
-];
+import TechniquePicker from "../components/TechniquePicker";
+import { CLASS_LABEL, techApi } from "../techniquesApi";
 
 export default function DesignWorkspace() {
   const uid = Number(useParams().uid);
@@ -27,6 +22,18 @@ export default function DesignWorkspace() {
   const [who, setWho] = useState("");
   const [fuse, setFuse] = useState("");
   const [wingX, setWingX] = useState("");
+  const [technique, setTechnique] = useState("");                 // techniques.yaml id; its generator sets `method`
+  const [picked, setPicked] = useState(false);
+  const [vol, setVol] = useState("1000");
+  const [draftFix, setDraftFix] = useState(false);
+  const vpm = Number(vol) > 0 ? Number(vol) : null;
+  const { data: cat, error: catError } = useQuery({ queryKey: ["techniques", "upload", uid, vpm, up?.status], enabled: !!up,
+    queryFn: () => techApi.catalogue({ volume_per_month: vpm, upload_id: up?.status === "READY" ? uid : null }) });
+  useEffect(() => {                                                 // until the person picks, preselect the best technique DroneCAD can generate
+    if (!cat || picked) return;
+    const best = cat.techniques.find((t) => t.generator_available && t.generator_available_for_class);
+    if (best) { setTechnique(best.id); setMethod(best.generator_method); }
+  }, [cat, picked]);
   const { data: proj } = useQuery({ queryKey: ["project", up?.project_id], queryFn: () => api.project(up!.project_id), enabled: !!up });
   const fuselages = (proj?.uploads ?? []).filter((u) => u.id !== uid && u.status === "READY" && u.confirm?.part_class === "fuselage");
   const isWing = up?.confirm?.part_class === "wing" || up?.confirm?.part_class === "horizontal_tail";
@@ -34,9 +41,10 @@ export default function DesignWorkspace() {
   useEffect(() => { if (rules && !printer) setPrinter(rules.printers.find((p) => p.default)?.id ?? rules.printers[0].id); }, [rules]); // eslint-disable-line
   useEffect(() => { if (pr && !pr.supported_materials.includes(material)) setMaterial(pr.supported_materials[0]); }, [pr?.id]); // eslint-disable-line
   const go = useMutation({
-    mutationFn: () => api.createDesign(uid, { method, printer_id: method === "print" ? printer : null, material_id: method === "print" ? material : null, segments: auto ? null : segments,
+    mutationFn: () => api.createDesign(uid, { method, technique_id: technique || null, printer_id: method === "print" ? printer : null, material_id: method === "print" ? material : null, segments: auto ? null : segments,
       infill_pct: customInfill ? infill : null, quick_release: method === "print" && qr, created_by: who.trim(),
-      fuselage_upload_id: fuse ? Number(fuse) : null, wing_x_mm: fuse && wingX !== "" ? Number(wingX) : null }),
+      fuselage_upload_id: fuse ? Number(fuse) : null, wing_x_mm: fuse && wingX !== "" ? Number(wingX) : null,
+      ...(method === "epp_moulded" ? { volume_per_month: vpm, draft_fix: draftFix } : {}) }),
     onSuccess: (d) => nav(`/designs/${d.id}`),
   });
   const a = up?.ingest?.analysis;
@@ -49,15 +57,28 @@ export default function DesignWorkspace() {
       </div>
 
       <div className="card">
-        <h2>1. Build method</h2>
-        <div className="tiles">
-          {METHODS.map((m) => (
-            <button key={m.id} className={"tile " + (!m.on ? "off" : m.id === method ? "on" : "")} disabled={!m.on} aria-pressed={m.id === method} onClick={() => setMethod(m.id)}>
-              <b>{m.title}</b><span>{m.on ? m.sub : "Coming next"}</span>
-            </button>
-          ))}
+        <div className="row between">
+          <h2 style={{ margin: 0 }}>1. Manufacturing technique</h2>
+          <label className="row">Aircraft per month <input type="number" min={1} step={100} value={vol} onChange={(e) => setVol(e.target.value)} aria-label="Aircraft per month" style={{ width: 110 }} /></label>
         </div>
+        <p className="muted">Sorted by how well each technique suits {vpm ? vpm.toLocaleString() : "the default"} aircraft per month
+          {cat?.part_class ? <> for a {CLASS_LABEL[cat.part_class]?.toLowerCase() ?? cat.part_class}</> : null}
+          {cat?.part?.extents_mm ? <> of {cat.part.extents_mm.map((x) => x.toFixed(0)).join(" x ")} mm (checked against each process envelope)</> : null}.
+          {" "}<Link to="/techniques">Compare all techniques</Link></p>
+        {catError && <div className="alert bad">{(catError as any).message}</div>}
+        <TechniquePicker cat={cat} value={technique} method={method} onPick={(t) => { setPicked(true); setTechnique(t.id); setMethod(t.generator_method); }} />
       </div>
+
+      {method === "epp_moulded" && (
+        <div className="card soft">
+          <h2>EPP moulded</h2>
+          <p style={{ marginTop: 0 }}>Two steam-chest moulded EPP shells split at mid-thickness (lifting surfaces) or on the centre plane (fuselage sections), a carbon spar tube in a moulded channel,
+            a plastic root fitting, push-fit pockets with plastic covers for the components you install later, and foam control surfaces with a tape hinge. Every shell runs through the moulding
+            checks (draft, bead-foam wall, fill guns, shrink, tooling) at the volume above. Rule checks only: not a mould design.</p>
+          <label className="row"><input type="checkbox" checked={draftFix} onChange={(e) => setDraftFix(e.target.checked)} aria-label="Draft correction" />
+            Ask the moulding module for its derived draft-corrected copy (recorded only; the design geometry is never changed)</label>
+        </div>
+      )}
 
       {method === "foam_plastic" && (
         <div className="card soft">

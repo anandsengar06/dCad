@@ -20,9 +20,14 @@ _SI: dict[str, tuple[str, float]] = {
     "_s": ("_s", 1.0),
     "_h": ("_s", 3600.0),
     "_weeks": ("_s", 604800.0),
+    "_n_m": ("_n_m", 1.0),          # torque, newton metres (work instructions)
+    "_mm3_per_s": ("_m3_per_s", 1e-9),          # material removal rate (CNC cutting data)
+    "_mm2_per_s": ("_m2_per_s", 1e-6),          # finishing area rate (CNC cutting data)
+    "_mm_per_min": ("_m_per_s", 1e-3 / 60.0),   # feed (CNC cutting data)
+    "_m_per_min": ("_m_per_s", 1.0 / 60.0),     # cutting speed (CNC cutting data)
 }
 # Legal suffixes that are explicit but not converted to SI (money; DFM cost rules). The currency is EUR by convention.
-_NON_SI = ("_eur", "_eur_per_h", "_eur_per_kg")
+_NON_SI = ("_eur", "_eur_per_h", "_eur_per_kg", "_eur_per_m2")
 # Dimensionless suffixes that are legal on numeric field names.
 _UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_factor", "_count",
              "_diameters")

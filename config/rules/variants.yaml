@@ -1,0 +1,170 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA.
+# Product variants from ONE source design (docs/VARIANTS.md): which build variants exist, how each maps the source onto
+# processes and materials, which interfaces must stay identical across variants (so a composite wing and a foam wing fit the
+# same fuselage and share the same servos), the shared hardware, and the comparison / propagation / balance settings.
+# Every value below is an example until engineers replace it and set meta.status to RELEASED.
+# These are RULE CHECKS and estimates for comparing variants; they are not a structural analysis or an airworthiness certification.
+meta:
+  schema_version: 1
+  file: variants
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Build variants of one source design, interface identity checks, shared hardware and comparison settings (placeholder).
+  owner: engineering@example.com
+
+variants:
+  # One entry per variant method. design_method = the existing generator used for wing / tail uploads (print, composite, foam_plastic).
+  # role_map = confirmed assembly body role -> process family, material and DFM process (multi-body uploads; geometry is never changed).
+  # process_map = process of a generated design part -> process family and the DFM process used for its cost estimate.
+  - rule_id: VAR-DEF-FOAM
+    version: 1
+    description: Volume variant - EPP/EPO foam cores and wings, injection-moulded fuselage halves and fittings (placeholder).
+    id: foam_plastic
+    display_name: Foam + injection-moulded plastic
+    part_suffix: VF
+    design_method: foam_plastic
+    role_map:
+      - {role: skin, process_family: injection_moulded, material: abs, dfm_process: injection_moulding}
+      - {role: rib_plate, process_family: injection_moulded, material: abs, dfm_process: injection_moulding}
+      - {role: core, process_family: foam_moulded, material: epp_30, dfm_process: epp_foam_moulding}
+      - {role: spar_tube, process_family: purchased, material: cf_tube_pultruded, dfm_process: purchased_tube}
+      - {role: hardware, process_family: purchased, material: stainless_a2}
+      - {role: block, process_family: foam_moulded, material: epo_30, dfm_process: epp_foam_moulding}
+      - {role: complex, process_family: injection_moulded, material: abs, dfm_process: injection_moulding}
+      - {role: unknown, process_family: injection_moulded, material: abs, dfm_process: injection_moulding}
+    process_map:
+      - {design_process: foam, process_family: foam_moulded, dfm_process: epp_foam_moulding}
+      - {design_process: print, process_family: injection_moulded, dfm_process: injection_moulding}
+      - {design_process: composite, process_family: composite, dfm_process: vacuum_infusion_composite}
+      - {design_process: sheet, process_family: plate_cut, dfm_process: cnc_laser_plate_cut}
+      - {design_process: purchased, process_family: purchased}
+  - rule_id: VAR-DEF-COMP
+    version: 1
+    description: Premium variant - composite skins, ribs and spars over the same outer mould line and interfaces (placeholder).
+    id: composite
+    display_name: Composite
+    part_suffix: VC
+    design_method: composite
+    role_map:
+      - {role: skin, process_family: composite, material: gfrp_fabric_prepreg, dfm_process: vacuum_infusion_composite, thickness_override_mm: 0.5}
+      - {role: rib_plate, process_family: plate_cut, material: cfrp_ud_prepreg, dfm_process: cnc_laser_plate_cut}
+      - {role: core, process_family: foam_moulded, material: epo_30, dfm_process: epp_foam_moulding}
+      - {role: spar_tube, process_family: purchased, material: cf_tube_pultruded, dfm_process: purchased_tube}
+      - {role: hardware, process_family: purchased, material: stainless_a2}
+      - {role: block, process_family: composite, material: gfrp_fabric_prepreg, dfm_process: prepreg_compression_composite}
+      - {role: complex, process_family: composite, material: gfrp_fabric_prepreg, dfm_process: prepreg_compression_composite}
+      - {role: unknown, process_family: composite, material: gfrp_fabric_prepreg, dfm_process: vacuum_infusion_composite}
+    process_map:
+      - {design_process: composite, process_family: composite, dfm_process: vacuum_infusion_composite}
+      - {design_process: print, process_family: injection_moulded, dfm_process: injection_moulding}
+      - {design_process: foam, process_family: foam_moulded, dfm_process: epp_foam_moulding}
+      - {design_process: sheet, process_family: plate_cut, dfm_process: cnc_laser_plate_cut}
+      - {design_process: purchased, process_family: purchased}
+  - rule_id: VAR-DEF-PRINT
+    version: 1
+    description: Prototype variant - 3D-printed sections on the farm printers, for fit checks before tooling (placeholder).
+    id: print_prototype
+    display_name: 3D-printed prototype
+    part_suffix: VP
+    design_method: print
+    design_options: {infill_pct: 15}
+    role_map:
+      - {role: skin, process_family: printed, material: petg, dfm_process: fdm_farm}
+      - {role: rib_plate, process_family: printed, material: petg, dfm_process: fdm_farm}
+      - {role: core, process_family: printed, material: petg, dfm_process: fdm_farm}
+      - {role: spar_tube, process_family: purchased, material: cf_tube_pultruded, dfm_process: purchased_tube}
+      - {role: hardware, process_family: purchased, material: stainless_a2}
+      - {role: block, process_family: printed, material: petg, dfm_process: fdm_farm}
+      - {role: complex, process_family: printed, material: petg, dfm_process: fdm_farm}
+      - {role: unknown, process_family: printed, material: petg, dfm_process: fdm_farm}
+    process_map:
+      - {design_process: print, process_family: printed, dfm_process: fdm_farm}
+      - {design_process: composite, process_family: composite, dfm_process: vacuum_infusion_composite}
+      - {design_process: foam, process_family: foam_moulded, dfm_process: epp_foam_moulding}
+      - {design_process: sheet, process_family: plate_cut, dfm_process: cnc_laser_plate_cut}
+      - {design_process: purchased, process_family: purchased}
+
+interfaces:
+  # Interfaces that must be IDENTICAL (within tolerance) in every variant of a set, so variants are interchangeable.
+  - rule_id: VAR-IFC-001
+    version: 1
+    description: Wing root joint - root station and the root outer mould line envelope must match across variants (placeholder).
+    interface: root_joint
+    position_tolerance_mm: 0.5
+    severity_on_mismatch: FAIL
+    severity_when_not_modelled: WARN
+  - rule_id: VAR-IFC-002
+    version: 1
+    description: Spar position and spar tube diameter must match so one spar tube and one fuselage sleeve serve all variants (placeholder).
+    interface: spar
+    position_tolerance_mm: 0.5
+    diameter_tolerance_mm: 0.1
+    severity_on_mismatch: FAIL
+    severity_when_not_modelled: WARN
+  - rule_id: VAR-IFC-003
+    version: 1
+    description: Servo and component pockets - same components at the same positions so every variant shares the servos and harness (placeholder).
+    interface: component_pockets
+    position_tolerance_mm: 1.0
+    severity_on_mismatch: FAIL
+    severity_when_not_modelled: WARN
+  - rule_id: VAR-IFC-004
+    version: 1
+    description: Control-surface hinge lines - same span stations and hinge line chord positions in every variant (placeholder).
+    interface: hinge_lines
+    position_tolerance_mm: 0.5
+    severity_on_mismatch: FAIL
+    severity_when_not_modelled: WARN
+  - rule_id: VAR-IFC-005
+    version: 1
+    description: Mounting holes (wing-fuselage screws, inserts, quick-release pins) at the same positions and diameters (placeholder).
+    interface: mounting_holes
+    position_tolerance_mm: 0.3
+    diameter_tolerance_mm: 0.1
+    feature_kinds: [mount_hole, bolt_hole, screw_hole, insert_hole, quick_release_hole, pin_hole]
+    severity_on_mismatch: FAIL
+    severity_when_not_modelled: WARN
+
+shared_hardware:
+  # Purchased parts every variant must use unchanged (one stock item for the whole production line).
+  - rule_id: VAR-HW-001
+    version: 1
+    description: One spar tube specification for all variants (same diameter, wall and length within the tolerance) (placeholder).
+    id: spar_tube
+    match_kind: spar_tube
+    match_role: spar_tube
+    dimension_tolerance_mm: 1.0
+    severity_when_missing: WARN
+  - rule_id: VAR-HW-002
+    version: 1
+    description: The same servos (component id) in every variant, so one servo part number and one harness serve the line (placeholder).
+    id: servos
+    match_component_type: servo
+    severity_when_missing: WARN
+
+comparison:
+  rule_id: VAR-CMP-001
+  version: 1
+  description: Variant comparison settings - reference variant, delta colour thresholds and the default production volume (placeholder).
+  reference_variant: foam_plastic
+  mass_delta_warn_pct: 10
+  cg_delta_warn_pct_mac: 2
+  cost_delta_warn_pct: 25
+  default_volume_per_month_count: 1000
+  common_part_volume_tolerance_pct: 1
+  common_part_position_tolerance_mm: 0.5
+
+balance:
+  rule_id: VAR-BAL-001
+  version: 1
+  description: All variants should balance with ONE battery position; the needed positions may differ by at most this spread (placeholder).
+  battery_point_mass_name: Battery
+  max_battery_position_spread_mm: 20
+  severity_on_spread: WARN
+
+propagation:
+  rule_id: VAR-SYNC-001
+  version: 1
+  description: Shared inputs copied from the base variant to every variant; drift from the set is reported unless explicitly diverged (placeholder).
+  shared_inputs: [components, control_surfaces, quick_release, default_retention, point_masses]
+  severity_on_drift: WARN

@@ -1,0 +1,458 @@
+"""Assembly work instructions, torque / cure steps, jigs and fixtures (dronecad.workinst, config/rules/workinst.yaml).
+
+Hand-verifiable: precedence on a small fabricated part graph, fixtures in the loop = cure / takt (24 h at 4 min -> 360), torque
+lookup, missing-rule WARN, determinism, accepted choices, the saddle profile against the analytic wing section, the API round
+trip and the package files. One heavy test generates a real printed sample wing (quick-release joints + a component)."""
+import hashlib
+import io
+import json
+import math
+import random
+import shutil
+import zipfile
+
+import numpy as np
+import pytest
+import trimesh
+
+from dronecad.rules import load_ruleset, validate_texts
+from dronecad.workinst import WorkInstError
+from dronecad.workinst.parts import WiPart
+from dronecad.workinst.plan import work_instructions
+from dronecad.workinst.report import CSV_HEADER, plan_csv, plan_markdown
+from dronecad.workinst.sequence import fixtures_in_loop
+
+from conftest import CONFIG, ROOT
+
+
+@pytest.fixture(scope="module")
+def rs():
+    return load_ruleset(CONFIG / "rules", CONFIG / "schemas")
+
+
+def P(no, kind, bb, **kw):
+    return WiPart(no, kw.pop("name", no), kind, "design", bbox_mm=bb, **kw)
+
+
+def wing_parts():
+    """A fabricated starboard wing: spar, two printed segments with a dowel, an insert + M3 screw into it from a fuselage pad,
+    a servo with M2 screws, a hatch with M4 screws (no torque rule), a hinge fitting, a control surface, hinge pin and horn."""
+    return [
+        P("WNG-001-SPAR", "spar_tube", [100, 0, -5, 110, 600, 5], mirrored=True, label="Spar tube"),
+        P("WNG-001-S01", "print_segment", [0, 0, -20, 300, 300, 20], mirrored=True, label="Wing segment 1"),
+        P("WNG-001-S02", "print_segment", [0, 300, -20, 300, 600, 20], mirrored=True, label="Wing segment 2"),
+        P("WNG-001-PIN01", "dowel_pin", [50, 295, 0, 53, 305, 3], mirrored=True, label="Dowel pin 1"),
+        P("WNG-001-INS01", "fastener", [200, 10, 0, 205, 16, 5], mirrored=True, label="Thread insert 1",
+          features=[{"kind": "insert", "rule_id": "FST-INS-M3", "params": {"fastener_id": "m3_insert"}}]),
+        P("WNG-001-BLT01", "fastener", [200, 0, 0, 205, 15, 5], mirrored=True, label="Wing bolt 1",
+          features=[{"kind": "fastener", "rule_id": "FST-M3-16", "params": {"fastener_id": "m3_socket_16"}}]),
+        P("WNG-001-PAD", "print_segment", [180, -4, -10, 230, 1, 10], mirrored=True, label="Root pad", name="pad"),
+        P("WNG-001-SRV01", "component", [150, 100, -15, 170, 130, 5], mirrored=True, label="Aileron servo", name="Aileron servo (servo_micro_9g)"),
+        P("WNG-001-SRV01-SCR", "fastener", [150, 100, -16, 170, 130, -14], qty=2, mirrored=True, label="Aileron servo: mounting screws",
+          features=[{"kind": "fastener", "rule_id": "FST-M2-8", "params": {"fastener_id": "m2_socket_8"}}]),
+        P("WNG-001-HCHSRV01", "hatch_cover", [145, 95, -21, 175, 135, -19], mirrored=True, label="Aileron servo: hatch cover"),
+        P("WNG-001-SRV01-RSC", "fastener", [145, 95, -21, 175, 135, -18], qty=4, mirrored=True, label="Hatch screws", name="Screw M4 x 6"),
+        P("WNG-001-HF01", "hinge_fitting", [280, 400, -10, 300, 590, 10], mirrored=True, label="Aileron: hinge fitting"),
+        P("WNG-001-CS01", "print_segment", [300, 400, -8, 360, 590, 8], mirrored=True, label="Aileron"),
+        P("WNG-001-CS01-PIN", "dowel_pin", [298, 402, -1, 302, 588, 1], mirrored=True, label="Aileron: hinge pin"),
+        P("WNG-001-CS01-HRN", "print_segment", [320, 480, -20, 330, 486, -8], mirrored=True, label="Aileron: control horn"),
+    ]
+
+
+def run(rs, parts=None, **kw):
+    kw.setdefault("volume_per_month", 3000)
+    return work_instructions(parts if parts is not None else wing_parts(), rs, **kw)
+
+
+def order_of(plan, code):
+    st = next(s for s in plan["stations"] if s["code"] == code)
+    return [p["part_no"] for s in st["steps"] for p in s["parts"]]
+
+
+# ---------------------------------------------------------------- rules
+def test_rule_file_validates_counts_and_traces(rs):
+    w = rs.workinst
+    assert w is not None and "workinst.yaml" in rs.placeholder_files
+    n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
+    # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 11 methods + 5 torque + 3 adhesives + 7 stations
+    # + 1 sequencing + 10 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures
+    assert n == 65
+    assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
+
+
+def test_schema_and_model_field_names_agree(schema_dir):
+    from dronecad.rules import workinst as M
+    from dronecad.rules.loader import schema_set
+    s = schema_set(schema_dir).schemas["workinst"]
+    props = s["properties"]
+    item = lambda k: set(props[k]["items"]["properties"])
+    assert set(props) == set(M.WorkInstFile.model_fields)
+    for key, model in (("pair_methods", M.WiPairMethod), ("joining_methods", M.WiJoiningMethod), ("torque", M.WiTorque),
+                       ("adhesives", M.WiAdhesive), ("stations", M.WiStation), ("precedence", M.WiPrecedence), ("tests", M.WiTest)):
+        assert item(key) == set(model.model_fields), key
+    for key, model in (("labour", M.WiLabour), ("zoning", M.WiZoning), ("classification", M.WiClassification),
+                       ("joint_inference", M.WiJointInference), ("sequencing", M.WiSequencing), ("quality", M.WiQuality), ("safety", M.WiSafety)):
+        assert set(props[key]["properties"]) == set(model.model_fields), key
+    assert set(props["classification"]["properties"]["entries"]["items"]["properties"]) == set(M.WiClassEntry.model_fields)
+    assert set(s["$defs"]["cradle"]["properties"]) == set(M.WiCradle.model_fields)
+    assert set(s["$defs"]["definition"]["properties"]) == set(M.WiFixtureDef.model_fields)
+    assert set(props["fixtures"]["properties"]["drill_template"]["properties"]) == set(M.WiDrillTemplate.model_fields)
+    assert set(props["fixtures"]["properties"]) == set(M.WiFixtures.model_fields)
+    assert set(s["$defs"]["method"]["enum"]) == set(M.METHODS) and set(s["$defs"]["category"]["enum"]) == set(M.CATEGORIES)
+
+
+def test_invalid_rule_files_are_never_used(texts, schema_dir):
+    t = dict(texts)
+    t["workinst.yaml"] = t["workinst.yaml"].replace("before: [\"hinge_pin\"]\n    after: [\"horn_pushrod\"]",
+                                                    "before: [\"hinge_pin\"]\n    after: [\"spar\"]")
+    assert t["workinst.yaml"] != texts["workinst.yaml"]
+    rs_, issues = validate_texts(t, schema_dir)
+    assert rs_ is None and any(i.file == "workinst.yaml" and "cycle" in i.message for i in issues)
+    t = dict(texts)
+    t["workinst.yaml"] = t["workinst.yaml"].replace("torque_n_m: 0.6", "torque_nm: 0.6")
+    rs_, issues = validate_texts(t, schema_dir)
+    assert rs_ is None and any(i.file == "workinst.yaml" and i.rule_id == "WI-TRQ-M3-INS" for i in issues)
+    t = dict(texts)
+    t["workinst.yaml"] = t["workinst.yaml"].replace("adhesive: \"epoxy_2k_rt\"", "adhesive: \"unobtainium\"", 1)
+    rs_, issues = validate_texts(t, schema_dir)
+    assert rs_ is None and any("unobtainium" in i.message for i in issues)
+    t = dict(texts)
+    del t["workinst.yaml"]
+    rs_, issues = validate_texts(t, schema_dir)
+    assert rs_ is not None and rs_.workinst is None
+    assert any(i.file == "workinst.yaml" and i.severity == "WARNING" for i in issues)
+    with pytest.raises(WorkInstError) as e:
+        work_instructions(wing_parts(), rs_, volume_per_month=1000)
+    assert e.value.code == "WORKINST_RULES_MISSING" and e.value.hint
+
+
+# ---------------------------------------------------------------- joint graph and precedence
+def test_joint_graph_methods_and_rule_ids(rs):
+    p = run(rs)
+    J = {(j["a"], j["b"]): j for j in p["joints"]}
+    assert J[("WNG-001-S01", "WNG-001-S02")]["method"] == "bond"                       # printed + printed (WI-PAIR-PRINT), dowel listed
+    assert "WI-PAIR-PRINT" in J[("WNG-001-S01", "WNG-001-S02")]["rule_ids"] and "WNG-001-PIN01" in J[("WNG-001-S01", "WNG-001-S02")]["hardware"]
+    assert J[("WNG-001-CS01", "WNG-001-HF01")]["method"] == "hinge_pin"
+    assert J[("WNG-001-S01", "WNG-001-SRV01")]["method"] == "screw"
+    assert J[("WNG-001-PAD", "WNG-001-S01")]["receiving"] == "heat_set_insert"          # the bolt sits in the insert
+    assert all(j["rule_ids"] and j["id"].startswith("J") for j in p["joints"])
+    assert all(s["rule_ids"] for st in p["stations"] for s in st["steps"])
+
+
+def test_precedence_order_on_a_fabricated_graph(rs):
+    o = order_of(run(rs), "WGR")
+    pos = {n: i for i, n in enumerate(o)}
+    assert pos["WNG-001-SPAR"] < pos["WNG-001-S01"] < pos["WNG-001-PIN01"] < pos["WNG-001-S02"]       # spar first, root to tip, pin between
+    assert pos["WNG-001-S01"] < pos["WNG-001-SRV01"] < pos["WNG-001-SRV01-SCR"] < pos["WNG-001-HCHSRV01"] < pos["WNG-001-SRV01-RSC"]
+    assert pos["WNG-001-INS01"] < pos["WNG-001-BLT01"]
+    assert pos["WNG-001-HF01"] < pos["WNG-001-CS01"] < pos["WNG-001-CS01-PIN"] < pos["WNG-001-CS01-HRN"]
+    seq = {r["part_no"]: r for r in run(rs)["sequence"]}
+    assert {"part_no": "WNG-001-SPAR", "rule_id": "WI-PREC-001"} in seq["WNG-001-S01"]["after"]
+
+
+def test_mirror_station_kitting_and_tests(rs):
+    p = run(rs)
+    codes = [s["code"] for s in p["stations"]]
+    assert codes[0] == "KIT" and codes[-1] == "TST" and "WGR" in codes and "WGL" in codes
+    wl = next(s for s in p["stations"] if s["code"] == "WGL")
+    wr = next(s for s in p["stations"] if s["code"] == "WGR")
+    assert wl["mirror_of"] == "wing_right" and len(wl["steps"]) == len(wr["steps"]) and wl["work_s"] == wr["work_s"]
+    assert all("port side" in s["title"] for s in wl["steps"])
+    tests = [s["test_id"] for s in next(s for s in p["stations"] if s["code"] == "TST")["steps"]]
+    assert tests == ["weigh", "cg_balance", "servo_function", "surface_travel"]
+
+
+# ---------------------------------------------------------------- cure / takt, torque
+def test_fixtures_in_loop_is_cure_over_takt():
+    assert fixtures_in_loop(24 * 3600, 4 * 60) == 360
+    assert fixtures_in_loop(1200, 403.2) == 3 and fixtures_in_loop(0, 240) == 0
+    with pytest.raises(WorkInstError):
+        fixtures_in_loop(10, 0)
+
+
+def test_cure_driven_fixture_count_in_a_plan(rs):
+    """Two composite skins bonded with the structural RT epoxy (fixture clamp 21600 s). At 5040 aircraft/month the takt is
+    2 x 8 h x 21 d x 3600 / 5040 = 240 s, so 21600 / 240 = 90 cradles; full cure 24 h -> 360 wings curing."""
+    parts = [P("WNG-001-SKU", "skin", [0, 0, 0, 300, 600, 10], label="Upper skin"), P("WNG-001-SKL", "skin", [0, 0, -10, 300, 600, 0], label="Lower skin")]
+    p = run(rs, parts, volume_per_month=5040)
+    assert p["line"]["takt_s"] == pytest.approx(240.0)
+    wr = next(s for s in p["stations"] if s["code"] == "WGR")
+    assert wr["balance"]["fixtures_in_loop"] == 90 and wr["balance"]["wip_units_curing"] == 360
+    ad = next(a for s in wr["steps"] for a in s["adhesives"])
+    assert ad["id"] == "epoxy_2k_rt" and ad["fixtures_in_loop"] == 90 and ad["rule_id"] == "WI-ADH-EP-RT"
+    fx = next(f for f in p["fixtures"] if f["id"] == "FX-WR-CRADLE")
+    assert fx["quantity"] == 90 and "21600" not in fx["quantity_basis"] and "360 min" in fx["quantity_basis"]
+    assert any(f["code"] == "WI_CURE_FIXTURES_HIGH" for f in p["findings"])
+    assert any(c["kind"] == "bond" and "full cure 24 h" in c["characteristic"] for c in p["checkpoints"])
+
+
+def test_torque_lookup_and_missing_rule_warn(rs):
+    w = rs.workinst
+    assert w.torque_for(3, "heat_set_insert").torque_n_m == 0.6 and w.torque_for(3, "heat_set_insert").rule_id == "WI-TRQ-M3-INS"
+    assert w.torque_for(4, "printed_plastic") is None
+    p = run(rs)
+    tq = {t["part_no"]: t for st in p["stations"] for s in st["steps"] for t in s["torque"]}
+    assert tq["WNG-001-BLT01"]["torque_n_m"] == 0.6 and tq["WNG-001-BLT01"]["rule_id"] == "WI-TRQ-M3-INS"
+    assert tq["WNG-001-SRV01-SCR"]["torque_n_m"] == 0.15 and tq["WNG-001-SRV01-SCR"]["rule_id"] == "WI-TRQ-M2-PRINT"
+    assert tq["WNG-001-SRV01-RSC"]["missing"] and tq["WNG-001-SRV01-RSC"]["torque_n_m"] is None
+    f = [x for x in p["findings"] if x["code"] == "WI_TORQUE_RULE_MISSING"]
+    assert len(f) == 1 and f[0]["status"] == "WARN" and "M4" in f[0]["message"] and f[0]["hint"]
+    step = next(s for st in p["stations"] for s in st["steps"] if any(t["part_no"] == "WNG-001-SRV01-RSC" for t in s["torque"]))
+    assert any(i.startswith("STOP - torque not defined") for i in step["instructions"])
+    assert any(c["kind"] == "screw" and "torque NOT DEFINED" in c["characteristic"] for c in p["checkpoints"])
+
+
+def test_quality_checkpoint_ids_and_gates(rs):
+    p = run(rs)
+    ids = [c["id"] for c in p["checkpoints"]]
+    assert len(ids) == len(set(ids))
+    assert "QC-WGR-00" in ids and "QC-TST-00" in ids and "QC-WGR-01" in ids
+    import re
+    assert all(re.fullmatch(p["checkpoint_id_regex"], i) for i in ids) and p["checkpoint_id_regex"] == r"^QC-[A-Z]{3}-[0-9]{2,}$"
+    assert {c["quality_station"] for c in p["checkpoints"]} == {"ASM", "FIN"}
+    for st in p["stations"]:
+        for s in st["steps"]:
+            for q in s["qc"]:
+                assert q.startswith(f"QC-{st['code']}-")
+    assert all(c["acceptance"] == "TO BE DEFINED BY THE INSPECTION PLAN" for c in p["checkpoints"])
+
+
+# ---------------------------------------------------------------- determinism, choices, reports
+def test_deterministic_and_input_order_independent(rs):
+    a = json.dumps(run(rs), sort_keys=True)
+    parts = wing_parts()
+    random.Random(7).shuffle(parts)
+    b = json.dumps(run(rs, parts), sort_keys=True)
+    assert a == b
+    assert plan_markdown(json.loads(a), "t") == plan_markdown(json.loads(b), "t")
+
+
+def test_accepted_choice_overrides_the_inferred_method(rs):
+    p = run(rs, overrides={"WNG-001-S02|WNG-001-S01": {"method": "snap_fit", "by": "eve"}})
+    j = next(j for j in p["joints"] if j["key"] == "WNG-001-S01|WNG-001-S02")
+    assert j["method"] == "snap_fit" and j["inferred_method"] == "bond" and "eve" in j["basis"] and "WI-JOIN-SNAP" in j["rule_ids"]
+    with pytest.raises(WorkInstError) as e:
+        run(rs, overrides={"WNG-001-S01|WNG-001-S02": {"method": "glue_gun"}})
+    assert e.value.code == "UNKNOWN_METHOD"
+    with pytest.raises(WorkInstError) as e:
+        run(rs, overrides={"WNG-001-S01|NOPE": {"method": "bond"}})
+    assert e.value.code == "UNKNOWN_PART"
+    with pytest.raises(WorkInstError) as e:
+        run(rs, volume_per_month=0)
+    assert e.value.code == "BAD_VOLUME"
+
+
+def test_markdown_and_csv(rs):
+    p = run(rs)
+    md = plan_markdown(p, "fabricated wing")
+    assert "NOT a structural analysis" in md and "PLACEHOLDER" in md and "page-break-before" in md
+    assert "Station WGR" in md and "QC-WGR-00" in md and "0.6 N m" in md and "STOP - torque not defined" in md and "PDF" in md
+    rows = plan_csv(p).splitlines()
+    assert rows[0] == ",".join(CSV_HEADER) and len(rows) == 1 + sum(len(st["steps"]) for st in p["stations"])
+
+
+# ---------------------------------------------------------------- fixtures: saddle profile vs the analytic wing section
+def _naca_lower(code, chord, x):
+    from dronecad.geometry.airfoil import naca4
+    pts = naca4(code, 200)
+    le = min(range(len(pts)), key=lambda i: pts[i][0])
+    lo = np.array(pts[le:])
+    return np.interp(x / chord, lo[:, 0], lo[:, 1]) * chord
+
+
+@pytest.fixture(scope="module")
+def panel():
+    from dronecad.geometry.airfoil import wing_panel
+    shape = wing_panel(400, 200, 200, 0, 5, 0, "2412", "2412")
+    v, t = shape.tessellate(0.01, 0.02)                                # fine: the saddle follows the mesh it is given
+    return trimesh.Trimesh(np.array([[p.x, p.y, p.z] for p in v]), np.array(t))
+
+
+def test_saddle_profile_matches_the_wing_section(rs, panel):
+    from dronecad.workinst.fixtures import cradle_geometry
+    rule = rs.workinst.fixtures.wing_cradle
+    g = cradle_geometry([panel], "y", rule, root_at_low=True)
+    assert [s["station_pct"] for s in g["saddles"]] == list(rule.stations_pct)
+    worst = 0.0
+    for s in g["saddles"]:
+        y = s["at_mm"]
+        assert y == pytest.approx(s["station_pct"] / 100 * 400, abs=1e-6)
+        prof = np.array(s["profile_uz"], float)
+        inner = prof[(prof[:, 0] > 2) & (prof[:, 0] < 198)]              # away from the nose and the blunt trailing edge
+        exact = _naca_lower("2412", 200.0, inner[:, 0]) + y * math.tan(math.radians(5))
+        err = np.abs(inner[:, 1] + rule.liner_clearance_mm - exact)
+        worst = max(worst, float(err.max()))
+        assert s["height_mm"] >= rule.saddle_min_height_mm - 1e-6
+    assert worst < 0.15, worst                                          # tessellation + spline vs polyline, mm
+    hi = [max(z for _, z in s["profile_uz"]) for s in g["saddles"]]
+    assert hi == sorted(hi)                                             # dihedral: outboard saddles stand higher
+    assert g["base_plate"]["top_z_mm"] < min(min(z for _, z in s["profile_uz"]) for s in g["saddles"])
+
+
+def test_cradle_files_are_readable_and_deterministic(rs, panel, tmp_path):
+    import ezdxf
+    from dronecad.workinst.fixtures import cradle_geometry, write_cradle_files
+    rule = rs.workinst.fixtures.wing_cradle
+    g = cradle_geometry([panel], "y", rule)
+    a = write_cradle_files(g, tmp_path / "a", "FX-WR-CRADLE", rule.kerf_mm)
+    b = write_cradle_files(g, tmp_path / "b", "FX-WR-CRADLE", rule.kerf_mm)
+    assert [x["name"] for x in a] == [f"FX-WR-CRADLE-S{i}.dxf" for i in range(1, 5)] + ["FX-WR-CRADLE-BASE.dxf", "FX-WR-CRADLE.step"]
+    assert [x["sha256"] for x in a] == [x["sha256"] for x in b]
+    doc = ezdxf.readfile(tmp_path / "a" / "FX-WR-CRADLE-BASE.dxf")
+    cut = [e for e in doc.modelspace() if e.dxf.layer == "CUT"]
+    assert sum(1 for e in cut if e.dxftype() == "CIRCLE") == 2 and sum(1 for e in cut if e.dxftype() == "LWPOLYLINE") == 1 + 2 * 4
+    import cadquery as cq
+    sh = cq.importers.importStep(str(tmp_path / "a" / "FX-WR-CRADLE.step")).val()
+    assert len(sh.Solids()) == 5 and sh.isValid()
+
+
+# ---------------------------------------------------------------- API
+def _seed_design(tmp_path):
+    from dronecad.app.db import Design, DesignPart, Part, Project, Upload
+    from dronecad.app.main import create_app
+    from dronecad.app.settings import Settings
+    from dronecad.geometry.gltf import PartGeo, export_glb
+    shutil.copytree(CONFIG, tmp_path / "config")
+    st = Settings.from_env(state_dir=tmp_path / "state", config_dir=tmp_path / "config", job_backend="inline", database_url=f"sqlite:///{tmp_path}/t.db")
+    app = create_app(st)
+    s1 = trimesh.creation.box([200, 300, 20]); s1.apply_translation([100, 150, 0])
+    s2 = trimesh.creation.box([200, 300, 20]); s2.apply_translation([100, 450, 0])
+    tube = trimesh.creation.annulus(r_min=4, r_max=5, height=600, sections=48)
+    tube.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0])); tube.apply_translation([60, 300, 0])
+    qr = trimesh.creation.cylinder(radius=1.5, height=24, sections=24); qr.apply_translation([60, 300, 0])
+    ins = trimesh.creation.cylinder(radius=2.3, height=6, sections=24); ins.apply_translation([150, 290, 0])
+    scr = trimesh.creation.cylinder(radius=1.5, height=12, sections=24); scr.apply_translation([150, 290, 8])
+    meshes = {"WNG-001-S01": s1, "WNG-001-S02": s2, "WNG-001-SPAR": tube, "WNG-001-QR01": qr, "WNG-001-INS01": ins, "WNG-001-BLT01": scr}
+    kinds = {"WNG-001-S01": ("print_segment", "petg", "print", False, []), "WNG-001-S02": ("print_segment", "petg", "print", False, []),
+             "WNG-001-SPAR": ("spar_tube", "cf_tube_pultruded", "purchased", True, []),
+             "WNG-001-QR01": ("fastener", "stainless_a2", "purchased", True, [{"kind": "fastener", "rule_id": "FST-QRP-3", "rule_version": 1, "params": {"fastener_id": "qr_pin_3"}}]),
+             "WNG-001-INS01": ("fastener", "stainless_a2", "purchased", True, [{"kind": "insert", "rule_id": "FST-INS-M3", "rule_version": 1, "params": {"fastener_id": "m3_insert"}}]),
+             "WNG-001-BLT01": ("fastener", "stainless_a2", "purchased", True, [{"kind": "fastener", "rule_id": "FST-M3-12", "rule_version": 1, "params": {"fastener_id": "m3_socket_12"}}])}
+    with app.state.sm() as s:
+        pr = Project(name="WI"); s.add(pr); s.flush()
+        up = Upload(project_id=pr.id, filename="wing.step", ext=".step", sha256="0" * 64, status="READY", ingest={}, confirm={"part_class": "wing"})
+        s.add(up); s.flush()
+        s.add(Part(upload_id=up.id, part_no="WNG-001", name="Wing", part_class="wing"))
+        nr = Upload(project_id=pr.id, filename="other.step", ext=".step", sha256="1" * 64, status="AWAITING_CONFIRMATION", ingest={})
+        s.add(nr); s.flush()
+        d = Design(project_id=pr.id, upload_id=up.id, number=1, method="print", status="READY", ruleset_id=app.state.rules.active.ruleset_id,
+                   options={}, summary={"mirror_factor": 2, "findings": {"PASS": 0, "WARN": 0, "FAIL": 0}}, findings=[], created_by="t")
+        s.add(d); s.flush()
+        for no, (kind, mat, proc, std, feats) in kinds.items():
+            m = meshes[no]
+            s.add(DesignPart(design_id=d.id, part_no=no, name=no, kind=kind, material_id=mat, process=proc, standard=std, qty=1,
+                             volume_m3=m.volume * 1e-9, bbox_mm=[float(v) for v in m.bounds.flatten()], features=feats))
+        s.commit()
+        did, nrid = d.id, nr.id
+    out = st.state_dir / "designs" / str(did)
+    (out / "package").mkdir(parents=True)
+    export_glb([PartGeo(no, m) for no, m in meshes.items()], out / "model.glb")
+    (out / "package" / "design_document.md").write_text("# Design document\n")
+    (out / "package" / "findings.csv").write_text("status,check,rule_id,rule_version,part_no,location_mm,message,suggested_fix\n")
+    (out / "package" / "manifest.json").write_text(json.dumps({"design": {}, "files": {}}))
+    return app, did, nrid, out
+
+
+def test_api_round_trip_and_package(tmp_path):
+    from fastapi.testclient import TestClient
+    app, did, nrid, out = _seed_design(tmp_path)
+    c = TestClient(app)
+    r = c.get(f"/api/uploads/{nrid}/work-instructions")
+    assert r.status_code == 409 and r.json()["detail"].startswith("WORKINST_NOT_READY")
+    r = c.get(f"/api/designs/{did}/work-instructions", params={"volume_per_month": 1000})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert "NOT a process qualification" in p["disclaimer"] and p["placeholder_rules"]
+    assert p["line"]["takt_min"] == pytest.approx(20.16)
+    J = {j["key"]: j for j in p["joints"]}
+    assert J["WNG-001-S01|WNG-001-S02"]["method"] == "quick_release_pin"
+    assert J["WNG-001-INS01|WNG-001-S01"]["method"] == "heat_set_insert"
+    tq = [t for st in p["stations"] for s in st["steps"] for t in s["torque"]]
+    assert tq and tq[0]["receiving"] == "heat_set_insert" and tq[0]["torque_n_m"] == 0.6
+    fx = {f["id"]: f for f in p["fixtures"]}
+    assert fx["FX-WR-CRADLE"]["generated"] and fx["FX-WL-CRADLE"]["generated"] and fx["FX-WL-CRADLE"]["mirror_of"] == "FX-WR-CRADLE"
+    assert fx["FX-TEST"]["generated"] is False and "Definition only" in fx["FX-TEST"]["definition_only"]
+    assert "FX-DRILL-WNG-001-SPAR" in fx and fx["FX-DRILL-WNG-001-SPAR"]["geometry"]["holes"][0]["s_mm"] == pytest.approx(300.0, abs=0.01)
+    url = fx["FX-WR-CRADLE"]["files"][0]["url"]
+    f = c.get(url)
+    assert f.status_code == 200 and f.content.startswith(b"  0") and hashlib.sha256(f.content).hexdigest() == fx["FX-WR-CRADLE"]["files"][0]["sha256"]
+    assert c.get(f"/api/designs/{did}/fixtures/files/FX-WR-CRADLE/..%2Fsecret.dxf").status_code == 404
+    fj = c.get(f"/api/designs/{did}/fixtures").json()
+    assert {x["id"] for x in fj["fixtures"]} == set(fx)
+    svg = c.get(f"/api/designs/{did}/work-instructions/stations/WGR.svg")
+    assert svg.status_code == 200 and svg.text.startswith("<svg") and "STATION WGR" in svg.text
+    md = c.get(f"/api/designs/{did}/work-instructions", params={"format": "md"})
+    assert md.status_code == 200 and "PLACEHOLDER" in md.text
+    assert c.get(f"/api/designs/{did}/work-instructions", params={"format": "csv"}).text.splitlines()[0] == ",".join(CSV_HEADER)
+    bad = c.post(f"/api/designs/{did}/work-instructions/choices", json={"joint_choices": {"WNG-001-S01|WNG-001-S02": {"method": "glue"}}, "updated_by": "x"})
+    assert bad.status_code == 422 and "UNKNOWN_METHOD" in bad.json()["detail"]
+    ok = c.post(f"/api/designs/{did}/work-instructions/choices", json={"volume_per_month": 5000, "accepted": True, "note": "pilot line",
+                "joint_choices": {"WNG-001-S01|WNG-001-SPAR": {"method": "bond", "adhesive": "epoxy_2k_rt"}}, "updated_by": "carol"})
+    assert ok.status_code == 201 and ok.json()["current"]["by"] == "carol" and ok.json()["current"]["accepted_plan_sha256"]
+    p2 = c.get(f"/api/designs/{did}/work-instructions").json()
+    assert p2["volume"]["aircraft_per_month"] == 5000 and p2["stored_choices"]["by"] == "carol"
+    j = next(j for j in p2["joints"] if j["key"] == "WNG-001-S01|WNG-001-SPAR")
+    assert j["method"] == "bond" and j["adhesive"] == "epoxy_2k_rt" and "carol" in j["basis"]
+    z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/designs/{did}/export").content))
+    names = set(z.namelist())
+    md_name = next(n for n in names if n.endswith("assembly/assembly_work_instructions.md"))
+    assert "carol" in z.read(md_name).decode()
+    assert any(n.endswith("assembly/assembly_work_instructions.csv") for n in names)
+    assert any(n.endswith("assembly/fixtures/FX-WR-CRADLE/FX-WR-CRADLE.step") for n in names)
+    assert any(n.endswith("assembly/stations/WGR.svg") for n in names)
+    man = json.loads((out / "package" / "manifest.json").read_text())
+    k = "assembly/assembly_work_instructions.json"
+    assert man["files"][k] == hashlib.sha256((out / "package" / k).read_bytes()).hexdigest()
+    assert man["files"]["assembly/fixtures/FX-WR-CRADLE/FX-WR-CRADLE-S1.dxf"]
+
+
+# ---------------------------------------------------------------- heavy: a generated printed sample wing
+def test_generated_sample_wing(rs):
+    from dronecad.generate.design import build_print_design
+    from dronecad.generate.naming import describe
+    from dronecad.generate.orientation import tessellate
+    from dronecad.generate.print_wing import PrintOptions
+    from dronecad.geometry.ingest import load_cad
+    L = load_cad(ROOT / "samples" / "cad" / "wing_rough.step")
+    res = build_print_design(L.solids[0], L.mesh, rs, PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing", quick_release=True,
+                             components=[{"component_id": "strobe_light_led", "label": "Wing strobe", "span_frac": 0.22, "chord_frac": 0.45}])
+    names = describe(res.parts)
+    meshes = {p.part_no: tessellate(p.shape, 0.1) for p in res.parts}
+    parts = [WiPart(p.part_no, p.name, p.kind, "design", p.qty, p.material_id, {"print": "printed", "purchased": "purchased"}.get(p.process),
+                    [float(v) for v in meshes[p.part_no].bounds.flatten()], [f.to_dict() for f in p.features], True,
+                    names[p.part_no].label, names[p.part_no].item) for p in res.parts]
+    plan = work_instructions(parts, rs, volume_per_month=3000, meshes=meshes, title="sample wing")
+    assert not [f for f in plan["findings"] if f["status"] == "FAIL"]
+    wr = next(s for s in plan["stations"] if s["code"] == "WGR")
+    order = [p["part_no"] for s in wr["steps"] for p in s["parts"]]
+    assert order[0] == "WNG-001-SPAR" and set(order) == {p.part_no for p in res.parts}
+    segs = [n for n in order if n.startswith("WNG-001-S0")]
+    assert segs == sorted(segs)
+    assert any(j["method"] == "quick_release_pin" for j in plan["joints"])
+    fx = next(f for f in plan["fixtures"] if f["id"] == "FX-WR-CRADLE")
+    assert fx["generated"] and len(fx["geometry"]["saddles"]) == len(rs.workinst.fixtures.wing_cradle.stations_pct)
+    assert any(f["id"].startswith("FX-DRILL-") for f in plan["fixtures"])
+    assert json.dumps(plan, sort_keys=True) == json.dumps(work_instructions(parts, rs, volume_per_month=3000, meshes=meshes, title="sample wing"), sort_keys=True)
+
+
+def test_export_hook_never_breaks_an_unrelated_export(rs, tmp_path):
+    """No generated fixture (no meshes) still writes an empty cache index; a failing computation is recorded in the package
+    (code + message) instead of breaking the export."""
+    from dronecad.app.workinst_service import _package_for, ensure_fixture_files
+    plan = {"fixtures": [{"id": "FX-TEST", "kind": "end-of-line test stand", "station": "test", "generated": False, "geometry": None, "files": []}]}
+    d = ensure_fixture_files(plan, tmp_path / "cache", rs)
+    assert (d / "files.json").exists() and plan["fixtures"][0]["files"] == []
+    assert ensure_fixture_files(plan, tmp_path / "cache", rs) == d                       # cached, idempotent
+    pkg = tmp_path / "package"
+    pkg.mkdir()
+    (pkg / "manifest.json").write_text(json.dumps({"files": {}}))
+
+    class D:
+        id, number = 7, 3
+
+    def boom(*a, **k):
+        raise RuntimeError("cache disk full")
+    _package_for(None, D(), pkg, boom)
+    md = (pkg / "assembly" / "assembly_work_instructions.md").read_text()
+    assert "WORK_INSTRUCTIONS_NOT_RUN" in md and "cache disk full" in md
+    assert "assembly/assembly_work_instructions.json" in json.loads((pkg / "manifest.json").read_text())["files"]

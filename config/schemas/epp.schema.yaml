@@ -1,0 +1,111 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/epp.schema.json
+title: epp.yaml
+description: >-
+  EPP moulded design method rules: shell material, parting plane, minimum foam wall, maximum section, fuselage wall and moulded
+  skin; spar channel (structure spar rule, clearances, retention); BOM process mapping; push-fit pockets (fit allowance, keep-out
+  clearance, cable channel, plastic cover); the plastic root fitting; foam control surfaces (hinge type, gap, tape). Optional
+  file: without it the epp_moulded method fails with EPP_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, shell, spar, manufacturing_bom, pockets, fittings, control_surfaces]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  shell:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, material, lifting_surface_parting, fuselage_parting, min_wall_mm, max_section_thickness_mm,
+               fuselage_wall_mm, moulded_skin_thickness_mm, moulded_skin_density_kg_m3]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      material: {$ref: 'common.schema.json#/$defs/ident'}
+      lifting_surface_parting:
+        description: >-
+          Upper / lower shell split of lifting surfaces. mid_thickness - half-way between the upper and lower surface of every station
+          (passes through the spar axis, so the channel is shared evenly); chord_plane - the leading-edge to trailing-edge chord line.
+        enum: [mid_thickness, chord_plane]
+      fuselage_parting:
+        description: vertical_centre - split on the vertical plane through the section centre (left / right shells).
+        enum: [vertical_centre]
+      min_wall_mm:
+        description: Foam left between a pocket, channel or fitting and the outer surface.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      max_section_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      fuselage_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      moulded_skin_thickness_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      moulded_skin_density_kg_m3: {type: number, minimum: 5, maximum: 2000}
+  spar:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, spar_rule_id, channel_radial_clearance_mm, channel_min_wall_mm, tip_closure_mm, axial_clearance_mm, retention]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      spar_rule_id:
+        description: structure.yaml spar rule (spar_type tube) giving the tube diameter, wall, material and chord position.
+        $ref: 'common.schema.json#/$defs/rule_id'
+      channel_radial_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      channel_min_wall_mm:
+        description: Foam left above and below the tube channel; the tube ends where the section gets thinner.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      tip_closure_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      axial_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      retention: {enum: [bond, snap]}
+  manufacturing_bom:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, shell_dfm_process, fitting_dfm_process, tube_dfm_process]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      shell_dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+      fitting_dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+      tube_dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+  pockets:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, fit_allowance_mm, keep_out_clearance_mm, cable_channel_extra_mm, cover_thickness_mm,
+               cover_material, cover_clearance_mm, cover_retention]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      fit_allowance_mm:
+        description: Per side added to the component body; negative = push-fit interference (the foam is crushed).
+        type: number
+        minimum: -2
+        maximum: 2
+      keep_out_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      cable_channel_extra_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      cover_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cover_material: {$ref: 'common.schema.json#/$defs/ident'}
+      cover_clearance_mm: {type: number, exclusiveMinimum: 0, maximum: 2}
+      cover_retention: {enum: [tape, push_fit]}
+  fittings:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, material, wall_mm, length_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      material: {$ref: 'common.schema.json#/$defs/ident'}
+      wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  control_surfaces:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, hinge_type, hinge_gap_mm, tape_width_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      hinge_type:
+        description: tape - separate foam control surface hinged with tape; living - not generated yet (refused).
+        enum: [tape, living]
+      hinge_gap_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tape_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}

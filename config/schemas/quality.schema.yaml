@@ -1,0 +1,382 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/quality.schema.json
+title: quality.yaml
+description: >-
+  Inspection and quality plan rules: characteristic classification and functional tolerances, gauges and the gauge-accuracy
+  ratio, datum schemes, tolerance stack-ups, sampling (ISO 2859-1 / Z1.4-like table stored as data), class plans (SPC, Cpk,
+  gauge R&R), first-article triggers, incoming and tooling inspection, weigh-and-balance acceptance and QC stations.
+  Optional file: when it is absent the quality plan cannot run and validation reports a warning.
+type: object
+additionalProperties: false
+required: [meta, tolerance_model, characteristics, gauging, gauges, datum_schemes, stack_ups, sampling, class_plans, first_article, incoming, tooling, weigh_and_balance, stations]
+$defs:
+  classification: {enum: [critical, major, minor]}
+  measurement: {enum: [length, diameter, hole_diameter, position, thickness, flatness, straightness, profile, gap, mass, cg]}
+  inspection_level: {enum: [S-1, S-2, S-3, S-4, I, II, III]}
+  code_letter: {enum: [A, B, C, D, E, F, G, H, J, K, L, M, N, P, Q, R]}
+  count:
+    type: integer
+    minimum: 1
+    maximum: 100000000
+  ratio:
+    type: number
+    exclusiveMinimum: 0
+    maximum: 1000
+  string_list:
+    type: array
+    items: {type: string, minLength: 1, maxLength: 300}
+  ident_list:
+    type: array
+    items: {$ref: 'common.schema.json#/$defs/ident'}
+  datum_list:
+    type: array
+    minItems: 1
+    items: {enum: [root_plane, spar_axis, chord_line, hinge_axis, tube_axis, tube_root_end, plate_face, first_hole_axis, leading_edge, parting_plane, bbox_xmin, bbox_ymin, bbox_zmin]}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  tolerance_model:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, length_growth_per_100_mm_mm, flatness_per_100_mm_mm, long_part_min_length_mm, airfoil_stations_count, process_family_processes]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      length_growth_per_100_mm_mm:
+        description: Added to the process tolerance per 100 mm of nominal size for characteristics with grows_with_size (T = T_process + k x L / 100).
+        $ref: 'common.schema.json#/$defs/nonneg_mm'
+      flatness_per_100_mm_mm:
+        description: Flatness / straightness tolerance per 100 mm of length (T = k x L / 100).
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      long_part_min_length_mm:
+        description: Parts at least this long get a straightness characteristic.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      airfoil_stations_count:
+        description: Airfoil profile stations per lifting part (evenly spaced inside the part span).
+        type: integer
+        minimum: 1
+        maximum: 20
+      process_family_processes:
+        description: DFM process used for the tolerance of an upload body whose process_family was confirmed by a person.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [process_family, dfm_process]
+          properties:
+            process_family: {enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut]}
+            dfm_process: {$ref: 'common.schema.json#/$defs/ident'}
+  characteristics:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, kind, classification, measurement, tolerance_basis, grows_with_size, stage, spc_candidate]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        kind:
+          enum: [envelope, wall_thickness, plate_thickness, pin_hole_diameter, pin_hole_position, fastener_hole_diameter, fastener_hole_position,
+                 qr_hole_diameter, qr_hole_position, spar_bore_diameter, spar_bore_position, tube_outer_diameter, tube_length,
+                 tube_cross_hole_position, pin_diameter, hinge_bore_diameter, hinge_line_position, hinge_gap, linkage_hole_diameter,
+                 servo_arm_slot_width, tongue_width, groove_width, snap_barb_protrusion, hatch_cover_outline, hatch_opening, flatness,
+                 straightness, interface_flatness, airfoil_profile, mating_interface_position, part_mass, unit_mass, unit_cg_x, unit_cg_lateral]
+        classification: {$ref: '#/$defs/classification'}
+        measurement: {$ref: '#/$defs/measurement'}
+        tolerance_basis:
+          description: process = +/- DFM achievable tolerance of the part's process; functional = +/- functional_tolerance_mm; tighter_of_both;
+            flatness_model = tolerance_model.flatness_per_100_mm_mm x length; mass_pct = +/- tolerance_pct of the nominal mass; balance = weigh_and_balance + balance.yaml.
+          enum: [process, functional, tighter_of_both, flatness_model, mass_pct, balance]
+        functional_tolerance_mm:
+          description: Functional (interface) tolerance, +/- mm. Required for functional and tighter_of_both.
+          $ref: 'common.schema.json#/$defs/positive_mm'
+        tolerance_pct:
+          description: +/- percent of the nominal value. Required for mass_pct.
+          $ref: 'common.schema.json#/$defs/pct'
+        grows_with_size: {type: boolean}
+        stage: {enum: [incoming, part, assembly, final]}
+        spc_candidate: {type: boolean}
+        gauge_preference:
+          description: Production gauge order for this kind (overrides gauging.production_preference).
+          $ref: '#/$defs/ident_list'
+  gauging:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, preferred_tolerance_to_accuracy_ratio, minimum_tolerance_to_accuracy_ratio, fai_preference, production_preference]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      preferred_tolerance_to_accuracy_ratio:
+        description: Total tolerance band / gauge accuracy that is preferred (10 for a 10:1 rule).
+        $ref: '#/$defs/ratio'
+      minimum_tolerance_to_accuracy_ratio:
+        description: Lowest acceptable band / accuracy ratio (4 for a 4:1 rule). Must not exceed the preferred ratio.
+        $ref: '#/$defs/ratio'
+      fai_preference: {$ref: '#/$defs/ident_list'}
+      production_preference: {$ref: '#/$defs/ident_list'}
+  gauges:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, gauge_type, data, measures]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        gauge_type: {enum: [caliper, micrometer, bore_gauge, pin_gauge, go_no_go, feeler_gauge, profile_template, straightedge, ultrasonic_thickness, cmm, optical_scan, weight_scale, balance_fixture]}
+        data: {enum: [variable, attribute]}
+        measures:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/measurement'}
+        accuracy_mm:
+          description: Gauge accuracy (or maker tolerance for go / no-go gauges). Length gauges only.
+          $ref: 'common.schema.json#/$defs/positive_mm'
+        max_range_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        accuracy_g:
+          description: Scale accuracy. Mass gauges only.
+          $ref: 'common.schema.json#/$defs/positive_g'
+        max_capacity_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+  datum_schemes:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, schemes]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      schemes:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [category, primary, secondary, tertiary]
+          properties:
+            category: {enum: [lifting_segment, control_surface, tube, plate, shell, core, hatch_cover, hardware, generic]}
+            primary: {$ref: '#/$defs/datum_list'}
+            secondary: {$ref: '#/$defs/datum_list'}
+            tertiary: {$ref: '#/$defs/datum_list'}
+  stack_ups:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {enum: [dowel_pin_fit, quick_release_pin, spar_tube_fit, wing_root_sleeve_fit, wing_root_pin_fit, hinge_gap, hinge_pin_fit, servo_arm_slot, hatch_cover_fit, snap_engagement, tongue_groove_fit]}
+        min_gap_mm:
+          description: Functional lower limit of the stacked gap / clearance (mm, may be 0).
+          type: number
+          minimum: -1000
+          maximum: 1000
+        max_gap_mm:
+          description: Functional upper limit of the stacked gap / clearance (optional).
+          type: number
+          minimum: -1000
+          maximum: 1000
+        min_gap_from_check:
+          description: Take the lower limit from this airworthiness check's min_clearance_mm (e.g. control_surface_clearance = AWC-CSC-001) instead of min_gap_mm.
+          $ref: 'common.schema.json#/$defs/ident'
+        assumed_mating_width_mm:
+          description: Width of the mating part when the design does not model it (servo pushrod / clevis).
+          $ref: 'common.schema.json#/$defs/positive_mm'
+  sampling:
+    type: object
+    additionalProperties: false
+    required: [code_letters, single_normal, lots]
+    properties:
+      code_letters:
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, levels, rows]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          levels:
+            type: array
+            minItems: 1
+            items: {$ref: '#/$defs/inspection_level'}
+          rows:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [lot_max_count, letters]
+              properties:
+                lot_max_count: {$ref: '#/$defs/count'}
+                letters:
+                  type: array
+                  minItems: 1
+                  items: {$ref: '#/$defs/code_letter'}
+      single_normal:
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, sample_sizes, aql_columns_pct, plans]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          sample_sizes:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [code_letter, sample_count]
+              properties:
+                code_letter: {$ref: '#/$defs/code_letter'}
+                sample_count: {$ref: '#/$defs/count'}
+          aql_columns_pct:
+            type: array
+            minItems: 1
+            items: {$ref: 'common.schema.json#/$defs/pct'}
+          plans:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [code_letter, cells]
+              properties:
+                code_letter: {$ref: '#/$defs/code_letter'}
+                cells:
+                  description: Accept/reject numbers 'Ac/Re', or 'up' / 'down' (use the first plan above / below the arrow, with its sample size).
+                  type: array
+                  items: {type: string, pattern: '^([0-9]{1,3}/[0-9]{1,3}|up|down)$'}
+      lots:
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, lots_per_month_count, deliveries_per_month_count, volume_bands]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          lots_per_month_count: {$ref: '#/$defs/count'}
+          deliveries_per_month_count:
+            description: Purchased-part lots (deliveries) per month, for incoming sampling.
+            $ref: '#/$defs/count'
+          volume_bands:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [up_to_aircraft_per_month_count, interval_factor_ratio]
+              properties:
+                up_to_aircraft_per_month_count: {$ref: '#/$defs/count'}
+                interval_factor_ratio: {$ref: '#/$defs/ratio'}
+  class_plans:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, classification, final_inspection, inspection_level, aql_pct, in_process_interval_count, first_off_count,
+                 spc_chart, subgroup_size_count, subgroup_interval_count, cpk_target_ratio, gauge_rr_max_pct, gauge_rr_marginal_pct, reaction_plan]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        classification: {$ref: '#/$defs/classification'}
+        final_inspection: {enum: [hundred_percent, sampling]}
+        inspection_level: {$ref: '#/$defs/inspection_level'}
+        aql_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        in_process_interval_count: {$ref: '#/$defs/count'}
+        first_off_count: {$ref: '#/$defs/count'}
+        spc_chart: {enum: [xbar_r, none]}
+        subgroup_size_count: {$ref: '#/$defs/count'}
+        subgroup_interval_count: {$ref: '#/$defs/count'}
+        cpk_target_ratio: {$ref: '#/$defs/ratio'}
+        gauge_rr_max_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        gauge_rr_marginal_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        reaction_plan: {type: string, minLength: 10, maxLength: 500}
+  first_article:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, parts_per_cavity_count, triggers]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      parts_per_cavity_count: {$ref: '#/$defs/count'}
+      triggers: {$ref: '#/$defs/string_list'}
+  incoming:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, category, certificate, inspection_level, aql_pct, part_kinds, dfm_processes, checks]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        category: {$ref: 'common.schema.json#/$defs/ident'}
+        certificate: {type: string, minLength: 3, maxLength: 300}
+        inspection_level: {$ref: '#/$defs/inspection_level'}
+        aql_pct: {$ref: 'common.schema.json#/$defs/pct'}
+        part_kinds: {$ref: '#/$defs/ident_list'}
+        dfm_processes: {$ref: '#/$defs/ident_list'}
+        checks: {$ref: '#/$defs/string_list'}
+  tooling:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, tool_class, max_shots_count, wear_check_interval_shots_count, checks]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        tool_class: {type: string, pattern: '^[A-Z]{2,5}-[0-9A-Z]{1,5}$'}
+        max_shots_count: {$ref: '#/$defs/count'}
+        wear_check_interval_shots_count: {$ref: '#/$defs/count'}
+        checks: {$ref: '#/$defs/string_list'}
+  weigh_and_balance:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, unit_mass_tolerance_pct, cg_guard_band_mm, part_mass_min_g]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      unit_mass_tolerance_pct:
+        description: Acceptance band +/- percent around the predicted all-up mass (never above the BAL-MASS-001 limit).
+        $ref: 'common.schema.json#/$defs/pct'
+      cg_guard_band_mm:
+        description: The CG acceptance limits are the BAL-CG-001 envelope narrowed by this guard band at each end (measurement uncertainty).
+        $ref: 'common.schema.json#/$defs/nonneg_mm'
+      part_mass_min_g:
+        description: Made parts lighter than this get no part-mass characteristic.
+        $ref: 'common.schema.json#/$defs/positive_g'
+  stations:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, list]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      list:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [code, name, stage, process_families]
+          properties:
+            code: {type: string, pattern: '^[A-Z]{3}$'}
+            name: {type: string, minLength: 3, maxLength: 100}
+            stage: {enum: [incoming, tooling, part, assembly, final]}
+            process_families: {$ref: '#/$defs/ident_list'}

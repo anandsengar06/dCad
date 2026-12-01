@@ -49,10 +49,17 @@ def test_every_rule_is_traceable(schema_dir):
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
     # 142 = 84 base + 2 balance + 17 ingest classification + 2 materials (EPO, ABS) + 29 DFM + 8 roles/auth/release.
     # Each module's own test asserts its file's count below; update this number when rules are added.
-    assert len(rs.rule_index) == 142
+    assert len(rs.rule_index) == 142 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3      # + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
     assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
-    assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-*
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29 + 3     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-* + 3 CNC (MILL, TURN, ROUTER)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 8     # roles.yaml ROLE-* (6) + REL-SOD-001 + SEC-AUTH-001
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'variants.yaml') == 13     # 3 VAR-DEF + 5 VAR-IFC + 2 VAR-HW + VAR-CMP + VAR-BAL + VAR-SYNC
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'quality.yaml') == 85     # TOL + 34 CHR + GAU-001 + 14 gauges + DAT + 11 STK + 3 SMP + 3 CLS + FAI + 9 INC + 5 TLG + MCG + QC
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'workinst.yaml') == 65     # LAB ZONE CLS JNT + 12 PAIR + 11 JOIN + 5 TRQ + 3 ADH + 7 STN + SEQ + 10 PREC + 4 TST + QC PPE + 6 FIX
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'moulding.yaml') == 27     # PL + 3 DFT + DCR + INJ + FOAM + COMP + 4 PRS + 9 MAT + 2 EJ + 4 SPI
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'techniques.yaml') == 8 + 3     # TEC-SEL-001 + 7 techniques + 3 TEC-CNC-* (added with cnc.yaml; count those 3 in the total with the CNC rules)
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'epp.yaml') == 6     # EPP-SHL, SPR, BOM, PKT, FIT, CS
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'cnc.yaml') == 61     # CLS SET ALW + 4 MCH + 11 STK + TOOL + 7 THR + 6 CUT + PLT + 6 FIN + COST + 7 JNT + 2 ADH + 5 TRQ + WI + 6 QC
 
 
 def test_all_schemas_valid_and_numeric_fields_have_units(schema_dir):

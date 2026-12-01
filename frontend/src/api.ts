@@ -59,6 +59,7 @@ export interface AsmBody {
   changes: { code: string; rule_id: string; detail: string }[]; issues: { code: string; severity: string; message: string; hint: string; rule_id: string; location_mm: number[] | null }[];
   role: AsmRole; mirror: { partner: number; partner_label: string; axis: string; plane_mm: number } | null; duplicate_of: number | null; mesh_triangles: number;
   confirmed: AsmBodyConfirm | null; part_no: string | null; mass: MassNode | null; process_family?: string | null;
+  suggested_process?: { process_family: string; technique: string; label: string; rule_id: string; reason: string } | null;   // CNC proposal (docs/CNC.md)
 }
 export interface AsmAxes { bbox_mm: number[]; extents_mm: number[]; length_axis: string; span_axis: string; height_axis: string; length_mm: number; span_mm: number; height_mm: number;
   mirror_plane: { axis: string; at_mm: number } | null; rotation_to_aircraft: number[][]; is_identity: boolean; confidence: string; rule_id: string; notes: string[] }

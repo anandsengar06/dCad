@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Upload } from "../api";
 import { Design } from "../api";
+import { VariantsPanel } from "./Variants";
 
 const HINTS = ["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"];
 const ACTIVE = new Set(["UPLOADED", "INGESTING", "PUBLISHING"]);
@@ -19,6 +20,10 @@ function Row({ u }: { u: Upload }) {
           : <Link className="btn accent" to={`/uploads/${u.id}/design`}>Design for printing</Link>}
           <Link className="btn" to={`/uploads/${u.id}/view`}>Open viewer</Link>
           <Link className="btn" to={`/uploads/${u.id}/production`}>Production plan</Link>
+          <Link className="btn" to={`/uploads/${u.id}/work-instructions`}>Assembly</Link>
+          <Link className="btn" to={`/uploads/${u.id}/moulding`}>Moulding</Link>
+          <Link className="btn" to={`/uploads/${u.id}/quality`}>Quality plan</Link>
+          <Link className="btn" to={`/uploads/${u.id}/cnc`}>CNC</Link>
           <Link className="btn" to={`/uploads/${u.id}/confirm`}>Re-confirm</Link></div>}
         {u.status === "REFERENCE" && <span className="chip">sketch / reference · stored in the vault</span>}
         {u.status === "FAILED" && u.error && (
@@ -71,6 +76,7 @@ export default function Project() {
           <table><thead><tr><th>File</th><th>Status</th><th></th></tr></thead>
             <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} />)}</tbody></table>}
       </div>
+      {data && <VariantsPanel pid={pid} uploads={data.uploads} designs={designs ?? []} />}
       <h2>Designs</h2>
       <div className="card">
         {!designs?.length ? <span className="muted">No designs yet. Confirm a file, then choose "Design for printing".</span> :

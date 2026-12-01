@@ -1,0 +1,23 @@
+/* Variants panel and variant-set comparison page (pages/Variants.tsx). Uses the shared design tokens only. */
+.vr-create { border-top: 1px solid var(--line); padding: 12px 0; }
+.vr-create:first-of-type { border-top: 0; }
+.vr-checks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.vr-check { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--softer); cursor: pointer; max-width: 360px; }
+.vr-check.off { opacity: .55; cursor: not-allowed; }
+.vr-why { color: var(--warn); font-size: 12px; }
+.vr-note { font-size: 12px; margin: 6px 0 0; }
+.vr-small { font-size: 12px; }
+.vr-sets { margin-top: 12px; }
+.vr-head { margin: 4px 0 8px; }
+.vr-scroll { overflow-x: auto; }
+.vr-cmp th[scope="row"] { text-align: left; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.vr-cmp td, .vr-cmp thead th { min-width: 180px; vertical-align: top; }
+.vr-fam { margin: 0 4px 4px 0; font-size: 11px; padding: 2px 8px; }
+.vr-d { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: var(--pill); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vr-d.up { background: var(--accent-soft); color: var(--ink2); }
+.vr-d.down { background: var(--ok-soft); color: var(--ok); }
+.vr-d.warn { background: var(--bad-soft); color: var(--bad); }
+.vr-d.same { background: var(--soft); color: var(--muted); }
+.vr-bom tr.common td { background: var(--ok-soft); }
+.vr-find td, .vr-rec td, .vr-div td { vertical-align: top; }
+.vr-div input { width: 100%; min-width: 220px; }

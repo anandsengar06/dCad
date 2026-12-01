@@ -1,0 +1,245 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT APPROVED QUALITY, METROLOGY OR ENGINEERING DATA.
+# Inspection and quality plan derived from the design's tolerances (GET /api/{uploads|designs}/{id}/quality, docs/QUALITY_PLAN.md):
+# key characteristics and their classification, functional (interface) tolerances, gauge choice and the gauge-accuracy ratio,
+# datum schemes, tolerance stack-ups at the interfaces that matter, sampling (an ISO 2859-1 / ANSI Z1.4-LIKE table stored as data),
+# SPC, gauge R&R reminders, incoming inspection, tooling checks, weigh-and-balance acceptance and the QC checkpoint stations.
+# The sampling table below follows the published single-sampling, normal-inspection layout as the author remembers it; it is
+# example data. Verify every cell against your licensed copy of ISO 2859-1 (or ANSI/ASQ Z1.4) before using it for acceptance.
+# Rule-checked is NOT a structural analysis, NOT a measurement-system qualification and NOT an airworthiness certification.
+meta:
+  schema_version: 1
+  file: quality
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Inspection characteristics, tolerances, gauges, stacks, sampling, SPC and acceptance rules (placeholder example values).
+  owner: quality@example.com
+
+tolerance_model:
+  rule_id: QLT-TOL-001
+  version: 1
+  description: How a process tolerance grows with size, flatness/straightness allowance per length, airfoil stations, long-part threshold (placeholder).
+  length_growth_per_100_mm_mm: 0.05
+  flatness_per_100_mm_mm: 0.15
+  long_part_min_length_mm: 250
+  airfoil_stations_count: 3
+  process_family_processes:
+    - {process_family: foam_moulded, dfm_process: epp_foam_moulding}
+    - {process_family: injection_moulded, dfm_process: injection_moulding}
+    - {process_family: composite, dfm_process: vacuum_infusion_composite}
+    - {process_family: purchased, dfm_process: purchased_tube}
+    - {process_family: plate_cut, dfm_process: cnc_laser_plate_cut}
+
+characteristics:
+  - {rule_id: QLT-CHR-ENV, version: 1, description: "Overall size of a made part along X, Y and Z (bounding dimensions).", kind: envelope, classification: minor, measurement: length, tolerance_basis: process, grows_with_size: true, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-WALL, version: 1, description: "Wall or skin thickness at the thinnest measured spot (DFM wall measurement).", kind: wall_thickness, classification: major, measurement: thickness, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: true, gauge_preference: [ultrasonic_thickness, caliper]}
+  - {rule_id: QLT-CHR-PLT, version: 1, description: "Thickness of a flat plate (rib or profile-cut plate).", kind: plate_thickness, classification: minor, measurement: thickness, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-PINH, version: 1, description: "Alignment dowel / root pin hole diameter (sets the joint alignment).", kind: pin_hole_diameter, classification: critical, measurement: hole_diameter, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.05, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-PINP, version: 1, description: "Alignment dowel / root pin hole position relative to the datums.", kind: pin_hole_position, classification: critical, measurement: position, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.1, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-FSTH, version: 1, description: "Clearance hole / insert hole diameter for screws and bolts.", kind: fastener_hole_diameter, classification: major, measurement: hole_diameter, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-FSTP, version: 1, description: "Clearance hole / insert hole position (servo mounts, hatch screws, root bolts).", kind: fastener_hole_position, classification: major, measurement: position, tolerance_basis: process, grows_with_size: true, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-QRH, version: 1, description: "Quick-release (ball-lock) pin hole diameter in the boss or the fuselage collar.", kind: qr_hole_diameter, classification: critical, measurement: hole_diameter, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.05, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-QRP, version: 1, description: "Quick-release pin hole position relative to the spar axis and the joint plane.", kind: qr_hole_position, classification: critical, measurement: position, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.1, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-SPRD, version: 1, description: "Spar socket / sleeve bore diameter (tube fit).", kind: spar_bore_diameter, classification: critical, measurement: hole_diameter, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.05, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-SPRP, version: 1, description: "Spar socket position (sets incidence and dihedral of the panel).", kind: spar_bore_position, classification: critical, measurement: position, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.2, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-TUBD, version: 1, description: "Spar tube outer diameter (supplier specification, checked at incoming).", kind: tube_outer_diameter, classification: critical, measurement: diameter, tolerance_basis: functional, functional_tolerance_mm: 0.05, grows_with_size: false, stage: incoming, spc_candidate: false}
+  - {rule_id: QLT-CHR-TUBL, version: 1, description: "Spar tube cut length.", kind: tube_length, classification: major, measurement: length, tolerance_basis: functional, functional_tolerance_mm: 0.5, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-TUBX, version: 1, description: "Cross hole position along the spar tube for the quick-release pin (jig drilled).", kind: tube_cross_hole_position, classification: critical, measurement: position, tolerance_basis: functional, functional_tolerance_mm: 0.1, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-PIND, version: 1, description: "Purchased pin diameter (dowel, hinge pin, quick-release pin shank).", kind: pin_diameter, classification: major, measurement: diameter, tolerance_basis: functional, functional_tolerance_mm: 0.01, grows_with_size: false, stage: incoming, spc_candidate: false}
+  - {rule_id: QLT-CHR-HNGB, version: 1, description: "Hinge lug bore diameter on the wing (pin fit).", kind: hinge_bore_diameter, classification: major, measurement: hole_diameter, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.1, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-HNGP, version: 1, description: "Hinge line (lug bore axis) position on the wing and on the control surface.", kind: hinge_line_position, classification: critical, measurement: position, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.2, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-HNGG, version: 1, description: "Assembled gap between the control-surface nose and the wing cut-out (feeler check at three stations).", kind: hinge_gap, classification: critical, measurement: gap, tolerance_basis: functional, functional_tolerance_mm: 0.3, grows_with_size: false, stage: assembly, spc_candidate: true}
+  - {rule_id: QLT-CHR-HRN, version: 1, description: "Control horn / linkage hole diameter.", kind: linkage_hole_diameter, classification: major, measurement: hole_diameter, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-ARM, version: 1, description: "Servo arm slot width in the hatch cover.", kind: servo_arm_slot_width, classification: minor, measurement: length, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-TNG, version: 1, description: "Segment-joint tongue width.", kind: tongue_width, classification: major, measurement: length, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-GRV, version: 1, description: "Segment-joint groove width.", kind: groove_width, classification: major, measurement: length, tolerance_basis: process, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-SNP, version: 1, description: "Snap-fit barb protrusion (sets retention and insertion strain).", kind: snap_barb_protrusion, classification: major, measurement: length, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.1, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-HCV, version: 1, description: "Hatch cover outline (fit in its opening).", kind: hatch_cover_outline, classification: minor, measurement: length, tolerance_basis: process, grows_with_size: true, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-HOP, version: 1, description: "Hatch opening size in the wing or fuselage.", kind: hatch_opening, classification: minor, measurement: length, tolerance_basis: process, grows_with_size: true, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-FLT, version: 1, description: "Flatness of a flat plate face.", kind: flatness, classification: minor, measurement: flatness, tolerance_basis: flatness_model, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-STR, version: 1, description: "Straightness of a long part along its longest axis (warpage indicator).", kind: straightness, classification: major, measurement: straightness, tolerance_basis: flatness_model, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-IFL, version: 1, description: "Flatness of a mating interface plane (wing root, segment joint face).", kind: interface_flatness, classification: major, measurement: flatness, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.2, grows_with_size: false, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-AFL, version: 1, description: "Airfoil profile deviation from the CAD section at a span station (profile template / scan).", kind: airfoil_profile, classification: major, measurement: profile, tolerance_basis: tighter_of_both, functional_tolerance_mm: 0.5, grows_with_size: false, stage: part, spc_candidate: false, gauge_preference: [profile_template, optical_scan]}
+  - {rule_id: QLT-CHR-MIF, version: 1, description: "Position of a mating interface between two touching parts (multi-body uploads).", kind: mating_interface_position, classification: major, measurement: position, tolerance_basis: process, grows_with_size: true, stage: part, spc_candidate: false}
+  - {rule_id: QLT-CHR-PMS, version: 1, description: "Mass of a made part (cheapest indicator of foam / resin / material process drift).", kind: part_mass, classification: major, measurement: mass, tolerance_basis: mass_pct, tolerance_pct: 5, grows_with_size: false, stage: part, spc_candidate: true}
+  - {rule_id: QLT-CHR-UMS, version: 1, description: "All-up mass of the finished aircraft as weighed at final inspection.", kind: unit_mass, classification: critical, measurement: mass, tolerance_basis: balance, grows_with_size: false, stage: final, spc_candidate: true}
+  - {rule_id: QLT-CHR-UCG, version: 1, description: "Longitudinal CG of the finished aircraft (weigh-and-balance fixture).", kind: unit_cg_x, classification: critical, measurement: cg, tolerance_basis: balance, grows_with_size: false, stage: final, spc_candidate: true}
+  - {rule_id: QLT-CHR-ULT, version: 1, description: "Lateral CG offset of the finished aircraft from the centre plane.", kind: unit_cg_lateral, classification: major, measurement: cg, tolerance_basis: balance, grows_with_size: false, stage: final, spc_candidate: false}
+
+gauging:
+  rule_id: QLT-GAU-001
+  version: 1
+  description: Gauge accuracy ratio on the total tolerance band (10:1 preferred, 4:1 minimum) and gauge preference order per stage (placeholder).
+  preferred_tolerance_to_accuracy_ratio: 10
+  minimum_tolerance_to_accuracy_ratio: 4
+  fai_preference: [cmm, optical_scan, micrometer, bore_gauge, ultrasonic_thickness, caliper, feeler_gauge, straightedge_feeler, profile_template, weight_scale_part, weight_scale_unit, cg_balance_fixture]
+  production_preference: [pin_gauge, go_no_go_fixture, micrometer, bore_gauge, caliper, ultrasonic_thickness, feeler_gauge, straightedge_feeler, profile_template, weight_scale_part, weight_scale_unit, cg_balance_fixture, optical_scan, cmm]
+
+gauges:
+  - {rule_id: QLT-GAU-CAL, version: 1, description: "Digital caliper 0-300 mm (placeholder accuracy).", id: caliper, gauge_type: caliper, data: variable, measures: [length, diameter, hole_diameter, thickness, position], accuracy_mm: 0.02, max_range_mm: 300}
+  - {rule_id: QLT-GAU-MIC, version: 1, description: "Outside micrometer 0-25 mm (placeholder accuracy).", id: micrometer, gauge_type: micrometer, data: variable, measures: [diameter, thickness], accuracy_mm: 0.002, max_range_mm: 25}
+  - {rule_id: QLT-GAU-BOR, version: 1, description: "Bore gauge for holes 2-50 mm (placeholder accuracy).", id: bore_gauge, gauge_type: bore_gauge, data: variable, measures: [hole_diameter], accuracy_mm: 0.003, max_range_mm: 50}
+  - {rule_id: QLT-GAU-PIN, version: 1, description: "Go / no-go plug (pin) gauge set for holes up to 20 mm (placeholder maker tolerance).", id: pin_gauge, gauge_type: pin_gauge, data: attribute, measures: [hole_diameter], accuracy_mm: 0.002, max_range_mm: 20}
+  - {rule_id: QLT-GAU-GNG, version: 1, description: "Dedicated go / no-go check fixture for hole positions, gaps and profiles (placeholder).", id: go_no_go_fixture, gauge_type: go_no_go, data: attribute, measures: [position, gap, profile], accuracy_mm: 0.02, max_range_mm: 2000}
+  - {rule_id: QLT-GAU-FLR, version: 1, description: "Feeler gauge set 0.02-3 mm (placeholder accuracy).", id: feeler_gauge, gauge_type: feeler_gauge, data: variable, measures: [gap], accuracy_mm: 0.01, max_range_mm: 3}
+  - {rule_id: QLT-GAU-TPL, version: 1, description: "Airfoil profile template (go / no-go gap) per station (placeholder).", id: profile_template, gauge_type: profile_template, data: attribute, measures: [profile], accuracy_mm: 0.1, max_range_mm: 600}
+  - {rule_id: QLT-GAU-STE, version: 1, description: "Granite straightedge / surface plate with feeler gauges (placeholder).", id: straightedge_feeler, gauge_type: straightedge, data: variable, measures: [flatness, straightness], accuracy_mm: 0.02, max_range_mm: 1500}
+  - {rule_id: QLT-GAU-UTT, version: 1, description: "Ultrasonic thickness gauge for closed shells and skins (placeholder accuracy).", id: ultrasonic_thickness, gauge_type: ultrasonic_thickness, data: variable, measures: [thickness], accuracy_mm: 0.02, max_range_mm: 50}
+  - {rule_id: QLT-GAU-CMM, version: 1, description: "Coordinate measuring machine (placeholder volumetric accuracy).", id: cmm, gauge_type: cmm, data: variable, measures: [length, diameter, hole_diameter, position, thickness, flatness, straightness, profile], accuracy_mm: 0.005, max_range_mm: 1200}
+  - {rule_id: QLT-GAU-SCN, version: 1, description: "Optical / structured-light 3D scanner with CAD comparison (placeholder accuracy).", id: optical_scan, gauge_type: optical_scan, data: variable, measures: [length, position, flatness, straightness, profile], accuracy_mm: 0.03, max_range_mm: 3000}
+  - {rule_id: QLT-GAU-SCP, version: 1, description: "Part weighing scale up to 3 kg (placeholder accuracy).", id: weight_scale_part, gauge_type: weight_scale, data: variable, measures: [mass], accuracy_g: 0.1, max_capacity_g: 3000}
+  - {rule_id: QLT-GAU-SCU, version: 1, description: "Aircraft weighing scale up to 30 kg (placeholder accuracy).", id: weight_scale_unit, gauge_type: weight_scale, data: variable, measures: [mass], accuracy_g: 1, max_capacity_g: 30000}
+  - {rule_id: QLT-GAU-CGF, version: 1, description: "Three-point weigh-and-balance (CG) fixture (placeholder accuracy).", id: cg_balance_fixture, gauge_type: balance_fixture, data: variable, measures: [cg], accuracy_mm: 0.5, max_range_mm: 3000}
+
+datum_schemes:
+  rule_id: QLT-DAT-001
+  version: 1
+  description: Primary / secondary / tertiary datum choice per part category; the first available candidate in each list is used (placeholder).
+  schemes:
+    - {category: lifting_segment, primary: [root_plane, bbox_ymin], secondary: [spar_axis, chord_line, bbox_zmin], tertiary: [leading_edge, first_hole_axis, bbox_xmin]}
+    - {category: control_surface, primary: [hinge_axis, root_plane], secondary: [root_plane, bbox_ymin], tertiary: [chord_line, bbox_zmin]}
+    - {category: tube, primary: [tube_axis], secondary: [tube_root_end], tertiary: [first_hole_axis, bbox_xmin]}
+    - {category: plate, primary: [plate_face, bbox_zmin], secondary: [first_hole_axis, leading_edge, bbox_xmin], tertiary: [bbox_ymin, bbox_zmin]}
+    - {category: shell, primary: [parting_plane, bbox_zmin], secondary: [root_plane, bbox_ymin], tertiary: [leading_edge, bbox_xmin]}
+    - {category: core, primary: [root_plane, bbox_ymin], secondary: [chord_line, bbox_zmin], tertiary: [leading_edge, bbox_xmin]}
+    - {category: hatch_cover, primary: [plate_face, bbox_zmin], secondary: [first_hole_axis, bbox_xmin], tertiary: [bbox_ymin]}
+    - {category: hardware, primary: [tube_axis, bbox_zmin], secondary: [bbox_xmin], tertiary: [bbox_ymin]}
+    - {category: generic, primary: [bbox_zmin], secondary: [bbox_xmin], tertiary: [bbox_ymin]}
+
+stack_ups:
+  - {rule_id: QLT-STK-PIN, version: 1, description: "Segment alignment dowel in its holes - diametral clearance must stay positive and below the alignment limit.", id: dowel_pin_fit, min_gap_mm: 0.0, max_gap_mm: 0.6}
+  - {rule_id: QLT-STK-QRP, version: 1, description: "Quick-release pin through the boss hole and the tube cross hole - radial clearances must absorb the hole misalignment.", id: quick_release_pin, min_gap_mm: 0.0, max_gap_mm: 0.5}
+  - {rule_id: QLT-STK-SPR, version: 1, description: "Spar tube in the spar socket - diametral clearance positive and below the free-play limit.", id: spar_tube_fit, min_gap_mm: 0.0, max_gap_mm: 0.6}
+  - {rule_id: QLT-STK-ROT, version: 1, description: "Wing root spar tube in the fuselage sleeve bore - diametral clearance positive and below the free-play limit.", id: wing_root_sleeve_fit, min_gap_mm: 0.0, max_gap_mm: 0.3}
+  - {rule_id: QLT-STK-RPN, version: 1, description: "Wing root alignment pin in its hole - diametral clearance positive and below the alignment limit.", id: wing_root_pin_fit, min_gap_mm: 0.0, max_gap_mm: 0.3}
+  - {rule_id: QLT-STK-HNG, version: 1, description: "Control-surface hinge gap - lower limit from the clearance check AWC-CSC-001, upper limit aerodynamic.", id: hinge_gap, min_gap_from_check: control_surface_clearance, max_gap_mm: 2.5}
+  - {rule_id: QLT-STK-HPF, version: 1, description: "Hinge pin in the wing lug bores - diametral clearance positive and below the free-play (flutter) limit.", id: hinge_pin_fit, min_gap_mm: 0.0, max_gap_mm: 0.8}
+  - {rule_id: QLT-STK-ARM, version: 1, description: "Servo pushrod / clevis in the hatch-cover arm slot - side clearance must stay positive (the generator assumes a 3 mm link).", id: servo_arm_slot, min_gap_mm: 0.1, assumed_mating_width_mm: 3.0}
+  - {rule_id: QLT-STK-HAT, version: 1, description: "Hatch cover in its opening - clearance positive and below the visible-gap limit.", id: hatch_cover_fit, min_gap_mm: 0.0, max_gap_mm: 1.0}
+  - {rule_id: QLT-STK-SNP, version: 1, description: "Snap-fit barb engagement (barb protrusion minus side clearance) above the retention minimum and within the groove depth.", id: snap_engagement, min_gap_mm: 0.15, max_gap_mm: 0.6}
+  - {rule_id: QLT-STK-TNG, version: 1, description: "Segment-joint tongue in its groove - clearance positive and below the joint-gap limit.", id: tongue_groove_fit, min_gap_mm: 0.0, max_gap_mm: 0.8}
+
+sampling:
+  code_letters:
+    rule_id: QLT-SMP-001
+    version: 1
+    description: Sample size code letter by lot size and inspection level (ISO 2859-1 / Z1.4-like Table 1 as data; PLACEHOLDER - verify).
+    levels: [S-1, S-2, S-3, S-4, I, II, III]
+    rows:
+      - {lot_max_count: 8, letters: [A, A, A, A, A, A, B]}
+      - {lot_max_count: 15, letters: [A, A, A, A, A, B, C]}
+      - {lot_max_count: 25, letters: [A, A, B, B, B, C, D]}
+      - {lot_max_count: 50, letters: [A, B, B, C, C, D, E]}
+      - {lot_max_count: 90, letters: [B, B, C, C, C, E, F]}
+      - {lot_max_count: 150, letters: [B, B, C, D, D, F, G]}
+      - {lot_max_count: 280, letters: [B, C, D, E, E, G, H]}
+      - {lot_max_count: 500, letters: [B, C, D, E, F, H, J]}
+      - {lot_max_count: 1200, letters: [C, C, E, F, G, J, K]}
+      - {lot_max_count: 3200, letters: [C, D, E, G, H, K, L]}
+      - {lot_max_count: 10000, letters: [C, D, F, G, J, L, M]}
+      - {lot_max_count: 35000, letters: [C, D, F, H, K, M, N]}
+      - {lot_max_count: 150000, letters: [D, E, G, J, L, N, P]}
+      - {lot_max_count: 500000, letters: [D, E, G, J, M, P, Q]}
+      - {lot_max_count: 100000000, letters: [D, E, H, K, N, Q, R]}
+  single_normal:
+    rule_id: QLT-SMP-002
+    version: 1
+    description: Single sampling, normal inspection - sample size per code letter and accept/reject numbers per AQL (Table 2-A-like; arrows are followed; PLACEHOLDER - verify).
+    sample_sizes:
+      - {code_letter: A, sample_count: 2}
+      - {code_letter: B, sample_count: 3}
+      - {code_letter: C, sample_count: 5}
+      - {code_letter: D, sample_count: 8}
+      - {code_letter: E, sample_count: 13}
+      - {code_letter: F, sample_count: 20}
+      - {code_letter: G, sample_count: 32}
+      - {code_letter: H, sample_count: 50}
+      - {code_letter: J, sample_count: 80}
+      - {code_letter: K, sample_count: 125}
+      - {code_letter: L, sample_count: 200}
+      - {code_letter: M, sample_count: 315}
+      - {code_letter: N, sample_count: 500}
+      - {code_letter: P, sample_count: 800}
+      - {code_letter: Q, sample_count: 1250}
+      - {code_letter: R, sample_count: 2000}
+    aql_columns_pct: [0.065, 0.10, 0.15, 0.25, 0.40, 0.65, 1.0, 1.5, 2.5, 4.0, 6.5]
+    plans:
+      - {code_letter: A, cells: [down, down, down, down, down, down, down, down, down, down, 0/1]}
+      - {code_letter: B, cells: [down, down, down, down, down, down, down, down, down, 0/1, up]}
+      - {code_letter: C, cells: [down, down, down, down, down, down, down, down, 0/1, up, down]}
+      - {code_letter: D, cells: [down, down, down, down, down, down, down, 0/1, up, down, 1/2]}
+      - {code_letter: E, cells: [down, down, down, down, down, down, 0/1, up, down, 1/2, 2/3]}
+      - {code_letter: F, cells: [down, down, down, down, down, 0/1, up, down, 1/2, 2/3, 3/4]}
+      - {code_letter: G, cells: [down, down, down, down, 0/1, up, down, 1/2, 2/3, 3/4, 5/6]}
+      - {code_letter: H, cells: [down, down, down, 0/1, up, down, 1/2, 2/3, 3/4, 5/6, 7/8]}
+      - {code_letter: J, cells: [down, down, 0/1, up, down, 1/2, 2/3, 3/4, 5/6, 7/8, 10/11]}
+      - {code_letter: K, cells: [down, 0/1, up, down, 1/2, 2/3, 3/4, 5/6, 7/8, 10/11, 14/15]}
+      - {code_letter: L, cells: [0/1, up, down, 1/2, 2/3, 3/4, 5/6, 7/8, 10/11, 14/15, 21/22]}
+      - {code_letter: M, cells: [up, down, 1/2, 2/3, 3/4, 5/6, 7/8, 10/11, 14/15, 21/22, up]}
+      - {code_letter: N, cells: [down, 1/2, 2/3, 3/4, 5/6, 7/8, 10/11, 14/15, 21/22, up, up]}
+      - {code_letter: P, cells: [1/2, 2/3, 3/4, 5/6, 7/8, 10/11, 14/15, 21/22, up, up, up]}
+      - {code_letter: Q, cells: [2/3, 3/4, 5/6, 7/8, 10/11, 14/15, 21/22, up, up, up, up]}
+      - {code_letter: R, cells: [3/4, 5/6, 7/8, 10/11, 14/15, 21/22, up, up, up, up, up]}
+  lots:
+    rule_id: QLT-SMP-003
+    version: 1
+    description: Lot definition (one production lot per shift, one purchased lot per delivery) and in-process interval scaling by monthly volume (placeholder).
+    lots_per_month_count: 42
+    deliveries_per_month_count: 4
+    volume_bands:
+      - {up_to_aircraft_per_month_count: 500, interval_factor_ratio: 0.5}
+      - {up_to_aircraft_per_month_count: 5000, interval_factor_ratio: 1.0}
+      - {up_to_aircraft_per_month_count: 100000000, interval_factor_ratio: 2.0}
+
+class_plans:
+  - {rule_id: QLT-CLS-CRIT, version: 1, description: "Critical characteristics - 100 % final check, SPC with high capability target, gauge R&R required (placeholder).", classification: critical, final_inspection: hundred_percent, inspection_level: II, aql_pct: 0.065, in_process_interval_count: 25, first_off_count: 5, spc_chart: xbar_r, subgroup_size_count: 5, subgroup_interval_count: 50, cpk_target_ratio: 1.67, gauge_rr_max_pct: 10, gauge_rr_marginal_pct: 30, reaction_plan: "Stop the line; quarantine all parts since the last good check; 100 % sort; notify quality; open a nonconformance report (NCR) and correct before restart."}
+  - {rule_id: QLT-CLS-MAJ, version: 1, description: "Major characteristics - AQL sampling at level II, SPC on variable gauges (placeholder).", classification: major, final_inspection: sampling, inspection_level: II, aql_pct: 0.65, in_process_interval_count: 100, first_off_count: 3, spc_chart: xbar_r, subgroup_size_count: 5, subgroup_interval_count: 200, cpk_target_ratio: 1.33, gauge_rr_max_pct: 10, gauge_rr_marginal_pct: 30, reaction_plan: "Quarantine the lot; 100 % sort the lot for this characteristic; adjust the process and verify on the next 5 parts; record in the NCR log."}
+  - {rule_id: QLT-CLS-MIN, version: 1, description: "Minor characteristics - AQL sampling at level I, no SPC (placeholder).", classification: minor, final_inspection: sampling, inspection_level: I, aql_pct: 2.5, in_process_interval_count: 500, first_off_count: 1, spc_chart: none, subgroup_size_count: 1, subgroup_interval_count: 1000, cpk_target_ratio: 1.0, gauge_rr_max_pct: 30, gauge_rr_marginal_pct: 30, reaction_plan: "Record; adjust the process at the next set-up; sort only if the lot is rejected by the sampling plan."}
+
+first_article:
+  rule_id: QLT-FAI-001
+  version: 1
+  description: First-article inspection - full characteristic list on the first parts of every new tool, cavity, material lot, supplier or process change (placeholder).
+  parts_per_cavity_count: 3
+  triggers: [new or modified tool / cavity, new material grade or supplier, process parameter change outside the validated window, production restart after more than 90 days, design change (new design version)]
+
+incoming:
+  - {rule_id: QLT-INC-TUBE, version: 1, description: "Carbon / aluminium tubes - certificate, OD, straightness, length and visual (placeholder).", category: tube, certificate: "supplier certificate of conformity + material batch certificate (EN 10204 3.1 type)", inspection_level: II, aql_pct: 0.65, part_kinds: [spar_tube], dfm_processes: [purchased_tube], checks: [OD at both ends and middle (micrometer), straightness on a surface plate, length, no splits / delamination / crushed ends]}
+  - {rule_id: QLT-INC-FST, version: 1, description: "Screws, inserts and quick-release pins - certificate, thread / shank size, length, function (placeholder).", category: fastener, certificate: "certificate of conformity to the named standard", inspection_level: S-4, aql_pct: 0.65, part_kinds: [fastener], dfm_processes: [], checks: [thread / shank diameter, length, head type, ball-lock function (quick-release pins), material / plating as ordered]}
+  - {rule_id: QLT-INC-PIN, version: 1, description: "Dowel and hinge pins - certificate, diameter and length (placeholder).", category: pin, certificate: "certificate of conformity (diameter tolerance class stated)", inspection_level: S-4, aql_pct: 0.65, part_kinds: [dowel_pin, spar_sleeve], dfm_processes: [], checks: [diameter (micrometer), length, straightness, burr-free ends]}
+  - {rule_id: QLT-INC-SRV, version: 1, description: "Servos and electronic components - certificate, label, function test, mass (placeholder).", category: electronic_component, certificate: "supplier CoC with lot / date code", inspection_level: II, aql_pct: 0.65, part_kinds: [component], dfm_processes: [], checks: [part number and lot code, mass, function / travel test (servos), connector and lead length]}
+  - {rule_id: QLT-INC-BEAD, version: 1, description: "Expanded bead foam (EPP / EPO / EPS) - lot certificate, bulk density, moisture (placeholder).", category: foam_beads, certificate: "lot certificate with bulk density and moulded density range", inspection_level: S-2, aql_pct: 2.5, part_kinds: [], dfm_processes: [epp_foam_moulding], checks: [bulk density per lot, moisture / conditioning time, colour / contamination]}
+  - {rule_id: QLT-INC-RES, version: 1, description: "Resin systems and fabrics for composites - lot certificate, shelf life, gel time test, areal weight (placeholder).", category: resin_system, certificate: "lot certificate with shelf life / out-life and mix ratio", inspection_level: S-2, aql_pct: 2.5, part_kinds: [], dfm_processes: [vacuum_infusion_composite, prepreg_compression_composite], checks: [shelf life / out-life, gel time cup test per lot, fabric areal weight, storage temperature log]}
+  - {rule_id: QLT-INC-PEL, version: 1, description: "Moulding pellets - lot certificate, grade, moisture before moulding (placeholder).", category: moulding_pellets, certificate: "lot certificate with grade and melt flow index", inspection_level: S-2, aql_pct: 2.5, part_kinds: [], dfm_processes: [injection_moulding, structural_foam_moulding], checks: [grade and lot, moisture after drying, melt flow index (lot certificate)]}
+  - {rule_id: QLT-INC-FIL, version: 1, description: "Printing filament and powder - lot, diameter, moisture (placeholder).", category: filament, certificate: "lot certificate (grade, diameter tolerance)", inspection_level: S-2, aql_pct: 2.5, part_kinds: [], dfm_processes: [fdm_farm, sls_mjf_farm], checks: [grade and lot, filament diameter at 3 points, moisture / drying log]}
+  - {rule_id: QLT-INC-PLT, version: 1, description: "Plate and sheet stock (plywood, G10, CFRP plate, aluminium) - certificate, thickness, flatness (placeholder).", category: plate_stock, certificate: "material certificate with thickness tolerance", inspection_level: S-3, aql_pct: 1.0, part_kinds: [], dfm_processes: [cnc_laser_plate_cut, sheet_metal], checks: [thickness at 5 points, flatness, grade / ply count]}
+
+tooling:
+  - {rule_id: QLT-TLG-101, version: 1, description: "SPI-101-like class - hardened production tool for more than 1 million cycles (placeholder check interval).", tool_class: SPI-101, max_shots_count: 100000000, wear_check_interval_shots_count: 250000, checks: [critical dimensions of the last shots vs first-off, parting line / vent wear, ejector and slide wear, cooling flow]}
+  - {rule_id: QLT-TLG-102, version: 1, description: "SPI-102-like class - medium-high production tool up to 1 million cycles (placeholder check interval).", tool_class: SPI-102, max_shots_count: 1000000, wear_check_interval_shots_count: 100000, checks: [critical dimensions of the last shots vs first-off, parting line / vent wear, ejector wear]}
+  - {rule_id: QLT-TLG-103, version: 1, description: "SPI-103-like class - medium production tool up to 500 000 cycles (placeholder check interval).", tool_class: SPI-103, max_shots_count: 500000, wear_check_interval_shots_count: 50000, checks: [critical dimensions of the last shots vs first-off, surface and parting line wear]}
+  - {rule_id: QLT-TLG-104, version: 1, description: "SPI-104-like class - low-volume tool up to 100 000 cycles, e.g. aluminium foam / composite tools (placeholder interval).", tool_class: SPI-104, max_shots_count: 100000, wear_check_interval_shots_count: 10000, checks: [critical dimensions of the last parts vs first-off, surface wear / release coating, steam vents (bead foam)]}
+  - {rule_id: QLT-TLG-105, version: 1, description: "SPI-105-like class - prototype tool up to 500 cycles (placeholder check interval).", tool_class: SPI-105, max_shots_count: 500, wear_check_interval_shots_count: 50, checks: [critical dimensions every check, visual damage]}
+
+weigh_and_balance:
+  rule_id: QLT-MCG-001
+  version: 1
+  description: Per-unit weigh-and-balance acceptance band around the predicted mass and CG, inside the balance-rule envelope (placeholder).
+  unit_mass_tolerance_pct: 3
+  cg_guard_band_mm: 2.0
+  part_mass_min_g: 20
+
+stations:
+  rule_id: QLT-QC-001
+  version: 1
+  description: QC checkpoint stations; checkpoint ids are QC-<station>-<nn> (see docs/QUALITY_PLAN.md) (placeholder station list).
+  list:
+    - {code: INC, name: Incoming inspection, stage: incoming, process_families: []}
+    - {code: TLG, name: Tooling (first-off and wear checks), stage: tooling, process_families: []}
+    - {code: PRT, name: Printed parts, stage: part, process_families: [additive]}
+    - {code: INJ, name: Injection / structural-foam moulding, stage: part, process_families: [moulding]}
+    - {code: FOM, name: Bead-foam moulding, stage: part, process_families: [foam_moulding]}
+    - {code: CMP, name: Composite moulding, stage: part, process_families: [composite]}
+    - {code: CUT, name: Plate cutting and sheet forming, stage: part, process_families: [cutting, forming]}
+    - {code: TUB, name: Tube cut-to-length and drilling, stage: part, process_families: [purchased]}
+    - {code: ASM, name: Assembly, stage: assembly, process_families: []}
+    - {code: FIN, name: Final inspection (weigh and balance), stage: final, process_families: []}

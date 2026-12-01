@@ -17,8 +17,9 @@ from dronecad.generate.orientation import tessellate
 KIND_COLOR = {"print_segment": "#3b6fd9", "spar_tube": "#666", "dowel_pin": "#e0702a", "fastener": "#777", "spar_sleeve": "#b59a1e",
               "foam_core": "#bda980", "skin": "#4a85e0", "spar_cap": "#222", "spar_web": "#44557a", "rib": "#2a9d68", "component": "#d33"}
 # assembly order: structure first, then what is threaded or pinned onto it, then hardware
-KIND_ORDER = ["spar_tube", "spar_sleeve", "spar_web", "spar_cap", "foam_core", "rib", "skin", "print_segment", "component", "dowel_pin", "insert", "fastener"]
-SMOOTH_KINDS = {"spar_tube", "dowel_pin", "fastener", "spar_sleeve", "insert"}      # smooth round parts have no sharp edges; draw their tessellation lines
+KIND_ORDER = ["spar_tube", "spar_sleeve", "spar_web", "spar_cap", "foam_core", "rib", "skin", "print_segment", "component", "dowel_pin", "insert", "fastener",
+              "root_fitting", "foam_shell", "hatch_cover", "control_surface"]          # EPP moulded: tube, fitting, shells, covers, control surfaces
+SMOOTH_KINDS = {"spar_tube", "dowel_pin", "fastener", "spar_sleeve", "insert", "root_fitting"}      # smooth round parts have no sharp edges; draw their tessellation lines
 ASSEMBLY_NAME = {"WNG": "Wing", "FUS": "Fuselage", "HST": "Horizontal tail", "VST": "Vertical tail", "CSF": "Control surface"}
 
 
@@ -165,7 +166,14 @@ def write_nomenclature(out: Path, result) -> list[dict]:
 
 # First-principles reasons, one per generated feature kind: what physical need it serves, so each feature can be challenged rather than trusted.
 RATIONALE = {
-    "shell": "A thin skin gives the aerodynamic shape for the least mass; its thickness comes from the rule so it prints reliably and resists local dents.",
+    "epp_shell": "Two moulded EPP shells give the outer shape in one steam-chest cycle each; foam is light, crash tolerant and needs no skin or rib assembly.",
+    "parting_plane": "The shells split on one rule-defined surface so each shell can be pulled from its tool half; mid-thickness shares the spar channel evenly.",
+    "push_fit_pocket": "Components press into pockets moulded to their size plus the rule's fit allowance, so they are held without screws and fitted in seconds.",
+    "pocket_cover": "A plastic cover closes the access opening flush with the outer surface, restoring the airflow and keeping the component in its pocket.",
+    "root_fitting": "A plastic socket moulded in at the root spreads the joint load from the spar tube into the soft foam.",
+    "tape_hinge": "A tape hinge on the surface lets the foam control surface rotate without hinge hardware; the rule gap keeps it free to move.",
+    "fitting_pocket": "The shells leave a pocket for the root fitting so it can be moulded in or bonded at the right position.",
+    "shell":"A thin skin gives the aerodynamic shape for the least mass; its thickness comes from the rule so it prints reliably and resists local dents.",
     "rib": "Ribs hold the skin to the airfoil shape and stop it buckling inward; their spacing is a rule, not a guess.",
     "bulkhead": "Where loads enter or leave a segment (joints) the section must be solid, so the bulkhead is thicker than a rib.",
     "spar_hole": "Bending is carried by the carbon spar tube, so every segment is located on the tube and the channel is sized to it plus the process clearance.",
@@ -257,7 +265,11 @@ def write_assembly_instructions(out: Path, result, meta: dict, disclaimer: str) 
                     "fastener": "Fit the fasteners; stop when seated, do not over-tighten printed material",
                     "foam_core": "Place the foam core pieces in order on the spar", "rib": "Place the ribs into their slots",
                     "skin": "Fit the skins around the core", "spar_web": "Bond the spar web", "spar_cap": "Bond the spar caps",
-                    "component": "Install the component in its pocket and secure it with the listed mount hardware"}.get(kind, f"Install the {kind.replace('_', ' ')} parts")
+                    "component": "Install the component in its pocket and secure it with the listed mount hardware",
+                    "root_fitting": "Slide the root fitting over the spar tube at the root",
+                    "foam_shell": "Lay the spar tube and root fitting in the lower EPP shell channel, then close it with the upper shell (bond or snap per the spar rule)",
+                    "hatch_cover": "Press each component into its push-fit pocket and close the opening with its cover (retention per the pocket rule)",
+                    "control_surface": "Hinge the foam control surface to the shell with the hinge tape along the hinge line"}.get(kind, f"Install the {kind.replace('_', ' ')} parts")
             md += [f"{n}. **{verb}.** Parts: {lst}."]
             for p in items:
                 for nt in p.notes[:2]:

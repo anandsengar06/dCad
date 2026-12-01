@@ -1,0 +1,94 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/techniques.schema.json
+title: techniques.yaml
+description: >-
+  Manufacturing technique catalogue: one entry per technique (plain-language label and summary, part classes it makes, the design
+  generator it maps to or 'definition_only', the DFM processes used for the envelope / cost checks, the process family tag,
+  the monthly volume window, tooling, lead time class, materials, what the software generates, limitations, pros and cons) and
+  the selection rule used by GET /api/techniques to give each technique a suitability verdict (recommended / possible /
+  not_suitable) with reasons. Screening only: not a quote, not a process qualification. Optional file: without it the technique
+  endpoints answer TECHNIQUES_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, selection, techniques]
+$defs:
+  part_class: {enum: [wing, tail, fuselage, control_surface, fittings, spar, rib_plate]}
+  text: {type: string, minLength: 1, maxLength: 300}
+  text_list:
+    type: array
+    minItems: 1
+    maxItems: 20
+    items: {$ref: '#/$defs/text'}
+  count: {type: integer, minimum: 1, maximum: 10000000}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  selection:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, possible_band_factor, default_volume_per_month_count, blocking_dfm_checks]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      possible_band_factor:
+        description: A volume within [min / factor, max * factor] but outside the window [min, max] is 'possible'; further out is 'not_suitable'.
+        type: number
+        minimum: 1
+        maximum: 100
+      default_volume_per_month_count:
+        description: Aircraft per month used when the request gives no volume.
+        $ref: '#/$defs/count'
+      blocking_dfm_checks:
+        description: DFM check names whose FAIL in every primary DFM process of a technique makes it not_suitable for the part.
+        type: array
+        minItems: 1
+        items: {type: string, pattern: '^dfm\.[a-z_]+$'}
+  techniques:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, summary, applies_to, generator_method, generator_part_classes, dfm_processes,
+                 process_family, volume_min_per_month_count, volume_max_per_month_count, tooling_required, lead_time_class, materials,
+                 generates, limitations, pros, cons]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {type: string, pattern: '^[a-z0-9][a-z0-9_]*$', maxLength: 64}
+        label: {type: string, minLength: 1, maxLength: 60}
+        summary: {type: string, minLength: 10, maxLength: 400}
+        applies_to:
+          type: array
+          minItems: 1
+          items: {$ref: '#/$defs/part_class'}
+        generator_method:
+          description: Design method that generates this technique's parts, or definition_only when no generator exists yet.
+          enum: [print, composite, foam_plastic, epp_moulded, definition_only]
+        generator_part_classes:
+          description: Part classes the generator actually builds (subset of applies_to; empty for definition_only).
+          type: array
+          items: {$ref: '#/$defs/part_class'}
+        use_instead:
+          description: definition_only techniques - the technique (with a generator) to use until this one has a generator.
+          type: string
+        dfm_processes:
+          description: Primary dfm_processes.yaml process ids (envelope and cost checks); may be empty when no DFM rule exists.
+          type: array
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+        process_family:
+          description: Process family tag given to assembly bodies made this way.
+          enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut, printed, foam_cut, machined]
+        volume_min_per_month_count: {$ref: '#/$defs/count'}
+        volume_max_per_month_count: {$ref: '#/$defs/count'}
+        tooling_required: {type: boolean}
+        lead_time_class: {enum: [days, weeks, months]}
+        materials:
+          type: array
+          minItems: 1
+          items: {$ref: 'common.schema.json#/$defs/ident'}
+        generates: {$ref: '#/$defs/text_list'}
+        limitations: {$ref: '#/$defs/text_list'}
+        pros: {$ref: '#/$defs/text_list'}
+        cons: {$ref: '#/$defs/text_list'}
