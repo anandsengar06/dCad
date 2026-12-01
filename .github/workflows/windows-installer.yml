@@ -32,12 +32,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install ".[geometry,server]" pyinstaller pytest httpx pygltflib "moto[s3]"
       - name: Backend tests (fast files only)
+        timeout-minutes: 10
         run: |
           cd backend
           python -m pytest tests/test_launcher.py tests/test_rules_validation.py tests/test_schema_drift.py tests/test_naming.py -o addopts="" -q
       - name: Bundle
         run: pyinstaller desktop/dronecad.spec --noconfirm
       - name: Self-test the frozen app
+        timeout-minutes: 15
         run: .\dist\DroneCAD\DroneCAD-console.exe --selftest --full
       - name: Installer
         run: |

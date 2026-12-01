@@ -1,7 +1,10 @@
 """Desktop launcher: config install/upgrade, single instance, self-test (fast, no CAD builds)."""
 import importlib.util
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("launcher", ROOT / "desktop" / "launcher.py")
@@ -53,6 +56,7 @@ def test_selftest_runs_from_source(tmp_path, monkeypatch):
     assert launcher.main(["--selftest"]) == 0
 
 
+@pytest.mark.skipif(os.name == "nt", reason="uses a shell-script stand-in for the browser; the Windows CI job checks the windowed app instead")
 def test_window_closing_stops_the_server(tmp_path, monkeypatch):
     """A stub 'browser' that lives for 4 s stands in for the app window; when it exits the launcher must shut down and clean up."""
     import stat
