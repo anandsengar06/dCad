@@ -143,13 +143,13 @@ def test_password_change_and_no_secrets_in_audit(on):
     dump = json.dumps(c.get("/api/audit?limit=1000", headers=hs["admin"]).json())
     for secret in (PW, "another long passphrase", "a brand new", hs["reviewer"]["Authorization"][7:]):
         assert secret not in dump
-    assert "password.changed" in dump and "login.ok" in dump and "login.failed" in dump
+    assert "password.changed" in dump and "login.ok" in dump and "password.change_failed" in dump
 
 
 def test_admin_user_management(on):
     c, hs = on
     a = hs["admin"]
-    r = c.post("/api/users", json={"username": "x", "display_name": "X", "role": "pilot", "password": PW}, headers=a)
+    r = c.post("/api/users", json={"username": "xx", "display_name": "X", "role": "pilot", "password": PW}, headers=a)
     assert r.status_code == 422 and "UNKNOWN_ROLE" in r.json()["detail"]
     r = c.post("/api/users", json={"username": "viewer", "display_name": "V", "role": "viewer", "password": PW}, headers=a)
     assert r.status_code == 409
@@ -202,7 +202,14 @@ def test_every_route_has_a_permission(tmp_path):
     from dronecad.app.access import ROUTE_PERMISSIONS, permission_for
     c = make(tmp_path)
     seen = []
-    for r in c.app.routes:
+
+    def walk(routes):
+        for r in routes:
+            if hasattr(r, "original_router"):            # FastAPI keeps included routers as one entry
+                yield from walk(r.original_router.routes)
+            else:
+                yield r
+    for r in walk(c.app.routes):
         path = getattr(r, "path", "")
         if not path.startswith("/api/"):
             continue

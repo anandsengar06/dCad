@@ -217,11 +217,18 @@ class ReleaseService:
         evs = self.events(s, d.id)
         rnd = self.round_of(evs)
         state = effective_state(d)
-        in_round = state in ("IN_REVIEW", "APPROVED")
-        blk, notes = self.blockers(s, d, evs, rnd if in_round else 0)
+        rec = s.query(ReleaseRecord).filter(ReleaseRecord.design_id == d.id).first()
+        released = state in RELEASED_LIKE and rec is not None
+        in_round = state in ("IN_REVIEW", "APPROVED") or released      # released: show the round that released it
+        if released:                                                    # the checks as they were at release (from the record)
+            wv = {e.data.get("blocker"): e for e in self.round_events(evs, "waiver", rnd)}
+            blk = [{"kind": b["kind"], "message": b["message"], "hint": "", "waivable": True, "waived": b["waived"], "items": [],
+                    "waiver": _event_dict(wv.get(b["kind"])) if b["waived"] else None} for b in rec.record.get("blocking_checks", [])]
+            notes = list(rec.record.get("notes", []))
+        else:
+            blk, notes = self.blockers(s, d, evs, rnd if in_round else 0)
         sub = self._submitter(evs, rnd)
         pol = self.policy
-        rec = s.query(ReleaseRecord).filter(ReleaseRecord.design_id == d.id).first()
         reviews = self.round_events(evs, "review", rnd) if in_round else []
         out = {
             "design_id": d.id, "number": d.number, "state": state, "status": d.status, "round": rnd, "author": d.created_by,
@@ -459,6 +466,9 @@ class ReleaseService:
             except HTTPException as e:
                 raise http_error(409, "PACKAGE_REFRESH_FAILED", f"the package of design v{d.number} could not be brought up to date: {e.detail}",
                                  "Fix the reported problem, then release again.")
+            except Exception as e:                              # noqa: BLE001 - fail loudly, with the cause, never release half-updated files
+                raise http_error(409, "PACKAGE_REFRESH_FAILED", f"the package of design v{d.number} could not be brought up to date: "
+                                 f"{type(e).__name__}: {e}", "This is a bug; please report it. Nothing was released.")
         if not (pkg / "manifest.json").exists():
             raise http_error(409, "PACKAGE_MISSING", f"design v{d.number} has no manufacturing package on disk ({pkg}).",
                              "Generate a new version; the package is written at generation.")

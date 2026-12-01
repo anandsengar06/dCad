@@ -11,6 +11,14 @@ import DesignWorkspace from "./pages/DesignWorkspace";
 import DesignResult from "./pages/DesignResult";
 import DesignViewer from "./pages/DesignViewer";
 import { Mark } from "./components/Art";
+import Login from "./pages/Login";
+import Users from "./pages/Users";
+import Approvals from "./pages/Approvals";
+import Audit from "./pages/Audit";
+import UserMenu from "./components/UserMenu";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { authApi, can, useMe } from "./auth";
 import { useTheme } from "./store";
 
 function ThemeToggle() {
@@ -31,15 +39,38 @@ function RuleChip() {
   return <span className={"chip " + (ph ? "warn" : "ok")} title="Every design records the rule set it was built with"><span className="dotl" />Rules {data.ruleset_id}{ph ? " - placeholder" : ""}</span>;
 }
 
+function InboxLink() {
+  const { data } = useQuery({ queryKey: ["inbox"], queryFn: authApi.inbox, refetchInterval: 30000 });
+  const n = (data ?? []).filter((x) => x.you_can.length > 0).length;
+  return <NavLink to="/approvals">Approvals{n > 0 && <span className="navcount" aria-label={`${n} waiting for you`}>{n}</span>}</NavLink>;
+}
+
 export default function App() {
+  const { data: me, error: meError } = useMe();
+  const [signInOther, setSignInOther] = useState(false);
+  const qc = useQueryClient();
+  const dropped = useRef(false);
+  useEffect(() => {   // desktop: a second person's session ended -> drop the stale cookie and fall back to the owner (once)
+    if (me && me.mode === "local" && !me.authenticated && !dropped.current) {
+      dropped.current = true;
+      authApi.logout().catch(() => null).finally(() => qc.invalidateQueries());
+    }
+  }, [me, qc]);
+  if (meError) return <div className="login-wrap"><div className="alert bad">Cannot reach the DroneCAD server: {(meError as Error).message}</div></div>;
+  if (!me) return <div className="login-wrap"><p className="muted">Loading...</p></div>;
+  if (me.mode === "on" && !me.authenticated) return <Login me={me} />;
+  if (me.mode === "local" && !me.authenticated && dropped.current) return <div className="login-wrap"><div className="alert bad" role="alert">{me.error ?? "Not signed in."}</div></div>;
   return (
     <div className="app">
+      {signInOther && <div className="modal-back" onClick={() => setSignInOther(false)}><div onClick={(e) => e.stopPropagation()}>
+        <Login me={me} onDone={() => setSignInOther(false)} /></div></div>}
       <header className="top">
         <Link to="/" className="brand"><span className="mark"><Mark size={18} /></span>DroneCAD</Link>
-        <nav className="nav"><NavLink to="/" end>Projects</NavLink></nav>
+        <nav className="nav"><NavLink to="/" end>Projects</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}</nav>
         <span className="spacer" />
         <ThemeToggle />
         <RuleChip />
+        <UserMenu me={me} onSignInOther={() => setSignInOther(true)} />
       </header>
       <div className="disclaimer">Checks run against the configured rule set only. They are not a structural analysis or an airworthiness certification.</div>
       <main>
@@ -53,6 +84,9 @@ export default function App() {
           <Route path="/uploads/:uid/design" element={<DesignWorkspace />} />
           <Route path="/designs/:did" element={<DesignResult />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
+          <Route path="/approvals" element={<Approvals />} />
+          <Route path="/users" element={<Users />} />
+          <Route path="/audit" element={<Audit />} />
           <Route path="*" element={<p>Page not found. <Link to="/">Back to projects</Link></p>} />
         </Routes>
       </main>

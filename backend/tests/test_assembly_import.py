@@ -204,7 +204,7 @@ def test_api_upload_bodies_confirm_mass_glb(client, step):
     body = {"confirmed_by": "alice", "default_material_id": "epp_30", "bodies": [
         {"index": 0, "material_id": "birch_ply", "process_family": "plate_cut"},
         {"index": 1, "material_id": "birch_ply", "process_family": "plate_cut"},
-        {"index": 2, "material_id": "cf_tube", "process_family": "purchased"},
+        {"index": 2, "material_id": "cf_tube_pultruded", "process_family": "purchased"},
         {"index": 3, "role": "core", "process_family": "foam_moulded"},
         {"index": 4, "material_id": "abs", "process_family": "injection_moulded"},
         {"index": 5, "include": False}]}

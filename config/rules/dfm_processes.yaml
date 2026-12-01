@@ -4,8 +4,8 @@
 # is a process qualification, a structural analysis or an airworthiness/production approval.
 # Values are rough ranges from public sources collected in docs/MASS_PRODUCTION.md; replace them with your suppliers' quotes and
 # your own rates, then set meta.status to RELEASED. Money in EUR. Material densities come from materials.yaml.
-# Known gap: materials.yaml has no PP / ABS / PA-GF / EPO grades yet, so moulding uses the nearest existing ids (nylon_pa12,
-# cf_nylon as a fibre-filled proxy, epp_30, eps_20) until those materials are added.
+# Known gap: materials.yaml has no PP / PA-GF grades yet, so moulding also uses the nearest existing ids (nylon_pa12,
+# cf_nylon as a fibre-filled proxy) until those materials are added. ABS (abs) and EPO (epo_30) are used where listed.
 meta:
   schema_version: 1
   file: dfm_processes
@@ -46,6 +46,8 @@ material_prices:
   - {rule_id: DFM-MAT-CFNYL, version: 1, description: Fibre-filled nylon moulding compound price (placeholder)., material: cf_nylon, price_eur_per_kg: 12}
   - {rule_id: DFM-MAT-CFNYL-FDM, version: 1, description: Carbon-filled nylon filament price for FDM (placeholder)., material: cf_nylon, process: fdm_farm, price_eur_per_kg: 70}
   - {rule_id: DFM-MAT-EPP30, version: 1, description: EPP bead price 30 g/l (placeholder)., material: epp_30, price_eur_per_kg: 6}
+  - {rule_id: DFM-MAT-EPO30, version: 1, description: EPO bead price 30 g/l (placeholder)., material: epo_30, price_eur_per_kg: 7}
+  - {rule_id: DFM-MAT-ABS, version: 1, description: ABS moulding pellets price (placeholder)., material: abs, price_eur_per_kg: 3}
   - {rule_id: DFM-MAT-EPS20, version: 1, description: EPS bead price 20 g/l (placeholder)., material: eps_20, price_eur_per_kg: 3}
   - {rule_id: DFM-MAT-GFRP, version: 1, description: Glass fabric plus resin price per kg laminate (placeholder)., material: gfrp_fabric_prepreg, price_eur_per_kg: 15}
   - {rule_id: DFM-MAT-CFRP, version: 1, description: Carbon fabric/UD plus resin price per kg laminate (placeholder)., material: cfrp_ud_prepreg, price_eur_per_kg: 60}
@@ -133,7 +135,7 @@ processes:
     family: moulding
     intended_use: production
     machine: Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)
-    materials: [nylon_pa12, cf_nylon, petg]
+    materials: [abs, nylon_pa12, cf_nylon, petg]
     shape_requirement: any
     min_wall_mm: 0.8
     max_wall_mm: 4.0
@@ -207,9 +209,9 @@ processes:
     family: foam_moulding
     intended_use: production
     machine: Steam-chest shape moulding machine, cast aluminium tool (envelope is the tool cavity placeholder)
-    materials: [epp_30, eps_20]
+    materials: [epp_30, epo_30, eps_20]
     shape_requirement: any
-    min_wall_mm: 8.0
+    min_wall_mm: 4.0                 # 8 mm recommended for reliable fill; 3-4 mm possible with small beads (docs/MASS_PRODUCTION.md 2.4)
     max_wall_mm: 150
     min_draft_deg: 1.0
     min_inside_radius_mm: 2.0

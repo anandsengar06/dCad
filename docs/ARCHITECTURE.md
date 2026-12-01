@@ -120,7 +120,7 @@ labelled `PLACEHOLDER` in the file header and in every CLI run; `validate-rules 
 for release builds until engineers replace them.
 
 ## 9. Security and roles
-Roles: Designer, Reviewer, Admin; enforced per endpoint. Auth: OIDC-ready; local dev uses a stub IdP.
+**(built)** Local accounts (scrypt passwords, HMAC-signed sessions, lockout), roles viewer / designer / reviewer / approver / rule_admin / admin from `config/rules/roles.yaml`, a permission enforced on every route, release sign-off with separation of duties and a hash-chained audit trail: see docs/RELEASE_WORKFLOW.md. Modes: `DRONECAD_AUTH=on` (server), `local` (desktop), `off` (dev/tests). SSO/OIDC is not built.
 Uploads are untrusted: parsed in a sandboxed worker (no network, CPU/memory/time limits). Audit trail is
 append-only. Artifacts are addressed by hash.
 

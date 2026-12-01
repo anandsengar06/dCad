@@ -5,6 +5,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   if (!r.ok) {
     let msg = r.statusText;
     try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch { /* ignore */ }
+    if (r.status === 401) window.dispatchEvent(new CustomEvent("dronecad:auth"));   // signed out / session ended: re-check who we are
     throw { status: r.status, message: msg } as ApiError;
   }
   return r.json() as Promise<T>;

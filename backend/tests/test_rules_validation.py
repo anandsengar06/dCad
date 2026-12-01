@@ -47,7 +47,12 @@ def test_every_rule_is_traceable(schema_dir):
     rs = load_ruleset(CONFIG / "rules", schema_dir)
     ref = rs.trace("STR-RIB-001")
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
-    assert len(rs.rule_index) == 86          # 84 + balance.yaml BAL-CG-001, BAL-MASS-001
+    n_ingest = 17 + 2                      # ingest_classification.yaml ING-* (17) + materials MAT-EPO, MAT-ABS (assembly import)
+    n_other = sum(1 for r in rs.rule_index.values() if r.file in ('dfm_processes.yaml', 'roles.yaml'))   # other modules' files, asserted by their own tests
+    assert len(rs.rule_index) == 86 + n_ingest + n_other     # 84 + balance.yaml BAL-CG-001, BAL-MASS-001
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-*
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 8     # roles.yaml ROLE-* (6) + REL-SOD-001 + SEC-AUTH-001
 
 
 def test_all_schemas_valid_and_numeric_fields_have_units(schema_dir):

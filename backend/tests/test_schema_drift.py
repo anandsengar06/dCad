@@ -30,6 +30,27 @@ def test_field_names_match(schema_dir):
         (set(s["component"]["properties"]["component"]["properties"]), M.Component),
         (set(s["balance"]["properties"]["cg_limits"]["properties"]), M.CgLimits),
         (set(s["balance"]["properties"]["mass_limits"]["properties"]), M.MassLimits),
+        (set(s["ingest_classification"]["properties"]["detection"]["properties"]), M.IngDetection),
+        (set(s["ingest_classification"]["properties"]["viewer_mesh"]["properties"]), M.IngViewerMesh),
+        (set(s["ingest_classification"]["properties"]["orientation_repair"]["properties"]), M.Rule),
+        (set(s["ingest_classification"]["properties"]["invalid_body"]["properties"]), M.Rule),
+        (set(s["ingest_classification"]["properties"]["axes"]["properties"]), M.Rule),
+        (set(s["ingest_classification"]["properties"]["open_surface"]["properties"]), M.IngOpenSurface),
+        (set(s["ingest_classification"]["properties"]["min_size"]["properties"]), M.IngMinSize),
+        (set(s["ingest_classification"]["properties"]["duplicate"]["properties"]), M.IngDuplicate),
+        (set(s["ingest_classification"]["properties"]["mirror"]["properties"]), M.IngMirror),
+        (set(s["ingest_classification"]["properties"]["interference"]["properties"]), M.IngInterference),
+        (set(s["ingest_classification"]["properties"]["hardware"]["properties"]), M.IngHardware),
+        (set(s["ingest_classification"]["properties"]["tube"]["properties"]), M.IngTube),
+        (set(s["ingest_classification"]["properties"]["slab"]["properties"]), M.IngSlab),
+        (set(s["ingest_classification"]["properties"]["core"]["properties"]), M.IngCore),
+        (set(s["ingest_classification"]["properties"]["skin"]["properties"]), M.IngSkin),
+        (set(s["ingest_classification"]["properties"]["complex"]["properties"]), M.IngComplex),
+        (set(s["ingest_classification"]["properties"]["block"]["properties"]), M.IngBlock),
+        (set(s["dfm_processes"]["properties"]["plant"]["properties"]), M.DfmPlant),
+        (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),
+        (item_props(s["dfm_processes"], "material_prices"), M.DfmMaterialPrice),
+        (item_props(s["dfm_processes"], "processes"), M.DfmProcess),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -37,7 +58,8 @@ def test_field_names_match(schema_dir):
     top = {"materials": M.MaterialsFile, "processes": M.ProcessesFile, "structure": M.StructureFile,
            "joints": M.JointsFile, "mass_budget": M.MassBudgetFile,
            "airworthiness_checks": M.ChecksFile, "component": M.ComponentFile, "printers": M.PrintersFile,
-           "balance": M.BalanceFile}
+           "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
+           "dfm_processes": M.DfmProcessesFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 

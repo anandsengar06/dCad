@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, Design, DesignPart, Finding } from "../api";
+import ReleasePanel from "../components/ReleasePanel";
+import { STATE_CHIP } from "../auth";
 import BalanceTab from "../components/BalanceTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
@@ -181,7 +183,7 @@ export default function DesignResult() {
         <div>
           <div className="eyebrow">Design v{d.number} - {d.method === "print" ? (sum?.assembly ? "3D printed wing + fuselage" : "3D printed") : d.method}</div>
           <h1>{d.status === "READY" ? "Manufacturing design" : d.status === "FAILED" ? "Design could not be generated" : "Generating design..."}</h1>
-          <p><span className={"badge " + d.status}>{d.status}</span> <span className="chip">{d.state}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
+          <p><span className={"badge " + d.status}>{d.status}</span> <span className={"chip " + (STATE_CHIP[d.state] ?? "")}>{d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
             {d.rules_stale && <span className="chip warn" style={{ marginLeft: 8 }}>rules changed since</span>}</p>
         </div>
         {d.status === "READY" && <div className="row">
@@ -217,6 +219,7 @@ export default function DesignResult() {
             <Kpi label="Checks" value={`${sum.findings.PASS} / ${sum.findings.WARN} / ${sum.findings.FAIL}`} sub="pass / review / fail" />
           </div>
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
+          <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
             {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
@@ -283,7 +286,7 @@ export default function DesignResult() {
           )}
           {tab === "export" && (
             <div className="card">
-              <h2>Manufacturing package <span className="chip warn">DRAFT - unreleased</span></h2>
+              <h2>Manufacturing package {["RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state) ? <span className={"chip " + (STATE_CHIP[d.state] ?? "")}>{d.state} - frozen release</span> : <span className="chip warn">DRAFT - unreleased</span>}</h2>
               <ul style={{ lineHeight: 1.9 }}>
                 {composite ? <>
                   <li><b>ply_schedule.csv</b> - every ply: part, order, material, fibre angle, area</li>
@@ -296,7 +299,7 @@ export default function DesignResult() {
                   <li><b>assembly.step</b>, <b>bom.csv / bom.xlsx</b>, <b>print_sheet.csv / .md</b>, <b>findings.csv</b>, <b>manifest.json</b></li>
                 </>}
               </ul>
-              <p className="muted">Marked unreleased until a reviewer approves it (approvals arrive in a later phase). Slicing and sending to the printer are not done here.</p>
+              <p className="muted">{["RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state) ? "This download is the frozen released package with its release record (release_record.json / .md); it is never regenerated." : "Marked unreleased until it is reviewed, approved and released by people other than its author (Release panel above)."} Slicing and sending to the printer are not done here.</p>
               <a className="btn accent" href={api.exportUrl(d.id)}>Download package (.zip)</a>
             </div>
           )}

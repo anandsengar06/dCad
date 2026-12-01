@@ -503,6 +503,6 @@ def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, pr
                               "parts over the amortisation period; material = mass x price / utilisation; machine = cycle x rate / cavities; "
                               "cycle = fixed + k_cm3 x volume + k_dm2 x area + k_wall x wall^2; tool sets = max(for rate, for tool life)",
                 "excluded": "overhead, logistics, quality cost, NRE, certification, purchased hardware price, margin, currency, inflation",
-                "materials_gap": "materials.yaml has no PP / ABS / PA-GF / EPO grades yet; moulding uses the nearest existing material ids",
+                "materials_gap": "materials.yaml has no PP / PA-GF grades yet; moulding also uses the nearest existing material ids (nylon_pa12, cf_nylon)",
                 "stored": assumptions},
             "rule_ids_used": used}

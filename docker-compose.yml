@@ -19,6 +19,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       JOB_BACKEND: dramatiq
       DRONECAD_STATE_DIR: /data
+      DRONECAD_AUTH: "on"                 # accounts + login; the first account created on the web page becomes admin
       STORE_BACKEND: s3
       S3_ENDPOINT_URL: http://minio:9000
       S3_BUCKET: dronecad

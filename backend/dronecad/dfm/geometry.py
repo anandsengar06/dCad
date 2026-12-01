@@ -4,7 +4,8 @@ Methods (all bounded in time by fixed sample/ray budgets, no randomness):
 * Wall thickness - "shoot inward" ray method with a sphere cap: points are placed on the surface by area-stratified sampling
   (fixed low-discrepancy sequence), a ray is cast from each point against its outward normal; the first hit length is capped by
   the diameter of the largest empty sphere at the ray midpoint (nearest-surface distance x 2). Exact for parallel walls; near
-  sharp edges and in bulky solids it is an estimate, so checks use percentiles (10th for thin, 90th for thick).
+  sharp edges and in bulky solids it is an estimate: min / 10th percentile come from the raw rays (never thinner than the wall
+  crossed), median / 90th / max from the capped values (rays running along a wall are cut back).
 * Envelope - oriented bounding box (axis-aligned box when it is as tight).
 * Flat plate - the faces are either parallel to the thinnest box axis at its two extreme levels or perpendicular to it
   (a 2-D profile extruded through the thickness: profile-cut eligible).
@@ -112,12 +113,16 @@ def wall_thickness(mesh: trimesh.Trimesh, cfg: GeoConfig) -> dict:
     cloud = np.vstack([mesh.vertices, mesh.triangles_center, stratified_points(mesh, cfg.cloud_points)[0]])
     mids = pts[ok] - normals[ok] * t[ok, None] / 2
     dist, _ = cKDTree(cloud).query(mids)
-    vals = np.minimum(t[ok], 2 * dist)
-    vals = np.where(vals > 1e-3, vals, t[ok])
-    pct = np.percentile(vals, [10, 50, 90])
-    k = int(np.argmin(vals))
-    return {"method": "ray_inward_sphere_capped", "samples": n, "valid": int(ok.sum()), "min_mm": _r(vals.min()), "p10_mm": _r(pct[0]),
-            "median_mm": _r(pct[1]), "p90_mm": _r(pct[2]), "max_mm": _r(vals.max()),
+    raw = t[ok]
+    capped = np.minimum(raw, 2 * dist)
+    capped = np.where(capped > 1e-3, capped, raw)
+    # thin side from the raw rays (a ray never reads thinner than the wall it crosses; the sphere cap would under-read next to
+    # convex edges), thick side from the capped values (rays along a wall or through a bulky solid would over-read)
+    lo10 = np.percentile(raw, 10)
+    mid, hi90 = np.percentile(capped, [50, 90])
+    k = int(np.argmin(raw))
+    return {"method": "ray_inward_sphere_capped", "samples": n, "valid": int(ok.sum()), "min_mm": _r(raw.min()), "p10_mm": _r(lo10),
+            "median_mm": _r(mid), "p90_mm": _r(hi90), "max_mm": _r(capped.max()),
             "min_location_mm": [_r(v, 1) for v in pts[ok][k]],
             "note": "" if ok.sum() >= 0.8 * n else f"only {int(ok.sum())} of {n} rays found a wall (open mesh or inverted normals)"}
 

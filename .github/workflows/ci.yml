@@ -27,5 +27,5 @@ jobs:
       - name: Browser end-to-end
         run: |
           cd frontend && npm i --no-save playwright@1.48.0 && npx playwright install --with-deps chromium
-          (cd .. && JOB_BACKEND=inline uvicorn dronecad.app.main:app_factory --factory --port 8000 &) ; sleep 8
+          (cd .. && DRONECAD_AUTH=off JOB_BACKEND=inline uvicorn dronecad.app.main:app_factory --factory --port 8000 &) ; sleep 8
           NODE_PATH=$PWD/node_modules node e2e/smoke.cjs http://localhost:8000 ../samples/cad /tmp/e2e-out
