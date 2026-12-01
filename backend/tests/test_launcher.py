@@ -51,3 +51,24 @@ def test_selftest_runs_from_source(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("DRONECAD_CONFIG_DIR", str(ROOT / "config"))   # selftest must not need the user's data dir to hold rules
     assert launcher.main(["--selftest"]) == 0
+
+
+def test_window_closing_stops_the_server(tmp_path, monkeypatch):
+    """A stub 'browser' that lives for 4 s stands in for the app window; when it exits the launcher must shut down and clean up."""
+    import stat
+    stub = tmp_path / "fakebrowser.sh"
+    stub.write_text("#!/bin/sh\nsleep 4\n")
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("DRONECAD_BROWSER", str(stub))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setenv("DRONECAD_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("DRONECAD_CONFIG_DIR", str(ROOT / "config"))
+    assert launcher.main([]) == 0
+    assert not (tmp_path / "xdg" / "dronecad" / "instance.json").exists()
+
+
+def test_quit_without_instance_is_harmless(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert launcher.main(["--quit"]) == 0

@@ -4,7 +4,8 @@ Used by the Windows installer (PyInstaller bundles this file), and also works fr
     python desktop/launcher.py              start the app and open the browser
     python desktop/launcher.py --selftest   start on a free port, check the app answers, exit 0 (used by CI on the frozen build)
                                             add --full to also build a real design from the bundled sample wing (about a minute)
-    python desktop/launcher.py --no-browser start without opening a browser
+    python desktop/launcher.py --no-browser start without opening a window
+    python desktop/launcher.py --quit       stop a running DroneCAD
 Data lives in %LOCALAPPDATA%\\DroneCAD (Windows) or ~/.local/share/dronecad (elsewhere); nothing is sent anywhere.
 
 Rule files: the shipped rules are copied to <data>/config on first run so rule edits (propose / approve / activate) have a
@@ -26,6 +27,82 @@ import webbrowser
 from pathlib import Path
 
 APP_VERSION = "0.1.0"
+
+
+def setup_output(data: Path) -> None:
+    """The windowed (no console) build has no stdout/stderr: send messages to a log file instead."""
+    if sys.stdout is None or sys.stderr is None:
+        log = open(data / "launcher.log", "a", buffering=1, encoding="utf-8")
+        sys.stdout = sys.stdout or log
+        sys.stderr = sys.stderr or log
+
+
+def error_box(msg: str) -> None:
+    print(msg)
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "DroneCAD", 0x10)
+        except Exception:                                                       # noqa: BLE001
+            pass
+
+
+def find_app_browser() -> str | None:
+    """A Chromium browser that can show the app in its own window (Edge ships with Windows 10/11)."""
+    over = os.environ.get("DRONECAD_BROWSER")
+    if over:
+        return over if Path(over).exists() else None
+    if os.name != "nt":
+        for name in ("microsoft-edge", "google-chrome", "chromium", "chromium-browser"):
+            p = shutil.which(name)
+            if p:
+                return p
+        return None
+    roots = [os.environ.get(v) for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    rel = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe", r"BraveSoftware\Brave-Browser\Application\brave.exe"]
+    for r in rel:
+        for root in roots:
+            if root and (Path(root) / r).exists():
+                return str(Path(root) / r)
+    return None
+
+
+def open_window(url: str, data: Path):
+    """Open the app in its own window (no tabs or address bar). Returns the browser process, or None when the default browser was used."""
+    import subprocess
+    exe = find_app_browser()
+    if exe:
+        try:
+            profile = data / "window-profile"                                    # own profile: the process lives until the window closes
+            return subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
+                                     "--no-default-browser-check", "--window-size=1440,900"])
+        except OSError as e:
+            print(f"Could not open an app window ({e}); using the default browser.")
+    webbrowser.open(url)
+    return None
+
+
+def quit_running(data: Path) -> int:
+    """Stop a running DroneCAD (used by the Start menu 'Stop DroneCAD' entry)."""
+    f = data / "instance.json"
+    if not f.exists():
+        print("DroneCAD is not running.")
+        return 0
+    try:
+        pid = json.loads(f.read_text())["pid"]
+        if os.name == "nt":
+            import subprocess
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], check=False, capture_output=True)
+        else:
+            os.kill(pid, 15)
+    except Exception as e:                                                      # noqa: BLE001
+        print(f"Could not stop DroneCAD: {e}")
+        return 1
+    try:
+        f.unlink()
+    except OSError:
+        pass
+    return 0
 
 
 def bundle_root() -> Path:
@@ -172,30 +249,39 @@ def full_build_check(base: str, root: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = set(argv if argv is not None else sys.argv[1:])
     root, data = bundle_root(), data_dir()
+    setup_output(data)
     if "--selftest" in args:
         tmp = Path(os.environ.get("DRONECAD_SELFTEST_DIR") or (data / "selftest"))
         os.environ["DRONECAD_STATE_DIR"] = str(tmp / "state")
         tmp.mkdir(parents=True, exist_ok=True)
         return selftest(root, tmp, "--full" in args)
+    if "--quit" in args:
+        return quit_running(data)
+    show = "--no-browser" not in args
     url = running_instance(data)
     if url:
         print(f"DroneCAD is already running at {url}")
-        if "--no-browser" not in args:
-            webbrowser.open(url)
+        if show:
+            open_window(url, data)
         return 0
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     try:
         server, t = start_server(root, data, port)
     except Exception as e:                                                      # noqa: BLE001
-        print(f"DroneCAD could not start: {e}")
-        input("Press Enter to close...") if sys.stdin and sys.stdin.isatty() else None
+        error_box(f"DroneCAD could not start: {e}")
         return 1
     (data / "instance.json").write_text(json.dumps({"url": url, "pid": os.getpid()}))
-    print(f"DroneCAD running at {url}  (data in {data / 'state'}). Close this window to stop.")
-    if "--no-browser" not in args:
-        webbrowser.open(url)
+    print(f"DroneCAD running at {url}  (data in {data / 'state'}).")
     try:
+        proc = open_window(url, data) if show else None
+        if proc is not None:
+            t0 = time.time()
+            proc.wait()                                                         # returns when the window is closed
+            if time.time() - t0 > 3:
+                server.should_exit = True
+                return 0
+            print("The browser handed the window to a running instance; DroneCAD keeps running until you choose 'Stop DroneCAD'.")
         while t.is_alive():
             time.sleep(0.5)
     except KeyboardInterrupt:

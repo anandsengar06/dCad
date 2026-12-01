@@ -6,7 +6,7 @@ python -m venv .venv-win
 .\.venv-win\Scripts\pip install ".[geometry,server]" pyinstaller
 Push-Location frontend; npm ci; npm run build; Pop-Location
 .\.venv-win\Scripts\pyinstaller desktop\dronecad.spec --noconfirm
-.\dist\DroneCAD\DroneCAD.exe --selftest --full
+.\dist\DroneCAD\DroneCAD-console.exe --selftest --full
 if ($LASTEXITCODE -ne 0) { throw "self-test of the bundled app failed" }
 iscc desktop\installer.iss
 Write-Host "Installer: dist-installer\DroneCAD-Setup.exe"

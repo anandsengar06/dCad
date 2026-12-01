@@ -26,6 +26,7 @@ Source: "..\dist\DroneCAD\*"; DestDir: "{app}"; Flags: recursesubdirs ignorevers
 
 [Icons]
 Name: "{group}\DroneCAD"; Filename: "{app}\DroneCAD.exe"; WorkingDir: "{app}"
+Name: "{group}\Stop DroneCAD"; Filename: "{app}\DroneCAD.exe"; Parameters: "--quit"
 Name: "{group}\DroneCAD data folder"; Filename: "{localappdata}\DroneCAD"
 Name: "{group}\Uninstall DroneCAD"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\DroneCAD"; Filename: "{app}\DroneCAD.exe"; WorkingDir: "{app}"; Tasks: desktopicon

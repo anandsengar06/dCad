@@ -15,5 +15,6 @@ datas += [(str(root / "samples" / "cad" / "wing_rough.step"), "samples/cad"), (s
 
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root / "backend")], binaries=binaries, datas=datas, hiddenimports=hidden, noarchive=False)
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="DroneCAD", console=True)      # console shows the local address and lets the user close the app
-coll = COLLECT(exe, a.binaries, a.datas, name="DroneCAD")
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="DroneCAD", console=False)          # no console window: the app opens in its own window
+exe_console = EXE(pyz, a.scripts, [], exclude_binaries=True, name="DroneCAD-console", console=True)   # for --selftest, logs and troubleshooting
+coll = COLLECT(exe, exe_console, a.binaries, a.datas, name="DroneCAD")
