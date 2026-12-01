@@ -112,7 +112,7 @@ const assert = require("assert");
   await page.getByText("last saved by e2e").waitFor();
   assert((await page.getByTestId("balance-suggestion").innerText()).length > 10, "balance suggestion shown");
   await page.screenshot({ path: path.join(out, "design_balance.png"), fullPage: true });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download package" }).first().click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 300000 }), page.getByRole("link", { name: "Download package" }).first().click({ timeout: 300000 })]);   // the first download refreshes every plan: can take minutes
   assert(dl.suggestedFilename().includes("DRAFT"), "package must be labelled DRAFT");
   await page.getByRole("link", { name: "Open in 3D" }).click();
   await page.getByTestId("tree-WNG-001-S01").waitFor();
@@ -176,6 +176,21 @@ const assert = require("assert");
   await page.getByText("PLACEHOLDER rule values").waitFor();
   assert((await page.locator("tbody").innerText()).includes("48.7"));
   await page.screenshot({ path: path.join(out, "mass.png"), fullPage: true });
+
+  // 5. user guide: contents, a section, client-side search, and a contextual "?" link
+  await page.getByRole("link", { name: "Guide", exact: true }).click();
+  await page.getByTestId("guide-toc").waitFor();
+  assert((await page.getByTestId("guide-toc").locator("a").count()) > 20, "guide table of contents listed");
+  await page.getByTestId("guide-toc").getByRole("link", { name: /Upload and confirm geometry/ }).click();
+  await page.getByTestId("guide-section").waitFor();
+  assert((await page.getByTestId("guide-section").innerText()).includes("Unit scale to mm"), "guide section rendered");
+  await page.getByLabel("Search the guide").fill("OPEN_SHELL");
+  await page.getByTestId("guide-results").waitFor();
+  assert((await page.getByTestId("guide-results").innerText()).includes("Troubleshooting"), "guide search finds the error code");
+  await page.screenshot({ path: path.join(out, "guide.png") });
+  await page.goto(base);
+  await page.getByRole("link", { name: "Guide: Uploading files" }).click();
+  await page.getByTestId("guide-section").waitFor();
 
   const real = errors.filter((e) => !/GPU stall|swiftshader|WebGL/i.test(e));
   assert.deepStrictEqual(real, [], "console errors: " + real.join("\n"));

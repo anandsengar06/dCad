@@ -23,9 +23,9 @@ import Login from "./pages/Login";
 import Users from "./pages/Users";
 import Approvals from "./pages/Approvals";
 import Audit from "./pages/Audit";
-import Guide from "./pages/Guide";
+const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, can, useMe } from "./auth";
 import { useTheme } from "./store";
@@ -104,8 +104,8 @@ export default function App() {
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />
-          <Route path="/guide" element={<Guide />} />
-          <Route path="/guide/:section" element={<Guide />} />
+          <Route path="/guide" element={<Suspense fallback={<p className="muted">Loading the guide...</p>}><Guide /></Suspense>} />
+          <Route path="/guide/:section" element={<Suspense fallback={<p className="muted">Loading the guide...</p>}><Guide /></Suspense>} />
           <Route path="*" element={<p>Page not found. <Link to="/">Back to projects</Link></p>} />
         </Routes>
       </main>

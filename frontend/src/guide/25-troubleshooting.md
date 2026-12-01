@@ -1,0 +1,101 @@
+# Troubleshooting
+
+You will: find what an error code means and what to do about it. Every error in DroneCAD shows a **code** (in capitals, such as `OPEN_SHELL`), a **message** with the details and a **hint**. Search this guide for the code with the box at the top.
+
+## Uploading and reading files
+
+| Code or message | Plain-language cause | Fix |
+|---|---|---|
+| Yellow box "SolidWorks part files (.sldprt) are a closed format..." | You chose a native CAD file | Export it as STEP ([Prepare your CAD file](/guide/prepare-cad)) |
+| `UNSUPPORTED_FORMAT` | The file type is not a 3D format DroneCAD reads | Use STEP, IGES, STL or OBJ; sketches go in as PNG, JPG, PDF, SVG or DXF |
+| `NOT_STEP` | The file is called .step but is not a STEP file, or the download was cut off | Export again as STEP AP203 / AP214 / AP242 |
+| `PARSE_FAILED` | The file is damaged or uses entities the reader does not support | Export again as STEP; for meshes, re-export as binary STL or OBJ |
+| `EMPTY_FILE` | No geometry, or an empty file | Check what was selected for export; upload again |
+| `NO_SOLID` | Only curves or points (a 2D or wireframe file) | Export the bodies as solids; airfoils as DXF |
+| `OPEN_SHELL` | The surfaces do not close: "n free edge(s) remain, so it does not enclose a volume" | Add the missing face, knit into a solid, export again ([how](/guide/prepare-cad#open-surfaces-what-they-are-and-how-to-fix-them)) |
+| `SHELL_TO_SOLID_FAILED` | Surfaces were sewn but did not make a valid solid | Check face orientation; export as a solid |
+| `ZERO_VOLUME` | A body encloses no volume | Remove the degenerate body in CAD |
+| OPEN_SURFACE (assembly body status) | One body of an assembly is not closed | It is excluded from mass; close it in CAD if it matters |
+| `BODY_TOO_SMALL` (assembly finding) | A body is only a fraction of a mm across | Probably a stray body; delete it in CAD |
+| Overlap finding `AWC-INT-001` (assembly) | Two bodies overlap by more than the rule allows | Check in CAD: real clash, or modelled with overlap |
+| Upload stays at INGESTING | Large multi-body files take a minute or more | Wait; the page updates by itself |
+| Unit warning on the confirm page | DroneCAD is not sure of the units (mesh files) | Set **Unit scale to mm** and tick the confirmation |
+
+## Generating a design
+
+| Code | Cause | Fix |
+|---|---|---|
+| `UPLOAD_NOT_CONFIRMED` | The geometry is not confirmed | **Review geometry** and confirm |
+| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one design | Upload one wing, tail or fuselage section per STEP file |
+| `UNSUPPORTED_PART_CLASS` | The part class cannot be generated (for example a component) | Set the right class, or install the component into a wing |
+| `SEGMENTS_DO_NOT_FIT` | The chosen number of segments does not fit the printer | Use automatic segments, more segments or a larger printer |
+| `SPAR_DOES_NOT_FIT`, `SPAR_TOO_THIN`, `SECTION_TOO_THIN` | The section is too thin for the spar or the structure | Thicker section, or a smaller tube / thinner skin through a rule change |
+| `MATERIAL_NOT_ON_PRINTER` | The material is not allowed on that printer | Pick an allowed material |
+| `WING_OUTSIDE_FUSELAGE`, `BOLTS_DO_NOT_FIT`, `PINS_DO_NOT_FIT` | The wing-to-fuselage joint does not fit | Change the wing x position or the fuselage |
+| `LOFT_FAILED`, `SKIN_FAILED`, `CAVITY_FAILED`, `EPP_BOOLEAN_FAILED`, `EPP_CUT_FAILED` | The CAD kernel could not build a shape | Check the source geometry (twist, very thin tips); try slightly different options |
+| `RULE_MISSING`, `RULE_UNSUPPORTED` | A rule the generator needs is missing or unusable | Tell your rule administrator the rule named in the message |
+| `EPP_LIVING_HINGE_NOT_SUPPORTED` | The EPP rule asks for a living hinge, which is not built | Ask your rule administrator to use the tape hinge |
+
+## Components and control surfaces
+
+| Code | Fix |
+|---|---|
+| `COMPONENT_DOES_NOT_FIT` | Not enough height inside: move toward the root or the thickest part of the chord, rotate 90°, or use a smaller component |
+| `COMPONENT_HITS_SPAR`, `COMPONENT_HATCH_HITS_SPAR`, `COMPONENT_CABLE_HITS_SPAR` | Move fore or aft of the spar (the hint gives a chord % that works) |
+| `COMPONENT_ACROSS_JOINT`, `COMPONENT_NEAR_JOINT`, `COMPONENT_HITS_QR_BOSS` | Move it inside one segment, away from the joints |
+| `COMPONENTS_COLLIDE`, `COMPONENT_HATCH_FRAMES_COLLIDE` | Move one of the components |
+| `COMPONENT_OUTSIDE`, `COMPONENT_CABLE_OUTSIDE` | Use positions nearer the middle of the section |
+| `COMPONENT_CUT_FAILED` | Move it slightly and try again |
+| `COMPONENT_NOT_FOR_WING`, `COMPONENTS_WING_ONLY` | That component or design type does not take components |
+| `SNAP_FIT_STRAIN_EXCEEDED` | The snap beam bends too much for the material; use Screws or change `JNT-SNP-001` |
+| `SNAP_FIT_CLAMP_REQUIRED` | The rules require screws for this component type |
+| `SNAP_FIT_PRINT_ONLY` | Snap-fit covers only on printed wings; use Screws or Auto |
+| Other `SNAP_FIT_*` (`BEAM_TOO_LONG`, `BEAMS_CLASH`, `HITS_MOUNT_HOLE`, `PLATE_TOO_THICK`, `NO_MATERIAL_LIMIT`...) | The snap-fit cannot be made here; use Screws or Auto |
+| `QR_NO_ROOM` and other `QR_*` | No room for the quick-release pin; turn quick-release off or change the segment layout |
+| `COS_ACROSS_JOINT` | Keep the control surface inside one segment |
+| `COS_HITS_SPAR` | Move the hinge line aft |
+| `COS_HITS_COMPONENT`, `COS_CUTS_CABLE` | Move the surface or the component |
+| `COS_HITS_QR_BOSS` | Keep clear of the joint, or turn quick-release off |
+| `COS_OUTSIDE_WING`, `COS_HINGE_NOT_STRAIGHT`, `COS_TOO_SHORT`, `COS_TOO_THIN`, `COS_OVERLAP`, `COS_BAD_INPUT` | See [Control surfaces](/guide/control-surfaces) |
+| `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | One closed outline, ASCII DXF or SVG, in mm |
+| `DESIGN_FROZEN` | The version is approved or released (or in review, for point masses); **Create new version** |
+
+## Plans (production, moulding, CNC, assembly, quality, balance)
+
+| Code | Fix |
+|---|---|
+| `DFM_RULES_MISSING`, `MOULDING_RULES_MISSING`, `CNC_RULES_MISSING`, `WORKINST_RULES_MISSING`, `QUALITY_RULES_MISSING`, `BALANCE_RULES_MISSING`, `EPP_RULES_MISSING`, `TECHNIQUES_RULES_MISSING`, `VARIANT_RULES_MISSING` | That rule file is not in the active rule set; your rule administrator adds it ([Rules](/guide/rules)) |
+| `TOO_MANY_PARTS`, `CNC_MESH_TOO_LARGE` | Too big for one run; use a sub-assembly upload |
+| `POINT_MASS_INVALID` | A point mass row has a missing name or a non-number |
+| `BAD_VOLUME`, `BAD_TAKT`, `BAD_PULL`, `BAD_EJECT`, `BAD_FINISH`, `BAD_LOT_SIZE` | A value you typed is out of range; correct it |
+| `UNKNOWN_STOCK`, `UNKNOWN_MACHINE`, `UNKNOWN_FINISH`, `UNKNOWN_PROCESS`, `UNKNOWN_MATERIAL` | The choice is not in the rules (any more); pick another |
+| `WI_TORQUE_RULE_MISSING` (step says STOP) | Add a torque rule before using that step on the line |
+| `MOULD_DRAFT_*` | The automatic draft copy cannot handle that face; add draft in CAD |
+| `NOT_MACHINED`, `NOT_MOULDED` | That part is not in this analysis (see the "not machined / not moulded" list for the reason) |
+
+## Release and sign-in
+
+| Code | Fix |
+|---|---|
+| `RELEASE_BLOCKED` | Fix or waive each blocking check ([Release sign-off](/guide/release)) |
+| `SEPARATION_OF_DUTIES` | Another person must do this step (not the author or submitter) |
+| `PERMISSION_DENIED` | Your role does not allow it; ask an administrator |
+| `RELEASE_NEEDS_IDENTITY` | Logins are switched off; sign-off needs named people |
+| `NEWER_RELEASE_EXISTS` | A newer version is released; withdraw it first or release a new version |
+| `PACKAGE_INTEGRITY_FAILED` | A package file changed; regenerate and tell your administrator |
+| `COMMENT_REQUIRED` | Write a longer comment or reason |
+| `ACCOUNT_LOCKED` | Too many wrong passwords; wait or ask for a reset |
+| `AUTH_REQUIRED`, `SESSION_ENDED`, `TOKEN_EXPIRED` | Sign in again |
+| `CSRF_ORIGIN_MISMATCH` | The page was opened from a different address; open DroneCAD from its normal address |
+| "Cannot reach the DroneCAD server" | Desktop: start DroneCAD again; server: tell IT |
+
+## Results that look wrong
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| **rules changed since** on a design | Rules changed after it was generated | Regenerate (new version), or accept and waive at release |
+| Rules chip says **placeholder** | Example rule values | Ask when your company's released rules will be installed |
+| Mass "unknown" or "lower bound" | Parts without a material or with an untrusted volume | Set materials; for meshes the volume may never be trusted |
+| CG far outside the range | Point masses missing, or x entered with the wrong sign | Check point masses in the [Balance](/guide/balance) tab |
+| Costs look unrealistic | Placeholder DFM values | Your production engineers set real values in the rules |
+| A plan says the design used older rules | Plans always use the active rules | Regenerate the design to match |

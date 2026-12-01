@@ -6,7 +6,7 @@ You will: upload a whole structure (for example a full UAV internal structure ex
 
 Any STEP or IGES file with **two or more** solids or surface bodies opens the **Assembly - your-file.step** page instead of the single-part confirmation. Every body is read on its own; the page says "Reading ... body by body" while it works (large files: about a minute).
 
-![The assembly page: summary chips, findings and the bodies table with role, material, process and technique per body.](/guide/assembly-bodies.png)
+![The assembly page of a 92-body UAV structure: summary chips, total mass, orientation and the first findings.](/guide/assembly-bodies.png)
 
 ## 1. Read the summary
 

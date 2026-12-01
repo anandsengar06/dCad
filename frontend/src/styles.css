@@ -42,6 +42,8 @@ h3 { font-size: 13px; margin: 0 0 6px; font-weight: 650; text-transform: var(--h
 /* shell */
 .app { min-height: 100vh; display: flex; flex-direction: column; }
 .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 28px; padding: 0 var(--gutter); height: 64px; background: var(--topbg); backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line2); }
+.top > .row { flex-wrap: nowrap; } .top .chip { white-space: nowrap; }
+@media (max-width: 1400px) { .top { gap: 14px; } }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 18px var(--font-head); letter-spacing: .02em; color: var(--ink); text-transform: var(--head-case); }
 .brand:hover { text-decoration: none; }
 .brand .mark { width: 30px; height: 30px; border-radius: var(--r-sm); background: linear-gradient(135deg, #2b59ff, #6d8bff); display: grid; place-items: center; }

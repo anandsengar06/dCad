@@ -1,0 +1,52 @@
+# Get assembly work instructions and fixtures
+
+You will: get the assembly sequence by station, with steps, tools, torque, adhesive cure times, PPE and quality checkpoints, check the line balance against the takt, choose the joining method for each joint, and download the fixtures.
+
+## Where
+
+- A design: **Assembly** tab.
+- A confirmed upload or assembly: project page, **Assembly** (this is the work-instructions page; the **Assembly bodies** button is the body confirmation page).
+
+![The Assembly tab: takt, work content, line and fixtures, then the station timeline.](/guide/work-instructions.png)
+
+## Steps
+
+1. Set **Aircraft per month** or click **1,000/mo**, **3,000/mo**, **5,000/mo**.
+2. Read the key numbers: **Takt** (minutes per aircraft), **Work content** (minutes per aircraft, number of steps and stations), **Line** (operators on the line, workstations, efficiency) and **Fixtures** (how many, and how many fixture types are generated as CAD).
+3. **Stations**: the timeline shows each station (for example KIT kitting, WGR / WGL right and left wing, fuselage, tail, final, TST test) with its number of steps and minutes. Click a station.
+4. **Line balance**: a bar per station; the black line is the takt and the grey line the station target time. ×n is the number of parallel stations needed; fx is the number of fixtures in the loop while adhesive cures.
+5. In the station card, each step shows its id and title, joining method chips, torque (or **torque missing**), adhesive clamp and cure times, and QC checkpoint ids. Click a step to open the numbered instructions, **Tools**, **PPE**, **Check:** lines and the rules used. **Show exploded view** shows a picture for the station.
+6. **Jigs and fixtures**: one card per fixture with **generated** (CAD files you can download: DXF and STEP) or **definition only**, its quantity and why, material, datums and clamp points, and the station.
+7. **Joints**: each joint between two parts with the proposed method, hardware, basis and step. Change the **Method** where your plant does it differently (screw, insert, snap, press fit, pins, bond, weld, moulded-in, QR pin, hinge pin, place).
+8. Type your name (and a note), then **Save choices**, or **Accept work instructions** when the plan is ready for the line.
+9. **Quality checkpoints**: the checkpoint ids (`QC-<station>-<nn>`) handed to the [Quality plan](/guide/quality-plan).
+10. **Findings**: warnings such as a missing torque rule or a station over its target time, with hints.
+
+Download **assembly_work_instructions.md**, **.csv** or **.json**. There is **no PDF** in this version: print the Markdown file instead.
+
+> **Warning:** A step with **torque missing** says **STOP** in its instructions: there is no torque rule for that thread and material. Do not guess a value on the line; ask your engineers to add the rule.
+
+## How DroneCAD builds the sequence
+
+It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing reuses the right wing's part numbers as its mirror image.
+
+## Limits
+
+Joints are inferred (you decide the method); precedence is by category; labour, torque and cure values are placeholders; tail, master, hinge and test fixtures are definitions only (not generated as CAD); no PDF output.
+
+## What to check
+
+- No **torque missing** chips.
+- Every station is under the takt line, or you accept parallel stations.
+- Joint methods match what the line will do.
+- Fixture quantities fit the space on the line (cure time drives fixtures in the loop).
+
+## If something goes wrong
+
+| Code | Fix |
+|---|---|
+| `WI_TORQUE_RULE_MISSING` | Add a torque rule for that thread size and material (rule administrator). |
+| `WI_STATION_OVER_TARGET` | Split the station, add a parallel station, or accept it. |
+| `WI_NO_TAKT` | No DFM plant rule: takt cannot be computed. |
+| `WI_NO_PAIR_RULE`, `WI_ADHESIVE_MISSING` | No joining rule for that pair of materials; choose a method by hand and tell your rule administrator. |
+| `WORKINST_RULES_MISSING` | The rule set has no `workinst.yaml`. |

@@ -57,7 +57,7 @@ function Results({ q }: { q: string }) {
       <ol className="gd-results">
         {hits.map((h, i) => (
           <li key={i}>
-            <Link to={`/guide/${h.section.slug}${h.heading ? "#" + h.heading.id : ""}`}><b>{h.section.title}</b>{h.heading && <span className="muted"> › {h.heading.text}</span>}</Link>
+            <Link to={`/guide/${h.section.slug}?hl=${encodeURIComponent(q.split(/\s+/)[0])}${h.heading ? "#" + h.heading.id : ""}`}><b>{h.section.title}</b>{h.heading && <span className="muted"> › {h.heading.text}</span>}</Link>
             <div className="muted">{h.snippet}</div>
           </li>))}
       </ol>

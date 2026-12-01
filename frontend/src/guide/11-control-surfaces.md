@@ -1,0 +1,70 @@
+# Add control surfaces
+
+You will: add an aileron, flap or elevator to a wing or tail from numbers or from a DXF / SVG sketch, and understand the checks DroneCAD runs before it cuts the wing.
+
+## Where
+
+Design page, **Control surfaces** tab (3D printed and EPP moulded wings and tails).
+
+![The Control surfaces tab: surfaces in this version, the sketch card and the numbers card.](/guide/control-surfaces.png)
+
+## What it does
+
+DroneCAD cuts the surface out of the wing, hinges it (a pin hinge from rule `JNT-HNG-001` on printed wings; a tape hinge on EPP wings), and **checks it against the spar, installed components, their cable channels and the segment joints** before building. It also sweeps the surface through the deflection range in the rules (`AWC-CSC-001`). Like components, adding or removing a surface creates a **new design version**; if anything is disturbed, the new version fails with the reason and your current version is untouched.
+
+## From numbers (quickest)
+
+1. In **From numbers**, type the name (for example "Aileron").
+2. **Span from %** and **to %**: where it starts and ends along the half-span, root = 0, tip = 100.
+3. **Hinge at chord %**: where the hinge line is, from the leading edge (20 to 95 %). 72 means the surface is the last 28 % of the chord.
+4. Click **Generate & check**.
+
+## From a sketch (DXF or SVG)
+
+1. Click **Download a template of this wing** in the sketch card. It is a plan view in millimetres: horizontal = span from the root, vertical = distance aft.
+2. In your CAD or drawing program, draw the control surface as **one closed outline**. The **front edge is the hinge line** and must be one straight line. In a DXF, put it on a layer named `CS` if you can.
+3. Save as DXF (ASCII, R2010 or newer) or SVG, in millimetres, and upload it to the same project from the Projects page (it is stored as a sketch / reference).
+4. Back in the Control surfaces tab, choose it under **Choose sketch...** and click **Read sketch**.
+5. Pick the outline from the list (each shows its size and span range), type a name and click **Generate & check**.
+
+Raster sketches (PNG, JPG, PDF) are reference only and cannot be read.
+
+## Rules to keep in mind
+
+- One surface per wing segment: it must not reach a segment joint (`COS_ACROSS_JOINT`). For a long aileron on a two-segment wing, use two surfaces.
+- Keep it aft of the spar and clear of component pockets, their cable channels and quick-release bosses.
+- The section must be thick enough at the hinge line for the hinge pin (`COS_TOO_THIN`).
+
+A real example: an aileron from 55 % to 90 % span on a wing with a joint at 320 mm failed with
+
+> `COS_ACROSS_JOINT`: 'Aileron' (y 330..540 mm) reaches a wing segment joint (segment 320..600 mm, bulkhead 8.4 mm). Hint: Keep each control surface inside one wing segment, clear of the joint bulkheads; use two control surfaces if needed.
+
+Starting it a little further out fixed it.
+
+## Limits
+
+- Straight hinge lines only; one segment per surface.
+- On printed wings a **control horn** is printed onto the lower surface of the control surface (rule `JNT-HRN-001`). A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
+- The tab's own note says "Servo linkage and control horns are not generated yet"; that note is out of date for printed wings (see above).
+- Rule-checked, not structurally analysed.
+
+## What to check
+
+- The new version is READY; the table lists the surface with its span, nose radius and hinges (for example "3 × pin").
+- In the 3D viewer, isolate the surface and check the gap and hinge positions.
+
+## If something goes wrong
+
+| Code | Fix |
+|---|---|
+| `COS_ACROSS_JOINT` | Keep the surface inside one segment; split it in two |
+| `COS_HITS_SPAR` | Move the hinge line aft (larger chord %) |
+| `COS_HITS_COMPONENT`, `COS_CUTS_CABLE` | Move the surface or the component |
+| `COS_HITS_QR_BOSS` | Keep clear of the segment joint, or turn quick-release off |
+| `COS_OUTSIDE_WING` | Redraw it inside the wing, trailing edge on or within about 6 mm of the wing trailing edge |
+| `COS_HINGE_NOT_STRAIGHT` | Redraw the front edge as one straight line |
+| `COS_TOO_SHORT`, `COS_TOO_THIN` | Make it longer; move the hinge forward where the wing is thicker |
+| `COS_OVERLAP` | Keep surfaces apart by at least the hinge gap |
+| `COS_BAD_INPUT` | Check: 0 ≤ from < to ≤ 100 and hinge between 20 and 95 % |
+| `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | Draw one closed polyline; save as ASCII DXF or SVG in mm |
+| `DESIGN_FROZEN` | The version is approved or released; create a new version first |

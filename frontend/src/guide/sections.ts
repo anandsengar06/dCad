@@ -9,7 +9,7 @@ export interface Section { slug: string; order: number; title: string; summary: 
   headings: { id: string; text: string; level: number }[] }
 
 // Table-of-contents groups, by section number.
-const GROUPS: [number, string][] = [[1, "Getting started"], [4, "Step by step"], [10, "Manufacturing"], [17, "Sign-off and admin"], [22, "Reference"]];
+const GROUPS: [number, string][] = [[1, "Getting started"], [4, "Design step by step"], [14, "Manufacturing"], [19, "Sign-off and admin"], [22, "Reference"]];
 
 export const SECTIONS: Section[] = Object.entries(files).map(([path, md]) => {
   const m = /\.\/(\d+)-([\w-]+)\.md$/.exec(path)!;
