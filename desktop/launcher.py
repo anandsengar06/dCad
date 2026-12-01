@@ -26,7 +26,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 
 def setup_output(data: Path) -> None:

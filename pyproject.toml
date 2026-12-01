@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dronecad"
-version = "0.1.0"
+version = "0.2.0"
 description = "Drone CAD-to-manufacturing platform (Phase 0: rule config, schemas, validation)"
 requires-python = ">=3.11"
 dependencies = [
