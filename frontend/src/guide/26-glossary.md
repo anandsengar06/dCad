@@ -32,6 +32,7 @@ You will: find short, plain explanations of the terms used in DroneCAD and in th
 | **Kerf** | The width of material removed by a cutting wire, laser or cutter. |
 | **MAC** | Mean aerodynamic chord: the average chord of the wing, used as the yardstick for CG position. |
 | **% MAC** | Where the CG is along the MAC, from its leading edge (0 %) to its trailing edge (100 %). |
+| **Material proposal** | An imported material that is not yet verified or released. It cannot be assigned to a body until an engineer releases it, and it never changes the company rule file. |
 | **Mesh** | Geometry made of triangles (STL, OBJ). Best-effort only in DroneCAD. |
 | **Mirror pair** | Left and right parts that are mirror images. One family tool can often make both. |
 | **Nesting** | Arranging flat parts on a sheet to use as little material as possible. |

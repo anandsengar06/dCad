@@ -164,18 +164,70 @@ def used_pairs(parts) -> list[tuple[str, Optional[str]]]:
     return [(p.part_no, p.material_id) for p in parts]
 
 
+def body_state(rs, up, s) -> list[dict]:
+    A = up.ingest["assembly"]
+    c = up.confirm if (up.confirm or {}).get("kind") == "assembly" else None
+    asg = assignments_for(s, up.id)
+    mi = getattr(rs, "material_import", None)
+    ph = mi.placeholder_material.placeholder_material_id if mi is not None else None
+    parts = {}
+    for p in up.parts:
+        i = body_index_of(p.part_no)
+        if i is not None:
+            parts[i] = p
+    rows = []
+    for bd in A["bodies"]:
+        i = bd["index"]
+        cb = c["bodies"][i] if c else None
+        a = asg.get(i)
+        conf_mat = cb["material_id"] if cb else None
+        eff = a.material_id if a else conf_mat
+        include = cb["include"] if cb else bd.get("duplicate_of") is None
+        rows.append({"index": i, "label": bd["label"], "part_no": parts[i].part_no if (i in parts and up.status == "READY") else None,
+                     "name": cb["name"] if cb else bd["name"], "role": cb["role"] if cb else bd["role"]["role"], "proposed_role": bd["role"]["role"],
+                     "process_family": cb.get("process_family") if cb else None, "include": include, "status": bd["status"],
+                     "confirmed_material_id": conf_mat, "assignment": None if a is None else {
+                         "material_id": a.material_id, "source": a.source, "by": a.assigned_by, "at": a.assigned_at.isoformat()},
+                     "material_id": eff, "material_source": "assignment" if a else ("confirmation" if conf_mat else "none"),
+                     "placeholder": a is None and (conf_mat is None or conf_mat == ph)})
+    return rows
+
+
+
+def placeholder_finding(s, rs, up) -> list[dict]:
+    """MAT-IMP-005 for an assembly upload that has at least one assignment but bodies still on the placeholder (a project that never
+    assigned anything keeps its plans unchanged). [] otherwise."""
+    mi = getattr(rs, "material_import", None)
+    if mi is None or up is None or not (up.ingest or {}).get("source_kind") == "assembly" or not assignments_for(s, up.id):
+        return []
+    rows = [r for r in body_state(rs, up, s) if r["include"]]
+    ph = [r for r in rows if r["placeholder"]]
+    return [placeholder_dict(mi, len(ph), len(rows), [r["label"] for r in ph])] if ph else []
+
+
+def placeholder_dict(mi, n_ph: int, n_inc: int, labels: list[str], n_none: int = 0) -> dict:
+    ph = mi.placeholder_material.placeholder_material_id
+    return {"check": "material.placeholder", "status": mi.placeholder_material.severity, "rule_id": mi.placeholder_material.rule_id,
+            "rule_version": mi.placeholder_material.version, "material_id": ph, "part_nos": labels[:50],
+            "message": f"{n_ph} of {n_inc} included bodies have no assigned material and still carry the placeholder "
+                       f"({ph}{' or no material' if n_none else ''}): mass, process choices and costs for them are placeholders.",
+            "suggested_fix": "Assign the real material per body (bulk by role or process family) from the released materials."}
+
+
 def view_context(s, rs, up):
     """(rule set for mass, extra findings) for the bodies view: (rs, None) when no library entry is in use."""
     lib = lib_lookup(s, rs)
+    ph = placeholder_finding(s, rs, up)
     if not lib:
-        return rs, None
-    return LibRuleSet(rs, lib), material_findings(rs, lib, used_pairs(up.parts)) if up.status == "READY" else []
+        return rs, (ph or None)
+    return LibRuleSet(rs, lib), (material_findings(rs, lib, used_pairs(up.parts)) if up.status == "READY" else []) + ph
 
 
-def plan_findings(s, rs, parts) -> list[dict]:
-    """Findings for a production plan: `parts` are PartIn rows (part_no, material_id). [] when no library material is used."""
+def plan_findings(s, rs, parts, upload=None) -> list[dict]:
+    """Findings for a production plan: `parts` are PartIn rows (part_no, material_id). [] when no library material is used and the
+    upload (an assembly) has no assignment."""
     lib = lib_lookup(s, rs)
-    return material_findings(rs, lib, [(p.part_no, p.material_id) for p in parts]) if lib else []
+    return (material_findings(rs, lib, [(p.part_no, p.material_id) for p in parts]) if lib else []) + placeholder_finding(s, rs, upload)
 
 
 def assignments_for(s, upload_id: int) -> dict[int, BodyMaterialAssignment]:
@@ -418,34 +470,6 @@ def install_materials(app, st, sm, rules, db, get_upload):
         return {"discarded": mid}
 
     # -------------------------------------------------------------- per-body assignment
-    def _body_state(up, s) -> list[dict]:
-        A = up.ingest["assembly"]
-        c = up.confirm if (up.confirm or {}).get("kind") == "assembly" else None
-        asg = assignments_for(s, up.id)
-        mi = getattr(rules.active, "material_import", None)
-        ph = mi.placeholder_material.placeholder_material_id if mi is not None else None
-        parts = {}
-        for p in up.parts:
-            i = body_index_of(p.part_no)
-            if i is not None:
-                parts[i] = p
-        rows = []
-        for bd in A["bodies"]:
-            i = bd["index"]
-            cb = c["bodies"][i] if c else None
-            a = asg.get(i)
-            conf_mat = cb["material_id"] if cb else None
-            eff = a.material_id if a else conf_mat
-            include = cb["include"] if cb else bd.get("duplicate_of") is None
-            rows.append({"index": i, "label": bd["label"], "part_no": parts[i].part_no if (i in parts and up.status == "READY") else None,
-                         "name": cb["name"] if cb else bd["name"], "role": cb["role"] if cb else bd["role"]["role"], "proposed_role": bd["role"]["role"],
-                         "process_family": cb.get("process_family") if cb else None, "include": include, "status": bd["status"],
-                         "confirmed_material_id": conf_mat, "assignment": None if a is None else {
-                             "material_id": a.material_id, "source": a.source, "by": a.assigned_by, "at": a.assigned_at.isoformat()},
-                         "material_id": eff, "material_source": "assignment" if a else ("confirmation" if conf_mat else "none"),
-                         "placeholder": a is None and (conf_mat is None or conf_mat == ph)})
-        return rows
-
     @app.get("/api/uploads/{uid}/materials")
     def upload_materials(uid: int, s=Depends(db)):
         """Per-body material assignment state of an assembly upload: each body's role / process family / current material, the
@@ -456,7 +480,7 @@ def install_materials(app, st, sm, rules, db, get_upload):
             raise err(404, "NOT_AN_ASSEMBLY", f"upload {uid} has no multi-body record; per-body assignment applies to assemblies.", "Use PUT /api/parts/{part_no}/material for single parts.")
         rs = rules.active
         mi = getattr(rs, "material_import", None)
-        rows = _body_state(up, s)
+        rows = body_state(rs, up, s)
         inc = [r for r in rows if r["include"]]
         lib = lib_lookup(s, rs)
         findings = material_findings(rs, lib, [(r["label"], r["material_id"]) for r in inc])
@@ -464,11 +488,7 @@ def install_materials(app, st, sm, rules, db, get_upload):
         n_none = sum(1 for r in inc if r["material_id"] is None)
         ph = mi.placeholder_material.placeholder_material_id if mi is not None else None
         if mi is not None and n_ph:
-            findings.append({"check": "material.placeholder", "status": mi.placeholder_material.severity, "rule_id": mi.placeholder_material.rule_id,
-                             "rule_version": mi.placeholder_material.version, "material_id": ph, "part_nos": [r["label"] for r in inc if r["placeholder"]][:50],
-                             "message": f"{n_ph} of {len(inc)} included bodies have no assigned material and still carry the placeholder "
-                                        f"({ph}{' or no material' if n_none else ''}): mass, process choices and costs for them are placeholders.",
-                             "suggested_fix": "Assign the real material per body (bulk by role or process family) from the released materials."})
+            findings.append(placeholder_dict(mi, n_ph, len(inc), [r["label"] for r in inc if r["placeholder"]], n_none))
         return {"upload_id": uid, "status": up.status, "ruleset_id": rs.ruleset_id, "rules_file": mi is not None, "placeholder_material_id": ph,
                 "counts": {"bodies": len(rows), "included": len(inc), "assigned": sum(1 for r in inc if r["assignment"]), "on_placeholder": n_ph,
                            "without_material": n_none},
@@ -492,7 +512,7 @@ def install_materials(app, st, sm, rules, db, get_upload):
             raise err(422, "ASSIGN_EMPTY", "Nothing to assign.", "Send items [{index, material_id}] and / or a bulk selection.")
         actor, role = _who(request, body.assigned_by)
         n_bodies = len(up.ingest["assembly"]["bodies"])
-        rows = {r["index"]: r for r in _body_state(up, s)}
+        rows = {r["index"]: r for r in body_state(rs, up, s)}
         lib = {m.material_id: m for m in s.query(MaterialProposal).all()}
         rule_ids = {m.id for m in rs.materials.materials}
 

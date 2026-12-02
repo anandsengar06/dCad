@@ -48,7 +48,7 @@ Use the search box and the **All roles** / **All statuses** filters to find bodi
 2. In **Bulk:**, choose a role, material and/or process (leave "(keep ...)" to leave it unchanged).
 3. Click **Apply to selected (n)** or **Apply to all shown (n)**.
 
-**Default material for bodies without one** fills every body with no material of its own.
+**Default material for bodies without one** fills every body with no material of its own. That default is a placeholder: after confirming, assign the real material per body in the **Material per body** table below the findings (see [Materials library](/guide/materials-library)).
 
 ## 5. Preview in 3D
 

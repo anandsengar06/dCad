@@ -68,6 +68,7 @@ export const TASKS: { label: string; to: string }[] = [
   { label: "turn a SolidWorks part into a file DroneCAD can read", to: "/guide/prepare-cad#export-from-solidworks" },
   { label: "upload a wing and confirm its geometry", to: "/guide/upload-and-confirm" },
   { label: "import a whole multi-body assembly", to: "/guide/assembly-import" },
+  { label: "import materials and assign them to bodies", to: "/guide/materials-library" },
   { label: "choose how the part will be made", to: "/guide/techniques" },
   { label: "generate a design and read the checks", to: "/guide/generate-and-validate" },
   { label: "add a servo, ESC or strobe", to: "/guide/components" },

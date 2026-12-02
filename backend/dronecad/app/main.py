@@ -919,7 +919,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                mirror_pairs=ps.upload_mirror_pairs(obj) if kind == "upload" else None)
             if cnc_notes:
                 plan.setdefault("notes", []).extend(cnc_notes)
-            lib_f = materials_service.plan_findings(s, rs, parts)       # MAT-IMP-001 / 002 for library materials; [] (nothing added) otherwise
+            lib_f = materials_service.plan_findings(s, rs, parts, obj if kind == "upload" else None)       # MAT-IMP-001 / 002 for library materials; [] (nothing added) otherwise
             if lib_f:
                 plan["material_findings"] = lib_f
                 plan.setdefault("notes", []).extend(f"{f['rule_id']} {f['status']}: {f['message']}" for f in lib_f)
