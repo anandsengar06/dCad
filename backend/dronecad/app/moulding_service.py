@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dronecad import progress
 from .db import Base, now
 
 CACHE_VERSION = "mould-3"   # 3: side mechanisms per direction, open/invalid bodies not moulded, importer mirror pairs
@@ -116,13 +117,14 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
         report = json.loads(f.read_text())
     internals: dict = {}
     if report is None or only is not None:
+        progress.stage("Loading the part meshes from the model")
         meshes = load_glb_meshes(glb)
     if report is None:
         if len(meshes) > MAX_PARTS:
             raise MouldingError("TOO_MANY_PARTS", f"The model has {len(meshes)} parts; the moulding report handles up to {MAX_PARTS}.",
                                 "Run it per sub-assembly upload.")
         reps, notm, pins = [], [], []
-        for p in parts:
+        for p in progress.each(parts, "Moulding checks per part (parting, undercuts, draft, gates)"):
             m = meshes.get(p["part_no"])
             if p["family"] is None or m is None:
                 notm.append({"part_no": p["part_no"], "name": p["name"], "reason": p["reason"] if m is not None else "no mesh in the stored model"})
@@ -138,6 +140,7 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
             internals[p["part_no"]] = i
             pins.append(PartIn(p["part_no"], p["name"], p["qty"], p["material_id"], None, None,
                                r["geometry"]["volume_cm3"], r["geometry"]["bbox_mm"]))
+        progress.stage("Assembling the moulding and tooling report")
         report = moulding_report(reps, rs, volume_per_month=vpm, mirror_pairs=pairs if pairs is not None else mirror_pairs(pins),
                                  not_moulded=notm)
         report = json.loads(json.dumps(report, default=str))
@@ -252,6 +255,7 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             return float(a.data["volume_per_month"])
         return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
 
+    @progress.tracked("moulding", kind_arg="kind", id_arg="tid")
     def run(s, kind, tid, q, only=None):
         obj, rs, glb = target(s, kind, tid)
         rows, ch = part_rows(s, kind, obj, rs, q)

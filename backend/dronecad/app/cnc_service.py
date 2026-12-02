@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dronecad import progress
 from .db import Base, now
 
 CACHE_VERSION = "cnc-2"   # 2: unsuitable stored machine choice falls back to automatic; open / invalid bodies excluded
@@ -120,12 +121,13 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
         res = json.loads(f.read_text())
         _MEM[key] = res
         return copy.deepcopy(res)
+    progress.stage("Loading the part meshes from the model")
     meshes = load_glb_meshes(glb)
     if len(meshes) > 2000:
         raise CncError("TOO_MANY_PARTS", f"The model has {len(meshes)} parts; the CNC analysis handles up to 2000.", "Run it per sub-assembly upload.")
     env = sorted(max((m.envelope_mm for m in rs.cnc.machines), key=lambda e: sorted(e, reverse=True)), reverse=True)
     rows, notm, pins = [], [], []
-    for p in parts:
+    for p in progress.each(parts, "CNC analysis per part (class, setups, stock, tolerance)"):
         m = meshes.get(p["part_no"])
         sel, why = selection(rs, p["tag"], p["material_id"], p["standard"], p["kind"] or "", p["choice"])
         if m is None:
@@ -286,6 +288,7 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             return float(a.data["volume_per_month"])
         return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
 
+    @progress.tracked("cnc", kind_arg="kind", id_arg="tid")
     def run(s, kind, tid, q: dict):
         obj, rs, glb = target(s, kind, tid)
         ch = latest_choices(s, kind, obj.id)

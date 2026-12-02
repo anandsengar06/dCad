@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from dronecad import progress
+
 from .parts import WiPart, receiving_of
 
 
@@ -64,7 +66,7 @@ def refine_contacts(pairs: set, meshes: dict, gap: float) -> tuple[set, int]:
     """Keep the bounding-box contacts whose meshes really touch; pairs without a mesh on either side are kept (bbox only).
     Returns (pairs, number dropped)."""
     out, dropped = set(), 0
-    for a, b in sorted(pairs):
+    for a, b in progress.each(sorted(pairs), "Checking which parts really touch (mesh distance)"):
         ma, mb = meshes.get(a), meshes.get(b)
         if ma is None or mb is None or _near(ma, mb, gap):
             out.add((a, b))

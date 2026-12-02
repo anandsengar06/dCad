@@ -20,6 +20,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from dronecad import progress
 from dronecad.workinst import DISCLAIMER, WorkInstError
 from dronecad.workinst.parts import WiPart
 
@@ -75,6 +76,7 @@ def load_meshes(glb: Path) -> tuple[Optional[dict], Optional[dict]]:
     from .production_service import load_glb_meshes
     sha = hashlib.sha256(glb.read_bytes()).hexdigest()
     if sha not in _MESHES:
+        progress.stage("Loading the part meshes from the model")
         if len(_MESHES) >= 8:
             old = next(iter(_MESHES))
             _MESHES.pop(old)
@@ -245,6 +247,7 @@ def install_workinst(app, st, sm, rules) -> None:
         except Exception:      # noqa: BLE001 - the CG test step then cites the rule only; never blocks the instructions
             return None
 
+    @progress.tracked("workinst", kind_arg="kind", id_arg="obj", obj_arg=True)
     def compute(s, kind, obj, volume_per_month: Optional[float], with_files: bool = True) -> tuple[dict, Optional[dict], Optional[dict], Optional[Path]]:
         from dronecad.workinst.plan import work_instructions
         rs = rules.active
@@ -260,6 +263,7 @@ def install_workinst(app, st, sm, rules) -> None:
         parts = upload_parts(obj) if kind == "upload" else design_parts(obj, s.get(Upload, obj.upload_id))
         meshes, contact_cache = load_meshes(glb_of(kind, obj))
         title = f"{kind} {obj.id}" + (f" ({obj.filename})" if kind == "upload" else f" (v{obj.number})")
+        progress.stage("Building joints, stations and steps")
         try:
             plan = work_instructions(parts, rs, volume_per_month=float(vpm), overrides=sc.get("joint_choices") and
                                      {k: {**v, "by": sc.get("by")} for k, v in sc["joint_choices"].items()},
@@ -271,6 +275,7 @@ def install_workinst(app, st, sm, rules) -> None:
             plan.setdefault("notes", []).append(f"The design was generated with rule set {obj.ruleset_id}; the work instructions use the active rule set {rs.ruleset_id}.")
         cache = None
         if with_files:
+            progress.stage("Generating fixture files")
             cache = ensure_fixture_files(plan, st.state_dir / "workinst_cache", rs)
             base = f"/api/{kind}s/{obj.id}/fixtures/files"
             for f in plan["fixtures"]:

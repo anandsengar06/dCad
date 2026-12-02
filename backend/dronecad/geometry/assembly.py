@@ -27,6 +27,7 @@ from types import SimpleNamespace
 import numpy as np
 import trimesh
 
+from dronecad import progress
 from .errors import IngestError
 
 ROLES = ("skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown")
@@ -852,7 +853,7 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
     spts: dict[int, np.ndarray] = {}
     trees: dict = {}
     t_s = time.monotonic()
-    for a, c in pairs:
+    for a, c in progress.each(pairs, "Interference: mesh screen of overlapping body pairs"):
         if time.monotonic() - t_s > SCREEN_MAX_TIME_S:
             break
         if a.mesh is None or c.mesh is None:
@@ -871,7 +872,7 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
                                -(screen.get((ac[0].index, ac[1].index)) or {}).get("deepest_mm_approx", 0.0)))
     out, checked, skipped_faces, t0, timed_out = [], 0, 0, time.monotonic(), False
     exact: set[tuple[int, int]] = set()
-    for a, c in pairs:
+    for a, c in progress.each(pairs, "Interference: exact check of body pairs"):
         if checked >= C.max_pairs_count:
             break
         if a.n_faces + c.n_faces > C.max_pair_face_count:
@@ -967,15 +968,16 @@ def build_assembly(path: Path, raw: list[RawBody], counts: dict, root_name: str 
     T = thresholds(rs)
     tm: dict[str, float] = {}
     t = time.monotonic()
-    bodies = [analyse_body(i, rb, T) for i, rb in enumerate(raw)]
+    bodies = [analyse_body(i, rb, T) for i, rb in enumerate(progress.each(raw, "Analysing bodies (validity, volume, free edges)"))]
     tm["bodies"] = time.monotonic() - t
     t = time.monotonic()
-    for b in bodies:
+    for b in progress.each(bodies, "Meshing bodies"):
         mesh_body(b, T)
         box_dims(b)
     tm["mesh"] = time.monotonic() - t
-    for b in bodies:
+    for b in progress.each(bodies, "Classifying bodies (roles)"):
         b.role = classify(b, T)
+    progress.stage("Finding duplicate bodies and mirror pairs")
     dups = find_duplicates(bodies, T)
     pairs = find_mirror_pairs(bodies, T)
     for p in pairs:                       # mirror copies are the same part: propose the same role (the more confident one)
@@ -987,6 +989,7 @@ def build_assembly(path: Path, raw: list[RawBody], counts: dict, root_name: str 
                          "confidence_label": "medium" if min(win.role["confidence"], 0.6) >= 0.5 else "low",
                          "reason": f"{T.mirror.rule_id}: mirror copy of {win.label} ({win.role['reason']}); on its own this body "
                                    f"was proposed as {old['role']} ({old['reason']})", "features": old["features"]}
+    progress.stage("Finding the aircraft axes")
     axes = principal_axes(bodies, pairs, T) if bodies else {}
     F: list[dict] = []
     for b in bodies:
@@ -1044,6 +1047,7 @@ def load_assembly(path: str | Path, rs=None, check_interference: bool = True) ->
     path = Path(path)
     ext = path.suffix.lower()
     t0 = time.monotonic()
+    progress.stage("Reading the STEP/IGES file (names, colours, bodies)")
     shape, raw, root = read_with_names(path, ext)
     t_read = time.monotonic() - t0
     counts = count_bodies(shape)

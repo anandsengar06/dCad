@@ -25,6 +25,7 @@ from dronecad.quality import DISCLAIMER, QualityError
 from dronecad.quality.characteristics import QPart
 from dronecad.quality.plan import QualityInput, quality_plan
 
+from dronecad import progress
 from .db import Base, now
 
 PACKAGE_FILES = ("inspection_plan.md", "control_plan.csv", "characteristics.csv", "fai_form.html", "fai_form.md", "quality_plan.json")
@@ -137,6 +138,7 @@ def install_quality(app, *, rules, db, get_upload, get_design, production_or_htt
     sm = app.state.sm
     Base.metadata.create_all(sm.kw["bind"], tables=[QualityChoice.__table__])
 
+    @progress.tracked("quality", kind_arg="kind", id_arg="obj", obj_arg=True)
     def compute(s, kind: str, obj, vpm: Optional[float]) -> dict:
         rs = rules.active
         if rs.quality is None:
@@ -150,6 +152,7 @@ def install_quality(app, *, rules, db, get_upload, get_design, production_or_htt
         except HTTPException as e:
             raise HTTPException(e.status_code, f"{e.detail} (the quality plan takes each part's process and tolerance from the production plan)")
         vpm = float(plan["volume"]["aircraft_per_month"])
+        progress.stage("Deriving inspection characteristics from the production plan")
         parts, notes = qparts_from(kind, obj, plan, rs)
         cnc_rows = app.state.cnc_rows(s, kind, obj) if getattr(app.state, "cnc_rows", None) else {}     # machined parts (cnc_service.py)
         for p in parts:
@@ -174,6 +177,7 @@ def install_quality(app, *, rules, db, get_upload, get_design, production_or_htt
         summary = (obj.summary or {}) if kind == "design" else {}
         if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:
             notes.append(f"The design was generated with rule set {obj.ruleset_id}; the quality plan uses the active rule set {rs.ruleset_id}.")
+        progress.stage("Building the inspection and control plan")
         try:
             q = quality_plan(QualityInput(parts, vpm, {"kind": kind, "id": obj.id, "title": title}, summary, balance, bnote, contacts, ch,
                                           notes + list(plan.get("notes") or [])), rs)

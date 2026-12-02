@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Optional
 
+from dronecad import progress
+
 from . import DISCLAIMER, DfmError
 
 STATUS_ORDER = {"feasible": 0, "feasible_with_changes": 1, "infeasible": 2}
@@ -631,7 +633,7 @@ def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, pr
     vol = Volume(float(volume_per_month))
     pairs = mirror_pairs if mirror_pairs is not None else _bbox_mirror_pairs(parts)
     fam = set(family_mould_processes or ())
-    rows = [plan_part(p, dfm, rs, vol, prefer, material) for p in parts]
+    rows = [plan_part(p, dfm, rs, vol, prefer, material) for p in progress.each(parts, "Costing parts and comparing processes")]
     asm = assembly_plan(parts, rows, dfm, vol)
     scen = []
     for v in (scenarios if scenarios is not None else dfm.plant.default_volumes_per_month_count):

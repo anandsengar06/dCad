@@ -30,6 +30,8 @@ def is_assembly_upload(up) -> bool:
 
 def ingest_record(L, up, d: Path) -> dict:
     """Write the mesh cache + preview GLB and return the JSON stored on Upload.ingest."""
+    from dronecad import progress
+    progress.stage("Saving the mesh cache and the preview model")
     A = L.assembly
     asm.save_meshes(A, d / MESH_CACHE, up.sha256)
     export_glb([PartGeo(b.label, b.mesh, None, {"label": b.label, "name": b.name, "role": b.role.get("role"), "status": b.status,

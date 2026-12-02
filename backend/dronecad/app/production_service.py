@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
+from dronecad import progress
 from dronecad.dfm import DfmError
 from dronecad.dfm.geometry import GeoConfig, analyse, shape_key
 from dronecad.dfm.plan import PartIn, production_plan
@@ -53,13 +54,14 @@ def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float]
         f = cache_dir / f"{key}.json" if cache_dir else None
         cached = json.loads(f.read_text()) if f and f.exists() else None
         if cached is None:
+            progress.stage("Loading the part meshes from the model")
             meshes = load_glb_meshes(glb)
             if len(meshes) > MAX_PARTS:
                 raise DfmError("TOO_MANY_PARTS", f"The model has {len(meshes)} parts; the production plan handles up to {MAX_PARTS}.",
                                "Plan sub-assemblies separately.")
             by_sig: dict[str, dict] = {}
             cached = {}
-            for no in sorted(meshes):
+            for no in progress.each(sorted(meshes), "Measuring parts (draft, undercuts, sharp corners, wall)"):
                 m = meshes[no]
                 if not len(m.faces) or not float(m.area) > 0:
                     cached[no] = {"error": "MESH_EMPTY: the stored mesh has no triangles with area; the part cannot be measured."}
@@ -169,6 +171,7 @@ def design_parts(d, upload, glb: Path, pull: str, draft_limits, cache_dir) -> li
 
 
 def plan_for(parts: list[PartIn], rs, *, volume_per_month, prefer, material, assumptions, mirror_pairs=None) -> dict:
+    progress.stage("Choosing processes and costing parts")
     return production_plan(parts, rs.dfm, rs, volume_per_month=volume_per_month, prefer=prefer, material=material, assumptions=assumptions,
                            mirror_pairs=mirror_pairs, family_mould_processes=family_mould_processes(rs))
 

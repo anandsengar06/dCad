@@ -19,6 +19,7 @@ from dronecad.geometry.gltf import PartGeo, export_glb
 from dronecad.geometry.ingest import load_cad
 from dronecad.rules.ruleset import RuleSet
 
+from dronecad import progress
 from .db import Part, Upload
 from .storage import get_store
 
@@ -48,6 +49,7 @@ def original_path(state_dir: Path, up: Upload) -> Path:
     return upload_dir(state_dir, up.id) / f"original{up.ext}"
 
 
+@progress.tracked("ingest", kind="upload", id_arg="upload_id")
 def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
     with sm() as s:
         up = s.get(Upload, upload_id)
@@ -55,6 +57,7 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
         s.commit()
         try:
             ensure_upload_files(state_dir, upload_id)
+            progress.stage("Reading the CAD file")
             L = load_cad(original_path(state_dir, up), rs=rules_getter(), allow_assembly=True)
             if L.source_kind == "assembly":          # multi-body file: per-body record, roles proposed, nothing applied yet
                 from .assembly_service import ingest_record
@@ -63,6 +66,7 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
                 up.status = "AWAITING_CONFIRMATION"
                 s.commit()
                 return
+            progress.stage("Analysing the geometry")
             a = analyse(L.mesh, None if up.part_hint == "auto" else up.part_hint)
             up.ingest = {
                 "source_kind": L.source_kind, "mesh_derived": L.mesh_derived, "volume_trusted": L.volume_trusted,
@@ -73,7 +77,9 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
             up.status = "AWAITING_CONFIRMATION"
         except IngestError as e:
             up.status, up.error = "FAILED", e.to_dict()
+            progress.fail(f"{e.code}: {e.message}")
         except Exception as e:  # noqa: BLE001
+            progress.fail(f"INTERNAL: {e}")
             log.error("ingest crashed: %s", traceback.format_exc())
             up.status, up.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while reading the file: {e}",
                                              "hint": "This is a bug; please report the file."}

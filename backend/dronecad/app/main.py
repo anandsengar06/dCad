@@ -18,6 +18,7 @@ REFERENCE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".svg", ".dxf"}      
 from dronecad.mass.rollup import PartMassInput, part_mass, rollup
 from dronecad.rules import RuleSetManager
 
+from dronecad import progress
 from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
@@ -151,6 +152,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
     app = FastAPI(title="DroneCAD API", version="0.3.0")
     app.state.rules, app.state.sm, app.state.settings = rules, sm, st
+    progress.install(app)                                      # GET /api/progress/{kind}/{id}/{analysis} (progress.py)
     # identity, permissions (every route below gets the guard), audit trail, release sign-off: see access.py / release.py
     from .access import Access, AccessMiddleware, make_guard
     from .auth_api import install_auth
@@ -881,6 +883,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
              .order_by(ProductionAssumption.id.desc()).first())
         return None if a is None else {**a.data, "by": a.created_by, "at": a.created_at.isoformat()}
 
+    @progress.tracked("production", kind_arg="kind", id_arg="obj", obj_arg=True)    # progress feedback (progress.py); result unchanged
     def production_or_http(s, kind: str, obj, q: "ProductionQuery") -> tuple[dict, dict | None]:
         from dronecad.dfm import DfmError
         from . import production_service as ps
