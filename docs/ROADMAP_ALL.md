@@ -10,7 +10,7 @@ Rules for every item: deterministic; every finding has a rule_id; nothing silent
 | 4 | Motor / prop / landing-gear mounts | Check first what exists; generate mounts as components with keep-out, prop-clearance check, and mass in balance. | Motor and gear dimensions | components framework |
 | 5 | Parachute / recovery hatch | Recovery bay + hatch as a canopy variant, deployment-path keep-out, mass in balance. | Parachute sizes | canopy (WP-B2) |
 | 6 | BOM with supplier data | Supplier, supplier part no., lead time, MOQ, alternates per bought-in part; BOM export with these columns; 'single-source' and 'lead time over X' flags. | Supplier list | existing BOM export |
-| 7 | Real material properties | Materials library import (CSV/YAML) with validation and source field; material assignment per body in the UI (bulk by role); unassigned = loud warning on every downstream plan. | Real material data | none |
+| 7 | Real material properties | Materials library import (CSV/YAML) with validation and source field; material assignment per body in the UI (bulk by role); unassigned = loud warning on every downstream plan. **Built (capability, no real data): docs/MATERIALS.md.** | Real material data | none |
 | 8 | Traceability | Serial/batch numbers per aircraft, tied to released design version + quality records; lookup page and export. | Numbering scheme | release workflow |
 | 9 | Tool-change tracking | Tool register (revision, wear/shot count), batch-to-tool link, change log. | Tool IDs | 8 |
 | 10 | Acceptance test procedures | Per-aircraft bench/functional/flight-test cards generated from design options (servo, motor, payload, battery); pass/fail record with measured values. | Test limits | work instructions, quality |
