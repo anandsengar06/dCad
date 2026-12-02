@@ -215,7 +215,7 @@ def test_every_route_has_a_permission(tmp_path):
             continue
         for m in getattr(r, "methods", ()):
             p = permission_for(m, path)
-            assert p == "public" or p in DEFAULT_ROLES_DATA["roles"][-1]["permissions"], (m, path, p)
+            assert p == "public" or p in next(r for r in DEFAULT_ROLES_DATA["roles"] if r["id"] == "admin")["permissions"], (m, path, p)
             seen.append((m, path))
     for key in ROUTE_PERMISSIONS:
         assert key in seen or key[1].startswith("/api/designs/{did}/release/record"), f"stale permission entry {key}"
