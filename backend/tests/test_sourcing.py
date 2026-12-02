@@ -477,7 +477,8 @@ def test_package_gets_supplier_columns_and_goes_back_byte_identical(world):
         c.delete(f"/api/sourcing/records/{r['id']}?updated_by=t")
     back = pkg_files(c, c.did)
     assert back["bom.csv"] == base["bom.csv"] and back["bom.xlsx"] == base["bom.xlsx"] and "sourcing_findings.csv" not in back
-    assert json.loads(back["manifest.json"])["files"] == json.loads(base["manifest.json"])["files"]
+    mb, m0 = json.loads(back["manifest.json"])["files"], json.loads(base["manifest.json"])["files"]
+    assert mb["bom.csv"] == m0["bom.csv"] and mb["bom.xlsx"] == m0["bom.xlsx"] and "sourcing_findings.csv" not in mb      # (other files differ: the volume assumption was stored since)
 
 
 def test_production_plan_is_unchanged_unless_a_price_exists(world):
@@ -486,7 +487,7 @@ def test_production_plan_is_unchanged_unless_a_price_exists(world):
         c.delete(f"/api/sourcing/records/{r['id']}?updated_by=t")
     plan0 = c.get(f"/api/designs/{c.did}/production", params={"volume_per_month": 20}).json()
     assert "purchased_parts_cost" not in plan0
-    a = sup(c, "Example Supplier A (fake)")["id"]
+    a = next(x["id"] for x in c.get("/api/sourcing/suppliers").json() if x["name"].startswith("Example Supplier A"))
     add(c, a, "fastener:m2_socket_8", lead_time_days=3)                               # a record without a price
     assert c.get(f"/api/designs/{c.did}/production", params={"volume_per_month": 20}).json() == plan0
     add(c, a, "component:servo_micro_9g", unit_price=7.5, currency="EUR")
