@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WiFixture, WiStation, WiStep, WiTarget, WorkInstructions, workinstApi } from "../workinstApi";
 import HelpLink from "./HelpLink";
@@ -136,13 +137,14 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
   });
   const st = useMemo(() => data?.stations.find((s) => s.code === sel), [data, sel]);
   if (error && !data) return <div className="alert bad" role="alert">{(error as Error).message}</div>;
-  if (!data) return <p className="muted">Building the joint graph, assembly sequence and fixtures...</p>;
+  if (!data) return <><p className="muted">Building the joint graph, assembly sequence and fixtures...</p><ProgressBanner t={t} id={id} analysis="workinst" active={isFetching} /></>;
   const L = data.line;
   const stored = data.stored_choices;
   const fxTotal = data.fixtures.reduce((a, f) => a + f.quantity, 0);
   const warn = data.findings.filter((f) => f.status !== "PASS");
   return (
     <div data-testid="assembly-tab">
+      <ProgressBanner t={t} id={id} analysis="workinst" active={isFetching} />
       <HelpLink to="work-instructions" label="Assembly work instructions" />
       <div className="alert warn">{data.disclaimer}</div>
       {(data.notes ?? []).map((n, i) => <div key={i} className="alert">{n}</div>)}

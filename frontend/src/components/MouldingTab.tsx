@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MouldPart, mouldingApi, MQuery, Target } from "../mouldingApi";
 import MouldingViewer from "./MouldingViewer";
@@ -127,11 +128,12 @@ export default function MouldingTab({ t, id }: { t: Target; id: number }) {
   useEffect(() => { if (data && vol === "") setVol(String(data.volume.aircraft_per_month)); }, [data, vol]);
   useEffect(() => { if (data && !sel && data.parts.length) setSel(data.parts[0].part_no); }, [data, sel]);
   if (error && !data) return <div className="alert bad" role="alert">{(error as Error).message}</div>;
-  if (!data) return <p className="muted">Checking parting lines, draft, gates and ejection... (the first run on a large assembly can take a while)</p>;
+  if (!data) return <><p className="muted">Checking parting lines, draft, gates and ejection...</p><ProgressBanner t={t} id={id} analysis="moulding" active={isFetching} /></>;
   const T = data.totals;
   const p = data.parts.find((x) => x.part_no === sel);
   return (
     <div data-testid="moulding-tab">
+      <ProgressBanner t={t} id={id} analysis="moulding" active={isFetching} />
       <HelpLink to="moulding" label="Moulding" />
       <div className="alert warn">{data.disclaimer}</div>
       <div className="card">

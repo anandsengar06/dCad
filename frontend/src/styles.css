@@ -330,3 +330,14 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .tgtbar .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; }
 .tgtbar .sw { display: inline-block; width: 12px; height: 8px; margin-right: 4px; border: 1px solid var(--line); }
 .tgtbar .sw.tol { background: color-mix(in srgb, var(--accent) 45%, transparent); } .tgtbar .sw.env { background: color-mix(in srgb, var(--ok) 20%, transparent); } .tgtbar .sw.tgt { background: var(--accent); width: 3px; }
+
+/* Progress banner for slow first-call analyses (components/ProgressBanner.tsx). Uses only the theme variables, so it follows light / dark.
+   The bar width is a real step count (step / total), never an estimate; it is not drawn when the total is unknown. */
+.progress-banner { border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--softer); color: var(--ink); border-radius: var(--r-sm); padding: 10px 14px; margin: 8px 0; font-size: 13px; }
+.progress-banner .pb-line { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; }
+.progress-banner .pb-spin { width: 12px; height: 12px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: pb-rot 1s linear infinite; flex: none; }
+.progress-banner .pb-bar { height: 4px; background: var(--line2); margin-top: 8px; border-radius: 2px; overflow: hidden; }
+.progress-banner .pb-fill { height: 100%; background: var(--accent); transition: width .4s linear; }
+.progress-banner .pb-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
+@keyframes pb-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .progress-banner .pb-spin { animation: none; } .progress-banner .pb-fill { transition: none; } }

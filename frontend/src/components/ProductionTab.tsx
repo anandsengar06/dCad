@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProdOption, ProdPart, ProductionPlan, productionApi, Target } from "../productionApi";
 import HelpLink from "./HelpLink";
@@ -82,13 +83,14 @@ export default function ProductionTab({ t, id }: { t: Target; id: number }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["production", t, id] }),
   });
   if (error && !data) return <div className="alert bad" role="alert">{(error as Error).message}</div>;
-  if (!data) return <p className="muted">Measuring parts and comparing processes... (first run on a large assembly can take a while)</p>;
+  if (!data) return <><p className="muted">Measuring parts and comparing processes...</p><ProgressBanner t={t} id={id} analysis="production" active={isFetching} /></>;
   const s = data.totals;
   const a = data.assembly;
   const stored = data.assumptions.stored;
   return (
     <div data-testid="production-tab">
       <HelpLink to="production-plan" label="Production plan" />
+      <ProgressBanner t={t} id={id} analysis="production" active={isFetching} />
       <div className="alert warn">{data.disclaimer}</div>
       {(data.notes ?? []).map((n, i) => <div key={i} className="alert">{n}</div>)}
       <div className="card">

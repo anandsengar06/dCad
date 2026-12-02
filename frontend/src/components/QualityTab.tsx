@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QChar, QClass, QStack, QTarget, qualityApi } from "../qualityApi";
 import HelpLink from "./HelpLink";
@@ -87,7 +88,7 @@ export default function QualityTab({ t, id }: { t: QTarget; id: number }) {
   const rows = useMemo(() => (data?.characteristics ?? []).filter((c) => (cls === "all" || c.classification === cls) &&
     (!search || `${c.id} ${c.part_no} ${c.name} ${c.kind} ${c.checkpoint ?? ""}`.toLowerCase().includes(search.toLowerCase()))), [data, cls, search]);
   if (error && !data) return <div className="alert bad" role="alert">{(error as Error).message}</div>;
-  if (!data) return <p className="muted">Deriving characteristics and stacks from the production plan... (the first run on a large model measures every part)</p>;
+  if (!data) return <><p className="muted">Deriving characteristics and stacks from the production plan...</p><ProgressBanner t={t} id={id} analysis="quality" active={isFetching} /></>;
   const s = data.summary;
   const ex = (f: Parameters<typeof qualityApi.exportUrl>[3]) => qualityApi.exportUrl(t, id, data.volume.aircraft_per_month, f);
   const ch = data.choices;
@@ -112,6 +113,7 @@ export default function QualityTab({ t, id }: { t: QTarget; id: number }) {
   };
   return (
     <div data-testid="quality-tab">
+      <ProgressBanner t={t} id={id} analysis="quality" active={isFetching} />
       <HelpLink to="quality-plan" label="Quality plan" />
       <div className="alert warn">{data.disclaimer}</div>
       {data.notes.map((x, i) => <div key={i} className="alert">{x}</div>)}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cncApi, CncChoiceIn, CncNestGroup, CncPart, CncReport, Target } from "../cncApi";
 import HelpLink from "./HelpLink";
@@ -144,10 +145,11 @@ export default function CncTab({ t, id }: { t: Target; id: number }) {
   const vpm = vIn && Number(vIn) > 0 ? Number(vIn) : undefined;
   const { data: rep, error, isFetching } = useQuery({ queryKey: ["cnc", t, id, vpm], queryFn: () => cncApi.report(t, id, vpm), placeholderData: (x) => x, retry: false });
   if (error) return <div className="alert bad" role="alert">{(error as Error).message}</div>;
-  if (!rep) return <p className="muted">Analysing machined parts (classification, holes, corners, setups, stock, nesting)...</p>;
+  if (!rep) return <><p className="muted">Analysing machined parts (classification, holes, corners, setups, stock, nesting)...</p><ProgressBanner t={t} id={id} analysis="cnc" active={isFetching} /></>;
   const refresh = () => { qc.invalidateQueries({ queryKey: ["cnc", t, id] }); qc.invalidateQueries({ queryKey: ["cnc-nesting", t, id] }); };
   return (
     <div data-testid="cnc-tab">
+      <ProgressBanner t={t} id={id} analysis="cnc" active={isFetching} />
       <HelpLink to="cnc" label="CNC" />
       <div className="alert warn" style={{ fontSize: 12 }}>{rep.disclaimer}{rep.placeholder_rules && <b> cnc.yaml is PLACEHOLDER.</b>}</div>
       <div className="row" style={{ justifyContent: "space-between", margin: "8px 0" }}>

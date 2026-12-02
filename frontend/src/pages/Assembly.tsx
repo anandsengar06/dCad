@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import ProgressBanner from "../components/ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, AsmBody, AsmBodyIn, AssemblyView, Material } from "../api";
 import { FAMILY_LABEL, techApi, UPLOAD_CLASS, VERDICT_LABEL } from "../techniquesApi";
@@ -164,7 +165,8 @@ export default function Assembly() {
 
   if (!up) return <p>Loading...</p>;
   if (up.status === "FAILED") return <div className="alert bad">{up.error?.code}: {up.error?.message} {up.error?.hint}</div>;
-  if (!ready) return <div className="alert warn" data-testid="asm-wait">Reading {up.filename} body by body ({up.status.toLowerCase()})... Large assemblies (thousands of faces) take about a minute; this page updates by itself.</div>;
+  if (!ready) return <div className="alert warn" data-testid="asm-wait">Reading {up.filename} body by body ({up.status.toLowerCase()})... Large assemblies (thousands of faces) take about a minute; this page updates by itself.
+    <ProgressBanner t="upload" id={uid} analysis="ingest" active={["UPLOADED", "INGESTING"].includes(up.status)} /></div>;
   if (error) return <div className="alert bad">{(error as any).message}</div>;
   if (!v) return <p>Loading bodies...</p>;
   const allSel = rows.length > 0 && rows.every((b) => sel.has(b.index));
