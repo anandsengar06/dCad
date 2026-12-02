@@ -17,10 +17,10 @@ function Row({ u }: { u: Upload }) {
         {u.status === "AWAITING_CONFIRMATION" && <Link className="btn primary" to={`/uploads/${u.id}/confirm`}>Review geometry</Link>}
         {u.status === "READY" && <div className="row">{u.ingest?.source_kind === "assembly"
           ? <Link className="btn accent" to={`/uploads/${u.id}/assembly`}>Assembly bodies</Link>
-          : <Link className="btn accent" to={`/uploads/${u.id}/design`}>Design for printing</Link>}
+          : <Link className="btn accent" to={`/uploads/${u.id}/design`} title="Choose a manufacturing technique and generate a design">New design</Link>}
           <Link className="btn" to={`/uploads/${u.id}/view`}>Open viewer</Link>
           <Link className="btn" to={`/uploads/${u.id}/production`}>Production plan</Link>
-          <Link className="btn" to={`/uploads/${u.id}/work-instructions`}>Assembly</Link>
+          <Link className="btn" to={`/uploads/${u.id}/work-instructions`}>Work instructions</Link>
           <Link className="btn" to={`/uploads/${u.id}/moulding`}>Moulding</Link>
           <Link className="btn" to={`/uploads/${u.id}/quality`}>Quality plan</Link>
           <Link className="btn" to={`/uploads/${u.id}/cnc`}>CNC</Link>
@@ -79,7 +79,7 @@ export default function Project() {
       {data && <VariantsPanel pid={pid} uploads={data.uploads} designs={designs ?? []} />}
       <h2>Designs</h2>
       <div className="card">
-        {!designs?.length ? <span className="muted">No designs yet. Confirm a file, then choose "Design for printing".</span> :
+        {!designs?.length ? <span className="muted">No designs yet. Confirm a file, then choose "New design".</span> :
           <table><thead><tr><th>Version</th><th>Method</th><th>Status</th><th>Rule set</th><th></th></tr></thead><tbody>
             {designs.map((d: Design) => (
               <tr key={d.id}><td><b>v{d.number}</b></td><td>{d.method === "print" ? "3D printed" : d.method} <span className="muted">{d.options.printer_id} / {d.options.material_id}</span></td>

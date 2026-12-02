@@ -739,6 +739,93 @@ def principal_axes(bodies: list[Body], pairs: list[dict], T) -> dict:
             "confidence": conf, "rule_id": T.axes.rule_id, "notes": notes}
 
 
+SCREEN_MAX_POINTS = 200           # sample points per body and direction for the mesh screen (deterministic stride)
+SCREEN_MAX_TIME_S = 60.0          # total time for the mesh screen of all overlapping pairs; pairs beyond it stay "not screened"
+
+
+def _winding(points: np.ndarray, tris: np.ndarray, chunk_elems: int = 2_000_000) -> np.ndarray:
+    """Generalised winding number of each point w.r.t. a triangle mesh (|w| ~ 1 inside a closed mesh, 0 outside, 0.5 on it)."""
+    out = np.zeros(len(points))
+    if len(points) == 0 or len(tris) == 0:
+        return out
+    step = max(1, chunk_elems // len(tris))
+    for s in range(0, len(points), step):
+        p = points[s:s + step][:, None, :]
+        a, b, c = tris[None, :, 0] - p, tris[None, :, 1] - p, tris[None, :, 2] - p
+        la, lb, lc = np.linalg.norm(a, axis=2), np.linalg.norm(b, axis=2), np.linalg.norm(c, axis=2)
+        det = np.einsum("ptk,ptk->pt", a, np.cross(b, c))
+        den = la * lb * lc + np.einsum("ptk,ptk->pt", a, b) * lc + np.einsum("ptk,ptk->pt", b, c) * la + np.einsum("ptk,ptk->pt", c, a) * lb
+        out[s:s + step] = np.arctan2(det, den).sum(axis=1) / (2 * np.pi)
+    return np.abs(out)
+
+
+def _surface_distance(points: np.ndarray, tris: np.ndarray, chunk_elems: int = 1_000_000) -> np.ndarray:
+    """Exact distance from each point to the nearest triangle (brute force, chunked)."""
+    from trimesh.triangles import closest_point
+    out = np.full(len(points), np.inf)
+    if not len(points) or not len(tris):
+        return out
+    step = max(1, chunk_elems // len(tris))
+    for s in range(0, len(points), step):
+        p = points[s:s + step]
+        q = closest_point(np.tile(tris, (len(p), 1, 1)), np.repeat(p, len(tris), axis=0))
+        out[s:s + step] = np.linalg.norm(q - np.repeat(p, len(tris), axis=0), axis=1).reshape(len(p), len(tris)).min(axis=1)
+    return out
+
+
+def screen_points(m: trimesh.Trimesh) -> np.ndarray:
+    """Vertices, triangle centres and area-spread surface points of a body (a tube through a thin rib has no vertex inside it)."""
+    from dronecad.dfm.geometry import stratified_points
+    if not len(m.faces):
+        return np.zeros((0, 3))
+    return np.vstack([m.vertices, m.triangles_center, stratified_points(m, 4000)[0]])
+
+
+def mesh_penetration(ma: trimesh.Trimesh, mb: trimesh.Trimesh, depth_mm: float, tol_mm: float = 0.0,
+                     pa: np.ndarray | None = None, pb: np.ndarray | None = None, ta=None, tb=None) -> dict:
+    """Fast screen on the tessellated meshes: vertices / triangle centres of one body that lie INSIDE the other (winding number
+    > 0.75) by more than `depth_mm` + `tol_mm` (tol = the two bodies' tessellation deflections: a chord of a curved face can
+    cut up to the deflection into a neighbour that only touches it). Coincident (bonded) faces sit on the surface and do not
+    count. A pair with no such point is very likely clear; it is not a proof (edge-through-face crossings without a vertex
+    inside are missed). Only closed, consistently wound meshes are used as the 'inside' test."""
+    lo = np.maximum(ma.bounds[0], mb.bounds[0]) - depth_mm
+    hi = np.minimum(ma.bounds[1], mb.bounds[1]) + depth_mm
+    n, deepest, usable = 0, 0.0, 0
+    from scipy.spatial import cKDTree
+    thr = depth_mm + tol_mm
+    for m1, m2, p1, t2, p2 in ((ma, mb, pa, tb, pb), (mb, ma, pb, ta, pa)):
+        if not len(m1.faces) or not len(m2.faces) or not (m2.is_watertight and m2.is_winding_consistent):
+            continue
+        usable += 1
+        pts = screen_points(m1) if p1 is None else p1
+        pts = pts[np.all((pts >= lo) & (pts <= hi), axis=1)]
+        if len(pts) > SCREEN_MAX_POINTS:
+            pts = pts[np.linspace(0, len(pts) - 1, SCREEN_MAX_POINTS).astype(int)]
+        if not len(pts):
+            continue
+        # the distance to points ON m2's surface is never below the true distance to it: points within `thr` of that cloud
+        # cannot be deep inside, so only the rest go through the (expensive) winding number and exact distance
+        tree = t2 if t2 is not None else cKDTree(screen_points(m2) if p2 is None else p2)
+        far = tree.query(pts)[0] > thr
+        pts = pts[far]
+        if not len(pts):
+            continue
+        inside = pts[_winding(pts, m2.triangles) > 0.75]
+        if not len(inside):
+            continue
+        dist = _surface_distance(inside, m2.triangles)
+        deep = dist > thr
+        n += int(deep.sum())
+        if deep.any():
+            deepest = max(deepest, float(dist[deep].max()))
+    return {"penetrating_points": n, "deepest_mm_approx": _r(deepest, 3), "screened": usable > 0}
+
+
+def _max_depth(rs) -> float:
+    chk = next((c for c in rs.checks.checks if c.check_type == "interference"), None) if getattr(rs, "checks", None) else None
+    return float(chk.parameters.get("max_interference_mm", 0.05)) if chk else 0.05
+
+
 def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
     """Existing interference check (validate.composite_checks.check_interference) applied pair by pair, limited to solid
     bodies whose bounding boxes overlap, capped by pair count, face count and time (each cap reported)."""
@@ -758,7 +845,32 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
             pairs.append((-round(float(ov / small) if small > 0 else 0.0, 6), a.n_faces + c.n_faces, a.index, c.index, a, c))
     # deterministic order: pairs whose boxes overlap most (likely real interpenetration) first, then cheapest
     pairs = [(a, c) for *_, a, c in sorted(pairs, key=lambda p: p[:4])]
+    # mesh screen of EVERY overlapping pair (fast, approximate), so the capped exact B-rep check is spent on the pairs that
+    # really penetrate instead of the first 25 by box overlap; pairs the screen did not reach (time cap) keep the old order
+    depth = _max_depth(rs)
+    screen: dict[tuple[int, int], dict] = {}
+    spts: dict[int, np.ndarray] = {}
+    trees: dict = {}
+    t_s = time.monotonic()
+    for a, c in pairs:
+        if time.monotonic() - t_s > SCREEN_MAX_TIME_S:
+            break
+        if a.mesh is None or c.mesh is None:
+            continue
+        for b in (a, c):
+            if b.index not in spts:
+                from scipy.spatial import cKDTree
+                spts[b.index] = screen_points(b.mesh)
+                trees[b.index] = cKDTree(spts[b.index]) if len(spts[b.index]) else None
+        r = mesh_penetration(a.mesh, c.mesh, depth, a.deflection_mm + c.deflection_mm, spts[a.index], spts[c.index],
+                             trees[a.index], trees[c.index])
+        if r.pop("screened"):
+            screen[(a.index, c.index)] = r
+    flagged = {k for k, v in screen.items() if v["penetrating_points"]}
+    pairs.sort(key=lambda ac: (0 if (ac[0].index, ac[1].index) in flagged else 1,
+                               -(screen.get((ac[0].index, ac[1].index)) or {}).get("deepest_mm_approx", 0.0)))
     out, checked, skipped_faces, t0, timed_out = [], 0, 0, time.monotonic(), False
+    exact: set[tuple[int, int]] = set()
     for a, c in pairs:
         if checked >= C.max_pairs_count:
             break
@@ -769,6 +881,7 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
             timed_out = True
             break
         checked += 1
+        exact.add((a.index, c.index))
         pa = SimpleNamespace(part_no=a.label, shape=_wrap(a.shape))
         pc = SimpleNamespace(part_no=c.label, shape=_wrap(c.shape))
         try:
@@ -779,10 +892,36 @@ def interference(bodies: list[Body], T, rs) -> tuple[list[dict], dict]:
                     d["message"] = d["message"].replace(f"{a.label} and {c.label}", f"{nm(a)} and {nm(c)}")
                     d.update({"body": a.index, "other_body": c.index, "part_no": None, "check": "assembly.interference"})
                     out.append(d)
+            sc = screen.get((a.index, c.index))
+            if sc and sc["penetrating_points"] and not any(f.get("body") == a.index and f.get("other_body") == c.index for f in out):
+                # the exact boolean found nothing although the mesh screen sees points well inside: never report that as clear
+                out.append(_finding("assembly.interference", "WARN", f"{a.label} and {c.label}: the exact B-rep check found no overlap, but "
+                                    f"{sc['penetrating_points']} mesh point(s) lie up to ~{sc['deepest_mm_approx']:g} mm inside the other body "
+                                    "(the boolean may have failed on these bodies). Check this pair in CAD.", C, a.index, a.centroid_mm,
+                                    "Measure the pair in CAD; repair either body if the boolean fails there too."))
+                out[-1]["other_body"] = c.index
         except Exception as e:  # noqa: BLE001 - a failing boolean is reported, never hidden
             out.append(_finding("assembly.interference", "WARN", f"Interference of {a.label} and {c.label} could not be computed ({e}).",
                                 C, a.index, a.centroid_mm, "Check both bodies for validity."))
-    stats = {"overlapping_pairs": len(pairs), "checked": checked, "skipped_face_cap": skipped_faces,
+    unconfirmed = sorted(((screen[k]["deepest_mm_approx"], k) for k in flagged - exact), reverse=True)
+    lab = {b.index: b.label for b in bodies}
+    if unconfirmed:
+        out.append(_finding("assembly.interference_screen", "WARN",
+                            f"{len(unconfirmed)} more body pair(s) appear to interpenetrate on the tessellated meshes (points of one body more "
+                            f"than {depth:g} mm inside the other) but were not confirmed with the exact B-rep check (pair / time cap): "
+                            + ", ".join(f"{lab[i]}/{lab[j]} (~{d:g} mm)" for d, (i, j) in unconfirmed[:30])
+                            + (" ..." if len(unconfirmed) > 30 else "") + ".", C,
+                            fix="Check these pairs in CAD (an embedded part that should be subtracted from a core, or a real clash); raise the "
+                                "ING-INT-001 caps for exact volumes."))
+    stats_screen = {"screened": len(screen), "screen_flagged": len(flagged), "screen_clear": len(screen) - len(flagged),
+                    "screen_clear_unchecked": sum(1 for k in screen if k not in flagged and k not in exact),
+                    "not_screened": len(pairs) - len(screen), "flagged_unconfirmed": len(unconfirmed),
+                    "screen_tolerance": "rule depth + both bodies' tessellation deflection",
+                    "screen_flagged_pairs": [{"a": i, "b": j, "a_label": lab[i], "b_label": lab[j], **screen[(i, j)],
+                                              "exact_checked": (i, j) in exact} for (i, j) in sorted(flagged)],
+                    "screen_method": "winding-number vertex-in-solid test on the tessellated meshes (approximate; not a proof of clearance)",
+                    "screen_max_points": SCREEN_MAX_POINTS, "screen_max_time_s": SCREEN_MAX_TIME_S}
+    stats = {"overlapping_pairs": len(pairs), "checked": checked, "skipped_face_cap": skipped_faces, **stats_screen,
              "not_checked_pair_cap": max(0, len(pairs) - checked - skipped_faces) if not timed_out else None,
              "timed_out": timed_out, "max_pairs": C.max_pairs_count, "max_pair_faces": C.max_pair_face_count}
     return out, stats
@@ -877,11 +1016,15 @@ def build_assembly(path: Path, raw: list[RawBody], counts: dict, root_name: str 
         inter, stats = interference(bodies, T, rs)
         tm["interference"] = time.monotonic() - t
         F.extend(inter)
-        msg = (f"Interference: {stats['checked']} of {stats['overlapping_pairs']} bounding-box-overlapping body pairs checked "
+        msg = (f"Interference: {stats['checked']} of {stats['overlapping_pairs']} bounding-box-overlapping body pairs checked exactly "
                f"({stats['skipped_face_cap']} skipped: more than {stats['max_pair_faces']} faces together"
                + (f"; {stats['not_checked_pair_cap']} not checked: pair cap {stats['max_pairs']} reached" if stats.get("not_checked_pair_cap") else "")
-               + ("; stopped at the time limit" if stats["timed_out"] else "") + ").")
-        unchecked = stats["overlapping_pairs"] - stats["checked"]
+               + ("; stopped at the time limit" if stats["timed_out"] else "") + "). "
+               + (f"Mesh screen of {stats.get('screened', 0)} pair(s): {stats.get('screen_clear', 0)} clear, {stats.get('screen_flagged', 0)} "
+                  f"penetrating ({stats.get('flagged_unconfirmed', 0)} of them not confirmed exactly)"
+                  + (f", {stats['not_screened']} not screened (open/inconsistent mesh or time cap)" if stats.get("not_screened") else "") + "."))
+        # a pair is covered when it was checked exactly or the mesh screen found it clear (approximate)
+        unchecked = max(0, stats["overlapping_pairs"] - stats["checked"] - stats.get("screen_clear_unchecked", 0))
         F.append(_finding("assembly.interference_coverage", "PASS" if unchecked == 0 else "WARN",
                           msg + ("" if unchecked == 0 else " Unchecked pairs may still interfere; this is not a full clash analysis."),
                           T.interference, fix="" if unchecked == 0 else "Raise the caps in ingest_classification.yaml (ING-INT-001) for a fuller check."))

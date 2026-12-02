@@ -125,7 +125,7 @@ def _cut_checked(shape, make_tool, what: str):
         v0 = vol(shape)
         new = shape.cut(tool)
         v1 = vol(new)
-        if new.isValid() and v1 > 0 and abs((v0 - v1) - v_int) <= max(0.5, 0.005 * v_int):
+        if new.isValid() and v1 > 0 and abs((v0 - v1) - v_int) <= max(0.5, 0.005 * v_int) and geom.bbox_inside(geom.exact_bbox(new), geom.exact_bbox(shape)):
             return new, v0 - v1
     raise GenerationError("EPP_CUT_FAILED", f"Cutting {what} failed (the CAD kernel returned an inconsistent result: volume {v0:.1f} -> {v1:.1f} mm3, "
                           f"expected -{v_int:.1f} mm3).", "Move the component or hinge line slightly and regenerate; report it if it persists.")

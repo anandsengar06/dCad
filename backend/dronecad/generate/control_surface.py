@@ -154,11 +154,20 @@ def _cyl(A, B, r: float) -> cq.Solid:
     return cq.Solid.makeCylinder(r, float(np.linalg.norm(d)), cq.Vector(*map(float, A)), cq.Vector(*map(float, d / np.linalg.norm(d))))
 
 
-def _cut_all(shape, *tools):
-    """Cut tools one after another. A single multi-tool cut() returns garbage when a tilted cylinder meets a prism in OCC."""
+_CS_HINT = ("Move the control surface span or hinge line slightly (e.g. a few mm), or move the component next to it; "
+            "report it if it persists.")
+
+
+def _cut_all(shape, *tools, what: str = "a control-surface cut"):
+    """Cut tools one after another. A single multi-tool cut() returns garbage when a tilted cylinder meets a prism in OCC.
+    Every intermediate result is validated (valid solid, bbox inside the host, volume change explained by the tool)."""
     for t_ in tools:
-        shape = shape.cut(t_)
+        shape = geom.checked_boolean("cut", shape, t_, "CS_BOOLEAN_CORRUPTED", what, _CS_HINT)
     return shape
+
+
+def _fuse_checked(shape, tool, what: str):
+    return geom.checked_boolean("fuse", shape, tool, "CS_BOOLEAN_CORRUPTED", what, _CS_HINT)
 
 
 def _front_line(poly: Polygon):
@@ -280,18 +289,24 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
         # ---- wing host: cut, seal with a closing web, add lugs, drill pin bore
         hb = host.shape.BoundingBox()
         box_h = geom.box_at(hb.xmin - 1, hb.xmax + 1, hb.ymin, hb.ymax, hb.zmin - 1, hb.zmax + 1)
-        wall_p = _cut_all(Sbox.intersect(grown_prism), cut_prism, cut_cyl).intersect(box_h)
-        wall_c = _cut_all(Sbox.intersect(grown_cyl), cut_prism, cut_cyl).intersect(box_h)
+        host_bb0 = geom.exact_bbox(host.shape)
         try:
-            new_host = _cut_all(host.shape, cut_prism, cut_cyl).fuse(wall_p).fuse(wall_c)
+            wall_p = _cut_all(Sbox.intersect(grown_prism), cut_prism, cut_cyl, what=f"the closing web (prism) of '{sp.name}'").intersect(box_h)
+            wall_c = _cut_all(Sbox.intersect(grown_cyl), cut_prism, cut_cyl, what=f"the closing web (nose) of '{sp.name}'").intersect(box_h)
+            new_host = _cut_all(host.shape, cut_prism, cut_cyl, what=f"cutting {host.part_no} for '{sp.name}'")
+            new_host = _fuse_checked(new_host, wall_p, f"adding the closing web (prism) of '{sp.name}' to {host.part_no}")
+            new_host = _fuse_checked(new_host, wall_c, f"adding the closing web (nose) of '{sp.name}' to {host.part_no}")
             for lg in lugs:
-                new_host = new_host.fuse(Sbox.intersect(lg))
+                new_host = _fuse_checked(new_host, Sbox.intersect(lg), f"adding a hinge lug of '{sp.name}' to {host.part_no}")
             bore = _cyl(A - np.array([0, 1, 0]), Bp + np.array([0, 1, 0]), hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)
-            host_shape = geom.largest_solid(new_host.clean().cut(bore))
+            cleaned = new_host.clean()
+            host_shape = geom.largest_solid(geom.checked_boolean("cut", cleaned, bore, "CS_BOOLEAN_CORRUPTED", f"drilling the hinge pin bore of '{sp.name}' in {host.part_no}", _CS_HINT))
         except GenerationError:
             raise
         except Exception as e:  # noqa: BLE001
             raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting the wing for '{sp.name}' failed ({e}).", "Simplify the outline or move it; report it if it persists.")
+        if not geom.bbox_inside(geom.exact_bbox(host_shape), host_bb0):
+            raise GenerationError("CS_BOOLEAN_CORRUPTED", f"Cutting {host.part_no} for '{sp.name}' grew the segment beyond its original bounding box: the CAD kernel returned a corrupted solid.", _CS_HINT)
         host.shape = host_shape
         host.features += [Feature("control_surface_cut", hj.rule_id, hj.version, {"name": sp.name, "gap_mm": gap, "span_mm": [round(ya, 1), round(yb, 1)]}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
                           *[Feature("hinge_lug", hj.rule_id, hj.version, {"width_mm": hp.lug_width_mm, "pin_diameter_mm": hp.pin_diameter_mm}, [round(float(line(y_)), 2), round(float(y_), 2), round(float(zr[ya] + (y_ - ya) / span * (zr[yb] - zr[ya])), 2)]) for y_ in ys]]
@@ -319,8 +334,11 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                           cq.Solid.makeCylinder(rl + hp.fit_clearance_mm, 2 * w2, cq.Vector(xl, yl - w2, za), cq.Vector(0, 1, 0))))
         try:
             for sl in slots:
-                nose_cyl, nose_plate = _cut_all(nose_cyl, *sl), _cut_all(nose_plate, *sl)
-            cs_shape = geom.largest_solid(cs.shape.fuse(nose_plate).fuse(nose_cyl).clean().cut(_cyl(A, Bp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)))
+                nose_cyl, nose_plate = _cut_all(nose_cyl, *sl, what=f"a hinge slot in the nose of '{sp.name}'"), _cut_all(nose_plate, *sl, what=f"a hinge slot in the nose of '{sp.name}'")
+            cs_body = _fuse_checked(_fuse_checked(cs.shape, nose_plate, f"adding the nose plate to '{sp.name}'"), nose_cyl, f"adding the round nose to '{sp.name}'").clean()
+            cs_shape = geom.largest_solid(geom.checked_boolean("cut", cs_body, _cyl(A, Bp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), "CS_BOOLEAN_CORRUPTED", f"drilling the pin bore of '{sp.name}'", _CS_HINT))
+            if not geom.bbox_inside(geom.exact_bbox(cs_shape), geom.exact_bbox(Sbox)):
+                raise GenerationError("CS_BOOLEAN_CORRUPTED", f"'{sp.name}' came out larger than the wing it was cut from: the CAD kernel returned a corrupted solid.", _CS_HINT)
         except GenerationError:
             raise
         except Exception as e:  # noqa: BLE001
@@ -352,7 +370,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             horn = geom.box_at(xh - hh.horn_width_mm / 2, xh + hh.horn_width_mm / 2, yh - hh.horn_thickness_mm / 2, yh + hh.horn_thickness_mm / 2, zl - hh.horn_height_mm, zl + skin_t)
             hole_z = zl - hh.hole_from_surface_mm
             horn = horn.cut(cq.Solid.makeCylinder(hh.hole_diameter_mm / 2, hh.horn_thickness_mm + 2, cq.Vector(xh, yh - hh.horn_thickness_mm / 2 - 1, hole_z), cq.Vector(0, 1, 0)))
-            cs.shape = geom.largest_solid(cs.shape.fuse(horn).clean())
+            cs.shape = geom.largest_solid(_fuse_checked(cs.shape, horn, f"adding the control horn to '{sp.name}'").clean())
             cs.features.append(Feature("control_horn", hr.rule_id, hr.version, {"height_mm": hh.horn_height_mm, "hole_diameter_mm": hh.hole_diameter_mm, "hole_from_hinge_axis_mm": round(((xh - line(yh)) ** 2 + (hole_z - (zr[ya] + (yh - ya) / span * (zr[yb] - zr[ya]))) ** 2) ** 0.5, 2)}, [round(float(xh), 2), round(float(yh), 2), round(float(hole_z), 2)]))
             pm = rs.material(hh.pushrod_material)
             if servo and servo.get("arm_point_mm"):

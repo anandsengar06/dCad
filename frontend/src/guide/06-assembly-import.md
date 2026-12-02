@@ -62,7 +62,7 @@ Click **Preview the bodies in 3D**. The viewer shows the bodies as read (B001, B
 
 Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and unaccepted invalid bodies stay listed but are excluded from mass. A green box then links to the viewer and the mass roll-up.
 
-From the project page you can now open **Production plan**, **Assembly** (work instructions), **Moulding**, **Quality plan** and **CNC** for the whole assembly.
+From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
 > **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
 

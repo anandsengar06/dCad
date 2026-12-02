@@ -210,7 +210,8 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
                 flange = _cut_seq(layer, geom.box_at(env[0][0], env[1][0], env[0][1], env[1][1], zlo_all - 1, floor_z + 2))
                 retention = {"fastener": rf, "lip": lip, "depth": depth, "frame": frame, "layer": layer, "flange": flange, "box": (x0, x1, y0_, y1_), "efac": efac, "ed": ed}
         if retention:
-            hs = orig.fuse(retention["frame"])
+            hs = geom.checked_boolean("fuse", orig, retention["frame"], "COMPONENT_BOOLEAN_CORRUPTED", f"adding the hatch frame of '{label}'",
+                                      "Move the component slightly with span_frac/chord_frac and try again; report it if it persists.")
             hs = _cut_seq(hs, col)
             hs = _cut_seq(hs, retention["layer"])
             host.shape = geom.largest_solid(hs)
@@ -594,21 +595,38 @@ def _safe_cut(shape, tool, what: str):
     """One cut, verified: the result must stay valid and shrink (or stay equal). OCC occasionally returns an inverted/empty solid for tangent or
     near-coincident tools; retry once with the tool nudged 0.013 mm, then fail loudly instead of carrying a broken part forward."""
     v0 = shape.Volume()
+    b0 = geom.exact_bbox(shape)
+    slivers0 = _sliver_count(shape)
+    fallback = None
     for dx in (0.0, 0.013, -0.011):
         t_ = tool if dx == 0.0 else tool.translate(cq.Vector(dx, dx * 0.7, 0.0))
         try:
             out = geom.largest_solid(shape.cut(t_))
         except Exception:  # noqa: BLE001
             continue
-        if out.isValid() and 0 < out.Volume() <= v0 + 1e-3:
-            return out
-    raise GenerationError("COMPONENT_CUT_FAILED", f"The CAD kernel could not cut {what} cleanly (result invalid).", "Move the component slightly with span_frac/chord_frac and try again.")
+        if out.isValid() and max(v0 - t_.Volume(), 0.0) - 1.0 < out.Volume() <= v0 + 1e-3 and out.Volume() > 0 and geom.bbox_inside(geom.exact_bbox(out), b0):
+            # a tool that grazes a skin leaves a near-zero-area sliver face; it is valid B-rep but meshes badly, so prefer a nudged cut without one
+            if _sliver_count(out) <= slivers0:
+                return out
+            fallback = fallback or out
+    if fallback is not None:
+        return fallback
+    raise GenerationError("COMPONENT_CUT_FAILED", f"The CAD kernel could not cut {what} cleanly (result invalid, or its size/volume did not match the cut).", "Move the component slightly with span_frac/chord_frac and try again.")
+
+
+SLIVER_AREA_MM2 = 0.01
+
+
+def _sliver_count(shape) -> int:
+    return sum(1 for f in shape.Faces() if f.Area() < SLIVER_AREA_MM2)
 
 
 def _cut_seq(shape, *tools):
-    """Cut tools one at a time: a multi-tool cut() silently returns garbage for some tool combinations in OCC."""
+    """Cut tools one at a time: a multi-tool cut() silently returns garbage for some tool combinations in OCC.
+    Each step is validated (valid solid, bbox inside the host, volume change explained by the tool)."""
     for t_ in tools:
-        shape = shape.cut(t_)
+        shape = geom.checked_boolean("cut", shape, t_, "COMPONENT_BOOLEAN_CORRUPTED", "a component pocket / hatch cut",
+                                     "Move the component slightly with span_frac/chord_frac and try again; report it if it persists.")
     return shape
 
 

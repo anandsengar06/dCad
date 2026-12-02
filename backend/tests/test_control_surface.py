@@ -108,3 +108,37 @@ def test_it_refuses_a_hinge_through_the_spar(rs, wing):
     with pytest.raises(GenerationError) as e:
         build_print_design(wing[0], wing[1], rs, OPTS, "WNG-001", "wing", control_surfaces=[{"name": "Fwd", "span_from_frac": 0.6, "span_to_frac": 0.9, "hinge_chord_frac": 0.3}])
     assert e.value.code in ("COS_HITS_SPAR", "COS_TOO_THIN")
+
+
+GUIDE_STROBE = {"component_id": "strobe_light_led", "label": "Strobe", "span_frac": 0.22, "chord_frac": 0.55, "retention": "screws"}
+GUIDE_AIL = {"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.95, "hinge_chord_frac": 0.72}
+
+
+def test_strobe_then_aileron_on_a_quick_release_wing_stays_inside_the_wing(rs, wing):
+    """Regression (user guide): strobe with a screwed hatch frame + aileron 0.60-0.95 on a quick-release printed wing.
+    S01 used to come out ~605 mm long (bbox up to +/-3082 mm), print.build_volume FAILed and the balance front-most point moved to
+    x = -119.7 mm. The B-rep was right; a sliver face left by a hatch-frame pilot hole was meshed with garbage nodes. Now every part's
+    geometry, stored bbox and triangulation must lie inside the original wing, with no FAIL findings."""
+    from dronecad.generate import geom
+    from dronecad.generate.design import _proud_features
+    from dronecad.generate.orientation import tessellate
+    mesh = tessellate(wing[0], 0.05)                                                # as the API pipeline does after re-importing normalized.step
+    r = build_print_design(wing[0], mesh, rs, OPTS, "WNG-001", "wing", components=[GUIDE_STROBE], control_surfaces=[GUIDE_AIL], quick_release=True)
+    fails = [(f.check, f.message) for f in r.findings if f.status == "FAIL"]
+    assert not fails, fails
+    env = geom.exact_bbox(wing[0])
+    w = {p.part_no: p for p in r.parts}
+    assert {"WNG-001-S01", "WNG-001-S02", "WNG-001-CS01", "WNG-001-HCHSTR01"} <= set(w)
+    for p in r.parts:
+        if p.process != "print":
+            continue
+        ex = _proud_features(p)
+        lim = tuple(env[i] - ex[i] for i in range(3)) + tuple(env[i] + ex[i] for i in range(3, 6))
+        bb = p.shape.BoundingBox()                                                  # what the pipeline stores (uses the triangulation)
+        stored = (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)
+        assert geom.bbox_inside(geom.exact_bbox(p.shape), lim, 1.0), (p.part_no, geom.exact_bbox(p.shape))
+        assert geom.bbox_inside(stored, lim, 3.0), (p.part_no, stored)                   # +triangulation deflection; the bug was 100s of mm
+        m = tessellate(p.shape)
+        geom.check_mesh_matches(p.shape, m, p.part_no)
+    s1 = geom.exact_bbox(w["WNG-001-S01"].shape)
+    assert 320 < s1[4] - s1[1] < 332 and s1[0] > env[0] - 1.0

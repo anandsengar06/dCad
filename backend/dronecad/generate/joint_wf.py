@@ -71,9 +71,11 @@ def _cyl(p0, p1, r) -> cq.Solid:
 
 
 def _cut_seq(shape, *tools):
-    """Cut tools one at a time: a multi-tool cut() can silently return garbage in OCC."""
+    """Cut tools one at a time: a multi-tool cut() can silently return garbage in OCC. Each step is validated
+    (valid solid, bbox inside the host, volume change explained by the tool)."""
     for t_ in tools:
-        shape = shape.cut(t_)
+        shape = geom.checked_boolean("cut", shape, t_, "JOINT_BOOLEAN_CORRUPTED", "cutting the wing root for the fuselage joint",
+                                     "Move the wing on the fuselage slightly (wing_x_mm) and generate again; report it if it persists.")
     return shape
 
 

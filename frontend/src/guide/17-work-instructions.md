@@ -4,8 +4,8 @@ You will: get the assembly sequence by station, with steps, tools, torque, adhes
 
 ## Where
 
-- A design: **Assembly** tab.
-- A confirmed upload or assembly: project page, **Assembly** (this is the work-instructions page; the **Assembly bodies** button is the body confirmation page).
+- A design: **Work instructions** tab.
+- A confirmed upload or assembly: project page, **Work instructions** (the **Assembly bodies** button is the body confirmation page of a multi-body upload).
 
 ![The Assembly tab: takt, work content, line and fixtures, then the station timeline.](/guide/work-instructions.png)
 

@@ -473,3 +473,22 @@ def test_api_design_package_has_cnc_folder(tmp_path):
     man = json.loads((out / "package" / "manifest.json").read_text())
     assert man["files"]["cnc/cnc_plan.csv"] == hashlib.sha256((out / "package" / "cnc" / "cnc_plan.csv").read_bytes()).hexdigest()
     assert any(k.startswith("cnc/nesting/") and k.endswith(".dxf") for k in man["files"])
+
+
+def test_stored_unsuitable_machine_choice_does_not_break_the_report(tmp_path):
+    """Real customer file: one stored 'router' choice on a part that turned out prismatic made GET /cnc, /cnc/nesting and
+    /cnc/export all answer 422 for the whole 92-body upload. The part now falls back to the automatic machine and says so."""
+    from fastapi.testclient import TestClient
+    app, st = _app(tmp_path)
+    uid = sample_upload(app, st, tmp_path)
+    c = TestClient(app)
+    assert c.post(f"/api/uploads/{uid}/cnc/choices", json={"part_no": "ASM-001-B001", "process": "machined", "machine": "router_2_5d",
+                                                         "accepted_by": "robustness-run"}).status_code == 201
+    r = c.get(f"/api/uploads/{uid}/cnc")
+    assert r.status_code == 200, r.text
+    b1 = next(p for p in r.json()["parts"] if p["part_no"] == "ASM-001-B001")
+    assert b1["class"] == "prismatic" and any("router_2_5d" in n and "NOT applied" in n for n in b1["notes"])
+    assert c.get(f"/api/uploads/{uid}/cnc/nesting").status_code == 200
+    assert c.get(f"/api/uploads/{uid}/cnc/export").status_code == 200
+    # asked for explicitly in the request: still refused with the reason
+    assert c.get(f"/api/uploads/{uid}/cnc", params={"part": "ASM-001-B001", "machine": "router_2_5d"}).status_code == 422

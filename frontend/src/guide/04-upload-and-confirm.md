@@ -55,9 +55,9 @@ Pick a material if you want a mass now (the rough part is treated as solid mater
 
 ### 4. Confirm
 
-Type **Your name** and click **Confirm and build model**. The upload becomes READY and the project page shows its buttons: **Design for printing**, **Open viewer**, **Production plan**, **Assembly**, **Moulding**, **Quality plan**, **CNC** and **Re-confirm**.
+Type **Your name** and click **Confirm and build model**. The upload becomes READY and the project page shows its buttons: **New design**, **Open viewer**, **Production plan**, **Work instructions**, **Moulding**, **Quality plan**, **CNC** and **Re-confirm**.
 
-> **Note:** **Design for printing** opens the **New design** page, where you can choose any manufacturing technique, not only 3D printing.
+> **Note:** **New design** opens the **New design** page, where you choose the manufacturing technique (3D printed, EPP moulded, composite, foam core) and generate.
 
 To change a confirmation later, click **Re-confirm** on the project page.
 

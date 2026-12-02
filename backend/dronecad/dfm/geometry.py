@@ -184,6 +184,8 @@ def tube_shape(mesh, axes, ext, centre) -> dict:
     if area[side].sum() < 0.8 * area.sum():
         return res
     vids = np.unique(mesh.faces[side].ravel())
+    if len(vids) < 3:                                 # no side faces (zero-area / degenerate mesh): not a tube
+        return res
     rel = mesh.vertices[vids] - centre
     radial = rel - np.outer(rel @ a, a)
     r = np.linalg.norm(radial, axis=1)
@@ -372,6 +374,11 @@ def undercuts(mesh, axis: str, cfg: GeoConfig) -> tuple[np.ndarray, np.ndarray]:
             a = area[ids]
             counts = np.maximum(1, np.floor(a / a.sum() * cfg.max_visibility_rays)).astype(int)
         pts, owner = _points_in_triangles(mesh.triangles[ids], counts)
+        # pull every sample 10 % towards its triangle's centroid: the first R2 sample of a triangle lies exactly on its v1-v2 edge,
+        # and a ray from an edge where a step wall starts grazes the neighbouring face's edge (a false undercut of the whole
+        # triangle at rib ends / steps; seen on a real customer file)
+        c = mesh.triangles_center[ids][owner]
+        pts = c + 0.9 * (pts - c)
         hit = np.isfinite(axis_first_hits(pts, k, sgn, mesh.triangles, scale * 1e-6, cfg.chunk_elems))
         occl = np.bincount(owner, weights=hit.astype(float), minlength=len(ids))
         frac[ids] = occl / counts
@@ -418,6 +425,17 @@ def sharp_inside_corners(mesh, cfg: GeoConfig) -> dict:
     return {"count": int(len(e)), "length_mm": _r(ln.sum(), 1), "locations_mm": [[_r(v, 1) for v in mid[i]] for i in order[:cfg.max_regions]]}
 
 
+def shape_key(mesh: trimesh.Trimesh, grid_mm: float = 0.05) -> str:
+    """Hash of the vertex set relative to the bounding-box corner, snapped to `grid_mm`: identical for translated copies of a part,
+    different for the mirror image of a chiral part (which needs its own tool or a family mould)."""
+    import hashlib
+    if not len(mesh.vertices):
+        return ""
+    v = np.round((np.asarray(mesh.vertices, float) - mesh.bounds[0]) / grid_mm).astype(np.int64)
+    v = v[np.lexsort(v.T[::-1])]
+    return hashlib.sha256(v.tobytes() + str(len(mesh.faces)).encode()).hexdigest()[:16]
+
+
 # ------------------------------------------------------------------ entry point
 @dataclass
 class PartGeometry:
@@ -437,6 +455,7 @@ class PartGeometry:
     pull_candidates: list = field(default_factory=list)
     sharp_corners: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
+    shape_key: str = ""               # translation-invariant shape hash: equal only for congruent copies (a mirror copy differs)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -472,4 +491,4 @@ def analyse(mesh: trimesh.Trimesh, pull: str = "auto", draft_limits: list[float]
                         area_dm2=_r(mesh.area / 1e4, 4), bbox_mm=[_r(v, 2) for v in (*lo, *hi)],
                         extents_mm=[_r(v, 2) for v in sorted(ext, reverse=True)], wall=wall, plate=plate, tube=tube,
                         uniform_thickness=uniform, rotational=rot, pull=chosen, pull_axis=chosen["axis"], pull_candidates=summary,
-                        sharp_corners=sharp_inside_corners(mesh, cfg), notes=notes)
+                        sharp_corners=sharp_inside_corners(mesh, cfg), notes=notes, shape_key=shape_key(mesh))

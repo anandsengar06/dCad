@@ -5,7 +5,7 @@ import "./techniques.css";
 
 /** Technique picker: one card per technique from GET /api/techniques, sorted by the server (suitability for the typed volume, then
  *  distance from the volume window). Definition-only techniques are shown but cannot be selected; the reason and the technique to
- *  use meanwhile are on the card. */
+ *  use meanwhile (the best generated technique that suits this part at the typed volume) are on the card. */
 export function VerdictBadge({ t }: { t: Technique }) {
   return <span className={"chip " + VERDICT_TONE[t.verdict]} data-testid={`verdict-${t.id}`}>{VERDICT_LABEL[t.verdict]}</span>;
 }
@@ -22,6 +22,16 @@ export function Reasons({ t }: { t: Technique }) {
 
 export const fmtWindow = (t: Technique) => `${t.volume_window.min_per_month.toLocaleString()} - ${t.volume_window.max_per_month.toLocaleString()} / month`;
 
+/** True when DroneCAD has a generator for this technique and the part's class. */
+export const isUsable = (t: Technique) => t.generator_available && t.generator_available_for_class;
+
+/** The technique to use meanwhile for a definition-only one: the best technique DroneCAD can generate for this part that is
+ *  Recommended or Possible at the chosen volume (the server sorts the catalogue by suitability). Null when none is suitable; the
+ *  caller then falls back to the rule file's use_instead. */
+export function meanwhileFor(cat: Catalogue, t: Technique): Technique | null {
+  return cat.techniques.find((x) => x.id !== t.id && isUsable(x) && x.verdict !== "not_suitable") ?? null;
+}
+
 export default function TechniquePicker({ cat, value, onPick, method }: { cat: Catalogue | undefined; value: string; method: string; onPick: (t: Technique) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!cat) return <p className="muted">Loading techniques...</p>;
@@ -29,8 +39,9 @@ export default function TechniquePicker({ cat, value, onPick, method }: { cat: C
   return (
     <div className="tq-grid" role="radiogroup" aria-label="Manufacturing technique">
       {cat.techniques.map((t) => {
-        const usable = t.generator_available && t.generator_available_for_class;
+        const usable = isUsable(t);
         const on = usable && (t.id === value || (!value && t.generator_method === method));
+        const best = t.generator_available ? null : meanwhileFor(cat, t);
         const alt = t.use_instead ? byId[t.use_instead] : null;
         return (
           <div key={t.id} className={"tq-card " + (on ? "on " : "") + (usable ? "" : "off ") + t.verdict} data-testid={`tq-${t.id}`}>
@@ -44,7 +55,9 @@ export default function TechniquePicker({ cat, value, onPick, method }: { cat: C
               <span>{t.tooling_required ? "Tooling needed" : "No tooling"}</span>
               <span>Lead time: {t.lead_time_class}</span>
             </div>
-            {!t.generator_available && <div className="tq-note">Definition only - no generator yet. Use <b>{alt?.label ?? t.use_instead}</b> meanwhile.</div>}
+            {!t.generator_available && <div className="tq-note" data-testid={`meanwhile-${t.id}`}>Definition only - no generator yet. {best
+              ? <>Use <b>{best.label}</b> meanwhile ({best.verdict === "recommended" ? "recommended" : "possible"} at {cat.volume_per_month.toLocaleString()} / month for this part).</>
+              : <>Use <b>{alt?.label ?? t.use_instead}</b> meanwhile (rule suggestion; no technique DroneCAD can generate is suitable at {cat.volume_per_month.toLocaleString()} / month).</>}</div>}
             {t.generator_available && !t.generator_available_for_class && cat.part_class && (
               <div className="tq-note">The generator does not build {CLASS_LABEL[cat.part_class]?.toLowerCase() ?? cat.part_class} parts yet.</div>)}
             <button className="sm tq-more" onClick={() => setOpen(open === t.id ? null : t.id)} aria-expanded={open === t.id}>{open === t.id ? "Hide details" : "Why? Details"}</button>

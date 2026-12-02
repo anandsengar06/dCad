@@ -139,6 +139,15 @@ def size_tooling(inp: dict, rules, dfm, demand_per_month: float, sets_per_shot: 
                         for x in evals]}
 
 
+def side_mechanisms(acts: list[dict]) -> dict:
+    """Slides / lifters a tool needs: one mechanism per (action, direction) - a slide moving +X carries the cores of every external
+    undercut region on that side, a lifter direction likewise - not one per undercut region (a tessellated skin can have hundreds
+    of small regions, which gave hundreds of 'slides' per foam mould on a real customer file)."""
+    mech = {(s["action"], s["direction"]) for s in acts}
+    return {"slides": sum(1 for a, _ in mech if a == "slide"), "lifters": sum(1 for a, _ in mech if a == "lifter"),
+            "undercut_regions": len(acts)}
+
+
 # ------------------------------------------------------------------ per part
 def part_report(mesh: trimesh.Trimesh, *, part_no: str, name: str, family: str, material_id: Optional[str], rs, pull: str = "auto",
                 eject: str = "auto", finish: str = "polished", volume_per_month: float = 1000.0, qty: int = 1,
@@ -277,8 +286,7 @@ def part_report(mesh: trimesh.Trimesh, *, part_no: str, name: str, family: str, 
     a_b = sorted([float(outline.bounds[2] - outline.bounds[0]), float(outline.bounds[3] - outline.bounds[1])], reverse=True) if area > 0 else [0.0, 0.0]
     inp = {"family": family, "volume_cm3": geo["volume_cm3"], "area_dm2": geo["area_dm2"], "wall_mm": nw, "footprint_mm": a_b,
            "depth_mm": part["depth_mm"], "projected_area_mm2": area, "part_mass_g": part_g,
-           "slides": sum(1 for s in part["side_actions"] if s["action"] == "slide"),
-           "lifters": sum(1 for s in part["side_actions"] if s["action"] == "lifter")}
+           **side_mechanisms(part["side_actions"])}
     tl = size_tooling(inp, rules, rs.dfm, volume_per_month * qty)
     out["tooling"] = {**tl, "inputs": {k: (_r(v, 3) if isinstance(v, float) else v) for k, v in inp.items()}}
     if tl["status"] == "FAIL":

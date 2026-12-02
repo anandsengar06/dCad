@@ -90,9 +90,13 @@ def qparts_from(kind: str, obj, plan: dict, rs) -> tuple[list[QPart], list[str]]
             n = part_mass(PartMassInput(p.part_no, p.name, p.volume_m3, tuple(p.centroid_m) if p.centroid_m else None, p.material_id,
                                         p.volume_trusted), rs)
             purchased = hw or fam == "purchased" or p.part_class == "hardware"
+            geo = r.get("geometry")
+            if r.get("category") == "not_costed" and geo:     # open surface / invalid body: a ray 'wall' through it is meaningless
+                geo = {**geo, "wall": {}}
+                notes.append(f"{p.part_no}: {r.get('reason')} - no wall-thickness characteristic is planned for it.")
             out.append(QPart(p.part_no, p.name, p.part_class, int(r.get("qty") or 1), p.material_id, purchased, p.bbox_mm, [],
                              None if n.mass_kg is None else n.mass_kg * 1000,
-                             None if (hw and proc is None) else proc, "", r.get("geometry"), "upload"))
+                             None if (hw and proc is None) else proc, "", geo, "upload"))
     return out, notes
 
 

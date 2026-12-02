@@ -61,6 +61,14 @@ def plan_markdown(plan: dict, title: str, stored: dict | None = None) -> str:
                  f"{c.get('material_id', '-')} | {_e((c.get('unit_eur') or [None])[0])} - {_e((c.get('unit_eur') or [None, None])[1])} | "
                  f"{_e((c.get('tooling_eur') or [None])[0], 0)} - {_e((c.get('tooling_eur') or [None, None])[1], 0)} | {c.get('tool_sets', '-')} | "
                  f"{' > '.join(r.get('ranking') or []) or '-'} |")
+    nc = [r for r in plan["parts"] if r["category"] == "not_costed"]
+    if nc:
+        L += ["", "## Not costed", ""] + [f"- {r['part_no']} {r['name']}: {r['reason']}" for r in nc]
+    if t.get("tool_groups") is not None:
+        L += ["", "## Shared tooling", "", f"{t['tool_sets']} tool sets ({t.get('tool_sets_if_dedicated')} if every part had its own); "
+              f"{t.get('machines_needed')} machines ({t.get('machines_needed_if_dedicated')} if dedicated). {t.get('sharing_note', '')}", ""]
+        L += [f"- {g['process']}: {', '.join(g['parts'])} - {g['kind']}, {g['tool_sets']} tool set(s), "
+              f"{_e(g['tooling_eur'][0], 0)} - {_e(g['tooling_eur'][1], 0)} EUR" for g in t["tool_groups"] if len(g["parts"]) > 1]
     buy = [r for r in plan["parts"] if r["make_buy"] == "buy"]
     L += ["", "## Purchased parts", ""] + ([f"- {r['part_no']} {r['name']} x{r['qty']} ({r.get('chosen_process') or r['category']})" for r in buy] or ["- none"])
     L += ["", "## Break-even between processes (per part)", ""]

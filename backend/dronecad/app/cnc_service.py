@@ -32,7 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, now
 
-CACHE_VERSION = "cnc-1"
+CACHE_VERSION = "cnc-2"   # 2: unsuitable stored machine choice falls back to automatic; open / invalid bodies excluded
 Fmt = Literal["json", "md", "csv"]
 Layout = Literal["production", "kit"]
 _MEM: dict[str, dict] = {}
@@ -110,8 +110,8 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
     from dronecad.cnc.report import part_report
     from dronecad.dfm.plan import PartIn, mirror_pairs
     from .production_service import load_glb_meshes
-    items = [{k: p.get(k) for k in ("part_no", "tag", "material_id", "qty", "standard", "kind")} | {"choice": {k: p["choice"].get(k) for k in
-             ("process", "machine", "stock", "finishes")}} for p in parts]
+    items = [{k: p.get(k) for k in ("part_no", "tag", "material_id", "qty", "standard", "kind", "excluded")} | {"choice": {k: p["choice"].get(k) for k in
+             ("process", "machine", "stock", "finishes", "machine_asked")}} for p in parts]
     key = _key(glb, rs, items)
     if key in _MEM:
         return copy.deepcopy(_MEM[key])
@@ -131,6 +131,9 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
         if m is None:
             notm.append({"part_no": p["part_no"], "name": p["name"], "reason": "no mesh in the stored model"})
             continue
+        if p.get("excluded"):
+            notm.append({"part_no": p["part_no"], "name": p["name"], "reason": p["excluded"]})
+            continue
         if sel == "no":
             notm.append({"part_no": p["part_no"], "name": p["name"], "reason": why})
             continue
@@ -140,9 +143,19 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
                          f"analysis limit ({rs.cnc.classification.rule_id})"})
             continue
         ch = p["choice"]
+        ignored = ""
         try:
-            r, _ = part_report(m, part_no=p["part_no"], name=p["name"], rs=rs, material_id=p["material_id"], qty=int(p["qty"]),
-                               stock_choice=ch.get("stock"), machine_choice=ch.get("machine"), finishes=ch.get("finishes") or [], tag=p["tag"])
+            try:
+                r, _ = part_report(m, part_no=p["part_no"], name=p["name"], rs=rs, material_id=p["material_id"], qty=int(p["qty"]),
+                                   stock_choice=ch.get("stock"), machine_choice=ch.get("machine"), finishes=ch.get("finishes") or [], tag=p["tag"])
+            except CncError as e:
+                if e.code != "MACHINE_NOT_SUITABLE" or not ch.get("machine") or ch.get("machine_asked"):
+                    raise                         # asked for in this request: say no (422) instead of silently ignoring it
+                # a stored machine choice that cannot make this geometry must not take the whole report down: the part is analysed
+                # with the automatic machine and the ignored choice is said
+                ignored = f"; machine choice '{ch.get('machine')}' NOT applied ({e.message} {e.hint})"
+                r, _ = part_report(m, part_no=p["part_no"], name=p["name"], rs=rs, material_id=p["material_id"], qty=int(p["qty"]),
+                                   stock_choice=ch.get("stock"), machine_choice=None, finishes=ch.get("finishes") or [], tag=p["tag"])
         except CncError as e:
             if e.code in ("UNKNOWN_MACHINE", "UNKNOWN_STOCK", "UNKNOWN_FINISH", "MACHINE_NOT_SUITABLE"):
                 raise
@@ -151,7 +164,9 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
         if sel == "candidate" and (r["class"] == "needs_5axis" or (why.startswith("composite") and r["class"] != "plate")):
             notm.append({"part_no": p["part_no"], "name": p["name"], "reason": f"{why}; geometry class {r['class']} ({r['class_reason']})"})
             continue
-        r["selection_reason"] = why
+        r["selection_reason"] = why + ignored
+        if ignored:
+            r.setdefault("notes", []).append(ignored.lstrip("; "))
         rows.append(r)
         pins.append(PartIn(p["part_no"], p["name"], int(p["qty"]), p["material_id"], None, None, (r["geometry"]["volume_mm3"] or 0) / 1000.0,
                            r["geometry"]["bbox_mm"]))
@@ -210,15 +225,23 @@ def part_rows(kind: str, obj, ch: dict, q: Optional[dict], session=None) -> list
             up = session.get(Upload, obj.upload_id)
         mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
         src = [(p.part_no, p.name, None, p.material_id, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+    excl = {}
+    if kind == "upload":
+        from .production_service import upload_exclusions
+        excl = upload_exclusions(obj)                     # open surfaces / unaccepted invalid bodies: no volume to machine or cost
     out = []
     for no, name, tag, mat, qty, std, k in src:
         c = dict(ch.get(no, {}))
+        asked = False
         if q and (q.get("part") in (None, no)):
             for f in ("process", "machine", "stock"):
                 if q.get(f):
                     c[f] = q[f]
+                    asked = asked or f == "machine"
         out.append({"part_no": no, "name": name, "tag": tag, "material_id": mat, "qty": qty, "standard": std, "kind": k,
-                    "choice": {"process": c.get("process"), "machine": c.get("machine"), "stock": c.get("stock"), "finishes": list(c.get("finishes") or [])}})
+                    **({"excluded": excl[no].replace("not costed", "not machined", 1)} if no in excl else {}),
+                    "choice": {"process": c.get("process"), "machine": c.get("machine"), "stock": c.get("stock"), "finishes": list(c.get("finishes") or []),
+                               "machine_asked": asked}})
     return out
 
 

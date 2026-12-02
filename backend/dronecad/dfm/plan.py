@@ -15,6 +15,8 @@ from typing import Optional
 from . import DISCLAIMER, DfmError
 
 STATUS_ORDER = {"feasible": 0, "feasible_with_changes": 1, "infeasible": 2}
+ROLE_PROCESS = {"spar_tube": "purchased_tube"}      # confirmed assembly role -> process used when feasible (a 980 mm carbon spar was
+                                                     # otherwise 'injection moulded' as the cheapest mid estimate)
 CHANGE_CHECKS = {"dfm.draft", "dfm.undercut", "dfm.sharp_corner", "dfm.warpage", "dfm.wall_variation", "dfm.thin_feature"}
 
 
@@ -32,6 +34,7 @@ class PartIn:
     kind: str = ""
     notes: list = field(default_factory=list)
     cnc: Optional[dict] = None                # DFM process id -> CNC estimate (dronecad.cnc; stock, removal, setups) replacing the generic model
+    not_costed: Optional[str] = None          # reason this part is NOT costed (open surface, invalid body, ...): listed, never priced at 0
 
 
 def _f(check, status, message, rule, part_no, fix="", loc=None, process=None) -> dict:
@@ -47,6 +50,8 @@ def _r(v, n=2):
 # ------------------------------------------------------------------ part classification
 def is_hardware(p: PartIn, asm) -> bool:
     if p.kind in ("fastener", "dowel_pin", "spar_sleeve", "component"):
+        return True
+    if p.kind == "hardware" and p.purchased is not False:      # confirmed 'hardware' role of an assembly body, unless tagged as made
         return True
     g = p.geometry
     ext = (g or {}).get("extents_mm") or (sorted((abs(p.bbox_mm[i + 3] - p.bbox_mm[i]) for i in range(3)), reverse=True) if p.bbox_mm else None)
@@ -279,6 +284,9 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
     asm = dfm.assembly
     row = {"part_no": p.part_no, "name": p.name, "qty": p.qty, "kind": p.kind, "notes": list(p.notes),
            "geometry": _geo_summary(p.geometry), "options": [], "ranking": [], "break_even": [], "findings": []}
+    if p.not_costed:
+        row.update({"make_buy": None, "category": "not_costed", "chosen_process": None, "reason": p.not_costed, "not_costed_reason": p.not_costed})
+        return row
     if is_hardware(p, asm):
         row.update({"make_buy": "buy", "category": "purchased_hardware", "chosen_process": None,
                     "reason": f"Purchased hardware (catalogue part; largest dimension <= {asm.hardware_max_dimension_mm:g} mm, rule "
@@ -305,6 +313,10 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
         chosen = next((o for o in ranked if o["process"] == prefer), None)
         if chosen is None and prefer in {x.id for x in dfm.processes}:
             row["notes"].append(f"Requested process '{prefer}' is not feasible for this part; the cheapest feasible process is used.")
+    role_pick = None
+    if chosen is None and p.kind in ROLE_PROCESS:          # a confirmed role that names how the part is sourced (a spar tube is bought)
+        role_pick = next((o for o in ranked if o["process"] == ROLE_PROCESS[p.kind]), None)
+        chosen = role_pick
     chosen = chosen or (ranked[0] if ranked else None)
     if chosen is None:
         row.update({"make_buy": "make", "category": "no_feasible_process", "chosen_process": None,
@@ -312,7 +324,10 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
     else:
         fam = chosen["family"]
         row.update({"make_buy": "buy" if fam == "purchased" else "make", "category": fam, "chosen_process": chosen["process"],
-                    "reason": f"{'Requested' if prefer == chosen['process'] else 'Lowest mid estimate'} among {len(ranked)} feasible process(es)"
+                    "reason": (f"Confirmed role {p.kind}: {chosen['process']} (feasible; the cheapest mid estimate would be {ranked[0]['process']})"
+                               if role_pick is not None and ranked[0] is not role_pick else
+                               f"{'Requested' if prefer == chosen['process'] else 'Confirmed role ' + p.kind if role_pick is not None else 'Lowest mid estimate'}"
+                               f" among {len(ranked)} feasible process(es)")
                               + (" - needs design changes (see WARN findings)" if chosen["status"] == "feasible_with_changes" else "")})
     months = dfm.plant.tooling_amortisation_months_count
     top = ranked[:4]
@@ -378,6 +393,9 @@ def mirror_pairs(parts: list[PartIn]) -> list[list[str]]:
     return out
 
 
+_bbox_mirror_pairs = mirror_pairs          # production_plan's `mirror_pairs` argument shadows the function name
+
+
 def _components(n: int, edges: list[tuple[int, int]]) -> list[list[int]]:
     parent = list(range(n))
 
@@ -438,41 +456,163 @@ def assembly_plan(parts: list[PartIn], rows: list[dict], dfm, vol: Volume) -> di
                        "fixtures in loop = bond cure / takt"}
 
 
-def _totals(rows: list[dict]) -> dict:
+def _chosen_cost(r: dict) -> Optional[dict]:
+    o = next((x for x in r["options"] if x["process"] == r.get("chosen_process")), None)
+    return o["cost"] if o is not None and o["cost"].get("computed") else None
+
+
+def _hands(parts: list[PartIn], pairs: list[list[str]]) -> dict[str, tuple]:
+    """part_no -> (axis, side) for members of a mirror pair: the side of the mirror plane the part sits on (one hand of a chiral part)."""
+    by = {p.part_no: p for p in parts}
+    out = {}
+    for a, b in pairs:
+        ba, bb = _bbox(by[a]) if a in by else None, _bbox(by[b]) if b in by else None
+        if not ba or not bb:
+            continue
+        d = [(ba[k] + ba[k + 3]) / 2 - (bb[k] + bb[k + 3]) / 2 for k in range(3)]
+        ax = max(range(3), key=lambda k: abs(d[k]))
+        out[a], out[b] = (ax, 1 if d[ax] > 0 else -1), (ax, -1 if d[ax] > 0 else 1)
+    return out
+
+
+def tool_groups(parts: list[PartIn], rows: list[dict], dfm, vol: Volume, pairs: list[list[str]], family_processes: set[str]) -> list[dict]:
+    """Tool sets shared across parts (the moulding module's rule, dronecad.moulding.tooling.tooling_list): identical parts (same chosen
+    process, material, volume, envelope and area; same hand) share one tool sized for their combined demand; a mirror pair shares a
+    family mould (one left + one right per shot) when its process's moulding family rule allows it (moulding.yaml family_mould_allowed).
+    Parts without tooling (printing, purchased stock without a jig) form no group."""
+    procs = {p.id: p for p in dfm.processes}
+    plant = dfm.plant
+    hands = _hands(parts, pairs)
+    by_no = {p.part_no: i for i, p in enumerate(parts)}
+    sigs: dict[tuple, list[int]] = {}
+    for i, r in enumerate(rows):
+        c = _chosen_cost(r)
+        if c is None or not procs[r["chosen_process"]].tooling_cost_max_eur > 0:
+            continue
+        g = parts[i].geometry or {}
+        ext = tuple(round(float(v), 1) for v in (g.get("extents_mm") or []))
+        key = (r["chosen_process"], c["material_id"], round(float(c["volume_cm3"] or 0), 1), ext, round(float(g.get("area_dm2") or 0), 2))
+        # congruent copies only: the translation-invariant shape key when measured (a chiral mirror copy differs), else the
+        # side of a known mirror plane, else the part itself (never merge parts whose congruence is unknown)
+        same = g.get("shape_key") or (("hand",) + hands[r["part_no"]] if r["part_no"] in hands else ("part", r["part_no"]))
+        sigs.setdefault(key + (same,), []).append(i)
+    groups = [{"members": m, "family": False} for m in sigs.values()]
+    where = {i: k for k, gr in enumerate(groups) for i in gr["members"]}
+    for a, b in pairs:
+        ia, ib = by_no.get(a), by_no.get(b)
+        if ia is None or ib is None or ia not in where or ib not in where:
+            continue
+        ga, gb = where[ia], where[ib]
+        if ga == gb or groups[ga]["family"] or groups[gb]["family"] or rows[ia]["chosen_process"] != rows[ib]["chosen_process"] \
+                or rows[ia]["chosen_process"] not in family_processes:
+            continue
+        groups[ga] = {"members": groups[ga]["members"], "family": True, "right": groups[gb]["members"]}
+        groups[gb] = {"members": [], "family": False}
+        for i in groups[ga]["right"]:
+            where[i] = ga
+    out = []
+    months = plant.tooling_amortisation_months_count
+    for gr in groups:
+        left = gr["members"]
+        if not left:
+            continue
+        right = gr.get("right", [])
+        members = left + right
+        proc = procs[rows[left[0]]["chosen_process"]]
+        cs = [_chosen_cost(rows[i]) for i in members]
+        side = lambda ids: sum(_chosen_cost(rows[i])["parts_per_month"] for i in ids)      # noqa: E731
+        shots = (max(side(left), side(right)) if gr["family"] else side(left)) / proc.cavities_count
+        per_tool = min(c["shots_per_tool_per_month"] or math.inf for c in cs)
+        usable = per_tool * plant.max_loading_pct / 100
+        rate = max(1, math.ceil(shots / usable - 1e-9)) if shots > 0 and math.isfinite(usable) else 1
+        life = max(1, math.ceil(shots * months / proc.tool_life_shots_count - 1e-9)) if shots > 0 else 1
+        n = max(rate, life)
+        per_set = [[c["tooling_eur"][0] / max(c["tool_sets"], 1), c["tooling_eur"][1] / max(c["tool_sets"], 1)] for c in cs]
+        if gr["family"]:              # a two-cavity family mould: dearer than one single mould, cheaper than two (no rule: both bounds kept)
+            t = [n * max(x[0] for x in per_set), n * (max(x[1] for x in per_set[:len(left)]) + max(x[1] for x in per_set[len(left):]))]
+            kind = "family mould (mirror pair: one left + one right per shot)"
+        else:
+            t = [n * per_set[0][0], n * per_set[0][1]]
+            kind = "single-part tool" if len(members) == 1 else f"one tool for {len(members)} identical parts"
+        out.append({"process": proc.id, "parts": [rows[i]["part_no"] for i in members], "kind": kind, "tool_sets": n,
+                    "tool_sets_if_dedicated": sum(c["tool_sets"] for c in cs), "tooling_eur": [_r(t[0], 0), _r(t[1], 0)],
+                    "tooling_eur_if_dedicated": [_r(sum(c["tooling_eur"][0] for c in cs), 0), _r(sum(c["tooling_eur"][1] for c in cs), 0)],
+                    "shots_per_month": _r(shots, 1)})
+    out.sort(key=lambda g: (g["process"], g["parts"][0]))
+    return out
+
+
+def _totals(rows: list[dict], parts: Optional[list[PartIn]] = None, dfm=None, vol: Optional[Volume] = None,
+            pairs: Optional[list[list[str]]] = None, family_processes: Optional[set] = None) -> dict:
+    """Aircraft-level sums. With parts/dfm/vol, tooling is counted per shared tool group (identical parts and allowed mirror family
+    moulds share tools) and machines per process from the summed machine hours (machines run several tools in turn); the
+    per-part 'dedicated' figures are kept alongside."""
     lo = hi = 0.0
     t_lo = t_hi = 0.0
     tools = 0
-    unknown = []
+    unknown, reasons = [], {}
     by_proc: dict[str, dict] = {}
     for r in rows:
         if r["category"] == "purchased_hardware":
             unknown.append(r["part_no"])
+            reasons[r["part_no"]] = "purchased hardware (catalogue price not included)"
             continue
-        o = next((x for x in r["options"] if x["process"] == r.get("chosen_process")), None)
-        if o is None or not o["cost"].get("computed"):
+        c = _chosen_cost(r)
+        if c is None:
             unknown.append(r["part_no"])
+            reasons[r["part_no"]] = r.get("not_costed_reason") or ("no feasible process" if r["category"] == "no_feasible_process" else "not computed")
             continue
-        c = o["cost"]
         lo += c["unit_eur"][0] * r["qty"]
         hi += c["unit_eur"][1] * r["qty"]
         t_lo += c["tooling_eur"][0]
         t_hi += c["tooling_eur"][1]
         tools += c["tool_sets"]
-        b = by_proc.setdefault(o["process"], {"process": o["process"], "parts": 0, "tool_sets": 0, "machines_needed": 0, "tooling_eur": [0.0, 0.0],
-                                              "machine_hours_per_month": 0.0})
+        b = by_proc.setdefault(r["chosen_process"], {"process": r["chosen_process"], "parts": 0, "tool_sets": 0, "machines_needed": 0,
+                                                     "tooling_eur": [0.0, 0.0], "machine_hours_per_month": 0.0})
         b["parts"] += 1
         b["machine_hours_per_month"] = _r(b["machine_hours_per_month"] + (c.get("machine_hours_per_month") or 0.0), 1)
         b["tool_sets"] += c["tool_sets"]
         b["machines_needed"] += c["machines_needed"]
         b["tooling_eur"] = [b["tooling_eur"][0] + c["tooling_eur"][0], b["tooling_eur"][1] + c["tooling_eur"][1]]
-    return {"parts_cost_eur_per_aircraft": [_r(lo, 2), _r(hi, 2)], "tooling_eur": [_r(t_lo, 0), _r(t_hi, 0)], "tool_sets": tools,
-            "by_process": sorted(by_proc.values(), key=lambda x: x["process"]), "not_costed": unknown,
-            "note": "Sum of chosen-process part estimates (incl. amortised tooling); purchased hardware, assembly overhead, logistics, "
-                    "quality, NRE and margin are NOT included."}
+    out = {"parts_cost_eur_per_aircraft": [_r(lo, 2), _r(hi, 2)], "tooling_eur": [_r(t_lo, 0), _r(t_hi, 0)], "tool_sets": tools,
+           "by_process": sorted(by_proc.values(), key=lambda x: x["process"]), "not_costed": unknown, "not_costed_reasons": reasons,
+           "note": "Sum of chosen-process part estimates (incl. amortised tooling); purchased hardware, assembly overhead, logistics, "
+                   "quality, NRE and margin are NOT included."}
+    if parts is None or dfm is None or vol is None:
+        return out
+    plant = dfm.plant
+    groups = tool_groups(parts, rows, dfm, vol, pairs or [], family_processes or set())
+    g_lo, g_hi = sum(g["tooling_eur"][0] for g in groups), sum(g["tooling_eur"][1] for g in groups)
+    own_lo = sum(g["tooling_eur_if_dedicated"][0] for g in groups)
+    own_hi = sum(g["tooling_eur_if_dedicated"][1] for g in groups)
+    amort = vol.per_month * plant.tooling_amortisation_months_count       # aircraft over the amortisation period
+    usable_h = plant.machine_hours_per_month * plant.max_loading_pct / 100
+    for b in out["by_process"]:
+        gs = [g for g in groups if g["process"] == b["process"]]
+        b["tool_sets_if_dedicated"], b["machines_needed_if_dedicated"] = b["tool_sets"], b["machines_needed"]
+        b["tool_sets"] = sum(g["tool_sets"] for g in gs)
+        b["tooling_eur"] = [_r(sum(g["tooling_eur"][0] for g in gs), 0), _r(sum(g["tooling_eur"][1] for g in gs), 0)]
+        b["tool_groups"] = len(gs)
+        hrs = b["machine_hours_per_month"] or 0.0
+        b["machines_needed"] = max(1, math.ceil(hrs / usable_h - 1e-9)) if hrs > 0 else 0
+    out.update({"tool_sets_if_dedicated": tools, "tool_sets": sum(g["tool_sets"] for g in groups),
+                "tooling_eur_if_dedicated": out["tooling_eur"], "tooling_eur": [_r(t_lo - own_lo + g_lo, 0), _r(t_hi - own_hi + g_hi, 0)],
+                "parts_cost_eur_per_aircraft": [_r(lo + (g_lo - own_lo) / amort, 2), _r(hi + (g_hi - own_hi) / amort, 2)],
+                "tool_groups": groups, "machines_needed": sum(b["machines_needed"] for b in out["by_process"]),
+                "machines_needed_if_dedicated": sum(b["machines_needed_if_dedicated"] for b in out["by_process"]),
+                "sharing_note": "Tool sets: identical parts share one tool (sized for their combined demand); a mirror pair shares a family "
+                                "mould where the moulding family rule allows it (family_mould_allowed); a family mould's cost is kept as a range "
+                                "between one single mould and both. Machines per process = summed machine hours / usable hours per machine "
+                                f"({usable_h:.0f} h/month at {plant.max_loading_pct:g}% loading): tools are changed over between parts. "
+                                "Per-part rows still show each part with its own tool and machine ('dedicated')."})
+    return out
 
 
 def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, prefer: Optional[str] = None,
-                    material: Optional[str] = None, scenarios: Optional[list[float]] = None, assumptions: Optional[dict] = None) -> dict:
+                    material: Optional[str] = None, scenarios: Optional[list[float]] = None, assumptions: Optional[dict] = None,
+                    mirror_pairs: Optional[list[list[str]]] = None, family_mould_processes: Optional[set] = None) -> dict:
+    """`mirror_pairs`: known mirror pairs as part numbers (e.g. the assembly importer's, any mirror plane); None = the bbox test about
+    Y = 0 (generated designs). `family_mould_processes`: DFM process ids whose moulding family rule allows a mirror-pair family mould."""
     if dfm is None:
         raise DfmError("DFM_RULES_MISSING", f"Rule set {rs.ruleset_id} has no dfm_processes.yaml, so no process limits or cost model are defined.",
                        "Add config/rules/dfm_processes.yaml (shipped with DroneCAD) through the rule approval flow.")
@@ -489,6 +629,8 @@ def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, pr
         except StopIteration:
             raise DfmError("UNKNOWN_MATERIAL", f"Material '{material}' is not defined in materials.yaml.", "Use a material id from the rule set.") from None
     vol = Volume(float(volume_per_month))
+    pairs = mirror_pairs if mirror_pairs is not None else _bbox_mirror_pairs(parts)
+    fam = set(family_mould_processes or ())
     rows = [plan_part(p, dfm, rs, vol, prefer, material) for p in parts]
     asm = assembly_plan(parts, rows, dfm, vol)
     scen = []
@@ -496,7 +638,7 @@ def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, pr
         sv = Volume(float(v))
         srows = rows if float(v) == vol.per_month else [plan_part(p, dfm, rs, sv, prefer, material) for p in parts]
         sa = asm if float(v) == vol.per_month else assembly_plan(parts, srows, dfm, sv)
-        t = _totals(srows)
+        t = _totals(srows, parts, dfm, sv, pairs, fam)
         scen.append({"aircraft_per_month": v, "aircraft_per_year": v * 12, **t, "takt_min": sa["takt_min"],
                      "operators_on_line": sa["operators_on_line"], "headcount_all_shifts": sa["headcount_all_shifts"],
                      "assembly_labour_eur_per_aircraft": sa["labour_eur_per_aircraft"],
@@ -506,8 +648,8 @@ def production_plan(parts: list[PartIn], dfm, rs, *, volume_per_month: float, pr
                   | {o["cost"].get("price_rule_id") for r in rows for o in r["options"] if o["cost"].get("price_rule_id")})
     return {"disclaimer": DISCLAIMER, "ruleset_id": rs.ruleset_id, "placeholder_rules": "dfm_processes.yaml" in rs.placeholder_files,
             "volume": {"aircraft_per_month": vol.per_month, "aircraft_per_year": vol.per_year}, "preferred_process": prefer,
-            "material_override": material, "parts": rows, "assembly": asm, "totals": _totals(rows), "scenarios": scen,
-            "mirror_pairs": mirror_pairs(parts),
+            "material_override": material, "parts": rows, "assembly": asm, "totals": _totals(rows, parts, dfm, vol, pairs, fam), "scenarios": scen,
+            "mirror_pairs": pairs,
             "processes": [{"id": p.id, "rule_id": p.rule_id, "rule_version": p.version, "family": p.family, "intended_use": p.intended_use,
                            "machine": p.machine, "tooling_eur": [p.tooling_cost_min_eur, p.tooling_cost_max_eur],
                            "tooling_lead_time_weeks": p.tooling_lead_time_weeks, "tolerance_mm": p.achievable_tolerance_mm,

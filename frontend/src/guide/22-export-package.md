@@ -8,7 +8,7 @@ You will: download a design's manufacturing package and know what each file is f
 - An unreleased package is named `manufacturing-package-design-<id>-DRAFT.zip` and its `README.txt` says **STATE: DRAFT - UNRELEASED (not approved)**.
 - A released version downloads the frozen released ZIP with its release record (`release_record.json` / `.md`). It is never regenerated.
 
-Each download first refreshes the plan sections (balance, production...) for a draft, so the first download of a design can take a minute or more.
+Each download first refreshes the plan sections (balance, production...) for a draft, so the first download of a design can take a few minutes. While it runs the button reads **Preparing package...** and is disabled, and a line under it shows "Preparing package (this can take a few minutes the first time)..." with the elapsed time; the file is saved when it is complete. If it fails, a red message gives the reason; click the button again to retry.
 
 ## What is inside (a 3D printed wing)
 

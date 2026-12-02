@@ -87,7 +87,7 @@ Every number DroneCAD uses (wall thickness, materials, printers, torque, cure ti
 | 7. Balance | Enter battery and payload, check CG in % MAC | **Balance** tab | [Balance](#12-check-the-balance-cg) |
 | 8. Production plan | Compare processes, tooling, takt at your volume | **Production** tab | [Production plan](#14-plan-production) |
 | 9. Moulding and CNC | Check parting line, draft, gates; plan machined parts and plate nesting | **Moulding** and **CNC** tabs | [Moulding](#15-check-parts-for-moulding), [CNC](#16-plan-cnc-machining-and-plate-nesting) |
-| 10. Work instructions | Stations, steps, torque, cure, fixtures | **Assembly** tab | [Work instructions](#17-get-assembly-work-instructions-and-fixtures) |
+| 10. Work instructions | Stations, steps, torque, cure, fixtures | **Work instructions** tab | [Work instructions](#17-get-assembly-work-instructions-and-fixtures) |
 | 11. Quality plan | Characteristics, stack-ups, sampling, FAI form | **Quality** tab | [Quality plan](#18-build-the-inspection-and-quality-plan) |
 | 12. Release | Submit, review, approve, release | **Release sign-off** panel on the design page | [Release sign-off](#19-release-sign-off) |
 
@@ -99,8 +99,10 @@ Each change that alters geometry (a component, a control surface) makes a **new 
 - **Techniques**: compare every manufacturing technique for a volume and part type.
 - **Approvals**: design versions waiting for review or release. A number shows how many need you.
 - **Users** (administrators only): people and roles.
+- **Audit**: the audit trail (every signed-in user can read it).
 - **Guide**: this guide. Most design tabs also have a small **? Guide** link at the top right that opens the matching page here.
-- The **dark / light** switch changes the colour theme. The **user menu** (your initial, top right) has the **Audit trail**, sign-out, password change and, on the desktop app, **Sign in as another person**.
+- On a phone (600 px wide or less) the links, theme switch, Rules chip and user menu fold into a **Menu** button at the top right.
+- The **dark / light** switch changes the colour theme. The **user menu** (your initial, top right) also has the **Audit trail**, sign-out, password change and, on the desktop app, **Sign in as another person**.
 
 ### What to check
 
@@ -346,9 +348,9 @@ Pick a material if you want a mass now (the rough part is treated as solid mater
 
 #### 4. Confirm
 
-Type **Your name** and click **Confirm and build model**. The upload becomes READY and the project page shows its buttons: **Design for printing**, **Open viewer**, **Production plan**, **Assembly**, **Moulding**, **Quality plan**, **CNC** and **Re-confirm**.
+Type **Your name** and click **Confirm and build model**. The upload becomes READY and the project page shows its buttons: **New design**, **Open viewer**, **Production plan**, **Work instructions**, **Moulding**, **Quality plan**, **CNC** and **Re-confirm**.
 
-> **Note:** **Design for printing** opens the **New design** page, where you can choose any manufacturing technique, not only 3D printing.
+> **Note:** **New design** opens the **New design** page, where you choose the manufacturing technique (3D printed, EPP moulded, composite, foam core) and generate.
 
 To change a confirmation later, click **Re-confirm** on the project page.
 
@@ -496,7 +498,7 @@ Click **Preview the bodies in 3D**. The viewer shows the bodies as read (B001, B
 
 Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and unaccepted invalid bodies stay listed but are excluded from mass. A green box then links to the viewer and the mass roll-up.
 
-From the project page you can now open **Production plan**, **Assembly** (work instructions), **Moulding**, **Quality plan** and **CNC** for the whole assembly.
+From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
 > **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
 
@@ -525,7 +527,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 ### Where you choose
 
-- **New design** page (project page, **Design for printing** on a READY upload), card **1. Manufacturing technique**: choose for this part and generate.
+- **New design** page (project page, **New design** on a READY upload), card **1. Manufacturing technique**: choose for this part and generate.
 - **Techniques** page (top bar): compare every technique side by side for a volume and a part type, without a file.
 - **Assembly** page: a **Technique** column per body (see [Assembly import](#6-import-a-multi-body-assembly)).
 
@@ -533,7 +535,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 ### How to use the picker
 
-1. Type **Aircraft per month** (top right of the card), for example 100 for a prototype batch or 3000 for series production. The cards re-sort as you type.
+1. Type **Aircraft per month** (the highlighted box at the top of the card: "The recommendation depends on this number"), for example 100 for a prototype batch or 3000 for series production. The cards re-sort as you type.
 2. Read the badge on each card:
    - **Recommended**: the volume is inside the technique's volume window and the part type and size fit.
    - **Possible**: near the window, or it works with drawbacks.
@@ -543,7 +545,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 The text above the cards names the part type and its size in mm, and says the size was "checked against each process envelope".
 
-> **Note:** Until you click a card, DroneCAD pre-selects the best technique it can generate for the volume shown. At the default **1000** aircraft per month that is usually **EPP moulded**, even if you came from the **Design for printing** button. Check the selected card before you press **Generate design**.
+> **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
 
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
@@ -555,10 +557,10 @@ A badge is advice, not a lock: you can still select a **Not suitable** technique
 | EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting, push-fit pockets, tape-hinged control surfaces, moulding checks | Series production of foam wings and tails |
 | Composite layup | Yes (method `composite`): glass skins split at the chord line, carbon spar, ribs, ply schedule, mould split | Low volume, high stiffness |
 | Foam core, hot-wire cut | Yes (method `foam_plastic`): foam pieces between laser-cut plywood ribs, glass skins, cut files | Low volume foam wings |
-| Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card says which technique to use meanwhile |
+| Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card names the best technique DroneCAD can generate for this part at the typed volume to use meanwhile |
 | Plate cut (laser / CNC), Purchased tube spar, CNC milled metal fitting, CNC turned hardware, CNC routed plate | No: **definition only** for whole-part generation; used as process tags on assembly bodies and in the [CNC](#16-plan-cnc-machining-and-plate-nesting) tab | Parts inside an assembly |
 
-"Definition only - no generator yet. Use ... meanwhile." means DroneCAD knows the technique for comparison and planning but cannot build that design yet. "The generator does not build ... parts yet" means it cannot build that part type (for example a fuselage) with that technique.
+"Definition only - no generator yet. Use ... meanwhile." means DroneCAD knows the technique for comparison and planning but cannot build that design yet. The technique it names is the best one DroneCAD can generate that is **Recommended** or **Possible** for this part at the typed volume; only when none is suitable does it name the rule file's suggestion (and says so). "The generator does not build ... parts yet" means it cannot build that part type (for example a fuselage) with that technique.
 
 ### The rest of the New design page
 
@@ -613,8 +615,8 @@ If generation fails, the page says **Design could not be generated** with a red 
 
 ![A generated printed wing: key numbers, the Release sign-off panel and the tabs.](../frontend/public/guide/design-page.png)
 
-- The header shows **Design vN**, the method, the status (QUEUED, GENERATING, READY, FAILED), the release state (READY, IN REVIEW, APPROVED, RELEASED...), the rule set id and, if rules changed after generation, **rules changed since**.
-- **Open in 3D** opens the [3D viewer](#9-use-the-3d-viewer). **Download package** downloads the ZIP (see [Export package](#22-the-export-package)).
+- The header shows **Design vN**, the method, the generation status badge (QUEUED, GENERATING, READY, FAILED), the release state in a dashed chip (**Release: Draft (not submitted)**, **Release: In review**, **Release: Approved**, **Release: Released**...), the rule set id and, if rules changed after generation, **rules changed since**.
+- **Open in 3D** opens the [3D viewer](#9-use-the-3d-viewer). **Download package** prepares and downloads the ZIP; the first download can take a few minutes (see [Export package](#22-the-export-package)).
 - Key numbers: **Segments** and **Plates** (printed), **Parts** and **Plies** (composite / foam), **Moulded parts** (EPP), **Panel mass** (made plus bought parts), and **Checks** (pass / review / fail).
 - The **Release sign-off** panel (see [Release sign-off](#19-release-sign-off)).
 - The tabs. Which tabs you see depends on the method:
@@ -629,7 +631,7 @@ If generation fails, the page says **Design could not be generated** with a red 
 | **Cut files** | Hot-wire cuts and laser-cut ribs | foam core |
 | **EPP moulded** | Shells, spar channel, pockets, moulding checks per EPP part, BOM by process family | EPP moulded |
 | **Components**, **Control surfaces** | Install components, add ailerons | 3D printed wings and tails, EPP wings and tails |
-| **Production**, **Assembly**, **Moulding**, **Quality**, **CNC** | The manufacturing plans | all |
+| **Production**, **Work instructions**, **Moulding**, **Quality**, **CNC** | The manufacturing plans | all |
 | **Export** | What is in the package | all |
 
 ### Read the Validation tab
@@ -708,6 +710,7 @@ The small axis gizmo at the bottom right shows X (red), Y (green) and Z (blue). 
 Parts are listed by **item number**. Numbers follow the assembly structure: `1` is an assembly (for example Wing), `1.1` a group inside it (for example Structure), `1.1.2` a part (for example Wing segment 2). Group headings show the assembly and group names. Each row shows the part label and mass.
 
 - **Search parts**: type part of a name, label, part number or item number.
+- The selected row shows the whole part name (wrapped) with its buttons on a second line; other rows show a shortened name (hover for the full name).
 - Per row: **hide / show**, **T** (cycle the part's transparency), **iso** (isolate: show only this part; click again to undo).
 - Above the list:
   - **Hide all**, **Show all**, **Invert** (swap hidden and shown), **Only selected** (hide everything except the selected part),
@@ -874,8 +877,9 @@ Starting it a little further out fixed it.
 ### Limits
 
 - Straight hinge lines only; one segment per surface.
-- On printed wings a **control horn** is printed onto the lower surface of the control surface (rule `JNT-HRN-001`). A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
-- The tab's own note says "Servo linkage and control horns are not generated yet"; that note is out of date for printed wings (see above).
+- What the tab's **Linkage** note says depends on the method. On printed wings a **control horn** is printed onto the lower surface of the control surface (rule `JNT-HRN-001`). A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
+- On **EPP moulded** wings the surface gets a tape hinge only: no control horn or pushrod is generated and the deflection clearance is not checked (WARN `epp.control_surface_motion`). Add the horn in CAD, or use the 3D printed method.
+- On **composite** and **foam core** wings (control surfaces added through the API; the tab is not shown for these methods) a printed horn is bonded to the lower skin and a pushrod is added when a servo is installed nearby; the servo-arm exit through the skin and the arm / horn throw are not modelled.
 - Rule-checked, not structurally analysed.
 
 ### What to check
@@ -1156,11 +1160,12 @@ You will: see which parts are machined (ribs and plates on a router or laser, fi
 A part is analysed as machined when:
 
 - on the [Assembly](#6-import-a-multi-body-assembly) page its process is **Machined (CNC)**, **CNC milled fitting**, **CNC turned hardware**, **CNC routed plate** or **Plate cut**, or a CNC technique was chosen (the **suggested:** button there proposes one from the geometry), or
+- you set its **Process** to **machined** on the CNC tab (see below), or
 - it has no process tag, its material is not a moulded or printed plastic or foam (or it has no material), and its geometry is a plate, a prismatic block or a turned part. Composite materials are machined only as flat plates.
 
-Printed, moulded and purchased parts are listed under **part(s) not machined** with the reason.
+Printed, moulded and purchased parts are listed under **part(s) not machined** with the reason. Each row there has a **Process** selector: choose **machined**, type your name and click **Save** to analyse and cost that part as CNC machined (or **not machined** to exclude one, **automatic** to go back to the tag / material / geometry). The choice is stored with your name and the time, is used by the plan and the package, and never changes the geometry. A machined part's card has the same selector under **Details**.
 
-> **Note:** On a generated design (for example a printed wing) the CNC tab is usually empty: the segments are printed and the spar and pins are purchased. There is no button on the design page to switch a part to "machined"; tag the bodies on an assembly upload instead.
+> **Note:** On a generated design (for example a printed wing) the CNC tab is usually empty at first: the segments are printed and the spar and pins are purchased. The list of parts not machined opens by itself so you can set a part to **machined** there.
 
 ### Steps
 
@@ -1190,7 +1195,7 @@ These are rule checks and **estimates only**. DroneCAD does **not** make CAM too
 
 | Problem | Fix |
 |---|---|
-| "No part is machined" | Tag bodies as machined (or a CNC technique) on the assembly page. |
+| "No part is machined" | Set a part's **Process** to **machined** in the list of parts not machined, or tag bodies as machined (or a CNC technique) on the Assembly bodies page. |
 | `CNC_RULES_MISSING` | The rule set has no `cnc.yaml`. |
 | `CNC_MESH_TOO_LARGE`, `TOO_MANY_PARTS` | Run it on a smaller sub-assembly upload. |
 | `UNKNOWN_STOCK`, `UNKNOWN_MACHINE`, `UNKNOWN_FINISH` | The choice is no longer in the rules; pick another. |
@@ -1203,8 +1208,8 @@ You will: get the assembly sequence by station, with steps, tools, torque, adhes
 
 ### Where
 
-- A design: **Assembly** tab.
-- A confirmed upload or assembly: project page, **Assembly** (this is the work-instructions page; the **Assembly bodies** button is the body confirmation page).
+- A design: **Work instructions** tab.
+- A confirmed upload or assembly: project page, **Work instructions** (the **Assembly bodies** button is the body confirmation page of a multi-body upload).
 
 ![The Assembly tab: takt, work content, line and fixtures, then the station timeline.](../frontend/public/guide/work-instructions.png)
 
@@ -1437,7 +1442,7 @@ Click your initial at the top right to see your name, role and permissions, and:
 
 ### The audit trail
 
-User menu, **Audit trail**. Every state change is recorded: release steps, sign-ins (successful, failed, locked), user changes, and every other change or refused request, with who, their role, what, the state change and a hash.
+**Audit** in the top bar (or user menu, **Audit trail**). Every state change is recorded: release steps, sign-ins (successful, failed, locked), user changes, and every other change or refused request, with who, their role, what, the state change and a hash.
 
 - **Show**: everything, designs, users and sign-ins, uploads, or projects.
 - The trail is **append-only and hash-chained**: each entry stores the SHA-256 of the one before, so any edit or deletion is detected. The chip says **chain intact - n entries**; click **Verify now** to check again. **chain BROKEN** lists the problem entries (`AUDIT_HASH_MISMATCH`, `AUDIT_CHAIN_BROKEN`, `AUDIT_SEQ_GAP`): report it to your administrator.
@@ -1526,7 +1531,7 @@ You will: download a design's manufacturing package and know what each file is f
 - An unreleased package is named `manufacturing-package-design-<id>-DRAFT.zip` and its `README.txt` says **STATE: DRAFT - UNRELEASED (not approved)**.
 - A released version downloads the frozen released ZIP with its release record (`release_record.json` / `.md`). It is never regenerated.
 
-Each download first refreshes the plan sections (balance, production...) for a draft, so the first download of a design can take a minute or more.
+Each download first refreshes the plan sections (balance, production...) for a draft, so the first download of a design can take a few minutes. While it runs the button reads **Preparing package...** and is disabled, and a line under it shows "Preparing package (this can take a few minutes the first time)..." with the elapsed time; the file is saved when it is complete. If it fails, a red message gives the reason; click the button again to retry.
 
 ### What is inside (a 3D printed wing)
 
@@ -1586,7 +1591,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 1. Export each wing, tail or fuselage section from CAD as its own STEP file ([Prepare your CAD file](#3-prepare-your-cad-file)).
 2. **Projects**, upload it with **Upload & start** ([Upload and confirm](#4-upload-and-confirm-geometry)).
 3. Check units, axes, part class and the planform; type your name; **Confirm and build model**.
-4. **Design for printing**: set **Aircraft per month**, select the technique card you want, set the options, **Generate design** ([Techniques](#7-choose-a-manufacturing-technique)).
+4. **New design**: set **Aircraft per month**, select the technique card you want, set the options, **Generate design** ([Techniques](#7-choose-a-manufacturing-technique)).
 5. **Validation**: clear every FAIL or note why it stays ([Generate and validate](#8-generate-a-design-and-read-the-checks)).
 6. **Components** and **Control surfaces**: install servos, ESC, strobe; add ailerons ([Components](#10-install-components), [Control surfaces](#11-add-control-surfaces)).
 7. **Balance**: enter the battery and payload, save, get the CG green ([Balance](#12-check-the-balance-cg)).
@@ -1598,7 +1603,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 1. Open the design (or, for a whole aircraft, the confirmed assembly upload: project page buttons).
 2. **Production**: set the volume, check each part's process, tooling, takt and headcount; **Save these assumptions** ([Production plan](#14-plan-production)).
 3. **Moulding**: check pull, draft, undercuts, gates, press; **Accept these choices**; download the tooling export ([Moulding](#15-check-parts-for-moulding)).
-4. **Assembly**: check the stations against takt, set joint methods, **Accept work instructions**; download fixtures ([Work instructions](#17-get-assembly-work-instructions-and-fixtures)).
+4. **Work instructions**: check the stations against takt, set joint methods, **Accept work instructions**; download fixtures ([Work instructions](#17-get-assembly-work-instructions-and-fixtures)).
 5. Compare variants side by side for cost and tooling ([Variants](#13-build-variants)).
 6. Report rule values that do not match your plant to the rule administrator with the rule id ([Rules](#21-rules-and-the-rule-set)).
 
@@ -1620,7 +1625,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 5. Check sampling, class plans, incoming and tooling checks.
 6. Download the inspection plan, control plan and **FAI form (print)**.
 7. Tick **plan accepted for production**, **Save choices**.
-8. Check the audit chain from time to time (user menu, **Audit trail**, **Verify now**).
+8. Check the audit chain from time to time (**Audit** in the top bar, **Verify now**).
 
 ### Reviewer / Approver
 
@@ -1674,8 +1679,8 @@ The planform drawing matches the wing; no repairs were needed; the unit scale is
 
 ### 3. Choose the technique and generate
 
-1. On the project page click **Design for printing**.
-2. The picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (recommended at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card.
+1. On the project page click **New design**.
+2. The first time, the picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (the best suitable technique at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card.
 3. **2. Printer**: the default **H2S**; **3. Material**: **PETG**; **4. Options**: segments automatic, quick-release on.
 4. Type your name, **Generate design**.
 
@@ -1711,7 +1716,7 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 - **Production**: at 1,000 aircraft per month the plan compares processes for each part, with tooling, takt and headcount. **Save these assumptions**.
 - **Moulding**: shows what it would take to injection-mould the printed segments later (parting line, draft, side actions, press). Useful to see what must change before volume production.
-- **Assembly**: stations for the right and left wing (the left wing is the mirror image), steps with torque and checkpoints; **Accept work instructions** when right.
+- **Work instructions**: stations for the right and left wing (the left wing is the mirror image), steps with torque and checkpoints; **Accept work instructions** when right.
 - **Quality**: characteristics, stack-ups (hinge gap, pins, hatch), sampling for the volume, and the **FAI form (print)** for the first article.
 
 ### 8. Release

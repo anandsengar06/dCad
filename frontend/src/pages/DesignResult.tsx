@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, Design, DesignPart, Finding } from "../api";
 import ReleasePanel from "../components/ReleasePanel";
-import { STATE_CHIP } from "../auth";
+import { RELEASE_LABEL, STATE_CHIP } from "../auth";
+import DownloadPackage from "../components/DownloadPackage";
 import BalanceTab from "../components/BalanceTab";
 import ProductionTab from "../components/ProductionTab";
 import AssemblyTab from "../components/AssemblyTab";
@@ -172,7 +173,12 @@ function ControlSurfacesTab({ d }: { d: Design }) {
         </div>
       </div>
       {mut.error && <div className="alert bad" style={{ marginTop: 10 }}>{(mut.error as Error).message}</div>}
-      <p className="muted">Servo linkage and control horns are not generated yet; install a servo in the Components tab. Rule-checked, not structurally analysed.</p>
+      <p className="muted" data-testid="cs-linkage-note">{d.method === "epp_moulded"
+        ? <>Linkage on EPP moulded wings: the surface gets a tape hinge only. No control horn or pushrod is generated, and the deflection clearance is not checked (WARN <code>epp.control_surface_motion</code>); add the horn in CAD or use the 3D printed method.</>
+        : d.method === "composite" || d.method === "foam_plastic"
+          ? <>Linkage: a printed control horn is bonded to the lower skin of each surface (rule JNT-HRN-001). A pushrod (part <code>...-PRD</code>, cut length listed) is added only when a servo is installed in the wing near the surface; otherwise a WARN <code>control_surface.linkage</code> says none was generated. The servo-arm exit through the skin and the arm / horn throw are not modelled.</>
+          : <>Linkage: a control horn is printed onto the lower surface of each control surface (rule JNT-HRN-001). A pushrod (part <code>...-PRD</code>, cut length listed) is added only when a servo is installed in the wing near the surface (Components tab); otherwise a WARN <code>control_surface.linkage</code> says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.</>}
+        {" "}Rule-checked, not structurally analysed.</p>
     </div>
   );
 }
@@ -195,12 +201,13 @@ export default function DesignResult() {
         <div>
           <div className="eyebrow">Design v{d.number} - {d.method === "print" ? (sum?.assembly ? "3D printed wing + fuselage" : "3D printed") : d.method}</div>
           <h1>{d.status === "READY" ? "Manufacturing design" : d.status === "FAILED" ? "Design could not be generated" : "Generating design..."}</h1>
-          <p><span className={"badge " + d.status}>{d.status}</span> <span className={"chip " + (STATE_CHIP[d.state] ?? "")}>{d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
+          <p><span className={"badge " + d.status} title="Generation status">{d.status}</span>{" "}
+            <span className={"chip relstate " + (d.state === "READY" ? "" : STATE_CHIP[d.state] ?? "")} data-testid="release-state" title="Release state (Release sign-off panel below)">Release: {RELEASE_LABEL[d.state] ?? d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
             {d.rules_stale && <span className="chip warn" style={{ marginLeft: 8 }}>rules changed since</span>}</p>
         </div>
         {d.status === "READY" && <div className="row">
           <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
-          <a className="btn accent" href={api.exportUrl(d.id)}>Download package</a></div>}
+          <DownloadPackage url={api.exportUrl(d.id)} /></div>}
       </div>
 
       {ACTIVE.has(d.status) && (
@@ -236,7 +243,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Assembly"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
@@ -321,7 +328,7 @@ export default function DesignResult() {
                 </>}
               </ul>
               <p className="muted">{["RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state) ? "This download is the frozen released package with its release record (release_record.json / .md); it is never regenerated." : "Marked unreleased until it is reviewed, approved and released by people other than its author (Release panel above)."} Slicing and sending to the printer are not done here.</p>
-              <a className="btn accent" href={api.exportUrl(d.id)}>Download package (.zip)</a>
+              <DownloadPackage url={api.exportUrl(d.id)} label="Download package (.zip)" />
             </div>
           )}
           <p className="muted">{d.disclaimer}</p>

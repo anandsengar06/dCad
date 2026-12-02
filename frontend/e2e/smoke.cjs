@@ -83,8 +83,9 @@ const assert = require("assert");
 
   // 3b. design for printing on the H2S
   await page.goto(projectUrl);
-  await page.getByRole("link", { name: "Design for printing" }).first().click();
+  await page.getByRole("link", { name: "New design", exact: true }).first().click();
   await page.getByText("New design").first().waitFor();
+  await page.getByTestId("tq-3d_printed").locator(".tq-head").click();      // the picker pre-selects the best suitable technique (EPP at 1000/month): pick printing explicitly
   assert((await page.getByRole("button", { name: /H2S/ }).getAttribute("aria-pressed")) === "true", "H2S is the default printer");
   await page.getByRole("button", { name: /A1/ }).click();
   assert((await page.getByRole("button", { name: "PETG" }).count()) === 1 && (await page.getByRole("button", { name: "PA12" }).count()) === 0, "only PLA/PETG offered");

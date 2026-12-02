@@ -267,3 +267,59 @@ def test_real_internal_structure_file(rs):
     assert all(A.bodies[p["a"]].role["role"] == A.bodies[p["b"]].role["role"] for p in A.mirror_pairs)   # mirror copies: same proposal
     assert dt < 180, f"took {dt:.0f} s"
     assert hashlib.sha256(REAL.read_bytes()).hexdigest() == before
+
+
+# ---------------------------------------------------------------- interference coverage (real file: only 25 of 516 pairs checked)
+def test_mesh_penetration_screen_flags_overlap_not_bonded_contact():
+    import trimesh
+    from dronecad.geometry.assembly import mesh_penetration
+    a = trimesh.creation.box(bounds=[[0, 0, 0], [100, 50, 20]])
+    deep = trimesh.creation.box(bounds=[[40, 10, 5], [60, 30, 60]])          # pin pushed 15 mm into the block
+    touch = trimesh.creation.box(bounds=[[0, 0, 20], [100, 50, 30]])         # coincident face: a bonded contact
+    r = mesh_penetration(a, deep, 0.05)
+    assert r["penetrating_points"] > 0 and 5.0 <= r["deepest_mm_approx"] <= 25.0
+    assert mesh_penetration(a, touch, 0.05)["penetrating_points"] == 0
+
+
+def test_interference_screens_every_overlapping_pair_and_checks_penetrating_ones_first(A, rs):
+    from types import SimpleNamespace as NS
+    from dronecad.geometry import assembly as asm
+    st = A.interference_stats
+    assert st["screened"] == st["overlapping_pairs"] > 0 and st["not_screened"] == 0
+    flagged = {(p["a_label"], p["b_label"]) for p in st["screen_flagged_pairs"]}
+    assert ("B001", "B003") in flagged and ("B002", "B003") in flagged          # the tube runs through both ribs
+    # with an exact-check budget of one pair, that pair is a penetrating one (not merely the largest box overlap)
+    T = asm.thresholds(rs)
+    T1 = NS(**{**vars(T), "interference": NS(**{**vars(T.interference), "max_pairs_count": 1})})
+    out, st1 = asm.interference(A.bodies, T1, rs)
+    assert st1["checked"] == 1
+    assert any(f["status"] == "FAIL" and f["check"] == "assembly.interference" for f in out)
+    assert st1["flagged_unconfirmed"] == st1["screen_flagged"] - 1
+    assert any(f["check"] == "assembly.interference_screen" and f["status"] == "WARN" for f in out) == (st1["flagged_unconfirmed"] > 0)
+
+
+def test_api_open_surfaces_are_not_costed_moulded_or_picked_by_techniques(client, step):
+    """Open surfaces (B007 open shell, B008 lone face) have no volume: the production plan lists them as 'not costed: open
+    surface', the moulding report does not mould them, and the techniques picker does not take one as its default part."""
+    uid = client.post(f"/api/projects/{client.pid}/uploads", files={"file": ("asm.step", step.read_bytes())}).json()["id"]
+    r = client.put(f"/api/uploads/{uid}/bodies", json={"confirmed_by": "robustness-run", "default_material_id": "epo_30"})
+    assert r.status_code == 200 and r.json()["status"] == "READY", r.text
+    p = client.get(f"/api/uploads/{uid}/production?volume_per_month=1000")
+    assert p.status_code == 200, p.text
+    plan = p.json()
+    rows = {x["part_no"].rsplit("-", 1)[1]: x for x in plan["parts"]}
+    for lab in ("B007", "B008"):
+        assert rows[lab]["category"] == "not_costed" and "open surface" in rows[lab]["reason"]
+        assert rows[lab]["part_no"] in plan["totals"]["not_costed"]
+    assert plan["mirror_pairs"] and plan["totals"]["tool_sets"] <= plan["totals"]["tool_sets_if_dedicated"]
+    m = client.get(f"/api/uploads/{uid}/moulding?volume_per_month=1000")
+    assert m.status_code == 200, m.text
+    nm = {x["part_no"].rsplit("-", 1)[1]: x["reason"] for x in m.json()["not_moulded"]}
+    assert "open surface" in nm["B007"] and "open surface" in nm["B008"]
+    t = client.get(f"/api/techniques?upload_id={uid}&volume_per_month=1000")
+    assert t.status_code == 200, t.text
+    assert t.json()["part"]["part_no"].rsplit("-", 1)[1] not in ("B007", "B008")
+    q = client.get(f"/api/uploads/{uid}/quality?volume_per_month=1000")
+    assert q.status_code == 200, q.text
+    walls = [c for c in q.json()["characteristics"] if c["name"].startswith("Wall / skin thickness")]
+    assert walls and not [c for c in walls if c["part_no"].rsplit("-", 1)[1] in ("B007", "B008")]

@@ -7,7 +7,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 1. Export each wing, tail or fuselage section from CAD as its own STEP file ([Prepare your CAD file](/guide/prepare-cad)).
 2. **Projects**, upload it with **Upload & start** ([Upload and confirm](/guide/upload-and-confirm)).
 3. Check units, axes, part class and the planform; type your name; **Confirm and build model**.
-4. **Design for printing**: set **Aircraft per month**, select the technique card you want, set the options, **Generate design** ([Techniques](/guide/techniques)).
+4. **New design**: set **Aircraft per month**, select the technique card you want, set the options, **Generate design** ([Techniques](/guide/techniques)).
 5. **Validation**: clear every FAIL or note why it stays ([Generate and validate](/guide/generate-and-validate)).
 6. **Components** and **Control surfaces**: install servos, ESC, strobe; add ailerons ([Components](/guide/components), [Control surfaces](/guide/control-surfaces)).
 7. **Balance**: enter the battery and payload, save, get the CG green ([Balance](/guide/balance)).
@@ -19,7 +19,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 1. Open the design (or, for a whole aircraft, the confirmed assembly upload: project page buttons).
 2. **Production**: set the volume, check each part's process, tooling, takt and headcount; **Save these assumptions** ([Production plan](/guide/production-plan)).
 3. **Moulding**: check pull, draft, undercuts, gates, press; **Accept these choices**; download the tooling export ([Moulding](/guide/moulding)).
-4. **Assembly**: check the stations against takt, set joint methods, **Accept work instructions**; download fixtures ([Work instructions](/guide/work-instructions)).
+4. **Work instructions**: check the stations against takt, set joint methods, **Accept work instructions**; download fixtures ([Work instructions](/guide/work-instructions)).
 5. Compare variants side by side for cost and tooling ([Variants](/guide/variants)).
 6. Report rule values that do not match your plant to the rule administrator with the rule id ([Rules](/guide/rules)).
 
@@ -41,7 +41,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 5. Check sampling, class plans, incoming and tooling checks.
 6. Download the inspection plan, control plan and **FAI form (print)**.
 7. Tick **plan accepted for production**, **Save choices**.
-8. Check the audit chain from time to time (user menu, **Audit trail**, **Verify now**).
+8. Check the audit chain from time to time (**Audit** in the top bar, **Verify now**).
 
 ## Reviewer / Approver
 

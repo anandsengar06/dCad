@@ -4,7 +4,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 ## Where you choose
 
-- **New design** page (project page, **Design for printing** on a READY upload), card **1. Manufacturing technique**: choose for this part and generate.
+- **New design** page (project page, **New design** on a READY upload), card **1. Manufacturing technique**: choose for this part and generate.
 - **Techniques** page (top bar): compare every technique side by side for a volume and a part type, without a file.
 - **Assembly** page: a **Technique** column per body (see [Assembly import](/guide/assembly-import)).
 
@@ -12,7 +12,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 ## How to use the picker
 
-1. Type **Aircraft per month** (top right of the card), for example 100 for a prototype batch or 3000 for series production. The cards re-sort as you type.
+1. Type **Aircraft per month** (the highlighted box at the top of the card: "The recommendation depends on this number"), for example 100 for a prototype batch or 3000 for series production. The cards re-sort as you type.
 2. Read the badge on each card:
    - **Recommended**: the volume is inside the technique's volume window and the part type and size fit.
    - **Possible**: near the window, or it works with drawbacks.
@@ -22,7 +22,7 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 
 The text above the cards names the part type and its size in mm, and says the size was "checked against each process envelope".
 
-> **Note:** Until you click a card, DroneCAD pre-selects the best technique it can generate for the volume shown. At the default **1000** aircraft per month that is usually **EPP moulded**, even if you came from the **Design for printing** button. Check the selected card before you press **Generate design**.
+> **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
 
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
@@ -34,10 +34,10 @@ A badge is advice, not a lock: you can still select a **Not suitable** technique
 | EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting, push-fit pockets, tape-hinged control surfaces, moulding checks | Series production of foam wings and tails |
 | Composite layup | Yes (method `composite`): glass skins split at the chord line, carbon spar, ribs, ply schedule, mould split | Low volume, high stiffness |
 | Foam core, hot-wire cut | Yes (method `foam_plastic`): foam pieces between laser-cut plywood ribs, glass skins, cut files | Low volume foam wings |
-| Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card says which technique to use meanwhile |
+| Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card names the best technique DroneCAD can generate for this part at the typed volume to use meanwhile |
 | Plate cut (laser / CNC), Purchased tube spar, CNC milled metal fitting, CNC turned hardware, CNC routed plate | No: **definition only** for whole-part generation; used as process tags on assembly bodies and in the [CNC](/guide/cnc) tab | Parts inside an assembly |
 
-"Definition only - no generator yet. Use ... meanwhile." means DroneCAD knows the technique for comparison and planning but cannot build that design yet. "The generator does not build ... parts yet" means it cannot build that part type (for example a fuselage) with that technique.
+"Definition only - no generator yet. Use ... meanwhile." means DroneCAD knows the technique for comparison and planning but cannot build that design yet. The technique it names is the best one DroneCAD can generate that is **Recommended** or **Possible** for this part at the typed volume; only when none is suitable does it name the rule file's suggestion (and says so). "The generator does not build ... parts yet" means it cannot build that part type (for example a fuselage) with that technique.
 
 ## The rest of the New design page
 
