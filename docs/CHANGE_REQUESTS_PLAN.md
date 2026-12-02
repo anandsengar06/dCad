@@ -398,3 +398,13 @@ Count contract: `canopy.yaml` = 1+1+1+6+1+1+1+5 = 17 rules (assertion written by
 * Open question for the user (add to section 6): which latch type is the default for your batteries (hobby practice suggests magnets plus a pin, but no load data was found), is the canopy hinged or removable, and does any customer require sealing (IP)?
 
 Same disclaimers apply: the software generates geometry and rule checks only; structural stiffness around the opening, latch strength, retention in flight, ingress and aerodynamics are flags for engineers.
+
+## 13. User decisions recorded (2026-12-02)
+
+- **Canopy options (decision):** no single default is imposed. The software offers ALL options and the user chooses per design:
+  latch type = magnet plus pin, quarter-turn, cam, hook, screws, snap (all six implemented);
+  opening style = hinged (hinge side selectable) or fully removable;
+  sealing = off, drip lip only, or gasket groove (selectable per design). The option set lives in `canopy.yaml` as a list so engineers can disable options the company does not allow; every option stays PLACEHOLDER-valued until engineers release real values.
+  The UI shows a chooser with a short note on what each option changes (pockets, hardware, mass); the choice is stored in `Design.options["canopy"]` and recorded in the design record.
+- Fuselage bay generation: print first, then EPP (confirmed).
+- Payload 0.2-5 kg, UAV class 5-35 kg, batteries swappable by default (confirmed).
