@@ -47,7 +47,7 @@ Download **production_plan.md** or **production_plan.csv** with the buttons; the
 
 | Problem | Fix |
 |---|---|
-| "Measuring parts and comparing processes..." for a long time | The first plan on a large assembly measures every distinct body; later runs are cached. |
+| "Measuring parts and comparing processes..." for a long time | The first plan on a large assembly measures every distinct body; later runs are cached. The **Computing** banner shows the stage, the step "i of n" and the elapsed time (see [Troubleshooting](/guide/troubleshooting)). |
 | `DFM_RULES_MISSING` | The rule set has no `dfm_processes.yaml`. Ask your rule administrator. |
 | `TOO_MANY_PARTS` | Plan sub-assemblies as separate uploads. |
 | A note says the design used older rules | The plan uses the active rules; regenerate the design to match. |

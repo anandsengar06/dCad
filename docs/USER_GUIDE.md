@@ -513,6 +513,7 @@ From the project page you can now open **Production plan**, **Work instructions*
 
 | Problem | Fix |
 |---|---|
+| "Reading ... body by body" takes minutes | A 90-body file takes about 1 to 2 minutes the first time. The **Computing** banner shows the stage ("Analysing bodies", "Meshing bodies", "Interference ...") with the real body or pair count and the elapsed time; the page updates by itself. |
 | Many OPEN_SURFACE bodies | Your CAD exported surfaces. Knit them into solids in CAD and export again (see [Prepare your CAD file](#3-prepare-your-cad-file)). |
 | "ingest_classification.yaml is missing" | The rule set has no ingest rule file; built-in defaults were used. Tell your rule administrator. |
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
@@ -1105,7 +1106,7 @@ Download **production_plan.md** or **production_plan.csv** with the buttons; the
 
 | Problem | Fix |
 |---|---|
-| "Measuring parts and comparing processes..." for a long time | The first plan on a large assembly measures every distinct body; later runs are cached. |
+| "Measuring parts and comparing processes..." for a long time | The first plan on a large assembly measures every distinct body; later runs are cached. The **Computing** banner shows the stage, the step "i of n" and the elapsed time (see [Troubleshooting](#25-troubleshooting)). |
 | `DFM_RULES_MISSING` | The rule set has no `dfm_processes.yaml`. Ask your rule administrator. |
 | `TOO_MANY_PARTS` | Plan sub-assemblies as separate uploads. |
 | A note says the design used older rules | The plan uses the active rules; regenerate the design to match. |
@@ -1824,6 +1825,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | `COS_OUTSIDE_WING`, `COS_HINGE_NOT_STRAIGHT`, `COS_TOO_SHORT`, `COS_TOO_THIN`, `COS_OVERLAP`, `COS_BAD_INPUT` | See [Control surfaces](#11-add-control-surfaces) |
 | `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | One closed outline, ASCII DXF or SVG, in mm |
 | `DESIGN_FROZEN` | The version is approved or released (or in review, for point masses); **Create new version** |
+
+### Waiting for a big calculation
+
+The first time you open a large assembly (dozens of bodies) the app reads the file or measures every part, which can take from about a minute up to a few minutes. While it works, a **Computing** banner shows what is really happening: the current stage, the step it is on out of the real number of items ("step 12 of 92") and the seconds elapsed. The banner never guesses a percentage or a time left; a stage without a known count shows only the stage name and the elapsed time. Later opens use the stored result and are instant (the banner does not appear). If the banner turns red, read the code, message and hint in it; it is the same text the page shows. Nothing is lost by waiting, and the numbers are identical to what you would get without the banner.
 
 ### Plans (production, moulding, CNC, assembly, quality, balance)
 

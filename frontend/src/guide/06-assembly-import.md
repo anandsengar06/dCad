@@ -77,6 +77,7 @@ From the project page you can now open **Production plan**, **Work instructions*
 
 | Problem | Fix |
 |---|---|
+| "Reading ... body by body" takes minutes | A 90-body file takes about 1 to 2 minutes the first time. The **Computing** banner shows the stage ("Analysing bodies", "Meshing bodies", "Interference ...") with the real body or pair count and the elapsed time; the page updates by itself. |
 | Many OPEN_SURFACE bodies | Your CAD exported surfaces. Knit them into solids in CAD and export again (see [Prepare your CAD file](/guide/prepare-cad)). |
 | "ingest_classification.yaml is missing" | The rule set has no ingest rule file; built-in defaults were used. Tell your rule administrator. |
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |

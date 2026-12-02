@@ -60,6 +60,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | One closed outline, ASCII DXF or SVG, in mm |
 | `DESIGN_FROZEN` | The version is approved or released (or in review, for point masses); **Create new version** |
 
+## Waiting for a big calculation
+
+The first time you open a large assembly (dozens of bodies) the app reads the file or measures every part, which can take from about a minute up to a few minutes. While it works, a **Computing** banner shows what is really happening: the current stage, the step it is on out of the real number of items ("step 12 of 92") and the seconds elapsed. The banner never guesses a percentage or a time left; a stage without a known count shows only the stage name and the elapsed time. Later opens use the stored result and are instant (the banner does not appear). If the banner turns red, read the code, message and hint in it; it is the same text the page shows. Nothing is lost by waiting, and the numbers are identical to what you would get without the banner.
+
 ## Plans (production, moulding, CNC, assembly, quality, balance)
 
 | Code | Fix |
