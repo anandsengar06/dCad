@@ -18,6 +18,8 @@ Status: plan, 2026-12-02, branch `changereq`. Documents only; no product code ye
 rules (3 new YAML files + component extension)
    payload_bays.yaml        PBY-*   bay design rules (clearances, swell, retention, vent flag, harness, tray travel)
    payload_interfaces.yaml  PIF-*   swappable payload interface definitions + swap-check rules
+  connectors.yaml          CON-*   connector catalogue (fit geometry + ratings metadata; see docs/CONNECTORS_RESEARCH.md section 6)
+  fitcheck.yaml            FIT-*   fit-check print and gauge rules (section 11)
    changereq.yaml           CHG-*   comparison tolerances, document dependency map, release blocker policy
    components/*.yaml        CMP-*   extended Component: pack/payload metadata (backward compatible: new fields optional)
 
@@ -91,7 +93,8 @@ battery:  {cell_format: pouch|cylindrical, chemistry: lipo|liion, cells_series_c
            capacity_mah, max_continuous_a, swell_group: pouch|cylindrical, datasheet_ref}
 payload:  {payload_class: eo_ir_gimbal|mapping_camera|lidar|parachute|drop_mechanism|comms_relay|other, interface_id,
            mass_min_g, mass_max_g, cg_offset_range_mm, protocol_tag}
-connector: {id, family, mate_clearance_mm}      # string ids only; no recommendation of a family
+connector: {id, family, mate_clearance_mm}      # `id` must exist in connectors.yaml (CON-*); no recommendation of a family
+                                                  # battery/payload may list several (e.g. power + data): `connectors: [{id, role: power|data, ...}]`
 ```
 
 and extend the `component_type` Literal with `payload`. **Contract:** `mass_g` stays the nominal mass; `payload.mass_min_g/mass_max_g` bracket it. The `battery_4s_1500` example gets the new fields filled with placeholder values; add placeholder components for 3S, 6S pouch and a 6S4P 21700 pack (dimensions marked PLACEHOLDER; the vendor example of 128 x 84 x 72 mm may be used only as an illustrative placeholder, section 2) and one placeholder per payload class. These files are examples, **not** datasheets.
@@ -113,6 +116,8 @@ Count contract (to be asserted): payload_bays 15, payload_interfaces 4 + one per
 
 Dependency order: **WP-0 (merge CG target) -> WP-A (rules) -> WP-B, WP-C, WP-D in parallel -> WP-E (UI) and WP-F (integration, docs)**. WP-B..D code against WP-A's merged models; before WP-A merges they may use test fixtures that build the models directly.
 
+> **Print-first update (decision 3):** WP-B2 (print) is built and fit-checked before WP-B3 (EPP). A new package **WP-P** (fit-check print and gauges, section 11) is added; WP-A also owns `connectors.yaml` and `fitcheck.yaml`. See section 11.5 for the revised dependency order.
+
 ### WP-0. Merge the CG target branch (not a build item)
 `/home/user/dronecad-cgtarget` commit acbaf14 (BAL-TGT-001) must land on `main` before WP-B2 and WP-C start (they extend `balance.py` consumers). Owner: user/integrator. Files: none of ours.
 
@@ -125,7 +130,7 @@ Branch `cr/bay`. Three sub-steps, each independently mergeable:
 
 * **B1 sizing and check (no geometry).** New `backend/dronecad/bay/sizing.py` (pack/payload + rules -> required bay envelope: body + swell + clearances + connector zone + harness + tray travel), `clearance.py` (envelope vs a section polygon / vs imported bodies: per-face margins, `what_no_longer_fits` list with before/after), `harness.py` (length estimate from connector exits and bend radii, wire mass), `tray.py` (travel needed from balance interval arithmetic, reusing `variants/balance_plan.py`). Service `app/bay_service.py` + `install(app, ...)`: `POST /api/designs/{id}/bay/check` (body: component_id, position mm, rotation), `POST /api/uploads/{id}/bay/check` (assembly import: check-only). Returns findings (PBY-* rule ids), CG before/after via `mass.balance`, the checklist `PBY-FLG-*`. Tests `tests/test_bay_check.py`, `test_bay_harness.py`, `test_bay_tray.py` with hand-calculated cases. **Highest value and lowest risk: build first.**
 * **B2 fuselage bay in the print method.** New `generate/bay_fuselage.py`: cuts a pocket in the generated fuselage barrel between frames, adds tray, strap slots, orientation key, hatch opening and cover (reusing `components._plan_snap` / screw frame code by import, not by copying), cable channel, parts and features carry `PBY-*` rule ids. Minimal hook: where `design.py` handles `kind == "fuselage"`, call `integrate_bay(...)` (a 3-line insertion; WP-B owns `design.py`'s fuselage branch and the `create_design` option plumbing in a new helper). `COMPONENT_NOT_FOR_WING` stays for wings; fuselage uses the new path.
-* **B3 EPP and composite/foam.** `generate/bay_epp.py` for `_fuselage_shells` (pocket in both shells, pocket clearance from PBY-CLR-001, hatch as separate part or post-mould insert option, section 8), and wing battery bays through the existing `integrate_components` (rule change only: allow battery in `wing`). Remove `COMPONENTS_WING_ONLY` for fuselage only when B3 is done.
+* **B3 EPP and composite/foam (starts only after the print bay of B2 has a recorded fit-check PASS, section 11).** `generate/bay_epp.py` for `_fuselage_shells` (pocket in both shells, pocket clearance from PBY-CLR-001, hatch as separate part or post-mould insert option, section 8), and wing battery bays through the existing `integrate_components` (rule change only: allow battery in `wing`). Remove `COMPONENTS_WING_ONLY` for fuselage only when B3 is done.
 
 WP-B owns: `backend/dronecad/bay/*`, `generate/bay_fuselage.py`, `generate/bay_epp.py`, `app/bay_service.py`, `tests/test_bay_*.py`; edits (small, listed, exclusive to this branch): `generate/design.py` (fuselage branch), `generate/epp_design.py` (`_fuselage`), `generate/components.py` only to expose helpers (no behaviour change). **Not** `app/main.py`: its only change is the one-line `install_bay(app, ...)` made by WP-F.
 
@@ -161,6 +166,8 @@ Branch `cr/downstream`. Owns `config/rules/workinst.yaml` (new WI-* ids for batt
 | `payload/*`, `app/payload_service.py` | WP-C |
 | `changereq/*`, `app/changereq_service.py`, `app/db.py` | WP-D |
 | `workinst.yaml`, `quality.yaml`, `workinst/*`, `quality/*` | WP-G |
+| `fitcheck/*`, `generate/fitcheck.py`, `app/fitcheck_service.py`, `tests/test_fitcheck_*.py`, table `fit_checks` in `app/db.py` (single additive edit, coordinated with WP-D) | WP-P |
+| `config/rules/connectors.yaml`, `fitcheck.yaml` (+ schemas and models) | WP-A |
 | new frontend files | WP-E |
 | `app/main.py`, `App.tsx`, `Project.tsx`, `sections.ts`, guide, docs | WP-F |
 | `mass/balance.py`, `balance_service.py` | nobody (read-only here; owned by the CG target branch) |
@@ -195,12 +202,12 @@ Permissions: reuse existing roles (`designer` creates/edits, `reviewer`/`approve
 
 1. **Battery as installed component vs point mass.** Default: installed component; point mass kept for legacy designs; a warning when both exist. OK?
 2. **Where first?** Default: B1 (check, no geometry) + WP-C + WP-D first; B2/B3 (generating bays) after, because the check gives value on the real 92-body assembly immediately and generation touches the hot generator files.
-3. **Fuselage generation scope.** Default: print fuselage (B2) then EPP shells (B3). Is the EPP fuselage the real production target? (decides B3 priority.)
+3. **Fuselage generation scope. RESOLVED (user confirmed): print first, then EPP.** B2 (print fuselage bay) and its fit-check (WP-P) come before B3 (EPP shells); B3 starts only when a fit check on the printed bay is recorded as PASS (see section 11).
 4. **Tooling rework cost** for a changed moulded part: default: report which tools are affected, with no EUR value until engineers give `CHG-TLG-001` numbers. Do you want a EUR estimate with placeholder numbers?
 5. **Change request as a release blocker** (`open_change_request`). Default: off in v1, report-only. Turn on later?
 6. **Carry-over of accepted moulding/production/CNC choices** to the new version. Default: offered per part, a person confirms, unchanged part numbers only.
 7. **Payload interface:** define your own (default) vs aligning to Pixhawk Payload Bus DS-014 for the electrical/protocol side (metadata tag only; the standard's pin-level detail is unverified, section 4). Which payload classes and sizes do you actually sell (we have no datasheets and invent none)?
-8. **Standard connector family** for batteries and payloads (we recommend none, section 5). Which do you use?
+8. **Standard connector family** for batteries and payloads. **Partly answered by the user:** in use today are XT60, XT90, spring-loaded (pogo) contacts, Molex, "etc". A default menu per use case is proposed in `docs/CONNECTORS_RESEARCH.md` section 7 for the engineers to confirm; the app keeps a connector catalogue (`connectors.yaml`, `CON-*`) and recommends no connector as a rule.
 9. **EPP pocket clearance:** engineers need a trial part; default placeholder value flagged until then.
 10. **Who signs the engineers' checklist** (`PBY-FLG-*`: structure, vibration, thermal, EMI/IP, aero, fire containment)? Default: reviewer role records an acknowledgement; no analysis is done by the software.
 11. **Naming and numbering of payload variants** in documents (one document set per payload, or one set with a swap range)? Default: one set with the swap range, per-payload addendum.
@@ -236,3 +243,81 @@ Permissions: reuse existing roles (`designer` creates/edits, `reviewer`/`approve
 ## 10. What this plan does not do
 
 No structural, thermal, EMI, ingress, vibration, fatigue, aerodynamic or flight-performance analysis; no airworthiness statement; no implementation of MAVLink, STANAG 4586 or the Pixhawk Payload Bus; no change to uploaded geometry; no auto-release; no real battery or payload data (all placeholders until engineers supply datasheets).
+
+---
+
+## 11. Print-first prototyping (fit check before production)
+
+Decision 3 is confirmed by the user: **print first, then EPP**. New parts (a swappable payload hub, battery bays, trays) are printed in-house to prove fit and assembly before EPP, moulding or other production parts. User facts used here: UAV class 5-35 kg, payload 0.2-5 kg, batteries swappable in the field, connectors in use XT60 / XT90 / spring-loaded / Molex / "etc" (`docs/CONNECTORS_RESEARCH.md`). All new rule values below are PLACEHOLDER.
+
+### 11.1 What exists today (read from the code, branch `changereq`)
+
+* **Print path** [code]: `generate/design.py` is the orchestrator "generate -> mass -> orientation -> plates -> validation" for the print method; the print generator splits lifting surfaces to fit the printer (`generate/print_wing.py`, `PrintOptions` with printer id, material id, `segments` (None = fewest that fit the printer), `infill_pct`) and the fuselage is a barrel with frames and joints laid along the segmenting axis (`design.py`, `kind="fuselage"`). Build volume comes from `config/rules/printers.yaml` (`build_volume_mm`, e.g. 340x320x340 and 256x256x256) and `PRC-PRINT-001` (`build_volume_mm` 220x220x250, `max_overhang_deg`, `layer_height_mm`, `wall_line_count`, `default_infill_pct` 15, `plate_margin_mm`, `part_gap_mm`, `tolerance_mm`, `hole_clearance_mm`).
+* **Orientation and plates** [code]: `generate/orientation.py: choose_orientation` (6 build directions x 2 yaws, fits build volume, support/overhang estimate, reasons recorded) and `layout_plates` (shelf packing).
+* **Mass estimate** [code]: `design.py: print_part_mass` (solid volume, infillable core at the chosen infill, material allowance); it says the slicer's number is authoritative.
+* **Outputs** [code]: `export/package.py` writes per-part STEP and STL, `print/*__print.stl`, `plates/plate_NN.3mf` (`export/threemf.py`), `assembly.step`, `bom.csv`, `print_sheet.csv/.md`.
+* **Variant** [code]: `config/rules/variants.yaml` `VAR-DEF-PRINT` (`print_prototype`: print-method sections, `infill_pct: 15`) described as "for fit checks before tooling"; variants share interfaces so a print variant stays interchangeable with the production variant (`VAR-IFC-*`, including `component_pockets`).
+* **What does NOT exist** [code, grep]: no print-time estimate (only mass), no "interface region only" part set, no gauge parts, no fit-check record, no connector footprint, no flow from a failed fit to a new version. The last part must be built on `release.new_version`.
+
+### 11.2 The fit-check print feature
+
+**Input.** A bay / payload hub / battery tray design (a design version with an installed battery or payload component, or the bay check from WP-B1), the chosen printer, the chosen connector id(s) from `connectors.yaml`, and a mode.
+
+**Parts generated (print method, deterministic, rule-driven):**
+1. **Interface-region shell**: only the region around the bay: bay walls and floor, tray rails, latch/retention features, mounting plate with holes, connector cut-outs and mating pockets (connector footprint plus clearance), cable exit, hatch opening and its cover seat, and the adjoining frame slice needed to locate it in the airframe (a cut of the fuselage barrel between two frames). Reduced infill (rule `FIT-PRT-001.infill_pct`) and reduced wall count (placeholder), the rest of the airframe is not printed. Sized to the printer build volume, split by the existing segment logic when the region does not fit.
+2. **Fit gauge set** (separate small parts):
+   * **Battery envelope go/no-go plug**: a hollow or solid block at the pack's nominal envelope (GO) and at nominal + `FIT-GAU-001.nogo_margin_mm` (NO-GO) for each battery in the user's battery list; the real pack is also usable for the check.
+   * **Payload envelope go/no-go plug**: same for the payload envelope at the minimum and maximum payload size (user range 0.2-5 kg is a **mass** range; the envelope comes from the payload component).
+   * **Connector footprint gauge**: a thin plate with the connector's panel cut-out/footprint and mating-face pocket from `connectors.yaml`, used against the printed pocket (go/no-go).
+   * **Keep-out gauge**: the connector mate/unmate path and the cable bend zone (from `PBY-CON-001`, `PBY-CBL-001`).
+   * Each gauge carries engraved id, nominal size and "GO"/"NO-GO" text (engraving is a feature with a rule id, minimum text depth from `PRC-PRINT-001`).
+3. **Optional full mate test piece**: a printed mating half (dummy payload plate with the real connector mounted) so the actual connector pair, including spring-loaded blind-mate pins, is physically mated in the printed pocket. This is the only way to test the blind-mate alignment budget (see `CONNECTORS_RESEARCH.md` section 4.1).
+
+**Outputs (what the app does):**
+* STL and STEP of every fit-check part, plus a `plates/*.3mf` per printer plate, reusing `export/package.py` and `threemf.py`.
+* **Print orientation** per part from `choose_orientation` (reasons recorded), with the rule that mating faces of connector pockets and gauges prefer a flat build face (placeholder preference; recorded).
+* **Estimated material (g) from `print_part_mass`** at the fit-check infill. **Estimated print time: not available today.** Add a rule `FIT-TIM-001` (placeholder `deposition_cm3_per_hour` or `mass_g_per_hour` per printer/material and a layer-time factor) and compute `time_h = volume / rate` as a labelled estimate ("slicer is authoritative"). If the rule is absent, the report says "no estimate rule" rather than guessing.
+* **Fit-check record** (new table `fit_checks`, WP-P, append-only events): design id, design version, part list with hash of the STL, printer, material, who printed, **who checked and when**, per-item result PASS/FAIL (battery GO, battery NO-GO, payload GO/NO-GO, connector footprint, mating, latch, tray travel, harness/cable, mass of the printed bay if weighed) with **measured notes** (free text and numeric values the user enters, e.g. measured gap in mm), photos by reference (file name only), overall status OPEN / PASSED / FAILED, and the measured-vs-rule comparison where a rule value exists.
+* **A failed fit check reopens the design as a new version**: the app does not edit the version; it creates a change request (WP-D) and a new design version N+1 with a patch pre-filled from the failed items (e.g. `pocket_clearance_mm` bumped by the measured shortfall as a suggestion only, which the user confirms); N stays as it was, the fit-check record is linked to both. A PASSED record is required (or explicitly waived by a person with a recorded reason) before the EPP bay generator (B3) is offered for that bay, and is recorded as input to the production plan (the measured clearances become the evidence for `PBY-CLR-001.epp_pocket_clearance_mm`).
+
+**Rule values needed (all PLACEHOLDER, `config/rules/fitcheck.yaml`, ids `FIT-*`):**
+
+| rule_id | content |
+|---|---|
+| FIT-PRT-001 | fit-check print profile: `infill_pct`, `wall_line_count`, `region_margin_mm` around the interface, `include_frame_slice` bool, max parts per plate |
+| FIT-GAU-001 | gauges: `nogo_margin_mm`, plug wall thickness, engraving depth/size, which gauges to emit by default |
+| FIT-TIM-001 | print-time estimate rate per printer/material (PLACEHOLDER; absent = no estimate) |
+| FIT-REC-001 | record fields required before PASS, which items are mandatory (battery GO/NO-GO, connector footprint, mating), whether PASS may be waived and by which role |
+| FIT-LNK-001 | link to production: B3 requires a PASS record for the same bay interface id (placeholder `required: true`) |
+
+**Connector data** comes from `connectors.yaml` (`housing_mm`, `panel_cutout_mm`, `blind_mate`, `blind_mate_float_mm`, `locking`): the footprint gauge is only generated for connectors that have a footprint; if `housing_mm` is a PLACEHOLDER the app refuses with a clear code (`CONNECTOR_FOOTPRINT_MISSING`, hint: measure the connector and enter it) instead of printing a made-up size.
+
+### 11.3 Default ranges and swappable-by-default (folded in)
+
+* **Swap CG check inputs (user-editable, not hard-coded rules):** UAV class **5 to 35 kg** and payload mass **0.2 to 5 kg** are the **initial values of the swap check form** (WP-C, `payload_set`), saved with the design options. They are *defaults*, editable per design; no rule or code constant enforces them. The CG check runs at m_min and m_max (and named candidates) as in WP-C.
+* **Batteries swappable by default (WP-B):** a battery bay is created with a **tray travel** (`PBY-TRY-001.max_tray_travel_mm`, `detent_pitch_mm`) and a **latch** (`PBY-RET-001` choices `latch`, `strap_pad`) as the default retention, with connector access zone per `PBY-CON-001` and the connector chosen from the battery-power menu in `connectors.yaml`. The user can switch to a fixed battery (strap or screws). The fit gauges and the printed tray test the travel and latch; the CG check uses the tray travel as the adjustment range.
+* **Hot swap flag:** the swap is a field operation; connector arcing, inrush and polarity are `PBY-FLG-*` flags (hot-plug current, pre-charge or anti-spark choice), never PASS.
+
+### 11.4 Tests
+
+* Pure-module unit tests (`tests/test_fitcheck_gauges.py`): gauge dimensions equal the component envelope plus the rule margins by hand arithmetic; GO < NO-GO; engraving ids unique.
+* Region extraction (`test_fitcheck_region.py`): the printed region contains the bay walls, mounting holes and connector cutouts of a golden example, and nothing outside `region_margin_mm`; deterministic (two runs byte-identical STL).
+* Build-volume test: a region larger than the printer splits into segments with the existing segmenting logic and every part fits (`choose_orientation`), plates fit.
+* Estimates: mass equals `print_part_mass`; time is absent without `FIT-TIM-001` and equals `volume / rate` with it.
+* Record workflow (`test_fitcheck_record.py`): PASS/FAIL transitions, required items, FAIL creates a change request and a new version N+1 with N unchanged and linked, PASS gating of B3, waiver audited.
+* Connector gate: refusal (`CONNECTOR_FOOTPRINT_MISSING`) when `housing_mm` is placeholder, accepted when measured.
+* Rules tests: `fitcheck.yaml`/`connectors.yaml` schema drift, rule-count lines, bad samples rejected.
+
+### 11.5 Work packages and revised order
+
+* **WP-A** (rules, first): adds `connectors.yaml`, `fitcheck.yaml`, schemas, models, loader wiring, and the component `connectors` reference with cross-file checks (connector ids exist, `use` matches the role, `housing_mm` placeholder = WARN). Owner of the two new rule files and their counts.
+* **WP-B1** (check, no geometry) unchanged. **WP-B2** (print fuselage bay + tray + latch + hatch) is the **first generator to build** and is **the object of the first fit check**. **WP-B3** (EPP) starts only when a fit-check PASS record exists for the bay (`FIT-LNK-001`).
+* **WP-P (new): fit-check print and gauges.** Branch `cr/fitcheck`. Owns `backend/dronecad/fitcheck/*` (region, gauges, estimate, record), `generate/fitcheck.py`, `app/fitcheck_service.py` (`POST /api/designs/{id}/fit-check` generate parts; `GET .../fit-check/{fid}` parts and downloads; `PUT .../fit-check/{fid}/results` record; `POST .../fit-check/{fid}/reopen` creates the change request and new version), the `fit_checks` table (additive edit in `app/db.py`, coordinated with WP-D), `tests/test_fitcheck_*.py`. Reads (does not edit) `generate/design.py`, `orientation.py`, `export/*`. Depends on WP-A and B2 (it can start with test fixtures of the bay geometry).
+* **WP-D** gains: the "FAIL reopens" path uses its change-request create call; fit-check records appear in the comparison report as evidence.
+* **WP-E** gains a **Fit check** screen (generate parts, downloads, print estimate, results form with measured notes, PASS/FAIL, reopen). **WP-F** registers the route, the guide section `30-fit-check-print.md`, and the end-to-end test (generate printed bay, record a FAIL, check N+1, then PASS, then B3 offered).
+* **WP-G** adds a work-instruction step for the fit check (print, measure with gauges) and a quality checkpoint for the connector mating test (values PLACEHOLDER).
+* **Delivery order (replaces section 9):** 1. WP-0. 2. WP-A. 3. in parallel B1, C, D, G, then **B2 -> WP-P**. 4. WP-E. 5. **B3 only after a recorded fit-check PASS** (or a recorded waiver). 6. WP-F. 7. Phase 2.
+
+### 11.6 What the fit check does not claim
+
+A fit check proves geometry fits and mates at the printed tolerance; it does **not** prove that an EPP or moulded part will fit (different process, shrinkage and tolerance; `PBY-CLR-001.epp_pocket_clearance_mm` still needs a trial part), and it makes no claim about structure, vibration, thermal behaviour, EMI, ingress or airworthiness (flags only, section 10 applies).
