@@ -313,16 +313,29 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         s.expire_all()
         obj, rs, rep, _, ch = run(s, kind, tid, {})
         _, _, glb = target(s, kind, tid)
-        out, files = export_files(s, kind, obj, rs, glb, rep, ch)
-        if kind == "design":
-            update_manifest(out.parent, files)
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            for p in sorted(out.rglob("*")):
-                if p.is_file():
-                    zi = zipfile.ZipInfo(f"moulding/{p.relative_to(out).as_posix()}", date_time=(2020, 1, 1, 0, 0, 0))
-                    z.writestr(zi, p.read_bytes(), zipfile.ZIP_DEFLATED)
-        return Response(buf.getvalue(), media_type="application/zip",
+        # an upload's export is a pure function of the model, the report and the accepted choices: the zip is cached by that
+        # content (re-exporting the 92-body customer file re-ran every part's mould analysis: ~2 minutes per click)
+        zkey = hashlib.sha256(glb.read_bytes() + json.dumps([CACHE_VERSION, rep, ch], sort_keys=True, default=str).encode()).hexdigest()[:24]
+        zf = st.state_dir / "moulding_cache" / f"export-{kind}-{obj.id}-{zkey}.zip"
+        if kind == "upload" and zf.exists():
+            data = zf.read_bytes()
+        else:
+            out, files = export_files(s, kind, obj, rs, glb, rep, ch)
+            if kind == "design":
+                update_manifest(out.parent, files)
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for p in sorted(out.rglob("*")):
+                    if p.is_file():
+                        zi = zipfile.ZipInfo(f"moulding/{p.relative_to(out).as_posix()}", date_time=(2020, 1, 1, 0, 0, 0))
+                        z.writestr(zi, p.read_bytes(), zipfile.ZIP_DEFLATED)
+            data = buf.getvalue()
+            if kind == "upload":
+                zf.parent.mkdir(parents=True, exist_ok=True)
+                for old_zip in zf.parent.glob(f"export-{kind}-{obj.id}-*.zip"):
+                    old_zip.unlink(missing_ok=True)
+                zf.write_bytes(data)
+        return Response(data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="moulding-{kind}-{obj.id}-DRAFT.zip"'})
 
     def save_ep(kind, tid, body: MouldingChoiceIn, s):

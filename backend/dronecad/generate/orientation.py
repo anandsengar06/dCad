@@ -24,9 +24,66 @@ _UPS = [(0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)]
 _UP_NAMES = ["+Z", "-Z", "+X", "-X", "+Y(span)", "-Y(span)"]
 
 
+def _face_nodes(face):
+    """Triangulation nodes (n x 3, world coordinates) and triangles of one face, or None when it has no triangulation."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+    loc = TopLoc_Location()
+    poly = BRep_Tool.Triangulation_s(face.wrapped, loc)
+    if poly is None:
+        return None
+    tr = loc.Transformation()
+    nodes = np.array([(q.X(), q.Y(), q.Z()) for q in (poly.Node(i).Transformed(tr) for i in range(1, poly.NbNodes() + 1))], float).reshape(-1, 3)
+    return nodes, poly
+
+
+def _loose_bbox(face):
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    b = Bnd_Box()
+    BRepBndLib.Add_s(face.wrapped, b, False)                  # from the geometry (control points), never from the triangulation
+    return np.array(b.Get(), float)
+
+
 def tessellate(shape, tol: float = 0.05) -> trimesh.Trimesh:
-    v, t = shape.tessellate(tol, 0.1)
-    m = trimesh.Trimesh(np.array([[p.x, p.y, p.z] for p in v]), np.array(t), process=False)
+    """Triangle mesh of a shape, with every face's triangulation checked against the face's own geometry.
+
+    cadquery's Shape.tessellate()/mesh() meshes with a RELATIVE deflection and reuses any triangulation already stored on the
+    faces. On a near-degenerate sliver face (a 0.001 mm2 face left where a hatch-frame pilot hole grazes an inner skin) OCC's
+    relative mode returns nodes that are not on the face (at the origin, or uninitialised memory: one run gave a bbox of
+    +/-3082 mm for a 326 mm wing segment, another made S01 look 605 mm long). That garbage fed BoundingBox(), the build-volume
+    check, the balance extents and the exported STL/GLB. Normal faces are meshed exactly as before (so geometry derived from
+    the mesh does not change); a face whose nodes fall outside its own geometric bounds is re-meshed alone with an ABSOLUTE
+    deflection, which meshes it correctly. A face that still cannot be meshed sanely is left out (it is a sliver; the guard
+    check_mesh_matches catches anything that would matter)."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_Orientation
+    shape.mesh(tol, 0.1)
+    verts: list = []
+    tris: list = []
+    off = 0
+    for f in shape.Faces():
+        got = _face_nodes(f)
+        if got is not None and len(got[0]):
+            lb = _loose_bbox(f)
+            slack = 1.0 + 2 * tol
+            if (got[0] < lb[:3] - slack).any() or (got[0] > lb[3:] + slack).any():
+                BRepTools.Clean_s(f.wrapped)
+                BRepMesh_IncrementalMesh(f.wrapped, float(tol), False, 0.1, False)
+                got = _face_nodes(f)
+                if got is not None and ((got[0] < lb[:3] - slack).any() or (got[0] > lb[3:] + slack).any()):
+                    got = None
+        if got is None:
+            continue
+        nodes, poly = got
+        verts.extend(map(tuple, nodes))
+        rev = f.wrapped.Orientation() == TopAbs_Orientation.TopAbs_REVERSED
+        for t in poly.Triangles():                      # same winding convention as cadquery's Shape.tessellate
+            a, b, c = t.Value(1) + off - 1, t.Value(2) + off - 1, t.Value(3) + off - 1
+            tris.append((a, c, b) if rev else (a, b, c))
+        off += len(nodes)
+    m = trimesh.Trimesh(np.array(verts, float).reshape(-1, 3), np.array(tris, int).reshape(-1, 3), process=False)
     m.merge_vertices()
     return m
 

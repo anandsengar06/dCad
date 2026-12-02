@@ -65,7 +65,7 @@ def _cut(shape, make_tool, what: str):
         v0 = shape.Volume()
         new = shape.cut(tool)
         v1 = _vol(new)
-        if (v1 == 0.0 or new.isValid()) and abs((v0 - v1) - vi) <= max(0.5, 0.02 * vi, VOL_NOISE * v0):
+        if (v1 == 0.0 or (new.isValid() and geom.bbox_inside(geom.exact_bbox(new), geom.exact_bbox(shape)))) and abs((v0 - v1) - vi) <= max(0.5, 0.02 * vi, VOL_NOISE * v0):
             return new, v0 - v1
     raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting {what} failed (the CAD kernel returned an inconsistent result: volume {v0:.1f} -> {v1:.1f} mm3, expected -{vi:.1f} mm3).",
                           "Move or resize the control surface slightly and regenerate; report it if it persists.")

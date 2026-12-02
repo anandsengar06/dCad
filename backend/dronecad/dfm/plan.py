@@ -15,6 +15,8 @@ from typing import Optional
 from . import DISCLAIMER, DfmError
 
 STATUS_ORDER = {"feasible": 0, "feasible_with_changes": 1, "infeasible": 2}
+ROLE_PROCESS = {"spar_tube": "purchased_tube"}      # confirmed assembly role -> process used when feasible (a 980 mm carbon spar was
+                                                     # otherwise 'injection moulded' as the cheapest mid estimate)
 CHANGE_CHECKS = {"dfm.draft", "dfm.undercut", "dfm.sharp_corner", "dfm.warpage", "dfm.wall_variation", "dfm.thin_feature"}
 
 
@@ -47,7 +49,9 @@ def _r(v, n=2):
 
 # ------------------------------------------------------------------ part classification
 def is_hardware(p: PartIn, asm) -> bool:
-    if p.kind in ("fastener", "dowel_pin", "spar_sleeve", "component", "hardware"):     # 'hardware' = confirmed role of an assembly body
+    if p.kind in ("fastener", "dowel_pin", "spar_sleeve", "component"):
+        return True
+    if p.kind == "hardware" and p.purchased is not False:      # confirmed 'hardware' role of an assembly body, unless tagged as made
         return True
     g = p.geometry
     ext = (g or {}).get("extents_mm") or (sorted((abs(p.bbox_mm[i + 3] - p.bbox_mm[i]) for i in range(3)), reverse=True) if p.bbox_mm else None)
@@ -309,6 +313,10 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
         chosen = next((o for o in ranked if o["process"] == prefer), None)
         if chosen is None and prefer in {x.id for x in dfm.processes}:
             row["notes"].append(f"Requested process '{prefer}' is not feasible for this part; the cheapest feasible process is used.")
+    role_pick = None
+    if chosen is None and p.kind in ROLE_PROCESS:          # a confirmed role that names how the part is sourced (a spar tube is bought)
+        role_pick = next((o for o in ranked if o["process"] == ROLE_PROCESS[p.kind]), None)
+        chosen = role_pick
     chosen = chosen or (ranked[0] if ranked else None)
     if chosen is None:
         row.update({"make_buy": "make", "category": "no_feasible_process", "chosen_process": None,
@@ -316,7 +324,10 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
     else:
         fam = chosen["family"]
         row.update({"make_buy": "buy" if fam == "purchased" else "make", "category": fam, "chosen_process": chosen["process"],
-                    "reason": f"{'Requested' if prefer == chosen['process'] else 'Lowest mid estimate'} among {len(ranked)} feasible process(es)"
+                    "reason": (f"Confirmed role {p.kind}: {chosen['process']} (feasible; the cheapest mid estimate would be {ranked[0]['process']})"
+                               if role_pick is not None and ranked[0] is not role_pick else
+                               f"{'Requested' if prefer == chosen['process'] else 'Confirmed role ' + p.kind if role_pick is not None else 'Lowest mid estimate'}"
+                               f" among {len(ranked)} feasible process(es)")
                               + (" - needs design changes (see WARN findings)" if chosen["status"] == "feasible_with_changes" else "")})
     months = dfm.plant.tooling_amortisation_months_count
     top = ranked[:4]

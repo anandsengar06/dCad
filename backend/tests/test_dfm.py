@@ -450,3 +450,16 @@ def test_one_unmeasurable_part_does_not_abort_the_plan(rs, tmp_path, monkeypatch
     g, notes = ps._split_geo(geo["P-2"])
     assert g is None and "could not be measured" in notes[0]
     ps._MEM.clear()
+
+
+def test_confirmed_spar_tube_role_is_bought_as_tube_when_feasible(rs):
+    """Real file: 980 mm, 18 x 1 mm carbon spars (confirmed role spar_tube) were planned as 'injection moulded', the cheapest mid
+    estimate. A confirmed spar_tube role takes purchased tube stock whenever that is feasible, and says what was cheaper."""
+    t = trimesh.creation.annulus(r_min=8.0, r_max=9.0, height=980.0, sections=48)
+    plan = production_plan([part("SP-1", t, kind="spar_tube"), part("SP-2", t)], rs.dfm, rs, volume_per_month=1000)
+    rows = {r["part_no"]: r for r in plan["parts"]}
+    assert rows["SP-1"]["chosen_process"] == "purchased_tube" and rows["SP-1"]["make_buy"] == "buy"
+    assert rows["SP-1"]["reason"].startswith("Confirmed role spar_tube")
+    p2 = production_plan([part("SP-1", t, kind="spar_tube")], rs.dfm, rs, volume_per_month=1000, prefer="injection_moulding")
+    assert "injection_moulding" in rows["SP-2"]["ranking"] and rows["SP-2"]["ranking"][0] != "purchased_tube"   # the old outcome
+    assert p2["parts"][0]["chosen_process"] == "injection_moulding"                         # an explicit request still wins

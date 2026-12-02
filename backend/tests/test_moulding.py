@@ -372,7 +372,10 @@ def test_api_round_trip_upload(tmp_path):
     from dronecad.moulding.export import TL_HEADER
     assert csv_t.splitlines()[0] == ",".join(TL_HEADER) and len(csv_t.splitlines()) >= 3
     # export zip with manifest hashes; derived draft-corrected copy only because it was accepted
-    z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/uploads/{uid}/moulding/export").content))
+    first = c.get(f"/api/uploads/{uid}/moulding/export").content
+    assert c.get(f"/api/uploads/{uid}/moulding/export").content == first      # served from the content-keyed export cache
+    assert list((st.state_dir / "moulding_cache").glob(f"export-upload-{uid}-*.zip"))
+    z = zipfile.ZipFile(io.BytesIO(first))
     names = set(z.namelist())
     assert "moulding/ASM-001-B001/derived_draft_corrected.stl" in names and "moulding/ASM-001-B001/core_insert.stl" in names
     assert "moulding/ASM-001-B002/tooling_brief.md" in names and "moulding/tooling_list.csv" in names

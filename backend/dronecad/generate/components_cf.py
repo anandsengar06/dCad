@@ -67,7 +67,7 @@ def _cut_checked(shape, make_tool, what: str):
         v0 = shape.Volume()
         new = shape.cut(tool)
         v1 = _vol(new)
-        if new.isValid() and v1 > 0 and abs((v0 - v1) - v_int) <= max(0.5, 0.02 * v_int):
+        if new.isValid() and v1 > 0 and abs((v0 - v1) - v_int) <= max(0.5, 0.02 * v_int) and geom.bbox_inside(geom.exact_bbox(new), geom.exact_bbox(shape)):
             return new, v0 - v1
     raise GenerationError("COMPONENT_CUT_FAILED", f"Cutting {what} failed (the CAD kernel returned an inconsistent result: volume {v0:.1f} -> {v1:.1f} mm3, expected -{v_int:.1f} mm3).",
                           "Move the component slightly (span_frac / chord_frac) and regenerate; report it if it persists.")

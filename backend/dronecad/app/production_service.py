@@ -147,7 +147,9 @@ def upload_parts(up, glb: Path, pull: str, draft_limits, cache_dir) -> list[Part
     out = []
     for p in up.parts:
         g, notes = _split_geo(geo.get(p.part_no))
-        out.append(PartIn(p.part_no, p.name, 1, p.material_id, None, g, None if p.volume_m3 is None or not p.volume_trusted else p.volume_m3 * 1e6,
+        pf = getattr(p, "process_family", None)                 # a confirmed make process (e.g. 'machined') means the part is made
+        out.append(PartIn(p.part_no, p.name, 1, p.material_id, False if pf and pf != "purchased" else None, g,
+                          None if p.volume_m3 is None or not p.volume_trusted else p.volume_m3 * 1e6,
                           p.bbox_mm, p.part_class, notes, not_costed=excl.get(p.part_no)))
     return out
 

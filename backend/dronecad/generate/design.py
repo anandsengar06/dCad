@@ -6,6 +6,7 @@ import trimesh
 
 from dronecad.rules.ruleset import RuleSet
 
+from . import geom
 from .model import DesignResult, GenerationError, GenPart
 from .orientation import choose_orientation, layout_plates, tessellate
 from .print_wing import PrintOptions, generate_print_lifting_surface
@@ -75,7 +76,9 @@ def finish_design(parts, notes, info, rs, opts, kind, extra_findings=None, secti
         if p.process == "print":
             p.mass_kg, p.mass_note = print_part_mass(p.shape, R.material, R.proc, infill, p.infill_zones)
             wing_like = p.part_no.startswith(("WNG", "HTL", "VTL", "CSF"))
-            p.orientation = choose_orientation(tessellate(p.shape), R.printer, R.proc, structural=wing_like,
+            pm = tessellate(p.shape)
+            geom.check_mesh_matches(p.shape, pm, p.part_no)          # a corrupted triangulation must never reach orientation, balance or export
+            p.orientation = choose_orientation(pm, R.printer, R.proc, structural=wing_like,
                                                span_axis=(0, 1, 0))
             o = p.orientation["size_mm"]
             if p.orientation["fits"]:
@@ -97,14 +100,28 @@ def finish_design(parts, notes, info, rs, opts, kind, extra_findings=None, secti
     return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=plates)
 
 
+def _proud_features(part) -> tuple:
+    """Extra room (mm, lo xyz / hi xyz) for features that legitimately stand outside the wing outline: a control horn hangs below the skin."""
+    h = max((float(f.params.get("height_mm", 0.0)) for f in part.features if f.kind == "control_horn"), default=0.0)
+    return (0.0, 0.0, h + 2.0 if h else 0.0, 0.0, 0.0, 0.0)
+
+
 def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts: PrintOptions, base_no: str, kind: str = "wing", components=None, control_surfaces=None, quick_release: bool = False) -> DesignResult:
     """kind='wing' (lifting surface, spar) or 'fuselage' (barrel along +X, frames + joints, no spar).
     components: placements to install (wing only); the CAD, parts, mass and documents all follow from them."""
     parts, notes, info = generate_parts(solid, mesh, rs, opts, base_no, kind)
     extra: list = []
+    envelope = geom.exact_bbox(solid) if kind == "wing" and (quick_release or components or control_surfaces) else None
+
+    def guard(stage: str) -> None:
+        """After every integration step every printed part must still lie inside the original wing (control horns may stand proud below it)."""
+        if envelope is not None:
+            geom.check_parts_inside(parts, envelope, stage, allowance=_proud_features)
+
     if kind == "wing" and info.get("axis") and quick_release:
         from .quick_release import integrate_quick_release
         qf, qsum = integrate_quick_release(parts, solid, mesh, rs, info["rules"], info, base_no)
+        guard("adding the quick-release joints")
         extra += qf
         if qsum:
             info.setdefault("summary_extra", {})["quick_release"] = qsum
@@ -114,6 +131,7 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
         if kind != "wing":
             raise GenerationError("COMPONENTS_WING_ONLY", "Component installation is available for wing designs only for now.", "Install components in a wing design.")
         comp_findings, placed = integrate_components(parts, mesh, rs, info["rules"], info, Placement.parse(components), base_no, solid)
+        guard("installing the components")
         extra = list(extra) + comp_findings                       # keep the quick-release findings added above
         info.setdefault("summary_extra", {})["components"] = placed
         notes = list(notes) + [f"{len(placed)} component(s) installed: " + ", ".join(c["label"] for c in placed) + "."]
@@ -123,6 +141,7 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
             raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on wing designs only for now.", "Use a wing upload.")
         placed_c = info.get("summary_extra", {}).get("components", [])
         cf, cs_sum = integrate_control_surfaces(parts, solid, mesh, rs, info["rules"], info, CSSpec.parse(control_surfaces, mesh), base_no, opts, placed_c)
+        guard("adding the control surfaces")
         extra = list(extra) + cf
         info.setdefault("summary_extra", {})["control_surfaces"] = cs_sum
         notes = list(notes) + [f"{len(cs_sum)} control surface(s) generated: " + ", ".join(c["name"] for c in cs_sum) + "."]
