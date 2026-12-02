@@ -7,6 +7,7 @@ from dronecad.rules import connectors_model as CON
 from dronecad.rules import fitcheck_model as FIT
 from dronecad.rules import payload_bays_model as PBY
 from dronecad.rules import payload_interfaces_model as PIF
+from dronecad.rules import sourcing_model as SRC
 from dronecad.rules.loader import schema_set
 
 
@@ -116,6 +117,12 @@ def test_field_names_match(schema_dir):
         (item_props(s["fitcheck"]["properties"]["time_estimate"], "overrides"), FIT.TimeOverride),
         (set(s["fitcheck"]["properties"]["record"]["properties"]), FIT.FitRecord),
         (set(s["fitcheck"]["properties"]["link"]["properties"]), FIT.FitLink),
+        # sourcing.yaml
+        (set(s["sourcing"]["properties"]["directory"]["properties"]), SRC.SrcDirectory),
+        (set(s["sourcing"]["properties"]["no_supplier"]["properties"]), SRC.SrcFlag),
+        (set(s["sourcing"]["properties"]["lead_time"]["properties"]), SRC.SrcLeadTime),
+        (set(s["sourcing"]["properties"]["moq"]["properties"]), SRC.SrcMoq),
+        (set(s["sourcing"]["properties"]["pricing"]["properties"]), SRC.SrcPricing),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -126,7 +133,7 @@ def test_field_names_match(schema_dir):
            "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
-           "fitcheck": FIT.FitCheckFile}
+           "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
@@ -148,3 +155,4 @@ def test_enums_match(schema_dir):
     assert set(S["payload_bays"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(PBY.FLAG_TOPICS)
     assert set(S["changereq"]["properties"]["documents"]["properties"]["documents"]["items"]["properties"]["id"]["enum"]) == set(CHG.DOCUMENT_IDS)
     assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)
+    assert set(S["sourcing"]["properties"]["directory"]["properties"]["default_status"]["enum"]) == set(SRC.STATUSES)

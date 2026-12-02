@@ -50,7 +50,7 @@ def test_every_rule_is_traceable(schema_dir):
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
     # 142 = 84 base + 2 balance + 17 ingest classification + 2 materials (EPO, ABS) + 29 DFM + 8 roles/auth/release.
     # Each module's own test asserts its file's count below; update this number when rules are added.
-    assert len(rs.rule_index) == 142 + 1 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3 + (13 + 15 + 6 + 6 + 17 + 5 + 2)      # + 64 change-request roadmap (WP-A): 13 connectors.yaml CON-* + 15 payload_bays.yaml PBY-* + 6 payload_interfaces.yaml PIF-* (4 policy + 2 example interfaces) + 6 changereq.yaml CHG-* + 17 canopy.yaml CNP-* + 5 fitcheck.yaml FIT-* + 2 components (CMP-BAT-002 swappable pack, CMP-PAY-001 generic payload); + 1 BAL-TGT-001 design CG target defaults (balance.yaml) + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
+    assert len(rs.rule_index) == 142 + 1 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3 + (13 + 15 + 6 + 6 + 17 + 5 + 2) + 7      # + 7 sourcing.yaml SRC-* (supplier directory policy + BOM findings); + 64 change-request roadmap (WP-A): 13 connectors.yaml CON-* + 15 payload_bays.yaml PBY-* + 6 payload_interfaces.yaml PIF-* (4 policy + 2 example interfaces) + 6 changereq.yaml CHG-* + 17 canopy.yaml CNP-* + 5 fitcheck.yaml FIT-* + 2 components (CMP-BAT-002 swappable pack, CMP-PAY-001 generic payload); + 1 BAL-TGT-001 design CG target defaults (balance.yaml) + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
     assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
     assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29 + 3     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-* + 3 CNC (MILL, TURN, ROUTER)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 8     # roles.yaml ROLE-* (6) + REL-SOD-001 + SEC-AUTH-001
@@ -60,7 +60,7 @@ def test_every_rule_is_traceable(schema_dir):
     assert sum(1 for r in rs.rule_index.values() if r.file == 'moulding.yaml') == 27     # PL + 3 DFT + DCR + INJ + FOAM + COMP + 4 PRS + 9 MAT + 2 EJ + 4 SPI
     assert sum(1 for r in rs.rule_index.values() if r.file == 'techniques.yaml') == 8 + 3     # TEC-SEL-001 + 7 techniques + 3 TEC-CNC-* (added with cnc.yaml; count those 3 in the total with the CNC rules)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'epp.yaml') == 6     # EPP-SHL, SPR, BOM, PKT, FIT, CS
-    for fname, n in (("connectors.yaml", 13), ("payload_bays.yaml", 15), ("payload_interfaces.yaml", 6), ("changereq.yaml", 6), ("canopy.yaml", 17), ("fitcheck.yaml", 5)):
+    for fname, n in (("connectors.yaml", 13), ("payload_bays.yaml", 15), ("payload_interfaces.yaml", 6), ("changereq.yaml", 6), ("canopy.yaml", 17), ("fitcheck.yaml", 5), ("sourcing.yaml", 7)):
         assert sum(1 for r in rs.rule_index.values() if r.file == fname) == n, fname
     assert sum(1 for r in rs.rule_index.values() if r.file == 'cnc.yaml') == 61     # CLS SET ALW + 4 MCH + 11 STK + TOOL + 7 THR + 6 CUT + PLT + 6 FIN + COST + 7 JNT + 2 ADH + 5 TRQ + WI + 6 QC
 

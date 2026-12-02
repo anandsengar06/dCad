@@ -37,6 +37,8 @@ _UNITLESS = ("_pct", "_pct_chord", "_pct_mac", "_pct_semispan", "_ratio", "_fact
 _UNITLESS_NAMES = {"version", "schema_version", "minimum", "maximum"}
 
 # Longest suffix first so "_kg_m3" wins over "_m3"/"_kg".
+_NON_SI = _NON_SI + ("_days",)          # lead times (sourcing.yaml), kept in days
+
 UNIT_SUFFIXES: tuple[str, ...] = tuple(sorted([*_SI, *_UNITLESS, *_NON_SI], key=len, reverse=True))
 
 
