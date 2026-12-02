@@ -1,0 +1,101 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Swappable payload interfaces (docs/CHANGE_REQUESTS_PLAN.md 2.2).
+# Two example interfaces (a small and a large payload hub plate). Connector slots reference ids of connectors.yaml; blind-mate
+# requirements are checked against the catalogue. protocol_tag / bus_tag are free metadata tags: nothing implements a protocol.
+# The payload mass range 0.2-5 kg and the UAV class 5-35 kg are editable swap-check form defaults in payload_bays.yaml
+# (ui_defaults), NOT rules; the mass ranges below are example limits of the two example plates only.
+meta:
+  schema_version: 1
+  file: payload_interfaces
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Swappable payload interface definitions, swap-check, ballast and compatibility policy (placeholder example values).
+  owner: engineering@example.com
+
+definition:
+  rule_id: PIF-DEF-001
+  version: 1
+  description: Allowed mounting pattern kinds for payload interfaces; engineers can disable kinds (placeholder).
+  mounting_pattern_kinds:
+    - {id: bolt_plate, label: Bolted plate with a hole pattern, enabled: true}
+    - {id: dovetail_rail, label: Dovetail rail, enabled: true}
+    - {id: round_bayonet, label: Round bayonet, enabled: true}
+    - {id: cam_lock, label: Cam-lock or quarter-turn, enabled: true}
+    - {id: spring_latch_plate, label: Spring-loaded latch plate, enabled: true}
+  protocol_bus_tags_metadata_only: true
+
+interfaces:
+  - rule_id: PIF-IFC-001
+    version: 1
+    description: Small payload hub plate, bolted, one power and one data connector (placeholder).
+    id: payload_hub_s
+    display_name: Payload hub plate S (placeholder)
+    mounting_pattern:
+      kind: bolt_plate
+      face: '-z'
+      plate_length_mm: 80.0
+      plate_width_mm: 60.0
+      holes:
+        - {u_mm: -30.0, v_mm: -20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+        - {u_mm: 30.0, v_mm: -20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+        - {u_mm: -30.0, v_mm: 20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+        - {u_mm: 30.0, v_mm: 20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+    connector_slots:
+      - {slot_id: power, connector_id: molex_minifit_jr, role: power, position_mm: [-20.0, 0.0], blind_mate_required: false}
+      - {slot_id: data, connector_id: jst_gh, role: data, position_mm: [20.0, 0.0], blind_mate_required: false}
+    envelope_mm: {length_mm: 120.0, width_mm: 80.0, height_mm: 80.0}
+    mass_min_g: 200.0
+    mass_max_g: 1500.0
+    cg_offset_range_mm: {min_mm: [-10.0, -5.0, -5.0], max_mm: [10.0, 5.0, 5.0]}
+    protocol_tag: example_gimbal_protocol
+    bus_tag: example_bus
+  - rule_id: PIF-IFC-002
+    version: 1
+    description: Large payload hub plate, bolted, one power and one data connector in one sealed housing (placeholder).
+    id: payload_hub_l
+    display_name: Payload hub plate L (placeholder)
+    mounting_pattern:
+      kind: bolt_plate
+      face: '-z'
+      plate_length_mm: 160.0
+      plate_width_mm: 120.0
+      holes:
+        - {u_mm: -60.0, v_mm: -45.0, diameter_mm: 3.2, fastener: m3_socket_16}
+        - {u_mm: 60.0, v_mm: -45.0, diameter_mm: 3.2, fastener: m3_socket_16}
+        - {u_mm: -60.0, v_mm: 45.0, diameter_mm: 3.2, fastener: m3_socket_16}
+        - {u_mm: 60.0, v_mm: 45.0, diameter_mm: 3.2, fastener: m3_socket_16}
+    connector_slots:
+      - {slot_id: power_data, connector_id: deutsch_dt, role: power_data, position_mm: [0.0, 0.0], blind_mate_required: false}
+    envelope_mm: {length_mm: 220.0, width_mm: 160.0, height_mm: 140.0}
+    mass_min_g: 1000.0
+    mass_max_g: 5000.0
+    cg_offset_range_mm: {min_mm: [-20.0, -10.0, -10.0], max_mm: [20.0, 10.0, 10.0]}
+    protocol_tag: example_payload_protocol
+    bus_tag: example_bus
+
+swap:
+  rule_id: PIF-SWP-001
+  version: 1
+  description: Swap check policy, which loads are checked and which checks must pass (placeholder).
+  loads_checked: [min, max, named_candidates]
+  required_pass_checks: [cg_envelope, bay_fit, mass_limit, connector_compat, interface_compat]
+  envelope_tolerance_mm: 1.0
+  check_bay_fit_largest_envelope: true
+  check_mass_limit: true
+
+ballast:
+  rule_id: PIF-BAL-001
+  version: 1
+  description: Ballast policy for keeping the CG when a lighter payload is fitted (placeholder).
+  allow_ballast: true
+  max_ballast_g: 500.0
+  ballast_positions: [on_tray, nose, tail]
+  tray_may_move: true
+
+compatibility:
+  rule_id: PIF-CMP-001
+  version: 1
+  description: A payload component declares interface_id; a pattern or connector mismatch is reported with this severity (placeholder).
+  match_mounting_pattern: true
+  match_connector_slots: true
+  pattern_position_tolerance_mm: 0.5
+  severity_on_mismatch: FAIL

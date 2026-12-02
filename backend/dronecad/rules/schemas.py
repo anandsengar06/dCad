@@ -29,6 +29,13 @@ KIND_BY_FILE = {
     "techniques.yaml": "techniques",    # optional: manufacturing technique catalogue and suitability screening (cannot run without it)
     "epp.yaml": "epp",                  # optional: EPP moulded design method rules (the epp_moulded method cannot run without it)
     "cnc.yaml": "cnc",                  # optional: CNC machining rules (the CNC analysis / nesting cannot run without it)
+    # change-request roadmap (docs/CHANGE_REQUESTS_PLAN.md); every file optional, the feature answers *_RULES_MISSING without it
+    "connectors.yaml": "connectors",    # optional: connector catalogue (CON-*)
+    "payload_bays.yaml": "payload_bays",   # optional: battery / payload bay rules (PBY-*)
+    "payload_interfaces.yaml": "payload_interfaces",   # optional: swappable payload interfaces (PIF-*)
+    "changereq.yaml": "changereq",      # optional: change-request comparison rules (CHG-*)
+    "canopy.yaml": "canopy",            # optional: fuselage canopy rules (CNP-*)
+    "fitcheck.yaml": "fitcheck",        # optional: print-first fit-check rules (FIT-*)
 }
 COMPONENT_KIND = "component"
 

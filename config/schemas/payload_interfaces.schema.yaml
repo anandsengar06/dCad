@@ -1,0 +1,156 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/payload_interfaces.schema.json
+title: payload_interfaces.yaml
+description: >-
+  Swappable payload interfaces (PIF-* rules): allowed mounting pattern kinds, interface definitions (mounting pattern, connector
+  slots that reference connectors.yaml ids, mass range, CG offset range), swap-check policy, ballast policy and compatibility
+  severity. protocol_tag and bus_tag are metadata tags only; no protocol is implemented. All values PLACEHOLDER. Optional file:
+  without it the swappable payload features answer PAYLOAD_INTERFACES_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, definition, interfaces, swap, ballast, compatibility]
+$defs:
+  tag: {type: string, pattern: '^[a-z0-9][a-z0-9_]*$', maxLength: 64}
+  mass_g: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  definition:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, mounting_pattern_kinds, protocol_bus_tags_metadata_only]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      mounting_pattern_kinds:
+        description: Allowed mounting pattern kinds. Engineers can disable kinds; at least one must stay enabled.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label, enabled]
+          properties:
+            id: {$ref: 'common.schema.json#/$defs/ident'}
+            label: {type: string, minLength: 1, maxLength: 80}
+            enabled: {type: boolean}
+      protocol_bus_tags_metadata_only: {description: protocol_tag and bus_tag are metadata only; never implemented., const: true}
+  interfaces:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, display_name, mounting_pattern, connector_slots, envelope_mm, mass_min_g, mass_max_g,
+                 cg_offset_range_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        display_name: {type: string, minLength: 1, maxLength: 80}
+        mounting_pattern:
+          type: object
+          additionalProperties: false
+          required: [kind, face, plate_length_mm, plate_width_mm, holes]
+          properties:
+            kind: {$ref: 'common.schema.json#/$defs/ident'}
+            face: {$ref: 'common.schema.json#/$defs/face'}
+            plate_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            plate_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            holes:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [u_mm, v_mm, diameter_mm, fastener]
+                properties:
+                  u_mm: {type: number, minimum: -100000, maximum: 100000}
+                  v_mm: {type: number, minimum: -100000, maximum: 100000}
+                  diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  fastener: {$ref: 'common.schema.json#/$defs/ident'}
+        connector_slots:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [slot_id, connector_id, role, position_mm, blind_mate_required]
+            properties:
+              slot_id: {$ref: 'common.schema.json#/$defs/ident'}
+              connector_id: {description: An id of connectors.yaml., $ref: 'common.schema.json#/$defs/ident'}
+              role: {enum: [power, data, power_data]}
+              position_mm:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items: {type: number, minimum: -100000, maximum: 100000}
+              blind_mate_required: {type: boolean}
+        envelope_mm:
+          type: object
+          additionalProperties: false
+          required: [length_mm, width_mm, height_mm]
+          properties:
+            length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        mass_min_g: {$ref: '#/$defs/mass_g'}
+        mass_max_g: {$ref: '#/$defs/mass_g'}
+        cg_offset_range_mm:
+          type: object
+          additionalProperties: false
+          required: [min_mm, max_mm]
+          properties:
+            min_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+            max_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+        protocol_tag: {$ref: '#/$defs/tag'}
+        bus_tag: {$ref: '#/$defs/tag'}
+  swap:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, loads_checked, required_pass_checks, envelope_tolerance_mm, check_bay_fit_largest_envelope,
+               check_mass_limit]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      loads_checked:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [min, max, named_candidates]}
+      required_pass_checks:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [cg_envelope, bay_fit, mass_limit, connector_compat, interface_compat]}
+      envelope_tolerance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      check_bay_fit_largest_envelope: {type: boolean}
+      check_mass_limit: {type: boolean}
+  ballast:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, allow_ballast, max_ballast_g, ballast_positions, tray_may_move]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      allow_ballast: {type: boolean}
+      max_ballast_g: {type: number, minimum: 0, maximum: 1000000}
+      ballast_positions:
+        type: array
+        uniqueItems: true
+        items: {enum: [on_tray, nose, tail, user_defined]}
+      tray_may_move: {type: boolean}
+  compatibility:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, match_mounting_pattern, match_connector_slots, pattern_position_tolerance_mm, severity_on_mismatch]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      match_mounting_pattern: {type: boolean}
+      match_connector_slots: {type: boolean}
+      pattern_position_tolerance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      severity_on_mismatch: {enum: [FAIL, WARN]}

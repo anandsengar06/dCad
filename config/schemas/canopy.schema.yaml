@@ -1,0 +1,201 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/canopy.schema.json
+title: canopy.yaml
+description: >-
+  Fuselage canopy (access hatch) rules (CNP-* rules, 17 rules). No single option is imposed: every latch type (magnet_pin,
+  quarter_turn, cam, hook, screws, snap), opening style (hinged, removable) and sealing option (none, drip_lip, gasket_groove) is
+  listed with an `enabled` flag so engineers can disable options the company does not allow; at least one option per list must
+  stay enabled. Five always-WARN flags (structure, retention in flight, ingress, vibration, aerodynamics). Magnet pull force,
+  latch loads and seal values are engineers' values and are not provided. All values PLACEHOLDER. Optional file: without it the
+  canopy features answer CANOPY_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, options, opening, rim, canopy, latch_types, hinge, seal, integration, flags]
+$defs:
+  text: {type: string, minLength: 1, maxLength: 500}
+  count: {type: integer, minimum: 1, maximum: 1000}
+  option_entry:
+    type: object
+    additionalProperties: false
+    required: [id, label, enabled, effect_note]
+    properties:
+      id: {$ref: 'common.schema.json#/$defs/ident'}
+      label: {type: string, minLength: 1, maxLength: 80}
+      enabled: {type: boolean}
+      effect_note: {$ref: '#/$defs/text'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  options:
+    type: object
+    additionalProperties: false
+    required: [opening_styles, sealing]
+    properties:
+      opening_styles:
+        description: hinged (hinge side selectable in CNP-HNG-001) and removable. List both; enabled false switches one off.
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/option_entry'}
+      sealing:
+        description: none, drip_lip, gasket_groove. List all; enabled false switches one off.
+        type: array
+        minItems: 1
+        items: {$ref: '#/$defs/option_entry'}
+  opening:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, battery_clearance_mm, finger_tool_clearance_mm, avionics_reach_mm, min_opening_length_mm,
+               min_opening_width_mm, corner_radius_mm, swap_directions_allowed, bay_rule_ids]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      battery_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      finger_tool_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      avionics_reach_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_opening_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_opening_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      corner_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      swap_directions_allowed:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [top, rear, side]}
+      bay_rule_ids:
+        description: PBY-* rules of payload_bays.yaml the clearance zones come from (tray travel, connector access zone).
+        type: array
+        minItems: 1
+        items: {$ref: 'common.schema.json#/$defs/rule_id'}
+  rim:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, ledge_width_mm, ledge_depth_mm, rim_thickening_mm, doubler_width_mm, doubler_thickness_mm,
+               edge_frame_thickness_mm, flush_step_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      ledge_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      ledge_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rim_thickening_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      doubler_width_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      doubler_thickness_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      edge_frame_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      flush_step_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  canopy:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, thickness_print_mm, thickness_epp_mm, thickness_composite_mm, fit_clearance_mm, edge_overlap_mm,
+               mass_density_note]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      thickness_print_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      thickness_epp_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      thickness_composite_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      edge_overlap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      mass_density_note: {$ref: '#/$defs/text'}
+  latch_types:
+    description: One rule per latch type (CNP-LAT-001..006), each with an enabled flag. Fields of the chosen type are required.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, latch_type, enabled, label, hardware_mass_g]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        latch_type: {enum: [magnet_pin, quarter_turn, cam, hook, screws, snap]}
+        enabled: {type: boolean}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hardware_mass_g: {type: number, minimum: 0, maximum: 100000}
+        magnet_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        magnet_count: {$ref: '#/$defs/count'}
+        peg_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        pocket_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+        quarter_turn_receiver_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        cam_throw_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        hook_engagement_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        fastener: {$ref: 'common.schema.json#/$defs/ident'}
+        fastener_count: {$ref: '#/$defs/count'}
+        snap_rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      allOf:
+        - if: {properties: {latch_type: {const: magnet_pin}}}
+          then: {required: [magnet_diameter_mm, magnet_count, peg_diameter_mm, pocket_clearance_mm]}
+        - if: {properties: {latch_type: {const: quarter_turn}}}
+          then: {required: [quarter_turn_receiver_mm]}
+        - if: {properties: {latch_type: {const: cam}}}
+          then: {required: [cam_throw_mm]}
+        - if: {properties: {latch_type: {const: hook}}}
+          then: {required: [hook_engagement_mm]}
+        - if: {properties: {latch_type: {const: screws}}}
+          then: {required: [fastener, fastener_count]}
+        - if: {properties: {latch_type: {const: snap}}}
+          then: {required: [snap_rule_id]}
+  hinge:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, sides, pin_diameter_mm, knuckle_length_mm, knuckle_count, max_open_angle_deg, joint_rule_id]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      sides:
+        description: Selectable hinge sides; enabled false switches one off.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, enabled]
+          properties:
+            id: {enum: [front, rear, port, starboard]}
+            enabled: {type: boolean}
+      pin_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      knuckle_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      knuckle_count: {$ref: '#/$defs/count'}
+      max_open_angle_deg: {type: number, exclusiveMinimum: 0, maximum: 180}
+      joint_rule_id: {description: A pin_hinge rule of joints.yaml., $ref: 'common.schema.json#/$defs/rule_id'}
+  seal:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, groove_width_mm, groove_depth_mm, gasket_section_mm, drip_lip_height_mm, drip_lip_width_mm, flag_only]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      groove_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      groove_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      gasket_section_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      drip_lip_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      drip_lip_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      flag_only: {description: No ingress analysis; values come from a gasket supplier datasheet., const: true}
+  integration:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, merge_with_rule_id, cg_shift_warn_pct_mac, default_enabled]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      merge_with_rule_id: {description: The access_hatch joint rule (JNT-ACC-001) merged into the canopy opening when they overlap., $ref: 'common.schema.json#/$defs/rule_id'}
+      cg_shift_warn_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}
+      default_enabled: {type: boolean}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [structure, retention_in_flight, ingress, vibration, aerodynamics]}
+        status_emitted: {description: Always WARN, never PASS., const: WARN}
+        text: {$ref: '#/$defs/text'}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}

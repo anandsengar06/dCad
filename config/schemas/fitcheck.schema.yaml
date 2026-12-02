@@ -1,0 +1,116 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/fitcheck.schema.json
+title: fitcheck.yaml
+description: >-
+  Print-first fit-check rules (FIT-* rules): the reduced-infill interface-region print profile, go / no-go gauges, an optional
+  print-time rate (absent = no estimate, never a guess), the fit-check record fields / items / statuses and the link to the EPP
+  step. A fit check proves geometry fits at the printed tolerance only; no structural, thermal, EMI, ingress or airworthiness
+  claim. All values PLACEHOLDER. Optional file: without it the fit-check features answer FITCHECK_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, print_profile, gauges, record, link]
+$defs:
+  fit_item: {enum: [battery_go, battery_nogo, payload_go, payload_nogo, connector_footprint, connector_mating, latch, tray_travel,
+                    harness_cable, bay_mass, canopy_battery_tool, canopy_finger, canopy_latch]}
+  status_list:
+    type: array
+    minItems: 2
+    uniqueItems: true
+    items: {$ref: 'common.schema.json#/$defs/ident'}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  print_profile:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, infill_pct, wall_line_count, region_margin_mm, include_frame_slice, max_parts_per_plate_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      infill_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      wall_line_count: {type: integer, minimum: 1, maximum: 20}
+      region_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      include_frame_slice: {type: boolean}
+      max_parts_per_plate_count: {type: integer, minimum: 1, maximum: 1000}
+  gauges:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, nogo_margin_mm, gauge_tolerance_mm, plug_wall_thickness_mm, engraving_depth_mm,
+               engraving_height_mm, default_gauges]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      nogo_margin_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      gauge_tolerance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      plug_wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      engraving_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      engraving_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      default_gauges:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [battery, payload, connector_footprint, keep_out, canopy_battery_tool, canopy_finger]}
+  time_estimate:
+    description: Optional. Absent = the fit-check report says 'no estimate rule'. Slicer time is authoritative.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_deposition_cm3_per_h, layer_time_factor_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_deposition_cm3_per_h: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+      layer_time_factor_ratio: {type: number, minimum: 1, maximum: 10}
+      overrides:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [printer, material, deposition_cm3_per_h]
+          properties:
+            printer: {$ref: 'common.schema.json#/$defs/ident'}
+            material: {$ref: 'common.schema.json#/$defs/ident'}
+            deposition_cm3_per_h: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+  record:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, required_record_fields, statuses, initial_status, pass_status, fail_status, mandatory_items,
+               optional_items, waiver_allowed, waiver_roles]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      required_record_fields:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [printed_by, checked_by, checked_at, printer_id, material_id, part_hashes, measured_notes]}
+      statuses: {$ref: '#/$defs/status_list'}
+      initial_status: {$ref: 'common.schema.json#/$defs/ident'}
+      pass_status: {$ref: 'common.schema.json#/$defs/ident'}
+      fail_status: {$ref: 'common.schema.json#/$defs/ident'}
+      mandatory_items:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: '#/$defs/fit_item'}
+      optional_items:
+        type: array
+        uniqueItems: true
+        items: {$ref: '#/$defs/fit_item'}
+      waiver_allowed: {type: boolean}
+      waiver_roles:
+        type: array
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+  link:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, epp_requires_passed_fit_check, waiver_allowed]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      epp_requires_passed_fit_check: {type: boolean}
+      waiver_allowed: {type: boolean}

@@ -1,0 +1,62 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Print-first fit-check rules (docs/CHANGE_REQUESTS_PLAN.md section 11).
+# New bays, trays and payload hubs are printed in-house and fit-checked before EPP or moulded parts are made. A fit check proves
+# the geometry fits and mates at the printed tolerance ONLY: it says nothing about EPP / moulded fit (different process and
+# shrinkage), structure, vibration, thermal behaviour, EMI, ingress or airworthiness. The print-time rate is a PLACEHOLDER estimate
+# ('slicer is authoritative'); delete the time_estimate block to make reports say 'no estimate rule'.
+meta:
+  schema_version: 1
+  file: fitcheck
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Fit-check print profile, gauges, print-time estimate and record rules (placeholder example values).
+  owner: engineering@example.com
+
+print_profile:
+  rule_id: FIT-PRT-001
+  version: 1
+  description: Fit-check print profile with reduced infill and walls around the interface region (placeholder).
+  infill_pct: 10.0
+  wall_line_count: 2
+  region_margin_mm: 10.0
+  include_frame_slice: true
+  max_parts_per_plate_count: 8
+
+gauges:
+  rule_id: FIT-GAU-001
+  version: 1
+  description: Go / no-go gauge sizes, tolerance and engraving (placeholder).
+  nogo_margin_mm: 1.0
+  gauge_tolerance_mm: 0.2
+  plug_wall_thickness_mm: 1.6
+  engraving_depth_mm: 0.4
+  engraving_height_mm: 5.0
+  default_gauges: [battery, payload, connector_footprint, keep_out]
+
+time_estimate:
+  rule_id: FIT-TIM-001
+  version: 1
+  description: Print-time estimate rate per volume; a labelled estimate, the slicer is authoritative (placeholder).
+  default_deposition_cm3_per_h: 12.0
+  layer_time_factor_ratio: 1.15
+  overrides: []
+
+record:
+  rule_id: FIT-REC-001
+  version: 1
+  description: Fit-check record fields, items, statuses and who may waive a missing PASS (placeholder).
+  required_record_fields: [printed_by, checked_by, checked_at, printer_id, material_id, part_hashes]
+  statuses: [open, passed, failed]
+  initial_status: open
+  pass_status: passed
+  fail_status: failed
+  mandatory_items: [battery_go, battery_nogo, connector_footprint, connector_mating]
+  optional_items: [payload_go, payload_nogo, latch, tray_travel, harness_cable, bay_mass, canopy_battery_tool, canopy_finger, canopy_latch]
+  waiver_allowed: true
+  waiver_roles: [approver]
+
+link:
+  rule_id: FIT-LNK-001
+  version: 1
+  description: The EPP bay and canopy step requires a PASSED fit-check record for the same interface (placeholder).
+  epp_requires_passed_fit_check: true
+  waiver_allowed: true

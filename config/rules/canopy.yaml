@@ -1,0 +1,183 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Fuselage canopy (access hatch) rules (docs/CHANGE_REQUESTS_PLAN.md sections 12-13).
+# User decision 2026-12-02: NO single option is imposed. Every latch type, opening style and sealing option is listed and
+# selectable per design; set `enabled: false` to switch off an option the company does not allow (at least one per list must stay on).
+# Magnet pull force, latch loads and seal values are the engineers' values and are NOT provided: the numbers below are geometry
+# examples only. The five CNP-FLG items are always emitted as WARN, never PASS: structure, retention in flight, ingress, vibration,
+# aerodynamics are not analysed by this software. Print first, then EPP (fit check before the EPP canopy).
+meta:
+  schema_version: 1
+  file: canopy
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Fuselage canopy opening, rim, latch, hinge and seal rules with selectable options (placeholder example values).
+  owner: engineering@example.com
+
+options:
+  opening_styles:
+    - {id: hinged, label: Hinged (hinge side selectable), enabled: true, effect_note: "Adds hinge knuckles and a pin to the canopy and rim; the canopy stays on the aircraft when open."}
+    - {id: removable, label: Fully removable, enabled: true, effect_note: "No hinge hardware; the canopy lifts off and must be stowed; latches carry the whole retention."}
+  sealing:
+    - {id: none, label: No seal, enabled: true, effect_note: "No groove or lip; lightest and simplest, no ingress protection."}
+    - {id: drip_lip, label: Drip lip only, enabled: true, effect_note: "Adds a lip along the front and sides of the opening; flag only, no ingress analysis."}
+    - {id: gasket_groove, label: Gasket groove, enabled: true, effect_note: "Adds a groove for a gasket and a gasket in the BOM; flag only, no ingress analysis."}
+
+opening:
+  rule_id: CNP-OPN-001
+  version: 1
+  description: Opening sizing from the battery envelope plus clearances (placeholder).
+  battery_clearance_mm: 3.0
+  finger_tool_clearance_mm: 15.0
+  avionics_reach_mm: 20.0
+  min_opening_length_mm: 60.0
+  min_opening_width_mm: 40.0
+  corner_radius_mm: 8.0
+  swap_directions_allowed: [top, rear, side]
+  bay_rule_ids: [PBY-TRY-001, PBY-CON-001]
+
+rim:
+  rule_id: CNP-RIM-001
+  version: 1
+  description: Rim and ledge the canopy sits on (placeholder).
+  ledge_width_mm: 4.0
+  ledge_depth_mm: 2.0
+  rim_thickening_mm: 1.2
+  doubler_width_mm: 6.0
+  doubler_thickness_mm: 0.8
+  edge_frame_thickness_mm: 2.0
+  flush_step_mm: 0.2
+
+canopy:
+  rule_id: CNP-CAN-001
+  version: 1
+  description: Canopy part thickness by material path and fit clearance (placeholder).
+  thickness_print_mm: 1.6
+  thickness_epp_mm: 6.0
+  thickness_composite_mm: 0.8
+  fit_clearance_mm: 0.3
+  edge_overlap_mm: 3.0
+  mass_density_note: "Canopy mass uses the material rule of the chosen path (materials.yaml); latch hardware mass is listed per latch type."
+
+latch_types:
+  - rule_id: CNP-LAT-001
+    version: 1
+    description: Magnet plus pin latch with a positive mechanical stop (placeholder; pull force is the engineers' value).
+    latch_type: magnet_pin
+    enabled: true
+    label: Magnet plus pin
+    hardware_mass_g: 2.0
+    magnet_diameter_mm: 6.0
+    magnet_count: 2
+    peg_diameter_mm: 3.0
+    pocket_clearance_mm: 0.2
+  - rule_id: CNP-LAT-002
+    version: 1
+    description: Quarter-turn latch with a receiver in the rim (placeholder).
+    latch_type: quarter_turn
+    enabled: true
+    label: Quarter-turn
+    hardware_mass_g: 6.0
+    quarter_turn_receiver_mm: 12.0
+  - rule_id: CNP-LAT-003
+    version: 1
+    description: Cam latch with a throw to the rim (placeholder).
+    latch_type: cam
+    enabled: true
+    label: Cam latch
+    hardware_mass_g: 8.0
+    cam_throw_mm: 3.0
+  - rule_id: CNP-LAT-004
+    version: 1
+    description: Hook latch with an engagement depth into the rim (placeholder).
+    latch_type: hook
+    enabled: true
+    label: Hook latch
+    hardware_mass_g: 4.0
+    hook_engagement_mm: 4.0
+  - rule_id: CNP-LAT-005
+    version: 1
+    description: Screw retention into inserts in the rim (placeholder).
+    latch_type: screws
+    enabled: true
+    label: Screws
+    hardware_mass_g: 3.0
+    fastener: m3_socket_12
+    fastener_count: 4
+  - rule_id: CNP-LAT-006
+    version: 1
+    description: Snap-fit retention reusing the snap-fit joint rule (placeholder).
+    latch_type: snap
+    enabled: true
+    label: Snap-fit
+    hardware_mass_g: 0.0
+    snap_rule_id: JNT-SNP-001
+
+hinge:
+  rule_id: CNP-HNG-001
+  version: 1
+  description: Canopy hinge, reusing the pin_hinge joint rule fields (placeholder).
+  sides:
+    - {id: front, enabled: true}
+    - {id: rear, enabled: true}
+    - {id: port, enabled: true}
+    - {id: starboard, enabled: true}
+  pin_diameter_mm: 2.0
+  knuckle_length_mm: 10.0
+  knuckle_count: 3
+  max_open_angle_deg: 100.0
+  joint_rule_id: JNT-HNG-001
+
+seal:
+  rule_id: CNP-SEL-001
+  version: 1
+  description: Seal groove and drip lip geometry (placeholder; flag only, no sourced values, take them from a gasket supplier datasheet).
+  groove_width_mm: 3.0
+  groove_depth_mm: 2.0
+  gasket_section_mm: 2.5
+  drip_lip_height_mm: 2.0
+  drip_lip_width_mm: 1.5
+  flag_only: true
+
+integration:
+  rule_id: CNP-INT-001
+  version: 1
+  description: Merge with the root-pin hatch when overlapping, CG shift warning and default generation (placeholder).
+  merge_with_rule_id: JNT-ACC-001
+  cg_shift_warn_pct_mac: 0.5
+  default_enabled: true
+
+flags:
+  - rule_id: CNP-FLG-001
+    version: 1
+    description: Checklist item, structure around the opening (always WARN).
+    topic: structure
+    status_emitted: WARN
+    text: "Opening position against the frames, stiffness loss and load path around the cut-out are not analysed. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: CNP-FLG-002
+    version: 1
+    description: Checklist item, canopy retention in flight (always WARN).
+    topic: retention_in_flight
+    status_emitted: WARN
+    text: "Positive mechanical retention of the canopy in flight (suction, vibration, crash) is not analysed. Flight-safety sign-off by the approver is required."
+    required_signoff_role: approver
+  - rule_id: CNP-FLG-003
+    version: 1
+    description: Checklist item, ingress through the canopy seam and cable entries (always WARN).
+    topic: ingress
+    status_emitted: WARN
+    text: "Ingress protection (gasket, drip lip, cable entries) is not analysed. Engineer sign-off required where an IP rating is claimed."
+    required_signoff_role: reviewer
+  - rule_id: CNP-FLG-004
+    version: 1
+    description: Checklist item, vibration of the latch and canopy (always WARN).
+    topic: vibration
+    status_emitted: WARN
+    text: "Latch chatter and canopy vibration are not analysed. Engineer sign-off required."
+    required_signoff_role: reviewer
+  - rule_id: CNP-FLG-005
+    version: 1
+    description: Checklist item, aerodynamic effect of the opening seam and step (always WARN).
+    topic: aerodynamics
+    status_emitted: WARN
+    text: "The aerodynamic effect of the mould-line step and the canopy gap is not analysed. Engineer review required."
+    required_signoff_role: reviewer

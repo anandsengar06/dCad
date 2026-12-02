@@ -1,0 +1,30 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET. Swappable battery pack example (6S4P of 21700 cells) for the battery bay generator.
+# The dimensions 128 x 84 x 72 mm are the illustrative vendor example of docs/CHANGE_REQUESTS_PLAN.md section 2, used only as a
+# placeholder. The mass is a PLACEHOLDER number (the required field cannot hold the marker); every other unsourced value is PLACEHOLDER.
+meta: {schema_version: 1, file: battery_pack_swap_6s4p, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a swappable 6S4P 21700 battery pack (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-BAT-002
+  version: 1
+  description: Swappable 6S4P 21700 Li-ion battery pack for a tray bay (placeholder dimensions and mass).
+  id: battery_pack_swap_6s4p
+  component_type: battery
+  display_name: Swappable 6S4P 21700 pack
+  dimensions: {length_mm: 128.0, width_mm: 84.0, height_mm: 72.0}
+  mass_g: 2000.0                         # PLACEHOLDER mass, not a datasheet value
+  mounting_pattern: {face: '-z', holes: []}
+  connector_exit: {face: '+x', u_mm: 0, v_mm: 0, cable_diameter_mm: 8.0, min_bend_radius_mm: 40.0}
+  keep_out: {margin_mm: 3.0}
+  installable_in_sections: [fuselage]
+  requires_access_hatch: true
+  battery:
+    cell_format: cylindrical
+    chemistry: liion
+    cells_series_count: 6
+    cells_parallel_count: 4
+    nominal_voltage_v: PLACEHOLDER
+    capacity_mah: PLACEHOLDER
+    max_continuous_a: PLACEHOLDER
+    swell_group: cylindrical
+    datasheet_ref: PLACEHOLDER (no datasheet)
+  connectors:
+    - {id: xt90s, role: power, mate_clearance_mm: PLACEHOLDER}    # example choice from the catalogue (anti-spark), not a recommendation

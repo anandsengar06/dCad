@@ -51,6 +51,12 @@ class RuleSet:
     techniques: Any = None                   # optional TechniquesFile (techniques.yaml); None = no technique catalogue / selector
     epp: Any = None                          # optional EppFile (epp.yaml); None = the epp_moulded design method cannot run
     cnc: Any = None                          # optional CncFile (cnc.yaml); None = no CNC machining analysis / nesting
+    connectors: Any = None                   # optional ConnectorsFile (connectors.yaml); None = CONNECTORS_RULES_MISSING
+    payload_bays: Any = None                 # optional PayloadBaysFile (payload_bays.yaml); None = PAYLOAD_BAYS_RULES_MISSING
+    payload_interfaces: Any = None           # optional PayloadInterfacesFile; None = PAYLOAD_INTERFACES_RULES_MISSING
+    changereq: Any = None                    # optional ChangeReqFile (changereq.yaml); None = CHANGEREQ_RULES_MISSING
+    canopy: Any = None                       # optional CanopyFile (canopy.yaml); None = CANOPY_RULES_MISSING
+    fitcheck: Any = None                     # optional FitCheckFile (fitcheck.yaml); None = FITCHECK_RULES_MISSING
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):
@@ -68,6 +74,10 @@ class RuleSet:
 
     def component(self, cid: str):
         return self.components[cid].component
+
+    def connector(self, cid: str):
+        """A catalogue connector by id, or None (also None when connectors.yaml is absent: use cr_common.require_connectors to fail loudly)."""
+        return self.connectors.connector(cid) if self.connectors is not None else None
 
     @property
     def is_released(self) -> bool:

@@ -1,6 +1,12 @@
 """Guard: the hand-written JSON Schemas (config/schemas) and the Pydantic models must agree on
 field names, so engineers never see one contract while the code enforces another."""
 from dronecad.rules import models as M
+from dronecad.rules import canopy_model as CNP
+from dronecad.rules import changereq_model as CHG
+from dronecad.rules import connectors_model as CON
+from dronecad.rules import fitcheck_model as FIT
+from dronecad.rules import payload_bays_model as PBY
+from dronecad.rules import payload_interfaces_model as PIF
 from dronecad.rules.loader import schema_set
 
 
@@ -52,6 +58,64 @@ def test_field_names_match(schema_dir):
         (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),
         (item_props(s["dfm_processes"], "material_prices"), M.DfmMaterialPrice),
         (item_props(s["dfm_processes"], "processes"), M.DfmProcess),
+        # component extension (change-request roadmap)
+        (set(s["component"]["properties"]["component"]["properties"]["battery"]["properties"]), M.BatteryInfo),
+        (set(s["component"]["properties"]["component"]["properties"]["payload"]["properties"]), M.PayloadInfo),
+        (set(s["component"]["properties"]["component"]["properties"]["payload"]["properties"]["cg_offset_range_mm"]["properties"]), M.CgOffsetRange),
+        (item_props(s["component"]["properties"]["component"], "connectors"), M.ComponentConnectorRef),
+        # connectors.yaml
+        (item_props(s["connectors"], "connectors"), CON.Connector),
+        # payload_bays.yaml
+        (set(s["payload_bays"]["properties"]["ui_defaults"]["properties"]), PBY.UiDefaultsNote),
+        (set(s["payload_bays"]["properties"]["clearance"]["properties"]), PBY.PbyClearance),
+        (set(s["payload_bays"]["properties"]["swell"]["properties"]), PBY.PbySwell),
+        (set(s["payload_bays"]["properties"]["retention"]["properties"]), PBY.PbyRetention),
+        (set(s["payload_bays"]["properties"]["vent"]["properties"]), PBY.PbyVent),
+        (set(s["payload_bays"]["properties"]["connector_zone"]["properties"]), PBY.PbyConnectorZone),
+        (set(s["payload_bays"]["properties"]["cable"]["properties"]), PBY.PbyCable),
+        (item_props(s["payload_bays"]["properties"]["cable"], "wire_classes"), PBY.WireClass),
+        (set(s["payload_bays"]["properties"]["tray"]["properties"]), PBY.PbyTray),
+        (set(s["payload_bays"]["properties"]["hatch"]["properties"]), PBY.PbyHatch),
+        (set(s["payload_bays"]["properties"]["antenna"]["properties"]), PBY.PbyAntenna),
+        (item_props(s["payload_bays"]["properties"]["antenna"], "zones"), PBY.AntennaZone),
+        (item_props(s["payload_bays"], "flags"), PBY.PbyFlag),
+        # payload_interfaces.yaml
+        (set(s["payload_interfaces"]["properties"]["definition"]["properties"]), PIF.PifDefinition),
+        (item_props(s["payload_interfaces"]["properties"]["definition"], "mounting_pattern_kinds"), PIF.PatternKind),
+        (item_props(s["payload_interfaces"], "interfaces"), PIF.PifInterface),
+        (set(s["payload_interfaces"]["properties"]["interfaces"]["items"]["properties"]["mounting_pattern"]["properties"]), PIF.InterfacePattern),
+        (item_props(s["payload_interfaces"]["properties"]["interfaces"]["items"], "connector_slots"), PIF.ConnectorSlot),
+        (set(s["payload_interfaces"]["properties"]["swap"]["properties"]), PIF.PifSwap),
+        (set(s["payload_interfaces"]["properties"]["ballast"]["properties"]), PIF.PifBallast),
+        (set(s["payload_interfaces"]["properties"]["compatibility"]["properties"]), PIF.PifCompat),
+        # changereq.yaml
+        (set(s["changereq"]["properties"]["record"]["properties"]), CHG.ChgRecord),
+        (set(s["changereq"]["properties"]["tolerances"]["properties"]), CHG.ChgTolerances),
+        (set(s["changereq"]["properties"]["documents"]["properties"]), CHG.ChgDocuments),
+        (item_props(s["changereq"]["properties"]["documents"], "documents"), CHG.DocDependency),
+        (set(s["changereq"]["properties"]["release"]["properties"]), CHG.ChgRelease),
+        (set(s["changereq"]["properties"]["carry_over"]["properties"]), CHG.ChgCarryOver),
+        (set(s["changereq"]["properties"]["tooling"]["properties"]), CHG.ChgTooling),
+        (item_props(s["changereq"]["properties"]["tooling"], "tool_rework_cost_eur_by_family"), CHG.ToolRework),
+        # canopy.yaml
+        (set(s["canopy"]["properties"]["options"]["properties"]), CNP.CanopyOptions),
+        (set(s["canopy"]["$defs"]["option_entry"]["properties"]), CNP.OptionEntry),
+        (set(s["canopy"]["properties"]["opening"]["properties"]), CNP.CnpOpening),
+        (set(s["canopy"]["properties"]["rim"]["properties"]), CNP.CnpRim),
+        (set(s["canopy"]["properties"]["canopy"]["properties"]), CNP.CnpCanopy),
+        (item_props(s["canopy"], "latch_types"), CNP.CnpLatch),
+        (set(s["canopy"]["properties"]["hinge"]["properties"]), CNP.CnpHinge),
+        (item_props(s["canopy"]["properties"]["hinge"], "sides"), CNP.HingeSideOption),
+        (set(s["canopy"]["properties"]["seal"]["properties"]), CNP.CnpSeal),
+        (set(s["canopy"]["properties"]["integration"]["properties"]), CNP.CnpIntegration),
+        (item_props(s["canopy"], "flags"), CNP.CnpFlag),
+        # fitcheck.yaml
+        (set(s["fitcheck"]["properties"]["print_profile"]["properties"]), FIT.FitPrint),
+        (set(s["fitcheck"]["properties"]["gauges"]["properties"]), FIT.FitGauges),
+        (set(s["fitcheck"]["properties"]["time_estimate"]["properties"]), FIT.FitTime),
+        (item_props(s["fitcheck"]["properties"]["time_estimate"], "overrides"), FIT.TimeOverride),
+        (set(s["fitcheck"]["properties"]["record"]["properties"]), FIT.FitRecord),
+        (set(s["fitcheck"]["properties"]["link"]["properties"]), FIT.FitLink),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -60,7 +124,9 @@ def test_field_names_match(schema_dir):
            "joints": M.JointsFile, "mass_budget": M.MassBudgetFile,
            "airworthiness_checks": M.ChecksFile, "component": M.ComponentFile, "printers": M.PrintersFile,
            "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
-           "dfm_processes": M.DfmProcessesFile}
+           "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
+           "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
+           "fitcheck": FIT.FitCheckFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
@@ -71,3 +137,14 @@ def test_enums_match(schema_dir):
     assert set(c["process"]["enum"]) == set(typing.get_args(M.Process))
     assert set(c["build_method"]["enum"]) == set(typing.get_args(M.BuildMethod))
     assert set(c["section"]["enum"]) == set(typing.get_args(M.Section))
+    comp = schema_set(schema_dir).schemas["component"]["properties"]["component"]["properties"]["component_type"]["enum"]
+    assert set(comp) == set(typing.get_args(M.ComponentType))
+    # enums shared between the canopy / connector / bay / fit-check schemas and their models
+    S = schema_set(schema_dir).schemas
+    assert set(S["connectors"]["properties"]["connectors"]["items"]["properties"]["use"]["enum"]) == set(CON.CONNECTOR_USES)
+    assert set(S["canopy"]["properties"]["latch_types"]["items"]["properties"]["latch_type"]["enum"]) == set(CNP.LATCH_TYPES)
+    assert set(S["canopy"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(CNP.FLAG_TOPICS)
+    assert set(S["canopy"]["properties"]["hinge"]["properties"]["sides"]["items"]["properties"]["id"]["enum"]) == set(CNP.HINGE_SIDES)
+    assert set(S["payload_bays"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(PBY.FLAG_TOPICS)
+    assert set(S["changereq"]["properties"]["documents"]["properties"]["documents"]["items"]["properties"]["id"]["enum"]) == set(CHG.DOCUMENT_IDS)
+    assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)

@@ -1,0 +1,32 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET. Generic swappable payload on the example hub plate payload_hub_s (payload_interfaces.yaml).
+# Dimensions and nominal mass are PLACEHOLDER numbers; the mass range is PLACEHOLDER until a real payload is defined (the swap CG check
+# cannot run on it, and validation says so). The mounting holes and connectors repeat the example interface so the compatibility check passes.
+meta: {schema_version: 1, file: payload_generic, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a generic swappable payload (placeholder)., owner: engineering@example.com}
+component:
+  rule_id: CMP-PAY-001
+  version: 1
+  description: Generic payload on the small payload hub plate (placeholder dimensions and mass).
+  id: payload_generic
+  component_type: payload
+  display_name: Generic swappable payload
+  dimensions: {length_mm: 100.0, width_mm: 80.0, height_mm: 80.0}
+  mass_g: 1000.0                         # PLACEHOLDER nominal mass
+  mounting_pattern:
+    face: '-z'
+    holes:
+      - {u_mm: -30.0, v_mm: -20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+      - {u_mm: 30.0, v_mm: -20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+      - {u_mm: -30.0, v_mm: 20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+      - {u_mm: 30.0, v_mm: 20.0, diameter_mm: 3.2, fastener: m3_socket_12}
+  connector_exit: {face: '-y', u_mm: 0, v_mm: 0, cable_diameter_mm: 5.0, min_bend_radius_mm: 30.0}
+  keep_out: {margin_mm: 3.0}
+  installable_in_sections: [fuselage]
+  requires_access_hatch: true
+  payload:
+    payload_class: other
+    interface_id: payload_hub_s
+    mass_min_g: PLACEHOLDER
+    mass_max_g: PLACEHOLDER
+  connectors:
+    - {id: molex_minifit_jr, role: power, mate_clearance_mm: PLACEHOLDER}
+    - {id: jst_gh, role: data, mate_clearance_mm: PLACEHOLDER}

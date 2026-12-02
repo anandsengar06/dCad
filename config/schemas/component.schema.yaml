@@ -1,7 +1,21 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://dronecad.local/schemas/component.schema.json
 title: components/*.yaml (one file per component)
+description: >-
+  One physical component. The optional `battery`, `payload` and `connectors` blocks (change-request roadmap) are absent in older
+  files. A number in them is a sourced figure or the string PLACEHOLDER; `connectors[].id` must exist in connectors.yaml and
+  `payload.interface_id` in payload_interfaces.yaml (cross-file checks).
 type: object
+$defs:
+  pos_number_or_placeholder:
+    oneOf:
+      - {type: number, exclusiveMinimum: 0, maximum: 1000000000}
+      - {const: PLACEHOLDER}
+  nonneg_number_or_placeholder:
+    oneOf:
+      - {type: number, minimum: 0, maximum: 1000000000}
+      - {const: PLACEHOLDER}
+
 additionalProperties: false
 required: [meta, component]
 properties:
@@ -17,7 +31,7 @@ properties:
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
       description: {$ref: 'common.schema.json#/$defs/description'}
       id: {$ref: 'common.schema.json#/$defs/ident'}
-      component_type: {enum: [servo, strobe_light, antenna, battery, flight_controller, other]}
+      component_type: {enum: [servo, strobe_light, antenna, battery, flight_controller, payload, other]}
       display_name: {type: string, minLength: 1}
       datasheet_ref: {type: string}
       dimensions:
@@ -82,3 +96,45 @@ properties:
         uniqueItems: true
         items: {$ref: 'common.schema.json#/$defs/section'}
       requires_access_hatch: {type: boolean}
+      battery:
+        type: object
+        additionalProperties: false
+        required: [cell_format, chemistry, cells_series_count, cells_parallel_count, nominal_voltage_v, capacity_mah, max_continuous_a, swell_group]
+        properties:
+          cell_format: {enum: [pouch, cylindrical]}
+          chemistry: {enum: [lipo, liion]}
+          cells_series_count: {type: integer, minimum: 1, maximum: 100}
+          cells_parallel_count: {type: integer, minimum: 1, maximum: 100}
+          nominal_voltage_v: {$ref: '#/$defs/pos_number_or_placeholder'}
+          capacity_mah: {$ref: '#/$defs/pos_number_or_placeholder'}
+          max_continuous_a: {$ref: '#/$defs/pos_number_or_placeholder'}
+          swell_group: {enum: [pouch, cylindrical]}
+          datasheet_ref: {type: string}
+      payload:
+        type: object
+        additionalProperties: false
+        required: [payload_class, mass_min_g, mass_max_g]
+        properties:
+          payload_class: {enum: [eo_ir_gimbal, mapping_camera, lidar, parachute, drop_mechanism, comms_relay, other]}
+          interface_id: {$ref: 'common.schema.json#/$defs/ident'}
+          mass_min_g: {$ref: '#/$defs/pos_number_or_placeholder'}
+          mass_max_g: {$ref: '#/$defs/pos_number_or_placeholder'}
+          cg_offset_range_mm:
+            type: object
+            additionalProperties: false
+            required: [min_mm, max_mm]
+            properties:
+              min_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+              max_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+          protocol_tag: {type: string, pattern: '^[a-z0-9][a-z0-9_]*$', maxLength: 64}
+      connectors:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, role, mate_clearance_mm]
+          properties:
+            id: {$ref: 'common.schema.json#/$defs/ident'}
+            role: {enum: [power, data]}
+            mate_clearance_mm: {$ref: '#/$defs/nonneg_number_or_placeholder'}

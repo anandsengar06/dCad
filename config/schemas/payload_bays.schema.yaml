@@ -1,0 +1,198 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/payload_bays.schema.json
+title: payload_bays.yaml
+description: >-
+  Battery and payload bay rules (PBY-* rules): clearance margins per face group, pocket clearances, swell allowance, retention,
+  vent opening, connector access zone, harness slack, tray travel, hatch, antenna zones, and the six always-emitted checklist
+  flags (never PASS). `ui_defaults` are editable form defaults of the swap check, NOT rules. All values PLACEHOLDER. Optional
+  file: without it the bay features answer PAYLOAD_BAYS_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, ui_defaults, clearance, swell, retention, vent, connector_zone, cable, tray, hatch, antenna, flags]
+$defs:
+  rule_head:
+    type: object
+    required: [rule_id, version, description]
+  retention: {enum: [strap, strap_pad, latch, screws]}
+  text: {type: string, minLength: 1, maxLength: 500}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  ui_defaults:
+    description: Initial values of the swap-check form. NOT rules (no rule_id); editable per design; never enforced by a check.
+    type: object
+    additionalProperties: false
+    required: [is_rule, editable, uav_class_mass_range_kg, payload_mass_range_kg, batteries_swappable, note]
+    properties:
+      is_rule: {const: false}
+      editable: {const: true}
+      uav_class_mass_range_kg:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: {type: number, exclusiveMinimum: 0, maximum: 100000}
+      payload_mass_range_kg:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items: {type: number, exclusiveMinimum: 0, maximum: 100000}
+      batteries_swappable: {type: boolean}
+      note: {$ref: '#/$defs/text'}
+  clearance:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_clearance_side_mm, min_clearance_top_mm, min_clearance_bottom_mm, min_clearance_fore_mm,
+               min_clearance_aft_mm, epp_pocket_clearance_mm, epp_pocket_clearance_status, print_pocket_clearance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_clearance_side_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_clearance_top_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_clearance_bottom_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_clearance_fore_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_clearance_aft_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      epp_pocket_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      epp_pocket_clearance_status:
+        description: needs_trial_part until a trial part measured the EPP clearance (print first, then EPP).
+        enum: [needs_trial_part, trial_part_measured]
+      trial_part_ref: {type: string, minLength: 1, maxLength: 200}
+      print_pocket_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  swell:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, pouch_swell_thickness_pct, pouch_swell_length_pct, cylindrical_swell_diameter_pct,
+               cylindrical_swell_length_pct, flag_only]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      pouch_swell_thickness_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      pouch_swell_length_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      cylindrical_swell_diameter_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      cylindrical_swell_length_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      flag_only: {description: Not a safety claim., const: true}
+  retention:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, retention_choices, default_retention, strap_slot_width_mm, strap_slot_thickness_mm,
+               pad_thickness_mm, orientation_key_size_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      retention_choices:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: '#/$defs/retention'}
+      default_retention: {$ref: '#/$defs/retention'}
+      strap_slot_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      strap_slot_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      pad_thickness_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      orientation_key_size_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  vent:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, vent_open_area_min_pct, flag_only]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      vent_open_area_min_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      flag_only: {description: Checks the geometry opening only; never a thermal result., const: true}
+  connector_zone:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, access_zone_depth_mm, access_zone_width_mm, mate_path_clearance_mm, hot_swap_flag_text]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      access_zone_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      access_zone_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      mate_path_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      hot_swap_flag_text: {$ref: '#/$defs/text'}
+  cable:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, slack_pct, min_bend_radius_factor, wire_classes, max_run_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      slack_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      min_bend_radius_factor: {description: Minimum bend radius as a multiple of the cable outer diameter., type: number, minimum: 1, maximum: 100}
+      wire_classes:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label, wire_mass_g_per_m]
+          properties:
+            id: {$ref: 'common.schema.json#/$defs/ident'}
+            label: {type: string, minLength: 1, maxLength: 80}
+            wire_mass_g_per_m: {type: number, exclusiveMinimum: 0, maximum: 10000}
+      max_run_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  tray:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_tray_travel_mm, slot_width_mm, detent_pitch_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_tray_travel_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      slot_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      detent_pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  hatch:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, opening_margin_mm, cover_thickness_mm, retention]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      opening_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      cover_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      retention: {enum: [snap, screws, latch]}
+      snap_rule_id: {description: A snap_fit rule of joints.yaml; required when retention is snap., $ref: 'common.schema.json#/$defs/rule_id'}
+  antenna:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, zones, flag_only]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      zones:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [component_id, zone_box_mm, keep_clear_of]
+          properties:
+            component_id: {$ref: 'common.schema.json#/$defs/ident'}
+            zone_box_mm: {$ref: 'common.schema.json#/$defs/vec3_mm'}
+            keep_clear_of:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: {enum: [metal, carbon, battery, motor]}
+      flag_only: {description: No RF analysis; the zone is a flagged keep-out box., const: true}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [structure_at_mounts, vibration, thermal, emi_ingress, aerodynamic_fov, battery_fire_containment]}
+        status_emitted: {description: Never PASS., enum: [WARN, INFO]}
+        text: {$ref: '#/$defs/text'}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}

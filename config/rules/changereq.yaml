@@ -1,0 +1,76 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Change-request rules (docs/CHANGE_REQUESTS_PLAN.md 2.3).
+# Defaults chosen here: carry-over of accepted choices is OFFERED per part and a person always confirms; tooling changes are
+# listed WITHOUT EUR values (no value is invented; engineers may add per-family rework costs and switch report_eur_values on);
+# an open change request does NOT block release (block_release_with_open_change_request: false). The document dependency map is
+# owned by the engineers: a document is OUT OF DATE when any input it depends on changed between version N and N+1.
+meta:
+  schema_version: 1
+  file: changereq
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Change-request record, comparison tolerances, document staleness, carry-over and tooling-delta policy (placeholder).
+  owner: engineering@example.com
+
+record:
+  rule_id: CHG-REC-001
+  version: 1
+  description: Fields, statuses and minimum reason length of a change-request record (placeholder).
+  required_fields: [title, reason, requested_by, requested_option_patch, base_version, new_version]
+  statuses: [open, in_review, accepted, rejected, closed]
+  initial_status: open
+  terminal_statuses: [rejected, closed]
+  min_reason_chars_count: 10
+
+tolerances:
+  rule_id: CHG-TOL-001
+  version: 1
+  description: Comparison tolerances between design version N and N+1 (placeholder).
+  part_volume_tol_pct: 1.0
+  part_position_tol_mm: 0.5
+  mass_delta_warn_pct: 2.0
+  cg_delta_warn_pct_mac: 1.0
+
+documents:
+  rule_id: CHG-DOC-001
+  version: 1
+  description: Document dependency map; a document is out of date when an input it depends on changed (placeholder, owned by engineers).
+  out_of_date_when: any_dependency_changed
+  documents:
+    - {id: design_document, label: Design document, depends_on: [geometry, mass, cg, materials, components, rules]}
+    - {id: bom, label: Bill of materials, depends_on: [geometry, materials, components]}
+    - {id: findings, label: Validation findings, depends_on: [geometry, materials, components, rules]}
+    - {id: balance, label: Balance and CG report, depends_on: [mass, cg, point_masses, components, rules]}
+    - {id: assembly_instructions, label: Assembly instructions, depends_on: [geometry, components, process_choices]}
+    - {id: production_plan, label: Production plan, depends_on: [geometry, materials, process_choices, rules]}
+    - {id: moulding_report, label: Moulding report, depends_on: [geometry, materials, process_choices, rules]}
+    - {id: tooling_list, label: Tooling list, depends_on: [geometry, process_choices]}
+    - {id: cnc_report, label: CNC report, depends_on: [geometry, materials, process_choices, rules]}
+    - {id: work_instructions, label: Work instructions, depends_on: [geometry, components, process_choices, rules]}
+    - {id: quality_plan, label: Quality plan, depends_on: [geometry, materials, components, rules]}
+    - {id: release_record, label: Release record, depends_on: [geometry, mass, cg, materials, point_masses, components, rules, process_choices]}
+    - {id: variant_matrix, label: Variant matrix, depends_on: [geometry, materials, components, process_choices]}
+
+release:
+  rule_id: CHG-REL-001
+  version: 1
+  description: Optional release blocker for open change requests, off by default (placeholder).
+  block_release_with_open_change_request: false
+  waivable: true
+  waivable_by_roles: [approver]
+
+carry_over:
+  rule_id: CHG-CAR-001
+  version: 1
+  description: Carry-over of accepted moulding, production and CNC choices to N+1 for unchanged part numbers (placeholder).
+  carry_over_stores: [moulding, production, cnc]
+  offer_default_per_part: true
+  require_person_confirmation: true
+  only_unchanged_part_numbers: true
+
+tooling:
+  rule_id: CHG-TLG-001
+  version: 1
+  description: Tooling-delta policy, lists tools whose parts changed and reports no EUR values by default (placeholder).
+  flag_tools_whose_parts_changed: true
+  report_eur_values: false
+  tool_rework_cost_eur_by_family: []

@@ -1,8 +1,8 @@
 # PLACEHOLDER EXAMPLE VALUES - NOT A REAL DATASHEET.
-meta: {schema_version: 1, file: battery_4s_1500, file_version: 0.1.0, status: PLACEHOLDER, description: Component definition for a 4S 1500 mAh battery (placeholder)., owner: engineering@example.com}
+meta: {schema_version: 1, file: battery_4s_1500, file_version: 0.2.0, status: PLACEHOLDER, description: Component definition for a 4S 1500 mAh battery (placeholder)., owner: engineering@example.com}
 component:
   rule_id: CMP-BAT-001
-  version: 1
+  version: 2
   description: Generic 4S 1500 mAh LiPo battery pack (placeholder dimensions and mass).
   id: battery_4s_1500
   component_type: battery
@@ -14,3 +14,17 @@ component:
   keep_out: {margin_mm: 3.0}
   installable_in_sections: [fuselage]
   requires_access_hatch: true
+  # Change-request extension (optional fields, added in 0.2.0). Only the figures in the name (4S, 1500 mAh) and the usual 3.7 V
+  # nominal per LiPo cell are used; everything else is PLACEHOLDER. cell_format pouch is a placeholder choice, not a datasheet value.
+  battery:
+    cell_format: pouch
+    chemistry: lipo
+    cells_series_count: 4
+    cells_parallel_count: 1
+    nominal_voltage_v: 14.8             # 4 x 3.7 V nominal per LiPo cell (assumption stated in docs/CONNECTORS_RESEARCH.md 2.1)
+    capacity_mah: 1500
+    max_continuous_a: PLACEHOLDER
+    swell_group: pouch
+    datasheet_ref: PLACEHOLDER (no datasheet)
+  connectors:
+    - {id: xt60, role: power, mate_clearance_mm: PLACEHOLDER}     # example choice from the catalogue, not a recommendation

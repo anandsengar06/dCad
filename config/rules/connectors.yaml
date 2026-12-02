@@ -1,0 +1,312 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Connector catalogue (docs/CONNECTORS_RESEARCH.md).
+# Every figure below was copied from a search-result summary that quoted the cited page (NO datasheet PDF was opened), so
+# EVERY entry is verified: false until an engineer compares it with the datasheet or a measured sample. The string PLACEHOLDER
+# means 'no source': housing sizes of the hobby connectors (XT, AS, QS, EC, Powerpole) have no manufacturer drawing, so
+# footprint-dependent features (fit-check gauges, bay pockets) refuse with CONNECTOR_FOOTPRINT_MISSING until the part is measured.
+# DroneCAD keeps connector geometry and metadata and checks fit; it does NOT analyse current, heat, arcing, EMI, vibration or ingress.
+# Where sources disagree the lower / conservative published figure is entered and rating_conflict: true says so (see notes).
+meta:
+  schema_version: 1
+  file: connectors
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Connector catalogue for battery and payload swap interfaces (placeholder, unverified, sourced figures only).
+  owner: engineering@example.com
+
+connectors:
+  # ---------------------------------------------------------------- battery power
+  - rule_id: CON-XT-001
+    version: 1
+    description: Amass XT60 battery power connector (figures from an Amass spec-sheet copy; unverified).
+    id: xt60
+    family: XT
+    part_family_name: Amass XT60
+    use: battery_power
+    current_rating_a: 30            # Amass spec-sheet copy (secondary host); retail listings say 60 A extended / 80 A burst
+    peak_current_a: 60              # same source, momentary
+    voltage_rating_v: 500
+    contact_resistance_mohm: 0.55   # XT60-M, same source
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]     # no manufacturer drawing found: measure the part
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    mass_g: 3.8                     # retail listing, male half ~3.8 g (female ~3.1 g)
+    mass_basis: per_half
+    mating_cycles_count: 1000       # distributor table, column meaning inferred
+    locking: friction
+    blind_mate: false
+    anti_spark: false
+    menu_default: true
+    rating_conflict: true
+    source_url: https://mrsdprojects.ri.cmu.edu/2025teamb/wp-content/uploads/sites/84/2025/05/xt60.pdf
+    extra_source_urls: [https://hobbyking.com/en_us/genuine-xt60-nylon-connectors-male-female-5-pairs.html, https://www.tme.com/us/en-us/landing/22484/amass-dc-power-connectors/]
+    source_kind: mfr_datasheet_copy
+    verified: false
+    notes: "30 A (spec-sheet copy) vs 60 A extended (retail): derating caveat, only the lower is on a spec sheet. Marginal for 5-35 kg packs. Counterfeits are common. Arcing at hot plug. No anti-spark."
+
+  - rule_id: CON-XT-002
+    version: 1
+    description: Amass XT90-S anti-spark battery power connector (distributor listing; rating unresolved).
+    id: xt90s
+    family: XT
+    part_family_name: Amass XT90-S
+    use: battery_power
+    current_rating_a: 40            # TME listing for XT90S-F (basis unclear); retail says 90 A+ extended: unresolved
+    voltage_rating_v: 500
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    mass_g: 8                       # retail, ~7-8 g per half (XT90 nylon)
+    mass_basis: per_half
+    locking: friction
+    blind_mate: false
+    anti_spark: true
+    menu_default: true
+    rating_conflict: true
+    source_url: https://www.tme.eu/lv/details/xt90s-f/savienojumi-dc/amass/
+    extra_source_urls: [https://hobbyking.com/en_us/xt90-s-anti-spark-connector-2pairs-bag.html]
+    source_kind: distributor
+    verified: false
+    notes: "40 A (TME, -20..120 C) vs 90 A+ (retail): needs the Amass datasheet for the exact part number. Anti-spark limits the plug-in spark; it does not make hot swap under load safe. Mechanism unconfirmed."
+
+  - rule_id: CON-AS-001
+    version: 1
+    description: Amass AS150 anti-spark battery power connector (retail sources conflict 60 A vs 150 A).
+    id: as150
+    family: AS
+    part_family_name: Amass AS150
+    use: battery_power
+    current_rating_a: 60            # lower figure: 60 A long-time (Maplin listing); other retail says 150 A continuous
+    peak_current_a: 90              # same listing, 90 A instantaneous (other retail: 200 A peak)
+    voltage_rating_v: 500           # one listing
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    mating_cycles_count: 1000       # distributor table, inferred
+    locking: friction
+    blind_mate: false
+    anti_spark: true
+    menu_default: true
+    rating_conflict: true
+    source_url: https://pro.maplin.co.uk/products/red-male-as150-gold-bullet-connector-amass
+    extra_source_urls: [https://www.getfpv.com/amass-as150-7mm-gold-plated-anti-spark-power-connector.html]
+    source_kind: retail
+    verified: false
+    notes: "60 A long-time / 90 A instantaneous (Maplin) vs 150 A continuous / 200 A peak (getfpv): a 2.5x conflict, verify with Amass. 7 mm gold bullets, nylon housing. AS150U variant not researched."
+
+  - rule_id: CON-QS-001
+    version: 1
+    description: QS8-S anti-spark 8 mm bullet battery power connector (retail figures, brand dependent).
+    id: qs8s
+    family: QS
+    part_family_name: QS8-S
+    use: battery_power
+    current_rating_a: 110           # ProTek / Core-RC style listing, constant; other makers 130-200 A
+    peak_current_a: 300
+    voltage_rating_v: PLACEHOLDER   # listings disagree: 450 V or 600 V
+    housing_mm: [70, 29.5, PLACEHOLDER]     # mated pair ~70 mm long, ~29.5 mm wide (retail); height not found
+    housing_basis: mated
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    mass_g: 41                      # retail, male + female set ~41 g
+    mass_basis: mated_pair
+    locking: friction
+    blind_mate: false
+    anti_spark: true
+    menu_default: true
+    rating_conflict: true
+    source_url: https://rccarshop.co.uk/CR839-QS8-CONNECTORS-MALE-and-FEMALE-PAIR
+    source_kind: retail
+    verified: false
+    notes: "Several makers; datasheet depends on the brand (110-200 A, 450 or 600 V in listings). The -S variant is anti-spark. Common high-voltage large-UAV choice, not verified. Height of the housing not found."
+
+  - rule_id: CON-EC-001
+    version: 1
+    description: EC5 5 mm bullet battery power connector (conservative published figure; claims conflict).
+    id: ec5
+    family: EC
+    part_family_name: EC5
+    use: battery_power
+    current_rating_a: 60            # Altronics '60 A 600 V EC5 style' (says 120 A claims are overstated); HobbyKing 50 A / 100 A inst.
+    voltage_rating_v: 600
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: friction
+    blind_mate: false
+    anti_spark: false
+    menu_default: false
+    rating_conflict: true
+    source_url: https://www.altronics.com.au/product/p7823-60a-600v-ec5-style-high-current-dc-connector
+    extra_source_urls: [https://www.adrenalinercracing.com/products/e-flite-ec5-male-female-connector]
+    source_kind: distributor
+    verified: false
+    notes: "60 A is the conservative published number; retail also says 120 A 'rated' (10 AWG) and 50 A rated / 100 A instantaneous. 5 mm bullets in a housing, no anti-spark. Off the default menu."
+
+  - rule_id: CON-PP-001
+    version: 1
+    description: Anderson Powerpole PP45 genderless battery power connector (manufacturer datasheet via a copy).
+    id: powerpole_pp45
+    family: Anderson Powerpole
+    part_family_name: Anderson Powerpole PP45
+    use: battery_power
+    current_rating_a: 45            # UL rating (an older sheet says 40 A)
+    voltage_rating_v: 600           # AC/DC; temperature range -20..105 C in the source
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: friction
+    blind_mate: false
+    anti_spark: false
+    menu_default: false
+    rating_conflict: false
+    source_url: https://datasheet.eeworld.com.cn/view/6386493.html
+    source_kind: mfr_datasheet_copy
+    verified: false
+    notes: "Anderson PP45 datasheet REV05 via a secondary host. Genderless snap-together pairs, no lock, no anti-spark; not blind-mate. Off the default menu."
+
+  - rule_id: CON-PP-002
+    version: 1
+    description: Anderson Powerpole SB50 genderless battery power connector (distributor figures; basis differs).
+    id: powerpole_sb50
+    family: Anderson Powerpole
+    part_family_name: Anderson SB50
+    use: battery_power
+    current_rating_a: 50            # 50 A, 600 V DC; the UL table also shows 'wire to wire UL1977 6 AWG 120 A'
+    voltage_rating_v: 600
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: friction
+    blind_mate: false
+    anti_spark: false
+    menu_default: false
+    rating_conflict: true
+    source_url: https://makerselectronics.com/ar/product/sb50-sb-series-50-amp-powerpole-kit/
+    source_kind: distributor
+    verified: false
+    notes: "Rating basis differs by table (50 A vs 120 A UL1977 wire-to-wire): check Anderson's own sheet. Genderless housing, latch by friction, no anti-spark. Off the default menu."
+
+  - rule_id: CON-POGO-001
+    version: 1
+    description: Generic spring-loaded (pogo) battery power block, a custom block the engineers define (placeholder).
+    id: pogo_block_generic
+    family: spring-loaded
+    part_family_name: PLACEHOLDER (custom block built from pogo pins)
+    use: battery_power
+    current_rating_a: PLACEHOLDER   # per pin 2-13 A depending on the pin; the block rating is pins in parallel, an engineers' decision
+    voltage_rating_v: PLACEHOLDER
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: none
+    blind_mate: true
+    blind_mate_float_mm: [PLACEHOLDER, PLACEHOLDER]     # engineers fill in; Samtec floating example: 0.50 x 0.20 mm (that product only)
+    anti_spark: false
+    menu_default: true
+    rating_conflict: false
+    source_url: https://mill-max.com/engineering-notebooks/spring-loaded-pogo-pins-connectors/faqs
+    source_kind: placeholder
+    verified: false
+    notes: "Entry for the engineers to fill in. Mill-Max pins: 100,000 to 1,000,000 cycles at mid-stroke, power pin 9 A cont. at 10 C rise, highest discrete pin 13 A. No standard 100 A pogo block found. Blind mate needs a tolerance budget (CONNECTORS_RESEARCH 4.1)."
+
+  # ---------------------------------------------------------------- payload power / data
+  - rule_id: CON-MOLEX-001
+    version: 1
+    description: Molex Micro-Fit 3.0 payload power connector (family maximum, fully loaded; derating required).
+    id: molex_microfit_3
+    family: Molex Micro-Fit 3.0
+    part_family_name: Micro-Fit 3.0
+    use: payload_power
+    current_rating_a: 8.5           # Molex family maximum at 3.00 mm pitch, 30 C rise, fully loaded
+    voltage_rating_v: PLACEHOLDER
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: latch
+    blind_mate: false
+    anti_spark: false
+    menu_default: true
+    rating_conflict: false
+    source_url: https://www.digikey.at/htmldatasheets/production/1626160/0/0/1/0430300007.html
+    source_kind: distributor
+    verified: false
+    notes: "Pitch 3.00 mm. Molex maxima are fully loaded at 30 C rise; derating by circuit count, temperature and wire is required (not analysed here)."
+
+  - rule_id: CON-MOLEX-002
+    version: 1
+    description: Molex Mini-Fit Jr. (5557) payload power connector (smallest vs largest circuit figure).
+    id: molex_minifit_jr
+    family: Molex Mini-Fit Jr.
+    part_family_name: Mini-Fit Jr. (5557)
+    use: payload_power
+    current_rating_a: 6             # largest circuit count (fully loaded); 9 A smallest circuit; 13 A only with HCS terminal and 16 AWG
+    voltage_rating_v: PLACEHOLDER
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: latch
+    blind_mate: false
+    anti_spark: false
+    menu_default: true
+    rating_conflict: true
+    source_url: https://www.tti.com/content/ttiinc/en/manufacturers/molex/products/molex-power-family-page.html
+    source_kind: distributor
+    verified: false
+    notes: "9 A (smallest circuit) / 6 A (largest circuit) per TTI; 13 A per circuit only with the HCS terminal and 16 AWG: the numbers are not interchangeable. Pitch 4.20 mm (family; not in the result)."
+
+  - rule_id: CON-DT-001
+    version: 1
+    description: TE Deutsch DT sealed locking payload power and data connector (per-contact figure).
+    id: deutsch_dt
+    family: Deutsch DT
+    part_family_name: TE Deutsch DT
+    use: payload_power_data
+    current_rating_a: 13            # per contact, size 16, 125 C, all contacts loaded (DTM 7.5 A size 20, DTP 25 A size 12)
+    voltage_rating_v: PLACEHOLDER
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]     # housing size and mass not found
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: latch
+    blind_mate: false
+    anti_spark: false
+    ip_rating: PLACEHOLDER          # IP67 to IP6K9K is quoted for DTM only
+    menu_default: true
+    rating_conflict: false
+    source_url: https://www.digikey.at/de/htmldatasheets/production/1103152/0/0/1/dt-series.html
+    extra_source_urls: [https://www.mouser.in/en/new/te-connectivity/te-deutsch-dtm-connectors/]
+    source_kind: distributor
+    verified: false
+    notes: "Rugged, positive lock, sealed; heavy compared with micro connectors. Mass and footprint not found. DT 13 A (size 16), DTM 7.5 A (size 20), DTP 25 A (size 12), 125 C, all contacts."
+
+  - rule_id: CON-JST-001
+    version: 1
+    description: JST GH 1.25 mm signal connector for payload data (manufacturer datasheet figures; use on FC boards unverified).
+    id: jst_gh
+    family: JST GH
+    part_family_name: JST GH
+    use: payload_data
+    current_rating_a: 1.0           # AWG 26
+    voltage_rating_v: 50            # AC/DC; -25 to 85 C
+    contact_resistance_mohm: 30     # max initial (50 mOhm after tests)
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: friction
+    blind_mate: false
+    anti_spark: false
+    menu_default: true
+    rating_conflict: false
+    source_url: https://www.mouser.com/datasheet/2/564/eGH-3476810.pdf
+    source_kind: mfr_datasheet
+    verified: false
+    notes: "Pitch 1.25 mm. Mating cycles not found. A lock-tab GH variant exists (not verified). Use on flight-controller class boards not verified in this session."
+
+  - rule_id: CON-M12-001
+    version: 1
+    description: M12 X-coded screw-lock Ethernet data connector (data only, not a power path).
+    id: m12_x_coded
+    family: M12 X-coded
+    part_family_name: M12 X-coded (10 Gbit Ethernet)
+    use: payload_data
+    current_rating_a: 0.5           # per contact (most sheets); one Molex sheet 6.0 A power / 0.5 A signal, another 1.0 A
+    voltage_rating_v: PLACEHOLDER
+    housing_mm: [PLACEHOLDER, PLACEHOLDER, PLACEHOLDER]     # 12 mm thread
+    panel_cutout_mm: [PLACEHOLDER, PLACEHOLDER]
+    locking: screw
+    blind_mate: false
+    anti_spark: false
+    ip_rating: IP67
+    menu_default: true
+    rating_conflict: true
+    source_url: https://www.mouser.com/datasheet/2/57/M12_XCode_Connectors_Data_Sheet-1928542.pdf
+    source_kind: mfr_datasheet
+    verified: false
+    notes: "Ethernet only; not a power path. Screw-lock is slow for a quick swap. Contact ratings differ between sheets (0.5 / 1.0 / 6.0 A)."

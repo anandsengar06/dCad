@@ -195,7 +195,7 @@ properties:
                   positive_clamp_component_types:
                     description: Component types whose covers must be clamped positively (screws); retention auto never snaps them.
                     type: array
-                    items: {enum: [servo, strobe_light, antenna, battery, flight_controller, other]}
+                    items: {enum: [servo, strobe_light, antenna, battery, flight_controller, payload, other]}
                   material_limits:
                     type: array
                     minItems: 1

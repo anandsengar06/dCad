@@ -81,6 +81,23 @@ from .cnc_model import CncFile, run_cnc_crossrefs
 _MODEL_BY_KIND["cnc"] = CncFile
 OPTIONAL_FILES["cnc.yaml"] = "the CNC machining analysis, nesting and machined-part estimates (CNC-* rules) cannot run until it is added"
 
+# Change-request roadmap files (docs/CHANGE_REQUESTS_PLAN.md): all optional; an older rule-set snapshot without them still loads (with a
+# warning) and the feature that needs one answers <FILE>_RULES_MISSING (409) through rules/cr_common.py instead of using a silent default.
+from .connectors_model import ConnectorsFile, run_component_connector_crossrefs, run_connectors_crossrefs
+from .payload_bays_model import PayloadBaysFile, run_payload_bays_crossrefs
+from .payload_interfaces_model import PayloadInterfacesFile, run_payload_interfaces_crossrefs
+from .changereq_model import ChangeReqFile, run_changereq_crossrefs
+from .canopy_model import CanopyFile, run_canopy_crossrefs
+from .fitcheck_model import FitCheckFile, run_fitcheck_crossrefs
+_MODEL_BY_KIND.update({"connectors": ConnectorsFile, "payload_bays": PayloadBaysFile, "payload_interfaces": PayloadInterfacesFile,
+                       "changereq": ChangeReqFile, "canopy": CanopyFile, "fitcheck": FitCheckFile})
+OPTIONAL_FILES["connectors.yaml"] = "the connector catalogue (CON-* rules) and connector fit checks cannot run until it is added"
+OPTIONAL_FILES["payload_bays.yaml"] = "the battery and payload bay rules (PBY-* rules) cannot run until it is added"
+OPTIONAL_FILES["payload_interfaces.yaml"] = "swappable payload interfaces and the swap check (PIF-* rules) cannot run until it is added"
+OPTIONAL_FILES["changereq.yaml"] = "change-request comparison, document staleness and carry-over (CHG-* rules) cannot run until it is added"
+OPTIONAL_FILES["canopy.yaml"] = "the fuselage canopy generator and its checks (CNP-* rules) cannot run until it is added"
+OPTIONAL_FILES["fitcheck.yaml"] = "the print-first fit check (FIT-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -206,6 +223,14 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_epp_crossrefs(models.get("epp.yaml"), models.get("materials.yaml"), models.get("structure.yaml"), models.get("moulding.yaml"),
                                 models.get("dfm_processes.yaml"))
     issues += run_cnc_crossrefs(models.get("cnc.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"), models.get("workinst.yaml"))
+    issues += run_connectors_crossrefs(models.get("connectors.yaml"))
+    issues += run_payload_interfaces_crossrefs(models.get("payload_interfaces.yaml"), models.get("connectors.yaml"), models.get("joints.yaml"))
+    issues += run_component_connector_crossrefs(comps, models.get("connectors.yaml"), models.get("payload_interfaces.yaml"))
+    issues += run_payload_bays_crossrefs(models.get("payload_bays.yaml"), models.get("joints.yaml"), models.get("roles.yaml"), comps)
+    issues += run_changereq_crossrefs(models.get("changereq.yaml"), models.get("roles.yaml"))
+    issues += run_canopy_crossrefs(models.get("canopy.yaml"), models.get("joints.yaml"), models.get("roles.yaml"), models.get("payload_bays.yaml"))
+    issues += run_fitcheck_crossrefs(models.get("fitcheck.yaml"), models.get("processes.yaml"), models.get("printers.yaml"), models.get("materials.yaml"),
+                                     models.get("roles.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -253,6 +278,12 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         techniques=models.get("techniques.yaml"),
         epp=models.get("epp.yaml"),
         cnc=models.get("cnc.yaml"),
+        connectors=models.get("connectors.yaml"),
+        payload_bays=models.get("payload_bays.yaml"),
+        payload_interfaces=models.get("payload_interfaces.yaml"),
+        changereq=models.get("changereq.yaml"),
+        canopy=models.get("canopy.yaml"),
+        fitcheck=models.get("fitcheck.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

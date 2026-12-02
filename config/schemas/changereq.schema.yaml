@@ -1,0 +1,124 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/changereq.schema.json
+title: changereq.yaml
+description: >-
+  Change-request rules (CHG-* rules): record fields and statuses, comparison tolerances, the document dependency map used for the
+  out-of-date list, the optional release blocker (off by default), carry-over of accepted choices (offered per part, a person
+  confirms) and the tooling-delta policy (no EUR values by default). All values PLACEHOLDER. Optional file: without it the
+  change-request features answer CHANGEREQ_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, record, tolerances, documents, release, carry_over, tooling]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  record:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, required_fields, statuses, initial_status, terminal_statuses, min_reason_chars_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      required_fields:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [title, reason, requested_by, requested_option_patch, base_version, new_version, linked_fit_check_id, linked_documents]}
+      statuses:
+        type: array
+        minItems: 2
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+      initial_status: {$ref: 'common.schema.json#/$defs/ident'}
+      terminal_statuses:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+      min_reason_chars_count: {type: integer, minimum: 1, maximum: 1000}
+  tolerances:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, part_volume_tol_pct, part_position_tol_mm, mass_delta_warn_pct, cg_delta_warn_pct_mac]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      part_volume_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      part_position_tol_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      mass_delta_warn_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      cg_delta_warn_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}
+  documents:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, out_of_date_when, documents]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      out_of_date_when: {const: any_dependency_changed}
+      documents:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label, depends_on]
+          properties:
+            id: {enum: [design_document, bom, findings, balance, assembly_instructions, production_plan, moulding_report, tooling_list,
+                        cnc_report, work_instructions, quality_plan, release_record, variant_matrix]}
+            label: {type: string, minLength: 1, maxLength: 80}
+            depends_on:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: {enum: [geometry, mass, cg, materials, point_masses, components, rules, process_choices]}
+  release:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, block_release_with_open_change_request, waivable, waivable_by_roles]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      block_release_with_open_change_request: {description: Off by default., type: boolean}
+      waivable: {type: boolean}
+      waivable_by_roles:
+        type: array
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+  carry_over:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, carry_over_stores, offer_default_per_part, require_person_confirmation, only_unchanged_part_numbers]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      carry_over_stores:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [moulding, production, cnc]}
+      offer_default_per_part: {type: boolean}
+      require_person_confirmation: {description: A person always confirms a carry-over; cannot be switched off., const: true}
+      only_unchanged_part_numbers: {type: boolean}
+  tooling:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, flag_tools_whose_parts_changed, report_eur_values]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      flag_tools_whose_parts_changed: {type: boolean}
+      report_eur_values: {description: Off by default; true needs tool_rework_cost_eur_by_family., type: boolean}
+      tool_rework_cost_eur_by_family:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [family, rework_cost_eur]
+          properties:
+            family: {$ref: 'common.schema.json#/$defs/ident'}
+            rework_cost_eur: {type: number, minimum: 0, maximum: 100000000}

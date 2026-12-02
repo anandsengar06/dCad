@@ -10,6 +10,8 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .cr_common import NonNegNumOrPh as _NonNegNumOrPh, PosNumOrPh as _PosNumOrPh
+
 RuleId = Annotated[str, Field(pattern=r"^[A-Z]{2,6}(-[A-Z0-9]+)+$")]
 Ident = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 Process = Literal["composite", "foam", "print", "metal", "sheet"]
@@ -334,7 +336,7 @@ class SnapFit(Strict):
     fit_clearance_mm: NonNegMm
     cover_plate_thickness_mm: PosMm
     friction_coefficient_ratio: Annotated[float, Field(ge=0, le=2)]
-    positive_clamp_component_types: list[Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "other"]]
+    positive_clamp_component_types: list[Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "payload", "other"]]
     material_limits: Annotated[list[SnapMaterialLimit], Field(min_length=1)]
 
 
@@ -647,9 +649,66 @@ class KeepOut(Strict):
     zones: list[KeepOutZone] = Field(default_factory=list)
 
 
+ComponentType = Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "payload", "other"]
+
+
+class CgOffsetRange(Strict):
+    min_mm: Vec3
+    max_mm: Vec3
+
+    @model_validator(mode="after")
+    def _check(self):
+        if any(a > b for a, b in zip(self.min_mm, self.max_mm)):
+            raise ValueError("every min_mm coordinate must be <= the matching max_mm coordinate")
+        return self
+
+
+class BatteryInfo(Strict):
+    """Optional battery metadata (change-request roadmap, docs/CHANGE_REQUESTS_PLAN.md 2.4). A number is a sourced figure or the
+    explicit string PLACEHOLDER; `datasheet_ref` names the source. Not used by the existing generators."""
+    cell_format: Literal["pouch", "cylindrical"]
+    chemistry: Literal["lipo", "liion"]
+    cells_series_count: Annotated[int, Field(ge=1, le=100)]
+    cells_parallel_count: Annotated[int, Field(ge=1, le=100)]
+    nominal_voltage_v: _PosNumOrPh
+    capacity_mah: _PosNumOrPh
+    max_continuous_a: _PosNumOrPh
+    swell_group: Literal["pouch", "cylindrical"]
+    datasheet_ref: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.swell_group != self.cell_format:
+            raise ValueError("swell_group must equal cell_format (the swell allowance PBY-SWL-001 is chosen by cell format)")
+        return self
+
+
+class PayloadInfo(Strict):
+    """Optional payload metadata. `mass_g` of the component stays the nominal mass; mass_min_g / mass_max_g bracket it."""
+    payload_class: Literal["eo_ir_gimbal", "mapping_camera", "lidar", "parachute", "drop_mechanism", "comms_relay", "other"]
+    interface_id: Optional[Ident] = None               # must exist in payload_interfaces.yaml
+    mass_min_g: _PosNumOrPh
+    mass_max_g: _PosNumOrPh
+    cg_offset_range_mm: Optional[CgOffsetRange] = None
+    protocol_tag: Optional[Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_]*$", max_length=64)]] = None     # metadata only, never implemented
+
+    @model_validator(mode="after")
+    def _check(self):
+        if isinstance(self.mass_min_g, (int, float)) and isinstance(self.mass_max_g, (int, float)) and self.mass_min_g > self.mass_max_g:
+            raise ValueError("mass_min_g must be <= mass_max_g")
+        return self
+
+
+class ComponentConnectorRef(Strict):
+    """A connector this component carries; `id` must exist in connectors.yaml and its `use` must match `role`."""
+    id: Ident
+    role: Literal["power", "data"]
+    mate_clearance_mm: _NonNegNumOrPh              # clearance needed around the mated connector (PLACEHOLDER until measured)
+
+
 class Component(Rule):
     id: Ident
-    component_type: Literal["servo", "strobe_light", "antenna", "battery", "flight_controller", "other"]
+    component_type: ComponentType
     display_name: Annotated[str, Field(min_length=1)]
     datasheet_ref: Optional[str] = None
     dimensions: Dimensions
@@ -660,6 +719,24 @@ class Component(Rule):
     keep_out: KeepOut
     installable_in_sections: Annotated[list[Section], Field(min_length=1)]
     requires_access_hatch: bool
+    # optional change-request extension (absent in older files; every existing component file stays valid)
+    battery: Optional[BatteryInfo] = None
+    payload: Optional[PayloadInfo] = None
+    connectors: Optional[Annotated[list[ComponentConnectorRef], Field(min_length=1)]] = None
+
+    @model_validator(mode="after")
+    def _check_ext(self):
+        if self.battery is not None and self.component_type != "battery":
+            raise ValueError("the battery block is only allowed on a component with component_type battery")
+        if self.payload is not None and self.component_type != "payload":
+            raise ValueError("the payload block is only allowed on a component with component_type payload")
+        if self.connectors is not None and len({c.id + "/" + c.role for c in self.connectors}) != len(self.connectors):
+            raise ValueError("connectors must be unique per id and role")
+        p = self.payload
+        if p is not None and isinstance(p.mass_min_g, (int, float)) and isinstance(p.mass_max_g, (int, float)) \
+                and not (p.mass_min_g <= self.mass_g <= p.mass_max_g):
+            raise ValueError("payload.mass_min_g <= mass_g <= payload.mass_max_g must hold (mass_g is the nominal mass)")
+        return self
 
 
 class ComponentFile(Strict):
