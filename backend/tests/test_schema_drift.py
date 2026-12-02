@@ -30,6 +30,7 @@ def test_field_names_match(schema_dir):
         (set(s["component"]["properties"]["component"]["properties"]), M.Component),
         (set(s["balance"]["properties"]["cg_limits"]["properties"]), M.CgLimits),
         (set(s["balance"]["properties"]["mass_limits"]["properties"]), M.MassLimits),
+        (set(s["balance"]["properties"]["design_cg_target"]["properties"]), M.DesignCgTargetRule),
         (set(s["ingest_classification"]["properties"]["detection"]["properties"]), M.IngDetection),
         (set(s["ingest_classification"]["properties"]["viewer_mesh"]["properties"]), M.IngViewerMesh),
         (set(s["ingest_classification"]["properties"]["orientation_repair"]["properties"]), M.Rule),

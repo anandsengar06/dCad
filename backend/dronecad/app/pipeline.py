@@ -182,9 +182,9 @@ def _balance_into_package(pkg: Path, d, up, stored_parts, rs) -> None:
     """Centre of gravity and balance section of the package documents, from the point masses stored on the design (carried
     over from the previous version's options). A balance that cannot be computed is written as such, never hidden."""
     from dronecad.mass.balance import BalanceError
-    from .balance_service import design_balance, refresh_package
+    from .balance_service import design_balance, project_design_target, refresh_package
     try:
-        refresh_package(pkg, design_balance(d, up, stored_parts, rs))
+        refresh_package(pkg, design_balance(d, up, stored_parts, rs, design_target=project_design_target(d)))
     except BalanceError as e:
         refresh_package(pkg, None, e)
 

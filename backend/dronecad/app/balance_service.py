@@ -62,8 +62,19 @@ def cg_check(rs):
     return next((c for c in rs.checks.checks if c.check_type == "cg_envelope"), None)
 
 
-def design_balance(d, upload, parts, rs, *, notes=(), movable=None, target="nearest", ballast_x_mm=None) -> dict:
-    """Balance report for a stored design. Raises BalanceError (actionable) when it cannot be computed."""
+def project_design_target(d) -> dict | None:
+    """The project's optional design CG target (None = skipped), read through the design's own session. Never raises."""
+    from sqlalchemy.orm import object_session
+    from .db import Project
+    s = object_session(d)
+    p = s.get(Project, d.project_id) if s is not None else None
+    return (p.cg_target or None) if p is not None else None
+
+
+def design_balance(d, upload, parts, rs, *, notes=(), movable=None, target=None, ballast_x_mm=None, design_target=None) -> dict:
+    """Balance report for a stored design. Raises BalanceError (actionable) when it cannot be computed.
+    design_target (the project's optional CG target, or None = skipped) is passed explicitly: the release gate and variants do not
+    pass it, so their results are unchanged by this optional feature."""
     if rs.balance is None:
         raise BalanceError("BALANCE_RULES_MISSING", f"Rule set {rs.ruleset_id} has no balance.yaml, so the CG envelope (BAL-CG-001) is not defined.",
                            "Add config/rules/balance.yaml (shipped with DroneCAD) through the rule approval flow.")
@@ -71,7 +82,7 @@ def design_balance(d, upload, parts, rs, *, notes=(), movable=None, target="near
     plan, why, plan_notes = wing_plan(upload, d.summary)
     wing_no = upload.parts[0].part_no if upload.parts else None
     inp = BalanceInput(parts=list(parts), mirrored=mirrored_fn(d.summary, wing_no), point_masses=pms, plan=plan,
-                       balance_rules=rs.balance, check=cg_check(rs), no_mac_reason=why, notes=[*notes, *plan_notes])
+                       balance_rules=rs.balance, check=cg_check(rs), no_mac_reason=why, notes=[*notes, *plan_notes], design_target=design_target)
     rep = balance_report(inp, movable=movable, target=target, ballast_x_mm=ballast_x_mm)
     rep.update({"design_id": d.id, "ruleset_id": rs.ruleset_id, "design_ruleset_id": d.ruleset_id,
                 "placeholder_rules": "balance.yaml" in rs.placeholder_files,

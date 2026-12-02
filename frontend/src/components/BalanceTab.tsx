@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Balance, Design, PointMass } from "../api";
 import HelpLink from "./HelpLink";
+import CgTargetCard from "./CgTargetCard";
 
 type Row = { name: string; mass_g: string; x_mm: string; y_mm: string; z_mm: string; box_mm?: number[] };
 const toRow = (p: PointMass): Row => ({ name: p.name, mass_g: String(p.mass_g), x_mm: String(p.x_mm), y_mm: String(p.y_mm), z_mm: String(p.z_mm), box_mm: p.box_mm });
@@ -37,11 +38,12 @@ export function EnvelopeBar({ b }: { b: Balance }) {
 }
 
 export default function BalanceTab({ d }: { d: Design }) {
+  const projectId = d.project_id;
   const qc = useQueryClient();
   const [movable, setMovable] = useState("");
-  const [target, setTarget] = useState<"nearest" | "middle">("nearest");
+  const [target, setTarget] = useState<"" | "nearest" | "middle" | "design">("");          // "" = the server default (design target when set)
   const [arm, setArm] = useState("");
-  const q = { movable: movable || undefined, target, ballast_x_mm: arm.trim() === "" ? null : Number(arm) };
+  const q = { movable: movable || undefined, target: target || undefined, ballast_x_mm: arm.trim() === "" ? null : Number(arm) };
   const { data: b, error, isFetching } = useQuery({ queryKey: ["balance", d.id, q], queryFn: () => api.balance(d.id, q), placeholderData: (p) => p });
   const [rows, setRows] = useState<Row[] | null>(null);
   const [who, setWho] = useState("");
@@ -60,6 +62,7 @@ export default function BalanceTab({ d }: { d: Design }) {
   return (
     <div data-testid="balance-tab">
       <HelpLink to="balance" label="Balance" />
+      <CgTargetCard pid={projectId} b={b} />
       <div className="alert warn">{b.disclaimer}{b.placeholder_rules && " The balance rules (balance.yaml) are PLACEHOLDER values."}</div>
       <div className="kpis">
         <div className="kpi"><div className="eyebrow">Total mass</div><div className="v">{f1(b.total_mass_g)} g</div>
@@ -104,7 +107,8 @@ export default function BalanceTab({ d }: { d: Design }) {
           <div className="row" style={{ marginBottom: 10 }}>
             <label>Move <select aria-label="Mass to move" value={movable} onChange={(e) => setMovable(e.target.value)}>
               <option value="">heaviest point mass</option>{b.point_masses.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
-            <label>to <select aria-label="Suggestion target" value={target} onChange={(e) => setTarget(e.target.value as "nearest" | "middle")}>
+            <label>to <select aria-label="Suggestion target" value={target || (b.design_target?.evaluable ? "design" : "nearest")} onChange={(e) => setTarget(e.target.value as "nearest" | "middle" | "design")}>
+              {b.design_target?.evaluable && <option value="design">design CG target</option>}
               <option value="nearest">nearest limit + margin</option><option value="middle">envelope middle</option></select></label>
             <label>Ballast at x <input aria-label="Ballast x mm" type="number" placeholder="auto" value={arm} onChange={(e) => setArm(e.target.value)} style={{ width: 90 }} /> mm</label>
           </div>

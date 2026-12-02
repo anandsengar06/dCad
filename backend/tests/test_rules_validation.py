@@ -49,7 +49,7 @@ def test_every_rule_is_traceable(schema_dir):
     assert (ref.file, ref.path, ref.version) == ("structure.yaml", "rib_rules[0]", 1)
     # 142 = 84 base + 2 balance + 17 ingest classification + 2 materials (EPO, ABS) + 29 DFM + 8 roles/auth/release.
     # Each module's own test asserts its file's count below; update this number when rules are added.
-    assert len(rs.rule_index) == 142 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3      # + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
+    assert len(rs.rule_index) == 142 + 1 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3      # + 1 BAL-TGT-001 design CG target defaults (balance.yaml) + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
     assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
     assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29 + 3     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-* + 3 CNC (MILL, TURN, ROUTER)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 8     # roles.yaml ROLE-* (6) + REL-SOD-001 + SEC-AUTH-001

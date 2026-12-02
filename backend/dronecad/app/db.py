@@ -24,6 +24,8 @@ class Project(Base):
     kind: Mapped[str] = mapped_column(String(10), default="project")     # project | master
     code: Mapped[str] = mapped_column(String(20), default="")            # short system code used in folders / nomenclature, e.g. WNG
     description: Mapped[str] = mapped_column(String(1000), default="")
+    # Optional design CG target {mode: x_mm|pct_mac, value, tolerance, source}; NULL = skipped (balance behaves as without the feature).
+    cg_target: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     uploads: Mapped[list["Upload"]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
@@ -134,7 +136,8 @@ def _migrate(engine) -> None:
     cols = {c["name"] for c in inspect(engine).get_columns("projects")} if inspect(engine).has_table("projects") else None
     if cols is None:
         return
-    adds = {"parent_id": "INTEGER", "kind": "VARCHAR(10) DEFAULT 'project'", "code": "VARCHAR(20) DEFAULT ''", "description": "VARCHAR(1000) DEFAULT ''"}
+    adds = {"parent_id": "INTEGER", "kind": "VARCHAR(10) DEFAULT 'project'", "code": "VARCHAR(20) DEFAULT ''", "description": "VARCHAR(1000) DEFAULT ''",
+            "cg_target": "JSON"}
     with engine.begin() as c:
         for name, ddl in adds.items():
             if name not in cols:

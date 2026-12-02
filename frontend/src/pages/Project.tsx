@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Upload } from "../api";
 import { Design } from "../api";
 import { VariantsPanel } from "./Variants";
+import CgTargetCard from "../components/CgTargetCard";
 
 const HINTS = ["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"];
 const ACTIVE = new Set(["UPLOADED", "INGESTING", "PUBLISHING"]);
@@ -76,6 +77,7 @@ export default function Project() {
           <table><thead><tr><th>File</th><th>Status</th><th></th></tr></thead>
             <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} />)}</tbody></table>}
       </div>
+      <CgTargetCard pid={pid} />
       {data && <VariantsPanel pid={pid} uploads={data.uploads} designs={designs ?? []} />}
       <h2>Designs</h2>
       <div className="card">

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -104,6 +104,7 @@ class ProjectIn(BaseModel):
     kind: str = Field(default="project", pattern="^(project|master)$")
     code: str = Field(default="", max_length=20)
     description: str = Field(default="", max_length=1000)
+    cg_target: dict | None = None          # optional design CG target {mode, value, tolerance?, source?}; omit / null = skipped
 
 
 class ProjectPatch(BaseModel):
@@ -293,9 +294,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def create_project(body: ProjectIn, s=Depends(db)):
         if body.parent_id is not None and not s.get(Project, body.parent_id):
             raise HTTPException(404, f"Parent project {body.parent_id} not found.")
-        p = Project(name=body.name.strip(), parent_id=body.parent_id, kind=body.kind, code=body.code.strip().upper(), description=body.description)
+        cgt = None
+        if body.cg_target is not None:                               # optional: validated loudly, never silently dropped
+            cgt = checked_cg_target(body.cg_target, None)
+        p = Project(name=body.name.strip(), parent_id=body.parent_id, kind=body.kind, code=body.code.strip().upper(), description=body.description,
+                    cg_target=cgt)
         s.add(p); s.commit()
-        return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code}
+        return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "cg_target": p.cg_target}
+
+    # ------------------------------------------------------------ optional design CG target (per project)
+    def project_has_mac(s, p: Project) -> bool:
+        from .balance_service import wing_plan
+        return any(wing_plan(u, None)[0] is not None for u in p.uploads)
+
+    def checked_cg_target(raw, p: Project | None) -> dict:
+        """Validate loudly (CODE: message hint, 422); % MAC needs a wing MAC in the project. Nothing is coerced or ignored."""
+        from dronecad.mass.balance import BalanceError, parse_design_target
+        try:
+            tg = parse_design_target(raw)
+            if tg["mode"] == "pct_mac" and (p is None or not project_has_mac(None, p)):
+                raise BalanceError("DESIGN_TARGET_NEEDS_MAC", "A design CG target in % MAC needs the wing MAC, but this project has no confirmed wing upload with a measured planform.",
+                                   "Give the target as an X position in mm (mode x_mm), or upload and confirm the wing first, then set it in % MAC.")
+        except BalanceError as e:
+            raise HTTPException(422, f"{e.code}: {e.message} {e.hint}".strip())
+        return tg
+
+    def cg_target_view(p: Project) -> dict:
+        tr = rules.active.balance.design_cg_target if rules.active.balance else None
+        return {"set": bool(p.cg_target), "target": p.cg_target or None, "mac_available": project_has_mac(None, p),
+                "rule": None if tr is None else {"rule_id": tr.rule_id, "rule_version": tr.version, "default_tolerance_mm": tr.default_tolerance_mm,
+                                                 "default_tolerance_pct_mac": tr.default_tolerance_pct_mac,
+                                                 "fail_beyond_tolerance_factor": tr.fail_beyond_tolerance_factor,
+                                                 "placeholder": "balance.yaml" in rules.active.placeholder_files},
+                "note": "Optional. 'Skipped' (no target) means the CG is checked against the company envelope only."}
+
+    def project_or_404(s, pid: int) -> Project:
+        p = s.get(Project, pid)
+        if not p:
+            raise HTTPException(404, "project not found")
+        return p
+
+    @app.get("/api/projects/{pid}/cg-target")
+    def get_cg_target(pid: int, s=Depends(db)):
+        return cg_target_view(project_or_404(s, pid))
+
+    @app.put("/api/projects/{pid}/cg-target")
+    def put_cg_target(pid: int, body: dict = Body(...), s=Depends(db)):
+        """Set or replace the project's design CG target {mode: x_mm|pct_mac, value, tolerance?, source?}. Every design of the project
+        is then checked against it. It changes no geometry or stored mass."""
+        p = project_or_404(s, pid)
+        p.cg_target = checked_cg_target(body, p)
+        s.commit()
+        return cg_target_view(p)
+
+    @app.delete("/api/projects/{pid}/cg-target")
+    def delete_cg_target(pid: int, s=Depends(db)):
+        """Skip / clear the target: the balance then behaves exactly as without the feature. Idempotent."""
+        p = project_or_404(s, pid)
+        p.cg_target = None
+        s.commit()
+        return cg_target_view(p)
 
     @app.patch("/api/projects/{pid}")
     def patch_project(pid: int, body: ProjectPatch, s=Depends(db)):
@@ -366,7 +424,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not p:
             raise HTTPException(404, "project not found")
         return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "description": p.description,
-                "uploads": [upload_dict(u) for u in p.uploads]}
+                "cg_target": p.cg_target or None, "uploads": [upload_dict(u) for u in p.uploads]}
 
     @app.post("/api/projects/{pid}/uploads", status_code=201)
     async def upload(pid: int, file: UploadFile = File(...), part_hint: str = Form("auto"), s=Depends(db)):
@@ -733,8 +791,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------ Phase 3: centre of gravity and balance
     snapshots: dict = {}
 
-    def balance_rules_for(d: Design):
-        """The design's own recorded rule set when it has balance rules, else the active one (said so in a WARN finding)."""
+    def balance_rules_for(d: Design, need_target_rule: bool = False):
+        """The design's own recorded rule set when it has balance rules, else the active one (said so in a WARN finding).
+        need_target_rule: the project has a design CG target, so the rule set must also define BAL-TGT-001."""
         from dronecad.rules import RuleValidationError
         act = rules.active
         if not d.ruleset_id or d.ruleset_id == act.ruleset_id:
@@ -745,7 +804,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except (KeyError, RuleValidationError):
                 snapshots[d.ruleset_id] = None
         own = snapshots[d.ruleset_id]
-        if own is not None and own.balance is not None:
+        if own is not None and own.balance is not None and (own.balance.design_cg_target is not None or not need_target_rule):
             return own, []
         return act, [{"check": "balance.ruleset", "status": "WARN", "rule_id": act.balance.cg_limits.rule_id if act.balance else None,
                       "rule_version": act.balance.cg_limits.version if act.balance else None, "part_no": None, "location_mm": None,
@@ -755,22 +814,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def balance_or_http(s, d: Design, **kw) -> dict:
         from dronecad.mass.balance import BalanceError
-        from .balance_service import design_balance
+        from .balance_service import design_balance, project_design_target
         if d.status != "READY":
             raise HTTPException(409, f"BALANCE_NOT_READY: design {d.id} is {d.status}; the balance needs the generated parts. Wait for READY or regenerate it.")
-        rs, extra = balance_rules_for(d)
+        cgt = project_design_target(d)                           # None = the optional design CG target is skipped
+        rs, extra = balance_rules_for(d, cgt is not None)
         try:
-            rep = design_balance(d, s.get(Upload, d.upload_id), d.parts, rs, **kw)
+            rep = design_balance(d, s.get(Upload, d.upload_id), d.parts, rs, design_target=cgt, **kw)
         except BalanceError as e:
             raise HTTPException(409 if e.code == "BALANCE_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         rep["findings"] = extra + rep["findings"]
         return rep
 
     @app.get("/api/designs/{did}/balance")
-    def design_balance_ep(did: int, movable: Optional[str] = None, target: Literal["nearest", "middle"] = "nearest",
+    def design_balance_ep(did: int, movable: Optional[str] = None, target: Optional[Literal["nearest", "middle", "design"]] = None,
                           ballast_x_mm: Optional[float] = None, s=Depends(db)):
         """CG, %MAC, MAC, envelope, mass, moments of inertia, findings and a correction suggestion, computed on the fly from the
-        stored parts and point masses. Read-only: the suggestion never moves anything."""
+        stored parts and point masses. Read-only: the suggestion never moves anything. `target` defaults to 'design' when the project
+        has a design CG target (then the report also has a design_target block), else 'nearest' (exactly the behaviour without the feature)."""
         s.expire_all()
         if ballast_x_mm is not None and (ballast_x_mm != ballast_x_mm or abs(ballast_x_mm) > 100000):
             raise HTTPException(422, "ballast_x_mm must be a finite number within +/-100000 mm.")

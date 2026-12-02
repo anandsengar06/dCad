@@ -45,3 +45,25 @@ properties:
       warn_margin_pct:
         description: A total mass within this percentage below max_total_mass_g is reported as WARN.
         $ref: 'common.schema.json#/$defs/pct'
+  design_cg_target:
+    description: Optional. Defaults for the project's optional design CG target (a predefined CG the balance is steered toward). Absent in older rule sets.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_tolerance_mm, default_tolerance_pct_mac, fail_beyond_tolerance_factor]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_tolerance_mm:
+        description: Tolerance used when the target is given as an X position (mm) and no tolerance is stored. CG within it = PASS.
+        $ref: 'common.schema.json#/$defs/positive_mm'
+      default_tolerance_pct_mac:
+        description: Tolerance used when the target is given in percent MAC and no tolerance is stored.
+        type: number
+        exclusiveMinimum: 0
+        maximum: 100
+      fail_beyond_tolerance_factor:
+        description: Error beyond tolerance but within this multiple of it is WARN; beyond it is FAIL. Must be greater than 1.
+        type: number
+        exclusiveMinimum: 1
+        maximum: 100

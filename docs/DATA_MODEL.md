@@ -52,6 +52,6 @@ rules, each `{rule_id, version, description, ...fields with units in names}`. `r
 | structure.yaml | rib, spar, skin, lightening-hole, foam-core rules; safety factors; deflection limits |
 | joints.yaml | fastener library, edge-distance rules, joint types (spar sleeve, bolt pattern, pins, tongue-groove) |
 | mass_budget.yaml | total + per-section budgets, CG envelope in % MAC |
-| balance.yaml (optional) | BAL-CG-001 CG range in % MAC (forward/aft limit, warn margin, optional lateral offset mm); BAL-MASS-001 max all-up mass. Point masses live on the design (`Design.options.point_masses`, display units, with `point_masses_updated` who/when) |
+| balance.yaml (optional) | BAL-CG-001 CG range in % MAC (forward/aft limit, warn margin, optional lateral offset mm); BAL-MASS-001 max all-up mass; optional `design_cg_target` BAL-TGT-001 (default tolerance in mm and in % MAC, FAIL beyond a multiple of the tolerance; PLACEHOLDER). Point masses live on the design (`Design.options.point_masses`, display units, with `point_masses_updated` who/when) |
 | airworthiness_checks.yaml | enabled checks, severity, sections, parameters, `regulatory_refs` (pluggable) |
 | components/*.yaml | one per component: dimensions, mass, mounting pattern, connector exit, keep-out |

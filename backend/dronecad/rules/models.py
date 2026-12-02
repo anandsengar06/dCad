@@ -431,10 +431,18 @@ class MassLimits(Rule):
     warn_margin_pct: Pct
 
 
+class DesignCgTargetRule(Rule):
+    """BAL-TGT-001: defaults for the optional per-project design CG target (tolerance band, WARN/FAIL multiple)."""
+    default_tolerance_mm: PosMm
+    default_tolerance_pct_mac: Annotated[float, Field(gt=0, le=100)]
+    fail_beyond_tolerance_factor: Annotated[float, Field(gt=1, le=100)]
+
+
 class BalanceFile(Strict):
     meta: Meta
     cg_limits: CgLimits
     mass_limits: MassLimits
+    design_cg_target: Optional[DesignCgTargetRule] = None      # optional: older rule sets lack it (a design CG target then cannot be evaluated)
 
 
 # ---------------------------------------------------------------- multi-body (assembly) import and role proposals

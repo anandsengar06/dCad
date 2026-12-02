@@ -106,6 +106,24 @@ export interface Balance {
     move: { name: string; mass_g: number; from_x_mm: number; to_x_mm: number; shift_x_mm: number; direction: string; chosen: string } | null;
     ballast: { arm_x_mm: number; arm_source: string; mass_g: number | null; new_total_mass_g?: number; exceeds_mass_limit?: boolean; reason?: string } | null };
   notes: string[]; point_masses_updated: { by: string; at: string } | null;
+  design_target?: DesignTargetBlock;        // only present when the project has a design CG target
+}
+export interface CgTargetStored { mode: "x_mm" | "pct_mac"; value: number; tolerance: number | null; source: string }
+export interface CgTargetView {
+  set: boolean; target: CgTargetStored | null; mac_available: boolean; note: string;
+  rule: { rule_id: string; rule_version: number; default_tolerance_mm: number; default_tolerance_pct_mac: number; fail_beyond_tolerance_factor: number; placeholder: boolean } | null;
+}
+export interface ZoneBudget { name: string; arm_x_mm: number; side: string; feasible: boolean; min_added_g: number | null; max_added_g: number | null; unbounded: boolean;
+  max_added_within_mass_limit_g: number | null; cg_at_max_x_mm: number | null; mass_limit_headroom_g: number; note: string }
+export interface PointMassTravel { name: string; mass_g: number; x_mm: number; min_x_mm: number; max_x_mm: number; within_modelled_extent: boolean;
+  reachable_min_x_mm: number | null; reachable_max_x_mm: number | null; note: string }
+export interface DesignTargetBlock {
+  set: true; evaluable: boolean; rule_id: string; error?: { code: string; message: string; hint: string };
+  mode?: string; source?: string; rule_version?: number; target_x_mm?: number; target_pct_mac?: number | null;
+  tolerance?: { value: number; unit: string; origin: string; mm: number; pct_mac: number | null; fail_beyond_multiple_x: number };
+  band_x_mm?: number[]; cg_x_mm?: number; cg_pct_mac?: number | null; error_mm?: number; error_pct_mac?: number | null; error_over_tolerance_x?: number;
+  within_tolerance?: boolean; verdict?: "PASS" | "WARN" | "FAIL"; envelope_check?: string; disclaimer?: string;
+  zone_mass_budget?: ZoneBudget[]; point_mass_travel?: PointMassTravel[];
 }
 export interface DashProject { id: number; name: string; created_at: string; designs: number;
   uploads: { id: number; filename: string; status: string; part_class: string | null; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }[];
@@ -129,7 +147,7 @@ export const api = {
   components: () => req<ComponentDef[]>("/api/components"),
   setComponents: (did: number, components: unknown[], created_by: string) => req<Design>(`/api/designs/${did}/components`, json("POST", { components, created_by })),
   design: (id: number) => req<Design>(`/api/designs/${id}`),
-  balance: (id: number, q: { movable?: string; target?: "nearest" | "middle"; ballast_x_mm?: number | null } = {}) => {
+  balance: (id: number, q: { movable?: string; target?: "nearest" | "middle" | "design"; ballast_x_mm?: number | null } = {}) => {
     const p = new URLSearchParams();
     if (q.movable) p.set("movable", q.movable);
     if (q.target) p.set("target", q.target);
@@ -138,6 +156,9 @@ export const api = {
     return req<Balance>(`/api/designs/${id}/balance${qs ? "?" + qs : ""}`);
   },
   setPointMasses: (id: number, point_masses: PointMass[], updated_by: string) => req<Balance>(`/api/designs/${id}/point-masses`, json("PUT", { point_masses, updated_by })),
+  cgTarget: (pid: number) => req<CgTargetView>(`/api/projects/${pid}/cg-target`),
+  setCgTarget: (pid: number, t: { mode: string; value: number; tolerance?: number | null; source?: string }) => req<CgTargetView>(`/api/projects/${pid}/cg-target`, json("PUT", t)),
+  clearCgTarget: (pid: number) => req<CgTargetView>(`/api/projects/${pid}/cg-target`, { method: "DELETE" }),
   designs: (pid: number) => req<Design[]>(`/api/projects/${pid}/designs`),
   designGlbUrl: (id: number) => `/api/designs/${id}/glb`,
   exportUrl: (id: number) => `/api/designs/${id}/export`,
@@ -151,7 +172,7 @@ export const api = {
   vault: (id: number) => req<Vault>(`/api/projects/${id}/vault`),
   vaultFileUrl: (root: number, project_id: number, path: string) => `/api/projects/${root}/vault/file?project_id=${project_id}&path=${encodeURIComponent(path)}`,
   masterPackageUrl: (id: number) => `/api/projects/${id}/master-package`,
-  project: (id: number) => req<{ id: number; name: string; parent_id: number | null; kind: string; code: string; description: string; uploads: Upload[] }>(`/api/projects/${id}`),
+  project: (id: number) => req<{ id: number; name: string; parent_id: number | null; kind: string; code: string; description: string; cg_target: CgTargetStored | null; uploads: Upload[] }>(`/api/projects/${id}`),
   upload: (pid: number, file: File, hint: string) => {
     const f = new FormData(); f.append("file", file); f.append("part_hint", hint);
     return req<Upload>(`/api/projects/${pid}/uploads`, { method: "POST", body: f });

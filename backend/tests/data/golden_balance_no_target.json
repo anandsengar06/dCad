@@ -1,0 +1,688 @@
+{
+ "fail": {
+  "cg_mm": [
+   90.0,
+   0.0,
+   0.0
+  ],
+  "cg_pct_mac": 45.0,
+  "disclaimer": "Rule checks only: the computed CG is compared with the configured envelope. This is not a stability, structural or airworthiness analysis. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+  "envelope": {
+   "aft_limit_pct_mac": 35.0,
+   "aft_x_mm": 70.0,
+   "check_enabled": true,
+   "check_rule_id": null,
+   "datum": "mac_leading_edge",
+   "forward_limit_pct_mac": 25.0,
+   "forward_x_mm": 50.0,
+   "mass_rule_id": "BAL-MASS-001",
+   "mass_rule_version": 1,
+   "mass_warn_margin_pct": 5.0,
+   "max_lateral_offset_mm": 10.0,
+   "max_total_mass_g": 5000.0,
+   "rule_id": "BAL-CG-001",
+   "rule_version": 1,
+   "severity_on_fail": "FAIL",
+   "warn_margin_pct_mac": 2.0
+  },
+  "excluded_parts": [],
+  "findings": [
+   {
+    "check": "balance.cg_envelope",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG at 45.0% MAC (x 90.0 mm; MAC 200.0 mm, LE at x 0.0 mm), allowed 25-35% MAC: 10.0% MAC aft of the aft limit. Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "FAIL",
+    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   },
+   {
+    "check": "balance.cg_lateral",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG 0.0 mm from the centre plane (Y = 0); allowed 10 mm.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.total_mass",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "All-up mass 2000.0 g <= maximum 5000 g.",
+    "part_no": null,
+    "rule_id": "BAL-MASS-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   }
+  ],
+  "frame": {
+   "axes": "X aft, Y starboard, Z up (mm in this report)",
+   "mirror_copies_added": 1,
+   "mirror_plane_y_mm": 0.0,
+   "note": "Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+   "parts_modelled": 1
+  },
+  "inertia_kg_m2": {
+   "about": "the CG, aircraft axes",
+   "convention": "Ixy = sum m (x - xcg)(y - ycg) (aerospace products; the inertia tensor's off-diagonal terms are -Ixy). Parts: point mass at the centroid + uniform box of the part's bounding box; point masses: point, or uniform box when box_mm is given.",
+   "ixx": 0.0533667,
+   "ixy": 0.0,
+   "ixz": 0.0,
+   "iyy": 0.0065667,
+   "iyz": 0.0,
+   "izz": 0.0598667
+  },
+  "mac": {
+   "formula": "MAC = 2/3 (Cr + Ct - Cr Ct / (Cr + Ct)); y_mac = s/3 (1 + 2 l) / (1 + l); x_le = x_root_le + y_mac tan(sweep)",
+   "le_sweep_deg": 0.0,
+   "le_x_mm": 0.0,
+   "length_mm": 200.0,
+   "root_chord_mm": 200.0,
+   "root_le_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "semispan_mm": 800.0,
+   "station_y_mm": 400.0,
+   "te_x_mm": 200.0,
+   "tip_chord_mm": 200.0,
+   "y_from_root_mm": 400.0,
+   "z_mm": 0.0
+  },
+  "no_mac_reason": null,
+  "notes": [],
+  "point_mass_total_g": 1000.0,
+  "point_masses": [
+   {
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "x_mm": 130.0,
+    "y_mm": 0.0,
+    "z_mm": 0.0
+   }
+  ],
+  "structure_mass_g": 1000.0,
+  "suggestion": {
+   "ballast": {
+    "arm_source": "front-most modelled point",
+    "arm_x_mm": -50.0,
+    "exceeds_mass_limit": false,
+    "mass_g": 413.79,
+    "new_total_mass_g": 2413.79
+   },
+   "cg_pct_mac": 45.0,
+   "move": {
+    "chosen": "heaviest point mass",
+    "direction": "forward",
+    "from_x_mm": 130.0,
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "shift_x_mm": -48.0,
+    "to_x_mm": 82.0
+   },
+   "needed": true,
+   "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself.",
+   "target": "nearest",
+   "target_pct_mac": 33.0,
+   "target_x_mm": 66.0,
+   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+  },
+  "total_mass_g": 2000.0
+ },
+ "middle": {
+  "cg_mm": [
+   90.0,
+   0.0,
+   0.0
+  ],
+  "cg_pct_mac": 45.0,
+  "disclaimer": "Rule checks only: the computed CG is compared with the configured envelope. This is not a stability, structural or airworthiness analysis. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+  "envelope": {
+   "aft_limit_pct_mac": 35.0,
+   "aft_x_mm": 70.0,
+   "check_enabled": true,
+   "check_rule_id": null,
+   "datum": "mac_leading_edge",
+   "forward_limit_pct_mac": 25.0,
+   "forward_x_mm": 50.0,
+   "mass_rule_id": "BAL-MASS-001",
+   "mass_rule_version": 1,
+   "mass_warn_margin_pct": 5.0,
+   "max_lateral_offset_mm": 10.0,
+   "max_total_mass_g": 5000.0,
+   "rule_id": "BAL-CG-001",
+   "rule_version": 1,
+   "severity_on_fail": "FAIL",
+   "warn_margin_pct_mac": 2.0
+  },
+  "excluded_parts": [],
+  "findings": [
+   {
+    "check": "balance.cg_envelope",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG at 45.0% MAC (x 90.0 mm; MAC 200.0 mm, LE at x 0.0 mm), allowed 25-35% MAC: 10.0% MAC aft of the aft limit. Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "FAIL",
+    "suggested_fix": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375.0 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   },
+   {
+    "check": "balance.cg_lateral",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG 0.0 mm from the centre plane (Y = 0); allowed 10 mm.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.total_mass",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "All-up mass 2000.0 g <= maximum 5000 g.",
+    "part_no": null,
+    "rule_id": "BAL-MASS-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   }
+  ],
+  "frame": {
+   "axes": "X aft, Y starboard, Z up (mm in this report)",
+   "mirror_copies_added": 1,
+   "mirror_plane_y_mm": 0.0,
+   "note": "Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+   "parts_modelled": 1
+  },
+  "inertia_kg_m2": {
+   "about": "the CG, aircraft axes",
+   "convention": "Ixy = sum m (x - xcg)(y - ycg) (aerospace products; the inertia tensor's off-diagonal terms are -Ixy). Parts: point mass at the centroid + uniform box of the part's bounding box; point masses: point, or uniform box when box_mm is given.",
+   "ixx": 0.0533667,
+   "ixy": 0.0,
+   "ixz": 0.0,
+   "iyy": 0.0065667,
+   "iyz": 0.0,
+   "izz": 0.0598667
+  },
+  "mac": {
+   "formula": "MAC = 2/3 (Cr + Ct - Cr Ct / (Cr + Ct)); y_mac = s/3 (1 + 2 l) / (1 + l); x_le = x_root_le + y_mac tan(sweep)",
+   "le_sweep_deg": 0.0,
+   "le_x_mm": 0.0,
+   "length_mm": 200.0,
+   "root_chord_mm": 200.0,
+   "root_le_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "semispan_mm": 800.0,
+   "station_y_mm": 400.0,
+   "te_x_mm": 200.0,
+   "tip_chord_mm": 200.0,
+   "y_from_root_mm": 400.0,
+   "z_mm": 0.0
+  },
+  "no_mac_reason": null,
+  "notes": [],
+  "point_mass_total_g": 1000.0,
+  "point_masses": [
+   {
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "x_mm": 130.0,
+    "y_mm": 0.0,
+    "z_mm": 0.0
+   }
+  ],
+  "structure_mass_g": 1000.0,
+  "suggestion": {
+   "ballast": {
+    "arm_source": "given",
+    "arm_x_mm": -100.0,
+    "exceeds_mass_limit": false,
+    "mass_g": 375.0,
+    "new_total_mass_g": 2375.0
+   },
+   "cg_pct_mac": 45.0,
+   "move": {
+    "chosen": "heaviest point mass",
+    "direction": "forward",
+    "from_x_mm": 130.0,
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "shift_x_mm": -60.0,
+    "to_x_mm": 70.0
+   },
+   "needed": true,
+   "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself.",
+   "target": "middle",
+   "target_pct_mac": 30.0,
+   "target_x_mm": 60.0,
+   "text": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375.0 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+  },
+  "total_mass_g": 2000.0
+ },
+ "nearest": {
+  "cg_mm": [
+   90.0,
+   0.0,
+   0.0
+  ],
+  "cg_pct_mac": 45.0,
+  "disclaimer": "Rule checks only: the computed CG is compared with the configured envelope. This is not a stability, structural or airworthiness analysis. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+  "envelope": {
+   "aft_limit_pct_mac": 35.0,
+   "aft_x_mm": 70.0,
+   "check_enabled": true,
+   "check_rule_id": null,
+   "datum": "mac_leading_edge",
+   "forward_limit_pct_mac": 25.0,
+   "forward_x_mm": 50.0,
+   "mass_rule_id": "BAL-MASS-001",
+   "mass_rule_version": 1,
+   "mass_warn_margin_pct": 5.0,
+   "max_lateral_offset_mm": 10.0,
+   "max_total_mass_g": 5000.0,
+   "rule_id": "BAL-CG-001",
+   "rule_version": 1,
+   "severity_on_fail": "FAIL",
+   "warn_margin_pct_mac": 2.0
+  },
+  "excluded_parts": [],
+  "findings": [
+   {
+    "check": "balance.cg_envelope",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG at 45.0% MAC (x 90.0 mm; MAC 200.0 mm, LE at x 0.0 mm), allowed 25-35% MAC: 10.0% MAC aft of the aft limit. Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "FAIL",
+    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   },
+   {
+    "check": "balance.cg_lateral",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG 0.0 mm from the centre plane (Y = 0); allowed 10 mm.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.total_mass",
+    "location_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "message": "All-up mass 2000.0 g <= maximum 5000 g.",
+    "part_no": null,
+    "rule_id": "BAL-MASS-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   }
+  ],
+  "frame": {
+   "axes": "X aft, Y starboard, Z up (mm in this report)",
+   "mirror_copies_added": 1,
+   "mirror_plane_y_mm": 0.0,
+   "note": "Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+   "parts_modelled": 1
+  },
+  "inertia_kg_m2": {
+   "about": "the CG, aircraft axes",
+   "convention": "Ixy = sum m (x - xcg)(y - ycg) (aerospace products; the inertia tensor's off-diagonal terms are -Ixy). Parts: point mass at the centroid + uniform box of the part's bounding box; point masses: point, or uniform box when box_mm is given.",
+   "ixx": 0.0533667,
+   "ixy": 0.0,
+   "ixz": 0.0,
+   "iyy": 0.0065667,
+   "iyz": 0.0,
+   "izz": 0.0598667
+  },
+  "mac": {
+   "formula": "MAC = 2/3 (Cr + Ct - Cr Ct / (Cr + Ct)); y_mac = s/3 (1 + 2 l) / (1 + l); x_le = x_root_le + y_mac tan(sweep)",
+   "le_sweep_deg": 0.0,
+   "le_x_mm": 0.0,
+   "length_mm": 200.0,
+   "root_chord_mm": 200.0,
+   "root_le_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "semispan_mm": 800.0,
+   "station_y_mm": 400.0,
+   "te_x_mm": 200.0,
+   "tip_chord_mm": 200.0,
+   "y_from_root_mm": 400.0,
+   "z_mm": 0.0
+  },
+  "no_mac_reason": null,
+  "notes": [],
+  "point_mass_total_g": 1000.0,
+  "point_masses": [
+   {
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "x_mm": 130.0,
+    "y_mm": 0.0,
+    "z_mm": 0.0
+   }
+  ],
+  "structure_mass_g": 1000.0,
+  "suggestion": {
+   "ballast": {
+    "arm_source": "front-most modelled point",
+    "arm_x_mm": -50.0,
+    "exceeds_mass_limit": false,
+    "mass_g": 413.79,
+    "new_total_mass_g": 2413.79
+   },
+   "cg_pct_mac": 45.0,
+   "move": {
+    "chosen": "heaviest point mass",
+    "direction": "forward",
+    "from_x_mm": 130.0,
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "shift_x_mm": -48.0,
+    "to_x_mm": 82.0
+   },
+   "needed": true,
+   "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself.",
+   "target": "nearest",
+   "target_pct_mac": 33.0,
+   "target_x_mm": 66.0,
+   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+  },
+  "total_mass_g": 2000.0
+ },
+ "nomac": {
+  "cg_mm": [
+   50.0,
+   0.0,
+   0.0
+  ],
+  "cg_pct_mac": null,
+  "disclaimer": "Rule checks only: the computed CG is compared with the configured envelope. This is not a stability, structural or airworthiness analysis. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+  "envelope": {
+   "aft_limit_pct_mac": 35.0,
+   "aft_x_mm": null,
+   "check_enabled": true,
+   "check_rule_id": null,
+   "datum": "mac_leading_edge",
+   "forward_limit_pct_mac": 25.0,
+   "forward_x_mm": null,
+   "mass_rule_id": "BAL-MASS-001",
+   "mass_rule_version": 1,
+   "mass_warn_margin_pct": 5.0,
+   "max_lateral_offset_mm": 10.0,
+   "max_total_mass_g": 5000.0,
+   "rule_id": "BAL-CG-001",
+   "rule_version": 1,
+   "severity_on_fail": "FAIL",
+   "warn_margin_pct_mac": 2.0
+  },
+  "excluded_parts": [],
+  "findings": [
+   {
+    "check": "balance.point_masses",
+    "location_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "message": "No point masses entered: the CG and mass are for the modelled structure and installed components only (no battery, motor, payload or other unmodelled items), so they do not describe the aircraft as flown.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "WARN",
+    "suggested_fix": "Enter the battery, motor, payload and every other unmodelled item as point masses (Balance tab)."
+   },
+   {
+    "check": "balance.cg_envelope",
+    "location_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG at x 50.0 mm cannot be checked in % MAC: fuselage. Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "WARN",
+    "suggested_fix": "Check the balance on a wing design or a wing + fuselage assembly."
+   },
+   {
+    "check": "balance.cg_lateral",
+    "location_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG 0.0 mm from the centre plane (Y = 0); allowed 10 mm.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.total_mass",
+    "location_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "message": "All-up mass 1000.0 g <= maximum 5000 g. Structure and installed components only; no point masses entered.",
+    "part_no": null,
+    "rule_id": "BAL-MASS-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   }
+  ],
+  "frame": {
+   "axes": "X aft, Y starboard, Z up (mm in this report)",
+   "mirror_copies_added": 1,
+   "mirror_plane_y_mm": 0.0,
+   "note": "Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+   "parts_modelled": 1
+  },
+  "inertia_kg_m2": {
+   "about": "the CG, aircraft axes",
+   "convention": "Ixy = sum m (x - xcg)(y - ycg) (aerospace products; the inertia tensor's off-diagonal terms are -Ixy). Parts: point mass at the centroid + uniform box of the part's bounding box; point masses: point, or uniform box when box_mm is given.",
+   "ixx": 0.0533667,
+   "ixy": 0.0,
+   "ixz": 0.0,
+   "iyy": 0.0033667,
+   "iyz": 0.0,
+   "izz": 0.0566667
+  },
+  "mac": null,
+  "no_mac_reason": "fuselage",
+  "notes": [],
+  "point_mass_total_g": 0.0,
+  "point_masses": [],
+  "structure_mass_g": 1000.0,
+  "suggestion": {
+   "ballast": null,
+   "move": null,
+   "needed": false,
+   "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself.",
+   "target": "nearest",
+   "text": "No wing MAC reference, so no CG correction can be suggested."
+  },
+  "total_mass_g": 1000.0
+ },
+ "pass": {
+  "cg_mm": [
+   66.0,
+   0.0,
+   0.0
+  ],
+  "cg_pct_mac": 33.0,
+  "disclaimer": "Rule checks only: the computed CG is compared with the configured envelope. This is not a stability, structural or airworthiness analysis. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+  "envelope": {
+   "aft_limit_pct_mac": 35.0,
+   "aft_x_mm": 70.0,
+   "check_enabled": true,
+   "check_rule_id": null,
+   "datum": "mac_leading_edge",
+   "forward_limit_pct_mac": 25.0,
+   "forward_x_mm": 50.0,
+   "mass_rule_id": "BAL-MASS-001",
+   "mass_rule_version": 1,
+   "mass_warn_margin_pct": 5.0,
+   "max_lateral_offset_mm": 10.0,
+   "max_total_mass_g": 5000.0,
+   "rule_id": "BAL-CG-001",
+   "rule_version": 1,
+   "severity_on_fail": "FAIL",
+   "warn_margin_pct_mac": 2.0
+  },
+  "excluded_parts": [],
+  "findings": [
+   {
+    "check": "balance.cg_envelope",
+    "location_mm": [
+     66.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG at 33.0% MAC (x 66.0 mm; MAC 200.0 mm, LE at x 0.0 mm), allowed 25-35% MAC: inside the envelope. Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.cg_lateral",
+    "location_mm": [
+     66.0,
+     0.0,
+     0.0
+    ],
+    "message": "CG 0.0 mm from the centre plane (Y = 0); allowed 10 mm.",
+    "part_no": null,
+    "rule_id": "BAL-CG-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   },
+   {
+    "check": "balance.total_mass",
+    "location_mm": [
+     66.0,
+     0.0,
+     0.0
+    ],
+    "message": "All-up mass 2000.0 g <= maximum 5000 g.",
+    "part_no": null,
+    "rule_id": "BAL-MASS-001",
+    "rule_version": 1,
+    "status": "PASS",
+    "suggested_fix": ""
+   }
+  ],
+  "frame": {
+   "axes": "X aft, Y starboard, Z up (mm in this report)",
+   "mirror_copies_added": 1,
+   "mirror_plane_y_mm": 0.0,
+   "note": "Aircraft frame X aft, Y starboard, Z up; the modelled wing panel is mirrored about Y = 0 (port panel added), point masses are not mirrored.",
+   "parts_modelled": 1
+  },
+  "inertia_kg_m2": {
+   "about": "the CG, aircraft axes",
+   "convention": "Ixy = sum m (x - xcg)(y - ycg) (aerospace products; the inertia tensor's off-diagonal terms are -Ixy). Parts: point mass at the centroid + uniform box of the part's bounding box; point masses: point, or uniform box when box_mm is given.",
+   "ixx": 0.0533667,
+   "ixy": 0.0,
+   "ixz": 0.0,
+   "iyy": 0.0038787,
+   "iyz": 0.0,
+   "izz": 0.0571787
+  },
+  "mac": {
+   "formula": "MAC = 2/3 (Cr + Ct - Cr Ct / (Cr + Ct)); y_mac = s/3 (1 + 2 l) / (1 + l); x_le = x_root_le + y_mac tan(sweep)",
+   "le_sweep_deg": 0.0,
+   "le_x_mm": 0.0,
+   "length_mm": 200.0,
+   "root_chord_mm": 200.0,
+   "root_le_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "semispan_mm": 800.0,
+   "station_y_mm": 400.0,
+   "te_x_mm": 200.0,
+   "tip_chord_mm": 200.0,
+   "y_from_root_mm": 400.0,
+   "z_mm": 0.0
+  },
+  "no_mac_reason": null,
+  "notes": [],
+  "point_mass_total_g": 1000.0,
+  "point_masses": [
+   {
+    "mass_g": 1000.0,
+    "name": "Battery",
+    "x_mm": 82.0,
+    "y_mm": 0.0,
+    "z_mm": 0.0
+   }
+  ],
+  "structure_mass_g": 1000.0,
+  "suggestion": {
+   "ballast": null,
+   "cg_pct_mac": 33.0,
+   "move": null,
+   "needed": false,
+   "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself.",
+   "target": "nearest",
+   "text": "CG at 33.0% MAC is inside the envelope and clear of the warn margins; no change needed."
+  },
+  "total_mass_g": 2000.0
+ }
+}

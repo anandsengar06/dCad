@@ -1,5 +1,5 @@
 """Centre of gravity (CG), total mass and moments of inertia of a design, checked against the balance rules
-(balance.yaml: BAL-CG-001 CG envelope in % MAC, BAL-MASS-001 all-up mass).
+(balance.yaml: BAL-CG-001 CG envelope in % MAC, BAL-MASS-001 all-up mass, BAL-TGT-001 optional design CG target defaults).
 
 RULE CHECKS ONLY. The CG is compared with a configured envelope; nothing here is a stability, structural, flutter or
 airworthiness analysis, and the envelope values are PLACEHOLDER until engineers release them.
@@ -361,13 +361,17 @@ def target_pct(pct: float, env: Envelope, target: str) -> Optional[float]:
 
 
 def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_masses: list[PointMass], *, movable: Optional[str] = None,
-            target: str = "nearest", ballast_x_m: Optional[float] = None, extent_x_m: Optional[tuple[float, float]] = None) -> dict:
+            target: str = "nearest", ballast_x_m: Optional[float] = None, extent_x_m: Optional[tuple[float, float]] = None,
+            design: Optional["ResolvedTarget"] = None) -> dict:
     """The smallest chordwise shift of ONE point mass (default the heaviest; or the one named `movable`) that puts the CG at the
     target, and alternatively the ballast mass needed at arm `ballast_x_m` (default: the front-most or aft-most modelled point,
     whichever side helps). It only suggests: no geometry or stored point mass is changed.
 
     Shift (total mass unchanged):   dx = (x_target - x_cg) M / m
-    Ballast at arm x_b:             M x_cg + m_b x_b = (M + m_b) x_target   ->   m_b = M (x_target - x_cg) / (x_b - x_target)"""
+    Ballast at arm x_b:             M x_cg + m_b x_b = (M + m_b) x_target   ->   m_b = M (x_target - x_cg) / (x_b - x_target)
+
+    target 'design' aims at the project's design CG target (`design`; needs no MAC when it is given in mm); a CG already within
+    the target's tolerance needs no change. 'nearest' / 'middle' aim at the envelope as before."""
     out = {"target": target, "needed": False, "move": None, "ballast": None, "text": "",
            "note": "Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."}
     named = None
@@ -376,22 +380,40 @@ def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_mass
         if named is None:
             raise BalanceError("POINT_MASS_UNKNOWN", f"No point mass named '{movable}'.",
                                "Choose one of: " + (", ".join(p.name for p in point_masses) or "(none entered yet)") + ".")
-    if mac is None:
+    if target == "design":
+        if design is None:
+            raise BalanceError("DESIGN_TARGET_NOT_SET", "Suggestion target 'design' needs a design CG target, but none is set (or it cannot be evaluated).",
+                               "Set the design CG target on the project (Design CG target card), or use target=nearest or target=middle.")
+    elif mac is None:
         out["text"] = "No wing MAC reference, so no CG correction can be suggested."
         return out
     M, xcg = props.total_kg, props.cg_m[0]
-    pct = mac.pct_at_x(xcg)
-    t = target_pct(pct, env, target)
-    out["cg_pct_mac"] = _r(pct)
-    if t is None:
-        out["text"] = f"CG at {pct:.1f}% MAC is inside the envelope and clear of the warn margins; no change needed."
-        return out
-    xt = mac.x_at_pct(t)
-    out.update({"needed": abs(xt - xcg) > 1e-9, "target_pct_mac": _r(t), "target_x_mm": _r(xt * 1000)})
+    pct = mac.pct_at_x(xcg) if mac else None
+    if pct is not None:
+        out["cg_pct_mac"] = _r(pct)
+    if target == "design":
+        xt, t = design.x_m, (mac.pct_at_x(design.x_m) if mac else None)
+        if abs(xt - xcg) <= design.tol_m + 1e-9:
+            out["target_x_mm"] = _r(xt * 1000)
+            if t is not None:
+                out["target_pct_mac"] = _r(t)
+            out["text"] = (f"CG x {xcg * 1000:.1f} mm is within the design CG target x {xt * 1000:.1f} mm +/- {design.tol_m * 1000:.1f} mm "
+                           f"({design.rule_id}); no change needed.")
+            return out
+    else:
+        t = target_pct(pct, env, target)
+        if t is None:
+            out["text"] = f"CG at {pct:.1f}% MAC is inside the envelope and clear of the warn margins; no change needed."
+            return out
+        xt = mac.x_at_pct(t)
+    out.update({"needed": abs(xt - xcg) > 1e-9, "target_x_mm": _r(xt * 1000)})
+    if t is not None:
+        out["target_pct_mac"] = _r(t)
     if not out["needed"]:
-        out["text"] = f"CG is already at the target {t:.1f}% MAC."
+        out["text"] = f"CG is already at the target {t:.1f}% MAC." if t is not None else f"CG is already at the target x {xt * 1000:.1f} mm."
         return out
     direction = "forward" if xt < xcg else "aft"
+    shift_txt = f"from {pct:.1f}% to {t:.1f}% MAC" if pct is not None and t is not None else f"from x {xcg * 1000:.1f} to x {xt * 1000:.1f} mm"
     texts = []
     mover = named or (max(point_masses, key=lambda p: p.mass_kg) if point_masses else None)   # max() keeps the first of equal masses
     if mover is not None:
@@ -400,7 +422,7 @@ def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_mass
         out["move"] = {"name": mover.name, "mass_g": _r(mover.mass_kg * 1000), "from_x_mm": _r(x0 * 1000), "to_x_mm": _r((x0 + dx) * 1000),
                        "shift_x_mm": _r(dx * 1000), "direction": direction, "chosen": "named" if named else "heaviest point mass"}
         texts.append(f"Move '{mover.name}' ({mover.mass_kg * 1000:.0f} g) {abs(dx) * 1000:.1f} mm {direction} "
-                     f"(x {x0 * 1000:.1f} -> {(x0 + dx) * 1000:.1f} mm) to bring the CG from {pct:.1f}% to {t:.1f}% MAC")
+                     f"(x {x0 * 1000:.1f} -> {(x0 + dx) * 1000:.1f} mm) to bring the CG {shift_txt}")
     arm_src = "given"
     xb = ballast_x_m
     if xb is None and extent_x_m is not None:
@@ -417,8 +439,220 @@ def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_mass
                               "exceeds_mass_limit": new_g > env.max_total_g}
             texts.append(f"{'or ' if texts else ''}add {mb * 1000:.1f} g ballast at x {xb * 1000:.1f} mm ({arm_src})"
                          + (f"; that would exceed the {env.max_total_g:g} g mass limit ({env.mass_rule_id})" if new_g > env.max_total_g else ""))
-    which = "envelope middle" if target == "middle" else ("forward limit + margin" if t > pct else "aft limit - margin")
-    out["text"] = ("; ".join(texts) + f" (target {t:.1f}% MAC = {which}). " if texts else "Enter a point mass to move or a ballast position. ") + out["note"]
+    if target == "design":
+        which = f"design CG target {design.rule_id}"
+        tgt_txt = f"target x {xt * 1000:.1f} mm" + (f" = {t:.1f}% MAC" if t is not None else "")
+    else:
+        which = "envelope middle" if target == "middle" else ("forward limit + margin" if t > pct else "aft limit - margin")
+        tgt_txt = f"target {t:.1f}% MAC"
+    out["text"] = ("; ".join(texts) + f" ({tgt_txt} = {which}). " if texts else "Enter a point mass to move or a ballast position. ") + out["note"]
+    return out
+
+
+# ------------------------------------------------------------------ design CG target (optional, per project)
+TARGET_MODES = ("x_mm", "pct_mac")
+MAX_TARGET_PCT = (-100.0, 300.0)       # sanity limits for a typing error, not engineering rules
+MAX_TARGET_TOL_MM = 10_000.0
+
+
+def parse_design_target(raw) -> dict:
+    """Validate a project's design CG target: {mode: 'x_mm'|'pct_mac', value, tolerance?, source?}. The tolerance is in the unit of
+    the mode (mm or % MAC); None = use the BAL-TGT-001 default at evaluation time. Returns the normalised dict, or raises a
+    BalanceError naming the field (never silently drops or coerces a value)."""
+    if not isinstance(raw, dict):
+        raise BalanceError("DESIGN_TARGET_INVALID", "The design CG target must be an object {mode, value, tolerance?, source?}.",
+                           "To skip the target, clear it (DELETE) instead of sending an empty value.")
+    extra = sorted(set(raw) - {"mode", "value", "tolerance", "source"})
+    if extra:
+        raise BalanceError("DESIGN_TARGET_INVALID", f"Unknown field(s) in the design CG target: {', '.join(extra)}.",
+                           "Allowed: mode ('x_mm' or 'pct_mac'), value, tolerance (same unit as mode, optional), source (text, optional).")
+    mode = raw.get("mode")
+    if mode not in TARGET_MODES:
+        raise BalanceError("DESIGN_TARGET_MODE_INVALID", f"mode {mode!r} is not valid.", "Use mode 'x_mm' (X position in mm from the model datum) or 'pct_mac' (percent of the wing MAC).")
+    unit = "mm" if mode == "x_mm" else "% MAC"
+
+    def num(v, what):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+            raise BalanceError("DESIGN_TARGET_INVALID", f"{what} must be a finite number, got {v!r}.", f"Enter {what} as a plain number in {unit}.")
+        return float(v)
+
+    if "value" not in raw:
+        raise BalanceError("DESIGN_TARGET_INVALID", "value is missing.", f"Give the target CG position in {unit}.")
+    value = num(raw["value"], "value")
+    lo, hi = (-MAX_COORD_MM, MAX_COORD_MM) if mode == "x_mm" else MAX_TARGET_PCT
+    if not lo <= value <= hi:
+        raise BalanceError("DESIGN_TARGET_INVALID", f"value {value:g} {unit} is outside {lo:g} .. {hi:g} {unit}.", "Check the value and its unit (mm vs % MAC).")
+    tol = raw.get("tolerance")
+    if tol is not None:
+        tol = num(tol, "tolerance")
+        cap = MAX_TARGET_TOL_MM if mode == "x_mm" else 100.0
+        if tol <= 0 or tol > cap:
+            raise BalanceError("DESIGN_TARGET_TOLERANCE_INVALID", f"tolerance {tol:g} {unit} must be > 0 and <= {cap:g} {unit}.",
+                               "Use a positive tolerance, or leave it out to use the rule default (BAL-TGT-001).")
+    src = raw.get("source", "")
+    if src is None:
+        src = ""
+    if not isinstance(src, str) or len(src.strip()) > 300:
+        raise BalanceError("DESIGN_TARGET_INVALID", "source must be text of at most 300 characters.", "e.g. 'from stability analysis rev B'.")
+    return {"mode": mode, "value": value, "tolerance": tol, "source": src.strip()}
+
+
+@dataclass(frozen=True)
+class ResolvedTarget:
+    """A design CG target made concrete for one design: target X, tolerance band, rule traceability. SI."""
+    mode: str
+    x_m: float
+    tol_m: float
+    tol_input: float                 # as stored or defaulted, in the mode's unit
+    tol_origin: str                  # 'project' | 'rule default'
+    fail_multiple: float
+    rule_id: str
+    rule_version: int
+    source: str = ""
+
+
+def resolve_design_target(raw: dict, mac: Optional[Mac], rule) -> ResolvedTarget:
+    """Raises BalanceError when the target cannot be made concrete (pct_mac without MAC, or no BAL-TGT-001 in the rule set)."""
+    t = parse_design_target(raw)
+    if rule is None:
+        raise BalanceError("DESIGN_TARGET_RULE_MISSING", "The rule set in use has no design_cg_target rule (BAL-TGT-001), so the target tolerance and verdict limits are undefined.",
+                           "Add design_cg_target to config/rules/balance.yaml through the rule approval flow.")
+    if t["mode"] == "pct_mac":
+        if mac is None:
+            raise BalanceError("DESIGN_TARGET_NEEDS_MAC", "The design CG target is given in % MAC but this design has no wing MAC reference.",
+                               "Set the target in mm instead (mode x_mm), or check the balance on a wing design / wing + fuselage assembly.")
+        x = mac.x_at_pct(t["value"])
+    else:
+        x = t["value"] * 1e-3
+    tol = t["tolerance"]
+    origin = "project"
+    if tol is None:
+        tol, origin = (rule.default_tolerance_mm if t["mode"] == "x_mm" else rule.default_tolerance_pct_mac), "rule default"
+    tol_m = tol * 1e-3 if t["mode"] == "x_mm" else tol / 100.0 * mac.length_m
+    return ResolvedTarget(t["mode"], x, tol_m, tol, origin, rule.fail_beyond_tolerance_factor, rule.rule_id, rule.version, t["source"])
+
+
+def design_target_report(props: MassProperties, mac: Optional[Mac], env: Envelope, rt: ResolvedTarget, sug_text: str = "") -> tuple[dict, list[dict]]:
+    """The report's design_target block and its findings. Error = CG - target in X, positive = CG aft of the target.
+    PASS within tolerance, WARN up to fail_multiple x tolerance, FAIL beyond; plus a WARN (BAL-CG-001) when the target itself
+    lies outside the company CG envelope."""
+    cg_mm = [_r(v * 1000) for v in props.cg_m]
+    err_m = props.cg_m[0] - rt.x_m
+    ratio = abs(err_m) / rt.tol_m
+    eps = 1e-9
+    within = abs(err_m) <= rt.tol_m + eps
+    status = "PASS" if within else ("WARN" if abs(err_m) <= rt.fail_multiple * rt.tol_m + eps else "FAIL")
+    side = "aft of" if err_m > 0 else "forward of"
+    pct = lambda x: None if mac is None else _r(mac.pct_at_x(x))
+    err_pct = None if mac is None else _r(err_m / mac.length_m * 100.0)
+    tol_pct = None if mac is None else _r(rt.tol_m / mac.length_m * 100.0)
+    msg = (f"CG x {props.cg_m[0] * 1000:.1f} mm is {abs(err_m) * 1000:.1f} mm {side} the design CG target x {rt.x_m * 1000:.1f} mm"
+           + (f" ({abs(err_pct):.1f}% MAC)" if err_pct is not None else "")
+           + f"; tolerance +/- {rt.tol_m * 1000:.1f} mm ({rt.tol_origin}). ")
+    msg += ("Within tolerance." if within else
+            f"Beyond tolerance by {(abs(err_m) - rt.tol_m) * 1000:.1f} mm ({ratio:.1f}x tolerance; FAIL beyond {rt.fail_multiple:g}x).")
+    fix = "" if within else ("See the suggestion (target 'design'): " + sug_text if sug_text else
+                             "See the suggestion (target 'design') on the Balance tab: move a point mass or add ballast toward the target.")
+    findings = [_f("balance.design_target", status, msg, rt.rule_id, rt.rule_version, cg_mm, fix)]
+    if mac is None:
+        env_note = "not evaluated: no wing MAC reference"
+    else:
+        tp = mac.pct_at_x(rt.x_m)
+        if tp < env.forward_pct or tp > env.aft_pct:
+            env_note = f"target {tp:.1f}% MAC lies outside the CG envelope {env.forward_pct:g}-{env.aft_pct:g}% MAC"
+            findings.append(_f("balance.design_target_envelope", "WARN",
+                               f"The design CG target (x {rt.x_m * 1000:.1f} mm = {tp:.1f}% MAC) lies outside the company CG envelope "
+                               f"{env.forward_pct:g}-{env.aft_pct:g}% MAC ({env.rule_id}). The envelope rule is not overridden: a CG at the target would still "
+                               f"fail {env.rule_id}.", env.rule_id, env.version, cg_mm,
+                               "Check the target value (mm vs % MAC) and the analysis it came from, or ask engineering to release a changed envelope."))
+        else:
+            env_note = "target is inside the CG envelope"
+    block = {
+        "set": True, "evaluable": True, "mode": rt.mode, "source": rt.source,
+        "rule_id": rt.rule_id, "rule_version": rt.rule_version,
+        "target_x_mm": _r(rt.x_m * 1000), "target_pct_mac": pct(rt.x_m),
+        "tolerance": {"value": rt.tol_input, "unit": "mm" if rt.mode == "x_mm" else "% MAC", "origin": rt.tol_origin,
+                      "mm": _r(rt.tol_m * 1000), "pct_mac": tol_pct, "fail_beyond_multiple_x": rt.fail_multiple},
+        "band_x_mm": [_r((rt.x_m - rt.tol_m) * 1000), _r((rt.x_m + rt.tol_m) * 1000)],
+        "cg_x_mm": _r(props.cg_m[0] * 1000), "cg_pct_mac": pct(props.cg_m[0]),
+        "error_mm": _r(err_m * 1000), "error_pct_mac": err_pct, "error_sign": "positive = CG aft of the target",
+        "error_over_tolerance_x": _r(ratio, 3), "within_tolerance": within, "verdict": status,
+        "envelope_check": env_note,
+    }
+    return block, findings
+
+
+def _interval(a1: float, b1: float, a2: float, b2: float) -> Optional[tuple[float, Optional[float]]]:
+    """Solve a1 m <= b1 and a2 m <= b2 for m >= 0: (m_min, m_max or None for unbounded), or None when infeasible."""
+    lo, hi, tiny = 0.0, math.inf, 1e-12
+    for a, b in ((a1, b1), (a2, b2)):
+        if a > tiny:
+            hi = min(hi, b / a)
+        elif a < -tiny:
+            lo = max(lo, b / a)
+        elif b < -tiny:
+            return None
+    if lo > hi + tiny:
+        return None
+    return lo, (None if math.isinf(hi) else hi)
+
+
+def zone_mass_budget(props: MassProperties, rt: ResolvedTarget, env: Envelope, extent_x_m: tuple[float, float],
+                     arms: Optional[list[tuple[str, float]]] = None) -> list[dict]:
+    """How much mass can be ADDED at an arm x_a before the CG leaves the target band [lo, hi] = [x_t - tol, x_t + tol] (total mass M,
+    CG x_cg; closed form, everything else fixed):
+        CG' = (M x_cg + m x_a) / (M + m)  <= hi   ->   m (x_a - hi) <= M (hi - x_cg)
+        CG' >= lo                                 ->   m (lo - x_a) <= M (x_cg - lo)            (m >= 0)
+    Default arms: the modelled nose, mid and tail X. `min_added_g` > 0 means the CG is outside the band now and at least that much
+    must be added there to bring it in. The all-up mass limit (BAL-MASS-001) is reported as headroom."""
+    M, xcg = props.total_kg, props.cg_m[0]
+    lo, hi = rt.x_m - rt.tol_m, rt.x_m + rt.tol_m
+    if arms is None:
+        a, b = extent_x_m
+        arms = [("nose (front-most modelled point)", a), ("mid (middle of the modelled extent)", (a + b) / 2.0), ("tail (aft-most modelled point)", b)]
+    headroom = max(env.max_total_g - M * 1000, 0.0)
+    out = []
+    for name, xa in arms:
+        r = _interval(xa - hi, M * (hi - xcg), lo - xa, M * (xcg - lo))
+        row = {"name": name, "arm_x_mm": _r(xa * 1000), "side": "forward of the CG" if xa < xcg else ("aft of the CG" if xa > xcg else "at the CG"),
+               "feasible": r is not None, "min_added_g": None, "max_added_g": None, "unbounded": False, "max_added_within_mass_limit_g": None,
+               "cg_at_max_x_mm": None, "mass_limit_rule_id": env.mass_rule_id, "mass_limit_headroom_g": _r(headroom)}
+        if r is None:
+            row["note"] = "No mass added at this arm brings or keeps the CG within the target tolerance."
+        else:
+            mn, mx = r
+            row["min_added_g"] = _r(mn * 1000, 3)
+            if mx is None:
+                row.update({"unbounded": True, "max_added_within_mass_limit_g": _r(headroom, 3),
+                            "note": "Any mass added here keeps the CG within tolerance (limited only by the all-up mass limit)."})
+            else:
+                row["max_added_g"] = _r(mx * 1000, 3)
+                row["max_added_within_mass_limit_g"] = _r(min(mx * 1000, headroom), 3)
+                row["cg_at_max_x_mm"] = _r((M * xcg + mx * xa) / (M + mx) * 1000)
+                row["note"] = (f"CG is outside the tolerance band now: add at least {mn * 1000:.1f} g here to bring it in, at most {mx * 1000:.1f} g."
+                               if mn > 0 else f"Up to {mx * 1000:.1f} g can be added here before the CG leaves the tolerance band.")
+        out.append(row)
+    return out
+
+
+def point_mass_travel(props: MassProperties, rt: ResolvedTarget, point_masses: list[PointMass], extent_x_m: tuple[float, float]) -> list[dict]:
+    """For each point mass m_j at x_j, the X range it can move to (everything else fixed, total mass unchanged) that keeps the CG
+    within [lo, hi]:  CG' = x_cg + m_j (x' - x_j) / M   ->   x' in [x_j + M (lo - x_cg)/m_j, x_j + M (hi - x_cg)/m_j].
+    Also intersected with the modelled X extent; when that is empty, no position inside the model keeps the CG within tolerance."""
+    M, xcg = props.total_kg, props.cg_m[0]
+    lo, hi = rt.x_m - rt.tol_m, rt.x_m + rt.tol_m
+    out = []
+    for p in point_masses:
+        x0 = p.pos_m[0]
+        a, b = x0 + M * (lo - xcg) / p.mass_kg, x0 + M * (hi - xcg) / p.mass_kg
+        ra, rb = max(a, extent_x_m[0]), min(b, extent_x_m[1])
+        ok = ra <= rb
+        row = {"name": p.name, "mass_g": _r(p.mass_kg * 1000), "x_mm": _r(x0 * 1000), "min_x_mm": _r(a * 1000), "max_x_mm": _r(b * 1000),
+               "within_modelled_extent": ok, "reachable_min_x_mm": _r(ra * 1000) if ok else None, "reachable_max_x_mm": _r(rb * 1000) if ok else None}
+        row["note"] = (f"Anywhere from x {a * 1000:.1f} to {b * 1000:.1f} mm keeps the CG within tolerance"
+                       + (f" (x {ra * 1000:.1f} to {rb * 1000:.1f} mm inside the modelled extent)." if ok else
+                          "; none of that range is inside the modelled X extent, so no position of this item alone keeps the CG within tolerance."))
+        out.append(row)
     return out
 
 
@@ -433,10 +667,13 @@ class BalanceInput:
     check: object = None                                # the cg_envelope Check, if the rule set has one
     no_mac_reason: str = ""
     notes: list[str] = field(default_factory=list)
+    design_target: Optional[dict] = None                # the project's optional design CG target (parse_design_target form); None = skipped
 
 
-def balance_report(inp: BalanceInput, *, movable: Optional[str] = None, target: str = "nearest", ballast_x_mm: Optional[float] = None) -> dict:
-    """Everything the API, the UI and the package documents show. Deterministic for identical inputs."""
+def balance_report(inp: BalanceInput, *, movable: Optional[str] = None, target: Optional[str] = None, ballast_x_mm: Optional[float] = None) -> dict:
+    """Everything the API, the UI and the package documents show. Deterministic for identical inputs.
+    target=None: 'design' when the project has a design CG target, else 'nearest'. With no design target the report is exactly
+    what it was before the feature existed (no design_target key, no extra findings)."""
     items, excluded = part_items(inp.parts, inp.mirrored)
     n_parts = sum(1 for i in items if i.source == "part")
     n_mirror = sum(1 for i in items if i.source == "mirror")
@@ -445,9 +682,34 @@ def balance_report(inp: BalanceInput, *, movable: Optional[str] = None, target: 
     mac = mean_aerodynamic_chord(inp.plan) if inp.plan is not None else None
     env = Envelope.from_rules(inp.balance_rules, inp.check)
     xs = [i.pos_m[0] - (i.box_m[0] / 2 if i.box_m else 0) for i in items] + [i.pos_m[0] + (i.box_m[0] / 2 if i.box_m else 0) for i in items]
-    sug = suggest(props, mac, env, inp.point_masses, movable=movable, target=target,
-                  ballast_x_m=None if ballast_x_mm is None else ballast_x_mm * 1e-3, extent_x_m=(min(xs), max(xs)))
-    findings = evaluate(props, mac, env, len(inp.point_masses), excluded, inp.no_mac_reason, sug["text"] if sug.get("needed") else "")
+    extent = (min(xs), max(xs))
+    ballast_m = None if ballast_x_mm is None else ballast_x_mm * 1e-3
+    rt, rt_err = None, None
+    if inp.design_target is not None:
+        try:
+            rt = resolve_design_target(inp.design_target, mac, getattr(inp.balance_rules, "design_cg_target", None))
+        except BalanceError as e:
+            if target == "design":
+                raise
+            rt_err = e
+    eff = target or ("design" if rt is not None else "nearest")
+    sug = suggest(props, mac, env, inp.point_masses, movable=movable, target=eff, ballast_x_m=ballast_m, extent_x_m=extent, design=rt)
+    sug_env = sug if eff != "design" else suggest(props, mac, env, inp.point_masses, movable=movable, target="nearest", ballast_x_m=ballast_m, extent_x_m=extent)
+    findings = evaluate(props, mac, env, len(inp.point_masses), excluded, inp.no_mac_reason, sug_env["text"] if sug_env.get("needed") else "")
+    block = None
+    if rt is not None:
+        block, tf = design_target_report(props, mac, env, rt, sug["text"] if sug.get("needed") else "")
+        findings += tf
+        block["zone_mass_budget"] = zone_mass_budget(props, rt, env, extent)
+        block["point_mass_travel"] = point_mass_travel(props, rt, inp.point_masses, extent)
+        block["disclaimer"] = ("Closed-form arithmetic on the entered masses and positions, holding everything else fixed; a rule check against the "
+                               "design CG target, not a stability or airworthiness analysis.")
+    elif rt_err is not None:
+        rule = getattr(inp.balance_rules, "design_cg_target", None)
+        block = {"set": True, "evaluable": False, "error": rt_err.to_dict(), "rule_id": rule.rule_id if rule else "BAL-TGT-001",
+                 "target": {k: inp.design_target.get(k) for k in ("mode", "value", "tolerance", "source")}}
+        findings.append(_f("balance.design_target", "WARN", f"The design CG target cannot be evaluated: {rt_err.message}",
+                           block["rule_id"], rule.version if rule else None, [_r(v * 1000) for v in props.cg_m], rt_err.hint))
     pct = mac.pct_at_x(props.cg_m[0]) if mac else None
     s_mass = sum(i.mass_kg for i in items if i.source in ("part", "mirror"))
     return {
@@ -482,4 +744,5 @@ def balance_report(inp: BalanceInput, *, movable: Optional[str] = None, target: 
         "findings": findings,
         "suggestion": sug,
         "notes": list(inp.notes),
+        **({"design_target": block} if block is not None else {}),
     }

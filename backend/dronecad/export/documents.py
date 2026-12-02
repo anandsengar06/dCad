@@ -301,6 +301,14 @@ def balance_markdown(report: dict | None, disclaimer: str, error: dict | None = 
     md.append(f"- Allowed: {e['forward_limit_pct_mac']:g}-{e['aft_limit_pct_mac']:g}% MAC, warn margin {e['warn_margin_pct_mac']:g}% MAC "
               f"(`{e['rule_id']}` v{e['rule_version']}); max all-up mass {e['max_total_mass_g']:g} g (`{e['mass_rule_id']}` v{e['mass_rule_version']})"
               + (f"; max lateral CG offset {e['max_lateral_offset_mm']:g} mm" if e["max_lateral_offset_mm"] is not None else ""))
+    dt = r.get("design_target")
+    if dt and dt.get("evaluable"):
+        md.append(f"- Design CG target (optional, project setting): x {dt['target_x_mm']:.1f} mm"
+                  + (f" = {dt['target_pct_mac']:.1f}% MAC" if dt.get("target_pct_mac") is not None else "")
+                  + f", tolerance +/- {dt['tolerance']['mm']:.1f} mm; CG error {dt['error_mm']:+.1f} mm (positive = aft), **{dt['verdict']}** (`{dt['rule_id']}` v{dt['rule_version']})"
+                  + (f"; source: {dt['source']}" if dt.get("source") else ""))
+    elif dt:
+        md.append(f"- Design CG target (optional, project setting) could not be evaluated: {dt['error']['code']}: {dt['error']['message']}")
     if r["mac"]:
         m = r["mac"]
         md.append(f"- MAC: {m['length_mm']:.1f} mm, leading edge at x {m['le_x_mm']:.1f} mm, station y {m['station_y_mm']:.1f} mm "
