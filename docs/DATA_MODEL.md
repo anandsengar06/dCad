@@ -60,6 +60,18 @@ rules, each `{rule_id, version, description, ...fields with units in names}`. `r
 | payload_interfaces.yaml (optional) | PIF-DEF-001 mounting pattern kinds (each with `enabled`), PIF-IFC-nnn interface definitions (mounting pattern, connector slots referencing CON-* ids, envelope, mass min / max, CG offset range, protocol / bus tags as metadata only), PIF-SWP-001 swap policy, PIF-BAL-001 ballast, PIF-CMP-001 compatibility. Without it: `PAYLOAD_INTERFACES_RULES_MISSING` |
 | changereq.yaml (optional) | CHG-REC-001 change-request record fields and statuses, CHG-TOL-001 comparison tolerances, CHG-DOC-001 document dependency map (stale when an input changed), CHG-REL-001 open-change-request release blocker (off by default), CHG-CAR-001 carry-over (offered per part, a person confirms), CHG-TLG-001 tooling delta (no EUR values by default). Without it: `CHANGEREQ_RULES_MISSING` |
 | canopy.yaml (optional) | CNP-* (17 rules): opening sizing, rim and ledge, canopy part, six latch types (magnet_pin, quarter_turn, cam, hook, screws, snap), hinge (selectable sides), seal, integration, five always-WARN flags. Every latch type, opening style (hinged / removable) and sealing option (none / drip_lip / gasket_groove) has an `enabled` flag; an all-disabled list is rejected. Without it: `CANOPY_RULES_MISSING` |
+| sourcing.yaml (optional) | SRC-DIR-001 directory policy (default status, max records per item, currency required with a price), SRC-NSP-001 no supplier, SRC-SGL-001 single source, SRC-LTM-001 lead time over `lead_time_warn_days`, SRC-APR-001 supplier not approved, SRC-MOQ-001 MOQ above the monthly need, SRC-PRC-001 purchased cost from recorded prices only. Holds thresholds, never supplier data. Without it: `SOURCING_RULES_MISSING` |
 | fitcheck.yaml (optional) | FIT-PRT-001 interface-region print profile, FIT-GAU-001 gauges, FIT-TIM-001 print-time rate (optional; absent = no estimate), FIT-REC-001 record items / statuses / waiver, FIT-LNK-001 link to the EPP step. Without it: `FITCHECK_RULES_MISSING` |
 
 All six change-request files are PLACEHOLDER, optional (an older rule-set snapshot without them still loads, with a warning) and part of the rule-set hash. Cross-file checks: connector ids exist and their `use` matches the role, `blind_mate_required` needs a blind-mate connector, `interface_id` exists, fastener / joint / role / printer / material ids exist. Access helpers `rules/cr_common.py` (`require_*`, `connector_footprint`) raise the coded errors. New unit suffixes: `_a`, `_v`, `_mohm`, `_mah`, `_g_per_m`, `_cm3_per_h`, `_g_per_h`.
+
+## Supplier directory (docs/SOURCING.md)
+
+Two tables, created with the other tables by `create_all` (new tables: no ALTER statements needed). One database = one workspace.
+
+| Table | Columns |
+|---|---|
+| `sourcing_suppliers` | id, name, name_key (lower case, unique), contact_note, created_by / created_at, updated_by / updated_at |
+| `sourcing_records` | id, item_key, supplier_id -> sourcing_suppliers, supplier_pn, unit_price (nullable), currency (3-letter text code, nullable, never converted), lead_time_days (nullable), moq (nullable), preferred, status (approved / pending / blocked), position (1 = first choice; the alternates), note, created_by / created_at, updated_by / updated_at |
+
+`item_key` is `component:<CMP rule id>`, `connector:<CON rule id>`, `fastener:<fastener id>`, `material:<material id>` or `free:<text>`. No supplier, part number, price or lead time ships with the app.
