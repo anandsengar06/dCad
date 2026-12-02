@@ -1,0 +1,46 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Material library import, release and per-body assignment (roadmap item 7).
+# Imported materials NEVER enter materials.yaml: they live in a "material proposals" store, unverified until a person with the
+# release_materials permission releases them. Only released entries can be assigned to bodies. Anything that uses an unreleased
+# entry, or a released entry that has no process / price rule yet, carries a visible finding citing the rule id below.
+meta:
+  schema_version: 1
+  file: material_import
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Material library import limits, release policy, downstream warnings and placeholder-material definition (placeholder).
+  owner: engineering@example.com
+
+import_limits:
+  rule_id: MAT-IMP-003
+  version: 1
+  description: Size limits and the mandatory provenance note of a material import (CSV or YAML); a file over a limit is refused whole.
+  max_rows_count: 500
+  max_text_chars_count: 400000
+  min_source_note_chars_count: 5
+
+release_policy:
+  rule_id: MAT-IMP-004
+  version: 1
+  description: Releasing an imported material for use needs a note; whether the importer may release their own import is a company decision.
+  require_release_note: true
+  min_release_note_chars_count: 10
+  releaser_may_be_importer: true
+
+unreleased_use:
+  rule_id: MAT-IMP-001
+  version: 1
+  description: A body, part or plan that uses an imported material that is not released for use (unverified or revoked) carries this finding.
+  severity: WARN
+
+no_process_mapping:
+  rule_id: MAT-IMP-002
+  version: 1
+  description: A released library material is not in materials.yaml, so process, price and stock rules do not know it; those plans fall back to the rule defaults and say so.
+  severity: WARN
+
+placeholder_material:
+  rule_id: MAT-IMP-005
+  version: 1
+  description: A body without a recorded material assignment that carries this material (or none) counts as still on the placeholder material.
+  placeholder_material_id: epp_30
+  severity: WARN

@@ -36,6 +36,7 @@ KIND_BY_FILE = {
     "changereq.yaml": "changereq",      # optional: change-request comparison rules (CHG-*)
     "canopy.yaml": "canopy",            # optional: fuselage canopy rules (CNP-*)
     "fitcheck.yaml": "fitcheck",        # optional: print-first fit-check rules (FIT-*)
+    "material_import.yaml": "material_import",   # optional: material library import / release / assignment rules (MAT-IMP-*)
 }
 COMPONENT_KIND = "component"
 

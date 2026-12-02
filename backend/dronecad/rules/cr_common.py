@@ -44,6 +44,7 @@ _FILES = {
     "changereq": ("CHANGEREQ_RULES_MISSING", "changereq.yaml", "the change-request comparison rules (CHG-* rules)"),
     "canopy": ("CANOPY_RULES_MISSING", "canopy.yaml", "the fuselage canopy rules (CNP-* rules)"),
     "fitcheck": ("FITCHECK_RULES_MISSING", "fitcheck.yaml", "the print-first fit-check rules (FIT-* rules)"),
+    "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
 }
 
 

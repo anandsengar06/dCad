@@ -1,0 +1,63 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/material_import.schema.json
+title: material_import.yaml
+description: >-
+  Material library import and per-body assignment rules (MAT-IMP-* rules): import size limits and the mandatory source note, the
+  release policy for imported materials, the findings raised for unreleased or unmapped library materials, and the placeholder
+  material that unassigned bodies count against. All values PLACEHOLDER. Optional file: without it the material import API answers
+  MATERIAL_IMPORT_RULES_MISSING (409).
+type: object
+additionalProperties: false
+required: [meta, import_limits, release_policy, unreleased_use, no_process_mapping, placeholder_material]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  import_limits:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_rows_count, max_text_chars_count, min_source_note_chars_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_rows_count: {type: integer, minimum: 1, maximum: 10000}
+      max_text_chars_count: {type: integer, minimum: 1000, maximum: 5000000}
+      min_source_note_chars_count: {type: integer, minimum: 1, maximum: 500}
+  release_policy:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, require_release_note, min_release_note_chars_count, releaser_may_be_importer]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      require_release_note: {type: boolean}
+      min_release_note_chars_count: {type: integer, minimum: 1, maximum: 500}
+      releaser_may_be_importer: {type: boolean}
+  unreleased_use:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, severity]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      severity: {enum: [WARN, FAIL]}
+  no_process_mapping:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, severity]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      severity: {enum: [WARN, FAIL]}
+  placeholder_material:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, placeholder_material_id, severity]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      placeholder_material_id: {$ref: 'common.schema.json#/$defs/ident'}
+      severity: {enum: [WARN, FAIL]}

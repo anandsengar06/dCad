@@ -98,6 +98,11 @@ OPTIONAL_FILES["changereq.yaml"] = "change-request comparison, document stalenes
 OPTIONAL_FILES["canopy.yaml"] = "the fuselage canopy generator and its checks (CNP-* rules) cannot run until it is added"
 OPTIONAL_FILES["fitcheck.yaml"] = "the print-first fit check (FIT-* rules) cannot run until it is added"
 
+# Material library import / per-body assignment (roadmap item 7): optional; the import API answers MATERIAL_IMPORT_RULES_MISSING without it.
+from .material_import_model import MaterialImportFile, run_material_import_crossrefs
+_MODEL_BY_KIND["material_import"] = MaterialImportFile
+OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -232,6 +237,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_fitcheck_crossrefs(models.get("fitcheck.yaml"), models.get("processes.yaml"), models.get("printers.yaml"), models.get("materials.yaml"),
                                      models.get("roles.yaml"))
 
+    issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
     for rel in texts:
@@ -284,6 +291,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         changereq=models.get("changereq.yaml"),
         canopy=models.get("canopy.yaml"),
         fitcheck=models.get("fitcheck.yaml"),
+        material_import=models.get("material_import.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),
