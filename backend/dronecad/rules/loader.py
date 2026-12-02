@@ -98,6 +98,11 @@ OPTIONAL_FILES["changereq.yaml"] = "change-request comparison, document stalenes
 OPTIONAL_FILES["canopy.yaml"] = "the fuselage canopy generator and its checks (CNP-* rules) cannot run until it is added"
 OPTIONAL_FILES["fitcheck.yaml"] = "the print-first fit check (FIT-* rules) cannot run until it is added"
 
+# Supplier directory policy and BOM sourcing findings (sourcing.yaml, docs/SOURCING.md): without it the sourcing features answer SOURCING_RULES_MISSING
+from .sourcing_model import SourcingFile
+_MODEL_BY_KIND["sourcing"] = SourcingFile
+OPTIONAL_FILES["sourcing.yaml"] = "the supplier directory policy and BOM sourcing findings (SRC-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -284,6 +289,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         changereq=models.get("changereq.yaml"),
         canopy=models.get("canopy.yaml"),
         fitcheck=models.get("fitcheck.yaml"),
+        sourcing=models.get("sourcing.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

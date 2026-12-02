@@ -64,6 +64,14 @@ def plan_markdown(plan: dict, title: str, stored: dict | None = None) -> str:
     nc = [r for r in plan["parts"] if r["category"] == "not_costed"]
     if nc:
         L += ["", "## Not costed", ""] + [f"- {r['part_no']} {r['name']}: {r['reason']}" for r in nc]
+    pc = plan.get("purchased_parts_cost")
+    if pc:                                                  # only present when the supplier directory holds a recorded price (sourcing_service.py)
+        L += ["", "## Purchased parts cost (recorded prices only)", ""]
+        if "error" in pc:
+            L += [f"**NOT COMPUTED** - {pc['error']['code']}: {pc['error']['message']} {pc['error']['hint']}"]
+        else:
+            L += [f"- {cur}: {v:g} per aircraft" for cur, v in pc["by_currency"].items()] + [pc["note"]]
+            L += [f"- {u['item_key']} {u['name']} x{u['qty']}: {pc['unpriced_label']}" for u in pc["unpriced"]]
     if t.get("tool_groups") is not None:
         L += ["", "## Shared tooling", "", f"{t['tool_sets']} tool sets ({t.get('tool_sets_if_dedicated')} if every part had its own); "
               f"{t.get('machines_needed')} machines ({t.get('machines_needed_if_dedicated')} if dedicated). {t.get('sharing_note', '')}", ""]

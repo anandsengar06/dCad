@@ -1,0 +1,61 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT PURCHASING POLICY. Sourcing rules for the bought-in parts of a BOM (supplier directory,
+# docs/SOURCING.md). The app holds NO supplier, part number, price or lead time of its own: purchasing fills the directory
+# (Sourcing page / CSV / XLSX import). These rules only say which gaps in that directory are reported as WARN findings on a
+# design's BOM and with which threshold. Every threshold below is an example until purchasing releases a real one.
+# Findings are evaluated only when the directory holds at least one sourcing record (an empty directory leaves every BOM,
+# export and production plan exactly as before).
+meta:
+  schema_version: 1
+  file: sourcing
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Supplier directory policy and BOM sourcing findings (no supplier, single source, lead time, approval, MOQ), placeholder values.
+  owner: engineering@example.com
+
+directory:
+  rule_id: SRC-DIR-001
+  version: 1
+  description: Directory policy for new sourcing records, default approval status and the number of alternates kept per item (placeholder).
+  default_status: pending
+  max_records_per_item_count: 8
+  require_currency_with_price: true
+
+no_supplier:
+  rule_id: SRC-NSP-001
+  version: 1
+  description: WARN when a bought-in BOM item has no sourcing record at all (placeholder).
+  enabled: true
+
+single_source:
+  rule_id: SRC-SGL-001
+  version: 1
+  description: WARN when a bought-in BOM item has exactly one usable (not blocked) sourcing record, i.e. no alternate (placeholder).
+  enabled: true
+
+lead_time:
+  rule_id: SRC-LTM-001
+  version: 1
+  description: WARN when the lead time of the chosen sourcing record is above the threshold, or no lead time is recorded (placeholder).
+  enabled: true
+  lead_time_warn_days: 42
+  warn_when_missing: true
+
+approval:
+  rule_id: SRC-APR-001
+  version: 1
+  description: WARN when the chosen sourcing record (preferred, else first) is not approved, i.e. pending or blocked (placeholder).
+  enabled: true
+
+moq:
+  rule_id: SRC-MOQ-001
+  version: 1
+  description: WARN when the MOQ of the chosen record exceeds the monthly need (quantity per aircraft x planned aircraft per month x ratio) (placeholder).
+  enabled: true
+  moq_to_monthly_need_ratio: 1.0
+
+pricing:
+  rule_id: SRC-PRC-001
+  version: 1
+  description: Purchased-parts cost is summed from recorded unit prices only; items without a price are labelled, never estimated (placeholder).
+  show_purchased_cost: true
+  unpriced_label: no price recorded

@@ -13,6 +13,7 @@ import QualityTab from "../components/QualityTab";
 import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
 import HelpLink from "../components/HelpLink";
+import BomTab from "../components/BomTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -243,10 +244,11 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
+          {tab === "bom" && <BomTab did={d.id} />}
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "epp" && eppM && <EppTab d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}

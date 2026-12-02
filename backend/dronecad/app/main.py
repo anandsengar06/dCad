@@ -22,6 +22,7 @@ from dronecad import progress
 from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
+from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
 from .jobs import JobRunner
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
@@ -170,6 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_workinst(app, st, sm, rules)
     from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
     install_techniques(app, st, sm, rules)
+    sourcing_service.install_sourcing(app, st, sm, rules)       # supplier directory, BOM sourcing columns / findings (docs/SOURCING.md)
 
     def db():
         with sm() as s:
@@ -786,6 +788,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.workinst_package(s, d, src)                     # assembly/ work instructions + fixtures (workinst_service.py)
         app.state.quality_package(s, d, src)                      # inspection / quality plan, control plan, FAI form (quality_service.py)
         app.state.cnc_package(s, d, src)                          # cnc/ machining briefs, nested sheets, stock blanks, cnc_plan.csv (cnc_service.py)
+        app.state.sourcing_package(s, d, src)                     # supplier columns in bom.csv / bom.xlsx + sourcing_findings.csv when a directory exists (sourcing_service.py)
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
@@ -919,6 +922,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
+        if kind == "design":
+            app.state.sourcing_plan_hook(s, obj, plan)               # adds purchased_parts_cost only when a recorded price exists (sourcing_service.py)
         if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:
             plan.setdefault("notes", []).append(f"The design was generated with rule set {obj.ruleset_id}; the production plan uses the active "
                                                 f"rule set {rs.ruleset_id}.")

@@ -1,0 +1,22 @@
+/* Sourcing page and BOM supplier columns (tokens from styles.css; light and dark follow the theme) */
+.sr-layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .sr-layout { grid-template-columns: 1fr; } }
+.sr-list { max-height: 640px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.sr-item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line2); border-radius: 0; padding: 9px 12px; background: none; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; }
+.sr-item:last-child { border-bottom: 0; }
+.sr-item.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.sr-item .k { font: 500 11px var(--mono); color: var(--muted); }
+.sr-item .n { float: right; font: 500 11px var(--mono); }
+.sr-item .n.zero { color: var(--muted); } .sr-item .n.some { color: var(--ok); }
+.sr-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.sr-form .wide { grid-column: 1 / -1; }
+.sr-scroll { overflow-x: auto; }
+.sr-bom td, .sr-bom th { white-space: nowrap; padding: 8px 10px; font-size: 13px; }
+.sr-bom td.name { white-space: normal; min-width: 180px; }
+.sr-bom .grp { border-left: 2px solid var(--line-strong); }
+.sr-bom td.empty { color: var(--muted); }
+.sr-star { color: var(--warn); font-size: 14px; }
+.sr-problems td, .sr-problems th { font-size: 12px; padding: 6px 10px; }
+.sr-example { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.sr-finding { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line2); font-size: 13px; }
+.sr-finding:last-child { border-bottom: 0; }

@@ -1,0 +1,82 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/sourcing.schema.json
+title: sourcing.yaml
+description: >-
+  Sourcing rules for the bought-in parts of a BOM (SRC-* rules): directory policy, and the BOM findings no supplier recorded,
+  single source, lead time over a threshold, supplier not approved and MOQ above the planned monthly need, plus how purchased-parts
+  cost is shown (recorded prices only). The file holds no supplier data: the directory is filled by purchasing in the app.
+  All values PLACEHOLDER. Optional file: without it the sourcing features answer SOURCING_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, directory, no_supplier, single_source, lead_time, approval, moq, pricing]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  directory:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_status, max_records_per_item_count, require_currency_with_price]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_status: {enum: [approved, pending, blocked]}
+      max_records_per_item_count: {type: integer, minimum: 1, maximum: 50}
+      require_currency_with_price: {type: boolean}
+  no_supplier:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+  single_source:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+  lead_time:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled, lead_time_warn_days, warn_when_missing]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+      lead_time_warn_days: {type: number, exclusiveMinimum: 0, maximum: 3650}
+      warn_when_missing: {type: boolean}
+  approval:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+  moq:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled, moq_to_monthly_need_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+      moq_to_monthly_need_ratio: {type: number, exclusiveMinimum: 0, maximum: 1000}
+  pricing:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, show_purchased_cost, unpriced_label]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      show_purchased_cost: {type: boolean}
+      unpriced_label: {type: string, minLength: 3, maxLength: 60}
