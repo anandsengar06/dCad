@@ -11,7 +11,7 @@ required: [meta, permissions, roles, release_policy, login_security]
 $defs:
   permission:
     description: A permission the server knows how to enforce.
-    enum: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export]
+    enum: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export, release_materials]
   blocker:
     description: A release blocker an approver may waive with a documented reason.
     enum: [fail_findings, stale_rules, placeholder_rules]

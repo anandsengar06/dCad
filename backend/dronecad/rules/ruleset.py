@@ -58,6 +58,7 @@ class RuleSet:
     canopy: Any = None                       # optional CanopyFile (canopy.yaml); None = CANOPY_RULES_MISSING
     fitcheck: Any = None                     # optional FitCheckFile (fitcheck.yaml); None = FITCHECK_RULES_MISSING
     sourcing: Any = None                     # optional SourcingFile (sourcing.yaml); None = SOURCING_RULES_MISSING
+    material_import: Any = None              # optional MaterialImportFile (material_import.yaml); None = MATERIAL_IMPORT_RULES_MISSING
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

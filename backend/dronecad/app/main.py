@@ -23,6 +23,7 @@ from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
+from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from .jobs import JobRunner
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
@@ -516,7 +517,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 f"NOT_AN_ASSEMBLY: upload {uid} is {up.status} and has no multi-body record"
                                 + (" yet; poll GET /api/uploads/{id} until AWAITING_CONFIRMATION." if up.status in ("UPLOADED", "INGESTING") else
                                    " (single-body uploads use /confirm)."))
-        return bodies_view(up, rules.active)
+        eff, lib_findings = materials_service.view_context(s, rules.active, up)
+        return bodies_view(up, eff, lib_findings)
 
     @app.put("/api/uploads/{uid}/bodies")
     @app.post("/api/uploads/{uid}/bodies")
@@ -535,7 +537,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s.commit()
         runner.enqueue("publish", up.id)
         s.expire_all()
-        return bodies_view(get_upload(s, uid), rules.active)
+        up = get_upload(s, uid)
+        eff, lib_findings = materials_service.view_context(s, rules.active, up)
+        return bodies_view(up, eff, lib_findings)
+
+    materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")
     def original(uid: int, s=Depends(db)):
@@ -545,7 +551,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/uploads/{uid}/parts")
     def parts(uid: int, s=Depends(db)):
         up = get_upload(s, uid)
-        return {"upload": upload_dict(up), "parts": [part_dict(p, rules.active) for p in up.parts]}
+        return {"upload": upload_dict(up), "parts": [part_dict(p, materials_service.effective_rules(s, rules.active)) for p in up.parts]}
 
     @app.put("/api/parts/{part_no}/material")
     def set_material(part_no: str, body: MaterialIn, s=Depends(db)):
@@ -559,7 +565,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, f"Unknown material '{body.material_id}'.")
         p.material_id = body.material_id
         s.commit()
-        return part_dict(p, rules.active)
+        return part_dict(p, materials_service.effective_rules(s, rules.active))
 
     # ------------------------------------------------------------ Phase 2: designs
     def design_dict(d: Design, full: bool = True) -> dict:
@@ -919,6 +925,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                mirror_pairs=ps.upload_mirror_pairs(obj) if kind == "upload" else None)
             if cnc_notes:
                 plan.setdefault("notes", []).extend(cnc_notes)
+            lib_f = materials_service.plan_findings(s, rs, parts, obj if kind == "upload" else None)       # MAT-IMP-001 / 002 for library materials; [] (nothing added) otherwise
+            if lib_f:
+                plan["material_findings"] = lib_f
+                plan.setdefault("notes", []).extend(f"{f['rule_id']} {f['status']}: {f['message']}" for f in lib_f)
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
@@ -1001,10 +1011,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         inputs = [PartMassInput(x.part_no, x.name, x.volume_m3, tuple(x.centroid_m) if x.centroid_m else None,
                                 x.material_id, x.volume_trusted, parent=u.filename)
                   for u in p.uploads if u.status == "READY" for x in u.parts]
-        tree = rollup(inputs, rs, p.name).to_dict()
-        return {"ruleset_id": rs.ruleset_id, "placeholder_rules": not rs.is_released,
-                "unit_note": "SI internally (kg, m); *_g and *_mm are display values.",
-                "tree": tree}
+        eff = materials_service.effective_rules(s, rs)
+        tree = rollup(inputs, eff, p.name).to_dict()
+        out = {"ruleset_id": rs.ruleset_id, "placeholder_rules": not rs.is_released,
+               "unit_note": "SI internally (kg, m); *_g and *_mm are display values.",
+               "tree": tree}
+        if eff is not rs:                       # library materials in use: MAT-IMP-001 / 002 findings (absent otherwise)
+            lib_f = materials_service.material_findings(rs, eff._lib, [(x.part_no, x.material_id) for u in p.uploads if u.status == "READY" for x in u.parts])
+            if lib_f:
+                out["material_findings"] = lib_f
+        return out
 
     moulding_service.install(app, st, sm, rules, get_upload, get_design, design_dir)   # mould-ready geometry checks (docs/MOULDING.md)
     from . import cnc_service

@@ -4,6 +4,7 @@ import ProgressBanner from "../components/ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, AsmBody, AsmBodyIn, AssemblyView, Material } from "../api";
 import { FAMILY_LABEL, techApi, UPLOAD_CLASS, VERDICT_LABEL } from "../techniquesApi";
+import MaterialAssignment from "../components/MaterialAssignment";
 
 /** Multi-body (assembly) confirmation: every body with its PROPOSED role, confidence and reason (citing the ING-* rule), the
  *  person's role / material / process family per body (bulk-apply to a selection), then one confirmation by name. Nothing is
@@ -183,6 +184,7 @@ export default function Assembly() {
       {v.warnings.map((w, i) => <div key={i} className="alert warn">{w}</div>)}
       <Summary v={v} totalG={totals.g} partial={totals.partial} />
       <Findings v={v} />
+      <MaterialAssignment uid={uid} roles={v.roles} processFamilies={v.process_families} pfLabel={PF_LABEL} />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Bodies</h2>

@@ -13,10 +13,10 @@ from .errors import ValidationIssue
 from .models import Ident, Meta, Rule, Strict
 
 Permission = Literal["view", "upload", "generate_design", "edit_point_masses", "review", "approve_release",
-                     "edit_rules", "manage_users", "export"]
+                     "edit_rules", "manage_users", "export", "release_materials"]
 Blocker = Literal["fail_findings", "stale_rules", "placeholder_rules"]
 ALL_PERMISSIONS: tuple[str, ...] = ("view", "upload", "generate_design", "edit_point_masses", "review", "approve_release",
-                                    "edit_rules", "manage_users", "export")
+                                    "edit_rules", "manage_users", "export", "release_materials")
 
 
 class PermissionDef(Strict):
@@ -129,6 +129,7 @@ DEFAULT_ROLES_DATA: dict = {
         {"id": "edit_rules", "description": "Preview and propose edits to the company rule files."},
         {"id": "manage_users", "description": "Create and disable user accounts and set their roles."},
         {"id": "export", "description": "Download manufacturing packages, release records, originals and vault files."},
+        {"id": "release_materials", "description": "Release imported library materials for use (and revoke a release); only released materials can be assigned to bodies."},
     ],
     "roles": [
         {"rule_id": "ROLE-VIEWER-001", "version": 1, "id": "viewer",
@@ -147,6 +148,9 @@ DEFAULT_ROLES_DATA: dict = {
         {"rule_id": "ROLE-ADMIN-001", "version": 1, "id": "admin",
          "description": "Every permission including user management; separation of duties still applies (placeholder).",
          "permissions": list(ALL_PERMISSIONS)},
+        {"rule_id": "ROLE-ENGINEER-001", "version": 1, "id": "engineer",
+         "description": "Releases imported library materials for use and assigns materials to bodies (placeholder).",
+         "permissions": ["view", "upload", "export", "release_materials"]},
     ],
     "release_policy": {"rule_id": "REL-SOD-001", "version": 1,
                        "description": "Separation of duties for releasing a design version; the server refuses any release that breaks it (placeholder).",

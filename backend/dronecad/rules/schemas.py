@@ -37,6 +37,7 @@ KIND_BY_FILE = {
     "canopy.yaml": "canopy",            # optional: fuselage canopy rules (CNP-*)
     "fitcheck.yaml": "fitcheck",        # optional: print-first fit-check rules (FIT-*)
     "sourcing.yaml": "sourcing",        # optional: supplier directory policy and BOM sourcing findings (SRC-*)
+    "material_import.yaml": "material_import",   # optional: material library import / release / assignment rules (MAT-IMP-*)
 }
 COMPONENT_KIND = "component"
 
