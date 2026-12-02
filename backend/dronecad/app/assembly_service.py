@@ -106,6 +106,8 @@ def publish(s, state_dir: Path, up, rs, Part) -> None:
     A = up.ingest["assembly"]
     d = upload_dir(state_dir, up.id)
     meshes = _meshes(state_dir, up, d, rs)
+    from .materials_service import assignments_for        # per-body material assignments override the confirmation's material (none = unchanged)
+    assigned = {i: a.material_id for i, a in assignments_for(s, up.id).items()}
     R = np.array(A["axes"]["rotation_to_aircraft"], float) if c.get("apply_orientation") else np.eye(3)
     for old in list(up.parts):
         s.delete(old)
@@ -127,7 +129,7 @@ def publish(s, state_dir: Path, up, rs, Part) -> None:
         cen = (R @ np.array(bd["centroid_mm"], float)).tolist()
         bb = mesh.bounds.flatten().tolist() if len(mesh.vertices) else bd["bbox_mm"]
         no = f"{base}-B{cb['index'] + 1:03d}"
-        p = Part(upload_id=up.id, part_no=no, name=f"{bd['label']} {cb['name']}", part_class=cb["role"], material_id=cb["material_id"],
+        p = Part(upload_id=up.id, part_no=no, name=f"{bd['label']} {cb['name']}", part_class=cb["role"], material_id=assigned.get(cb["index"], cb["material_id"]),
                  volume_m3=bd["volume_mm3"] * 1e-9 if trusted else None, centroid_m=[x * 1e-3 for x in cen],
                  bbox_mm=[round(float(x), 3) for x in bb], volume_trusted=bool(trusted), mesh_derived=False,
                  process_family=cb.get("process_family"))
@@ -139,7 +141,7 @@ def publish(s, state_dir: Path, up, rs, Part) -> None:
 
 
 # ------------------------------------------------------------------ view
-def bodies_view(up, rs) -> dict:
+def bodies_view(up, rs, extra_findings: list | None = None) -> dict:
     from dronecad.cnc.suggest import suggest_process
     A = up.ingest["assembly"]
     c = up.confirm if (up.confirm or {}).get("kind") == "assembly" else None
@@ -185,6 +187,7 @@ def bodies_view(up, rs) -> dict:
             findings.append({"check": "assembly.mass", "status": "PASS", "rule_id": None, "rule_version": None, "body": None, "part_no": None,
                              "location_mm": None, "message": f"Every included body has a material and a trusted volume; total {mass['mass_g']} g.",
                              "suggested_fix": ""})
+    findings.extend(extra_findings or [])                      # MAT-IMP-001 / 002 for library materials in use (empty otherwise)
     excluded = [cb["label"] for cb in (c["bodies"] if c else []) if not cb["include"]]
     if excluded:
         findings.append({"check": "assembly.excluded", "status": "WARN", "rule_id": None, "rule_version": None, "body": None, "part_no": None,

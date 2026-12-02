@@ -42,5 +42,5 @@ placeholder_material:
   rule_id: MAT-IMP-005
   version: 1
   description: A body without a recorded material assignment that carries this material (or none) counts as still on the placeholder material.
-  placeholder_material_id: epp_30
+  placeholder_material_id: epo_30
   severity: WARN
