@@ -321,3 +321,80 @@ Decision 3 is confirmed by the user: **print first, then EPP**. New parts (a swa
 ### 11.6 What the fit check does not claim
 
 A fit check proves geometry fits and mates at the printed tolerance; it does **not** prove that an EPP or moulded part will fit (different process, shrinkage and tolerance; `PBY-CLR-001.epp_pocket_clearance_mm` still needs a trial part), and it makes no claim about structure, vibration, thermal behaviour, EMI, ingress or airworthiness (flags only, section 10 applies).
+
+---
+
+## 12. Fuselage canopy (access hatch) generator (user requirement, 2026-12-02)
+
+Every drone fuselage normally has a canopy (removable top cover) to reach the avionics and swap batteries; **whenever the app generates or works on a fuselage, it must generate the canopy and its opening.** Evidence and current state: `docs/CHANGE_REQUESTS_RESEARCH.md` section 10. Current state in one line: **no fuselage canopy exists today**; the only fuselage hatch is the small wing-root-pin hatch `JNT-ACC-001` (`generate/joint_wf.py`), and no print or EPP fuselage path generates any opening for batteries or avionics.
+
+### 12.1 Scope and defaults
+
+* **Always generated for a fuselage design** (print method now, EPP and composite/foam later). Default on; the user may turn it off per design (the report then says "no canopy: battery and avionics are not reachable" as a WARN, and `AWC-HAT-001` is not satisfied). Imported assemblies stay check-only (no generation).
+* **Opening is sized from the keep-out envelopes** of what must be reached: the largest swappable battery (`PBY` envelope incl. tray travel), the avionics components (flight controller, ESC etc. from components with `requires_access_hatch`), and the payload swap range if the payload is top-loaded, plus the clearance rules below. Never smaller than the hand/tool clearance rule.
+* **Print first (B2), then EPP (B3)**, same as decision 3: the printed canopy and rim go through the fit check (section 11) before the EPP canopy is made.
+* Existing `JNT-ACC-001` root-pin hatch is kept; when a canopy opening already covers the pin, the root-pin hatch is merged into the canopy opening (rule `CNP-INT-001`), otherwise both exist as today.
+
+### 12.2 Inputs
+
+`Design.options["canopy"]` (JSON, no migration; changes create a new version like components): `enabled` (default true), `latch_type` (`magnet_pin`, `quarter_turn`, `cam_latch`, `hook_latch`, `screws`, `snap`), `hinge` (`none` = fully removable, `front`, `rear`, `port`, `starboard`), `split_line` (`auto` = top of the fuselage between two frames chosen from the keep-outs, or an explicit x range / z height in mm), `seal` (`none`, `drip_lip`, `gasket_groove`), `canopy_material_path` (`print`, `epp`, `composite`), `target_batteries` and `target_payloads` (component ids; default: all installed and the swap set of WP-C). All defaults are user-editable form fields, not hard-coded constants.
+
+### 12.3 Outputs (parts and features, each with a `CNP-*` rule id)
+
+1. **Canopy part** (`<base>-CNP`, `hatch_cover` feature so quality/work-instruction code picks it up; a `fuselage_canopy` feature with latch type, hinge side, opening size). Shape follows the fuselage outer mould line along the split; thickness from rule; reinforced mounting bosses; mass included in the balance through the part list (no point mass needed).
+2. **Fuselage opening with rim and ledge**: cut in the top skin between frames with a ledge/rebate the canopy sits on (flush with the mould line), corner radius from rule, local rim thickening (printed) or a doubler/frame (composite) as the structural reinforcement; frames are **not cut** inside the opening (check below) or are replaced by edge frames, per rule.
+3. **Latch and hinge pockets/bosses**: for the chosen type: magnet pockets with a positive peg/detent stop (hobby evidence: magnets plus a mechanical stop), quarter-turn or cam latch receivers, hook receiver, screw bosses with tapped inserts, snap barbs (reusing `JNT-SNP-001` code), hinge knuckles or a pin hinge (reusing `pin_hinge` joint rule).
+4. **Seal groove or drip lip** (optional): a groove for a gasket of a given section from `CNP-SEL-001` and/or a drip lip along the front and sides. **Flag only**: no ingress analysis; the report lists `PBY-FLG`-style item "IP/ingress: engineer sign-off" and the weakest-entry caveat (cables/connectors).
+5. **Print-first fit-check variant** (WP-P, section 11): the opening rim, a canopy slice, the latch pockets and a go/no-go gauge of the **battery with tool clearance** and a finger/tool clearance gauge, with the same pass/fail record; a failed check reopens the design as a new version.
+6. Markers in the documents: assembly step "fit canopy, engage latch, pull test to the checkpoint", a quality checkpoint "canopy latch positive retention verified before flight" (WP-G, PLACEHOLDER), BOM lines for latches/gasket/magnets/screws.
+
+### 12.4 Checks (findings carry a `rule_id`)
+
+* **CNP-CHK-OPEN**: opening length and width >= the **largest swappable battery envelope (incl. tray travel and battery change direction) and the largest payload in the swap range if top-loaded**, + finger/tool clearance on every side (`CNP-OPN-001`); FAIL if smaller, with the shortfall in mm and a hint.
+* **CNP-CHK-FIT**: the canopy opening does not intersect the bay, tray rails, latch bosses, connector access zone (`PBY-CON-001`), wing root joint or antenna keep-out zone; reported as an interference list.
+* **CNP-CHK-FRAME**: opening does not cross a joint bulkhead zone or a frame; if it does, edge frames are generated or the finding is FAIL (hint: move the split line).
+* **CNP-CHK-REACH**: every component with `requires_access_hatch` lies inside the opening plus reach (tool clearance).
+* **CNP-CHK-MASS**: canopy mass (part mass, latch hardware) is in the balance; finding `canopy.cg_unaffected` is INFO with the computed CG shift and a WARN when the shift exceeds a placeholder `cg_shift_warn_pct_mac`; canopy removal does not change in-flight CG (it is on the aircraft in flight) and the check says so, with a note when the design is balanced "canopy off".
+* **CNP-FLG-001..005 (always emitted, WARN/INFO, never PASS):** structural: opening position vs frames, stiffness loss and load path (NASA test shells show cutouts lose stiffness; not analysed); retention in flight: positive mechanical retention, suction, vibration, crash (flight-safety flag, engineer and approver sign-off); ingress (IP, gasket, drip lip, cable entries); vibration (latch chatter, spring latch noted in hobby sources); aerodynamic (opening mould line step and canopy gap).
+* Rule file absent = `CANOPY_RULES_MISSING` (never a silent default); `ASSEMBLY_NOT_SUPPORTED` for imported assemblies.
+
+### 12.5 Rule ids (`config/rules/canopy.yaml`, owned by WP-A; all PLACEHOLDER, unit suffixed)
+
+| rule_id | content |
+|---|---|
+| CNP-OPN-001 | opening sizing: `battery_clearance_mm` (per side), `finger_tool_clearance_mm`, `avionics_reach_mm`, `min_opening_length_mm`, `min_opening_width_mm`, `corner_radius_mm`, `swap_direction` (top, rear, side) |
+| CNP-RIM-001 | rim and ledge: `ledge_width_mm`, `ledge_depth_mm`, `rim_thickening_mm` (print), `doubler_width_mm` and `doubler_thickness_mm` (composite), `edge_frame_thickness_mm`, `flush_step_mm` |
+| CNP-CAN-001 | canopy part: `thickness_mm` by material path (print, epp, composite), `fit_clearance_mm`, `mass_density_note` (uses the material rule), `edge_overlap_mm` |
+| CNP-LAT-001..006 | one per latch type: `magnet_diameter_mm`, `magnet_count`, `peg_diameter_mm`, `pocket_clearance_mm`; `quarter_turn_receiver_mm`; `cam_throw_mm`; `hook_engagement_mm`; `fastener` id and `fastener_count` (screws); snap rule reference; **magnet pull force and latch loads: engineers' value, not provided here** |
+| CNP-HNG-001 | hinge: `side`, `pin_diameter_mm`, `knuckle_length_mm`, `knuckle_count`, `max_open_angle_deg` (reuses `pin_hinge` joint rule fields) |
+| CNP-SEL-001 | seal: `groove_width_mm`, `groove_depth_mm`, `gasket_section_mm`, `drip_lip_height_mm`, `drip_lip_width_mm` (**flag only**; no source-sourced values; from a gasket supplier datasheet) |
+| CNP-INT-001 | integration: merge with `JNT-ACC-001` when overlapping; `cg_shift_warn_pct_mac`; whether the canopy is generated by default (`default_enabled`) |
+| CNP-FLG-001..005 | checklist items above |
+
+Count contract: `canopy.yaml` = 1+1+1+6+1+1+1+5 = 17 rules (assertion written by WP-A, as with the other files). Wiring is the standard 6-step checklist of section 2.5 (loader, schemas, ruleset field `canopy`, tests, drift test, docs). Cross-file checks: `fastener` ids exist in `joints.yaml`, snap and hinge references exist, latch fields exist for the chosen type, and `connectors`/`PBY-*` ids for the clearance zones exist.
+
+### 12.6 API and UI
+
+* API (WP-B service, `app/bay_service.py` or a sibling `app/canopy_service.py`): `GET/PUT /api/designs/{id}/canopy` (options; PUT creates a new design version), `POST /api/designs/{id}/canopy/check` (the checks above without generating geometry; also works against imported assemblies as check-only on a proposed opening), and the existing design create route accepts the `canopy` option and generates it with the fuselage. The fit-check route (section 11) accepts `canopy: true`.
+* UI (WP-E): a **Canopy** card on the design workspace for fuselages: on/off, latch type, hinge side, split line, seal; a top-view sketch showing the opening over the battery/avionics envelopes with tool clearance; per-check status chips; checklist; link to the fit-check page; the standard disclaimer. Default shown values come from the rules; none are hard-coded.
+
+### 12.7 Tests
+
+* Sizing: opening = battery envelope + clearances by hand arithmetic; boundary at exactly the limit passes, 0.1 mm below fails with the shortfall.
+* Geometry (golden example fuselage): canopy part and opening exist; canopy plus remaining skin volume equals the original skin volume within tolerance (like the EPP parting check); no frame cut; deterministic (two runs identical).
+* Interference: canopy opening vs bay/tray/connector zone fails when moved into them.
+* Balance: canopy mass appears in the part list and the CG report; the `canopy.cg_unaffected` finding is INFO within the placeholder threshold.
+* Latch variants: each `latch_type` yields its features and rule ids; unsupported combination (e.g. snap with EPP) is refused with a CODE and hint.
+* Rules: schema drift, 17-rule count, bad samples; `CANOPY_RULES_MISSING`; assembly refusal.
+* End to end: build fuselage with battery bay and canopy, battery change, compare, fit-check record (WP-P).
+
+### 12.8 Ownership and order
+
+* **Rules** (`canopy.yaml`, schema, model, loader wiring, counts): **WP-A** (adds to its list; before B2).
+* **Generator**: **WP-B2** owns `generate/canopy_fuselage.py` (print method; hook in the `design.py` fuselage branch, the same few-line insertion as the bay: `integrate_canopy(...)` called after `integrate_bay(...)` so the opening is sized from the bay) and `bay/canopy.py` (pure sizing and check functions); **WP-B3** owns the EPP canopy (`generate/canopy_epp.py`, hook in `epp_design.py: _fuselage`; composite later). Print first, EPP after a recorded canopy fit-check PASS (decision 3, section 11).
+* **Fit-check**: WP-P adds canopy gauges (battery-with-tool-clearance gauge, finger gauge) and the canopy rim slice.
+* **Docs/downstream**: WP-G (work instruction and quality checkpoint), WP-F (guide section `31-fuselage-canopy.md`, e2e test), WP-E (UI card).
+* **Order:** WP-A rules -> B1 (canopy check, no geometry) -> B2 (print fuselage bay + canopy together) -> WP-P fit check -> B3 (EPP bay + EPP canopy).
+* Open question for the user (add to section 6): which latch type is the default for your batteries (hobby practice suggests magnets plus a pin, but no load data was found), is the canopy hinged or removable, and does any customer require sealing (IP)?
+
+Same disclaimers apply: the software generates geometry and rule checks only; structural stiffness around the opening, latch strength, retention in flight, ingress and aerodynamics are flags for engineers.
