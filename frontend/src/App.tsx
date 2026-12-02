@@ -18,6 +18,7 @@ import DesignResult from "./pages/DesignResult";
 import DesignViewer from "./pages/DesignViewer";
 import VariantSetPage from "./pages/Variants";
 import Techniques from "./pages/Techniques";
+import Materials from "./pages/Materials";
 import { Mark } from "./components/Art";
 import Login from "./pages/Login";
 import Users from "./pages/Users";
@@ -81,7 +82,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/materials">Materials</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
           <span className="spacer" />
           <ThemeToggle />
           <RuleChip />
@@ -108,6 +109,7 @@ export default function App() {
           <Route path="/designs/:did/view" element={<DesignViewer />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />
+          <Route path="/materials" element={<Materials />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />

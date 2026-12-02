@@ -1,0 +1,10 @@
+.mat-props { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; max-width: 420px; }
+.mat-props b { font-weight: 650; }
+.mat-errs { margin-top: 8px; font-size: 12.5px; background: transparent; }
+.mat-errs th, .mat-errs td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--bad) 25%, transparent); color: var(--ink); }
+.mat-errs th { color: var(--ink2); }
+.mat-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
+.mat-ph { background: var(--warn-soft); }
+.mat-ph td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.mat-table td { vertical-align: middle; }
+.mat-count { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }

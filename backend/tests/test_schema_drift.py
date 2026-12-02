@@ -7,6 +7,7 @@ from dronecad.rules import connectors_model as CON
 from dronecad.rules import fitcheck_model as FIT
 from dronecad.rules import payload_bays_model as PBY
 from dronecad.rules import payload_interfaces_model as PIF
+from dronecad.rules import material_import_model as MIM
 from dronecad.rules.loader import schema_set
 
 
@@ -116,6 +117,12 @@ def test_field_names_match(schema_dir):
         (item_props(s["fitcheck"]["properties"]["time_estimate"], "overrides"), FIT.TimeOverride),
         (set(s["fitcheck"]["properties"]["record"]["properties"]), FIT.FitRecord),
         (set(s["fitcheck"]["properties"]["link"]["properties"]), FIT.FitLink),
+        # material_import.yaml (material library import / release / assignment)
+        (set(s["material_import"]["properties"]["import_limits"]["properties"]), MIM.ImportLimits),
+        (set(s["material_import"]["properties"]["release_policy"]["properties"]), MIM.ReleasePolicy),
+        (set(s["material_import"]["properties"]["unreleased_use"]["properties"]), MIM.UnreleasedUse),
+        (set(s["material_import"]["properties"]["no_process_mapping"]["properties"]), MIM.NoProcessMapping),
+        (set(s["material_import"]["properties"]["placeholder_material"]["properties"]), MIM.PlaceholderMaterial),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -126,7 +133,7 @@ def test_field_names_match(schema_dir):
            "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
-           "fitcheck": FIT.FitCheckFile}
+           "fitcheck": FIT.FitCheckFile, "material_import": MIM.MaterialImportFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
@@ -148,3 +155,23 @@ def test_enums_match(schema_dir):
     assert set(S["payload_bays"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(PBY.FLAG_TOPICS)
     assert set(S["changereq"]["properties"]["documents"]["properties"]["documents"]["items"]["properties"]["id"]["enum"]) == set(CHG.DOCUMENT_IDS)
     assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)
+
+
+def test_material_import_columns_match_the_materials_rule_model():
+    """The import validator accepts the same constraints as rules/models.py Material for every field they share, and every
+    numeric import column has a legal unit suffix (rules/units.py)."""
+    from dronecad.materials.library import FIELDS, NUMERIC, ImportedMaterial
+    from dronecad.rules.units import has_valid_unit_name
+    shared = set(M.Material.model_fields) & set(ImportedMaterial.model_fields)
+    assert {"id", "family", "density_kg_m3", "thickness_min_mm", "thickness_max_mm", "allowable_tensile_mpa", "allowable_compressive_mpa",
+            "allowable_shear_mpa", "mass_allowance_pct", "requires_hardened_nozzle", "processes"} <= shared
+    ja, jb = M.Material.model_json_schema()["properties"], ImportedMaterial.model_json_schema()["properties"]
+
+    def bounds(p):
+        p = next((x for x in p.get("anyOf", [p]) if x.get("type") != "null"), p)
+        return {k: p.get(k) for k in ("minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum", "type")}
+    for f in shared - {"processes"}:
+        assert bounds(ja[f]) == bounds(jb[f]), f
+    for f in NUMERIC:
+        assert has_valid_unit_name(f), f
+    assert set(NUMERIC) <= set(FIELDS)

@@ -71,10 +71,10 @@ export default function Users() {
       </div>
       <div className="card">
         <h2>Permission matrix <span className="chip warn">{me.roles_source === "roles.yaml" ? "roles.yaml - placeholder policy" : me.roles_source}</span></h2>
-        <table><thead><tr><th>Role</th>{["view", "upload", "generate_design", "edit_point_masses", "review", "approve_release", "edit_rules", "manage_users", "export"].map((p) => <th key={p} style={{ fontSize: 10 }}>{p.replace(/_/g, " ")}</th>)}</tr></thead>
+        <table><thead><tr><th>Role</th>{["view", "upload", "generate_design", "edit_point_masses", "review", "approve_release", "edit_rules", "manage_users", "export", "release_materials"].map((p) => <th key={p} style={{ fontSize: 10 }}>{p.replace(/_/g, " ")}</th>)}</tr></thead>
           <tbody>{me.roles.map((r) => (
             <tr key={r.id}><td><b>{r.id}</b><div className="muted" style={{ fontSize: 12 }}>{r.description}</div></td>
-              {["view", "upload", "generate_design", "edit_point_masses", "review", "approve_release", "edit_rules", "manage_users", "export"].map((p) =>
+              {["view", "upload", "generate_design", "edit_point_masses", "review", "approve_release", "edit_rules", "manage_users", "export", "release_materials"].map((p) =>
                 <td key={p} className="mono" style={{ textAlign: "center" }}>{r.permissions.includes(p) ? "+" : <span className="muted">-</span>}</td>)}</tr>))}</tbody></table>
       </div>
     </>
