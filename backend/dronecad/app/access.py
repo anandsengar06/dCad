@@ -59,6 +59,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/release"): "approve_release",
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
     ("GET", "/api/designs/{did}/export"): "export",
+    ("GET", "/api/sourcing/export"): "export",
+    ("GET", "/api/designs/{did}/bom"): "view",
     ("GET", "/api/designs/{did}/release/record.md"): "export",
     ("GET", "/api/projects/{pid}/master-package"): "export",
     ("GET", "/api/projects/{pid}/vault/file"): "export",
@@ -68,6 +70,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
 PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/rules/", "edit_rules"),
     ("*", "/api/users", "manage_users"),
+    ("*", "/api/sourcing", "generate_design"),             # supplier directory writes (no separate purchasing permission yet)
     ("*", "/api/designs/", "generate_design"),
     ("*", "/api/uploads/", "upload"),
     ("*", "/api/projects", "upload"),
