@@ -289,6 +289,14 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 /* top bar: never wraps on desktop (1280 px included); on phones the links collapse behind a "Menu" button */
 .topmenu { display: contents; }
 .top .nav { flex-wrap: nowrap; white-space: nowrap; min-width: 0; }
+.top .brand, .top button, .top .chip, .top .nav a { white-space: nowrap; flex: 0 0 auto; }
+/* Narrower than ~1700 px the 11 links plus theme toggle, rule chip and user menu do not fit on one row (they overlapped at 1440):
+   the links move to their own second row (and wrap to a third on very narrow desktop windows); the controls stay on the first row. */
+@media (max-width: 1700px) and (min-width: 601px) {
+  .top { flex-wrap: wrap; height: auto; min-height: 64px; row-gap: 0; padding-top: 8px; padding-bottom: 8px; }
+  .top .brand, .top .spacer, .top [role="group"], .top .chip, .top .usermenu { order: 1; }
+  .top .nav { order: 2; flex: 1 1 100%; flex-wrap: wrap; gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); margin-top: 6px; }
+}
 @media (max-width: 1400px) and (min-width: 601px) { .top .rc-ph { display: none; } }
 .menubtn { display: none; }
 @media (max-width: 1400px) { .nav a { padding: 7px 9px; } }
