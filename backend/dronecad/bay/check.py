@@ -201,12 +201,8 @@ def _cg_summary(rep: dict) -> dict:
 def _cg_finding(rep: dict, label: str, which: str) -> list[dict]:
     keep = [f for f in rep["findings"] if f["check"] in ("balance.cg_envelope", "balance.design_target", "balance.design_target_envelope", "balance.cg_lateral")]
     nonpass_mass = [f for f in rep["findings"] if f["check"] == "balance.total_mass" and f["status"] != "PASS"]
-    if not keep:
-        return []
-    top = max(keep, key=lambda f: STATUS_ORDER[f["status"]])
-    msg = " ".join(f["message"] for f in keep if f["status"] != "PASS") or " ".join(f["message"] for f in keep[:1])
-    out = [_f(f"bay.cg.{which}", top["status"], f"CG {which} ({label}): {msg}", top["rule_id"], top["rule_version"], top.get("suggested_fix", ""),
-              {"case": label, "cg_mm": rep["cg_mm"], "cg_pct_mac": rep["cg_pct_mac"], "total_mass_g": rep["total_mass_g"]})]
+    out = [_f(f"bay.cg.{which}", f["status"], f"CG {which} ({label}): {f['message']}", f["rule_id"], f["rule_version"], f.get("suggested_fix", ""),
+              {"case": label, "source_check": f["check"], "cg_mm": rep["cg_mm"], "cg_pct_mac": rep["cg_pct_mac"], "total_mass_g": rep["total_mass_g"]}) for f in keep]
     out += [_f(f"bay.mass.{which}", f["status"], f"All-up mass {which} ({label}): {f['message']}", f["rule_id"], f["rule_version"], f.get("suggested_fix", ""), {"case": label}) for f in nonpass_mass]
     return out
 
