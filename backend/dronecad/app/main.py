@@ -24,6 +24,7 @@ from . import accounts_db  # noqa: F401  (registers the users / audit / release 
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
+from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
 from .jobs import JobRunner
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
@@ -542,6 +543,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         eff, lib_findings = materials_service.view_context(s, rules.active, up)
         return bodies_view(up, eff, lib_findings)
 
+    orientation_service.install_orientation(app, st, sm, rules, db, get_upload, runner)       # saved model orientation, 90-degree steps (docs/ORIENTATION.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")

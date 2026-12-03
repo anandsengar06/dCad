@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import Planform from "../components/Planform";
+import Scene from "../components/Scene";
+import OrientationPanel from "../components/OrientationPanel";
+import { useViewer } from "../store";
+import { describePermutation, IDENTITY, isQuarterTurnMatrix, roundMat } from "../orientation";
 
 const CLASSES = ["wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component", "unknown"];
 const LABELS: Record<string, string> = {
@@ -29,6 +33,7 @@ export default function Confirm() {
   const [who, setWho] = useState("");
   const [edits, setEdits] = useState<Record<string, string>>({});
   const a = up?.ingest?.analysis;
+  useEffect(() => { useViewer.getState().reset(); }, [uid]);
   useEffect(() => { if (a) { setCls(up!.confirm?.part_class ?? a.part_class); setScale(up!.confirm?.unit_scale ?? a.unit_scale); } }, [a?.part_class, a?.unit_scale]); // eslint-disable-line
   const submit = useMutation({
     mutationFn: () => api.confirm(uid, {
@@ -78,6 +83,23 @@ export default function Confirm() {
           <div className="muted">Origin shift: [{a.translation_mm.map((v) => v.toFixed(1)).join(", ")}] mm</div>
           {a.notes.filter((n) => !/unit|metre|inch|scale/i.test(n)).map((n, i) => <div key={i} className="muted">{n}</div>)}
         </div>
+
+        {up.status === "AWAITING_CONFIRMATION" && (() => {
+          const A = roundMat(a.rotation);
+          const proposed = isQuarterTurnMatrix(A) && A.some((r, i) => r[i] !== 1);
+          return (
+            <div className="card" style={{ gridColumn: "1 / -1" }} data-testid="orient-card">
+              <h2 style={{ marginTop: 0 }}>Orientation preview</h2>
+              <p className="muted">The model is shown in the file's own axes. Turn it to check how it should sit (X aft, Y starboard, Z up) before you confirm.
+                {proposed && <> DroneCAD suggests: <b>{describePermutation(A)}</b>.</>}</p>
+              <div style={{ position: "relative", height: 560, border: "1px solid var(--line)", borderRadius: 8 }}>
+                <div className="toolbar"><OrientationPanel storageKey={`upload:${uid}`} uploadId={uid} fileFrame={{ proposal: orient ? A : IDENTITY }}
+                  suggestion={proposed ? { matrix: A, text: describePermutation(A) } : null} /></div>
+                <Suspense fallback={<p style={{ padding: 16 }}>Loading preview...</p>}><Scene url={api.glbUrl(uid, "preview")} classes={{}} /></Suspense>
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>2. Detected parameters</h2>

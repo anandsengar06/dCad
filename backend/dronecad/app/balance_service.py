@@ -34,6 +34,10 @@ def wing_plan(upload, summary: dict | None) -> tuple[WingPlan | None, str, list[
     if not confirm.get("apply_orientation", True):
         return None, ("the wing was confirmed without applying the proposed orientation, so its root leading edge is not known to be at "
                       "the origin; re-confirm the geometry with the orientation applied"), []
+    oa = confirm.get("orientation_applied") or {}
+    if oa and not oa.get("identity", True):
+        return None, (f"the model was turned to a saved orientation ({oa.get('label')}), so the planform measured at ingest no longer describes its axes; "
+                      "no wing MAC is shown. Set the orientation back to as-imported, or turn the model in the CAD file and upload it again"), []
     prm = analysis.get("params") or {}
     keys = ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")
     if any(not isinstance(prm.get(k), (int, float)) or not math.isfinite(prm[k]) for k in keys):

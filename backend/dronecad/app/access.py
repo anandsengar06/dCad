@@ -51,6 +51,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("PATCH", "/api/projects/{pid}"): "upload",
     ("POST", "/api/projects/{pid}/uploads"): "upload",
     ("POST", "/api/uploads/{uid}/confirm"): "upload",
+    ("PUT", "/api/uploads/{uid}/orientation"): "upload",          # same permission as confirming geometry
+    ("DELETE", "/api/uploads/{uid}/orientation"): "upload",
     ("PUT", "/api/parts/{part_no}/material"): "upload",
     ("POST", "/api/materials/{mid}/release"): "release_materials",       # engineer: verify an imported material and release it for use
     ("POST", "/api/materials/{mid}/revoke"): "release_materials",
@@ -91,7 +93,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation)")
 # Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
 SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}

@@ -350,3 +350,19 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .progress-banner .pb-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
 @keyframes pb-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .progress-banner .pb-spin { animation: none; } .progress-banner .pb-fill { transition: none; } }
+
+/* orientation panel (components/OrientationPanel.tsx) */
+.orient-grp { position: relative; }
+.orient-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 160px); overflow: auto; padding: 12px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r, 10px); box-shadow: var(--shadow); }
+.orient-sec { padding: 8px 0; border-top: 1px solid var(--line2); } .orient-sec:first-child { border-top: 0; padding-top: 0; }
+.orient-h { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.orient-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; font-size: 12px; }
+.orient-row input[type=range] { flex: 1; min-width: 120px; accent-color: var(--gold); border: 0; background: none; box-shadow: none; padding: 0; }
+.orient-row button { padding: 4px 10px; font-size: 12px; } .orient-pop select { padding: 3px 6px; font-size: 12px; }
+.orient-ro { font-size: 12px; margin: 2px 0; } .orient-note { font-size: 11px; margin: 4px 0; }
+.orient-legend { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } .orient-legend .chip { font-size: 11px; padding: 2px 8px; } .orient-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.orient-dialog { margin-top: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--soft); }
+.orient-dialog ul { margin: 4px 0 4px 18px; padding: 0; }
+.orient-pop button:disabled { opacity: .5; cursor: not-allowed; }
+.orient-pop button.primary:disabled { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+.orient-pop button.primary:not(:disabled) { background: var(--ink); color: var(--bg); border: 1px solid var(--ink); }

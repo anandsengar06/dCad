@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useTheme, useViewer, ViewName } from "../store";
 import { buildSteps, ExplodeStep, PartBox } from "./explode";
+import { viewMatrix } from "../orientation";
 
 export const GOLD = "#f5b82e";
 export const CLASS_COLOR: Record<string, string> = {
@@ -72,6 +73,21 @@ const partOf = (o: THREE.Object3D, known: Set<string>): string | null => {
   return null;
 };
 
+/** Bounding box of an object in the model's OWN frame (relative to `root`), so explode, drag and bounds stay in model space
+ *  when the whole model is turned by the orientation panel (the turn is a transform of the parent group, never of the geometry). */
+function localBox(o: THREE.Object3D, root: THREE.Object3D): THREE.Box3 {
+  root.updateWorldMatrix(true, true);
+  const inv = root.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  o.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox!.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld)));
+  });
+  return box;
+}
+
 function Model({ url, classes, onBounds, onReady }: { url: string; classes: Record<string, string>;
   onBounds: (c: THREE.Vector3, r: number) => void; onReady?: (p: string[]) => void }) {
   const gltf = useGLTF(url);
@@ -95,7 +111,7 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
   }, [scene]);
 
   useEffect(() => {
-    const box = new THREE.Box3().setFromObject(scene);
+    const box = localBox(scene, scene);
     const c = box.getCenter(new THREE.Vector3());
     onBounds(c, Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.01));
     onReady?.([...known].sort());
@@ -108,7 +124,7 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
     const all = new THREE.Box3();
     scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh && known.has(o.name)) {
-        const b = new THREE.Box3().setFromObject(o);
+        const b = localBox(o, scene);
         centers.set(o.name, b.getCenter(new THREE.Vector3()));
         boxes.set(o.name, { center: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) });
         all.union(b);
@@ -225,7 +241,7 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
       <primitive object={proxy} />
       <primitive object={trace} />
       {moveMode && selected && (
-        <TransformControls object={proxy} mode="translate" size={0.8}
+        <TransformControls object={proxy} mode="translate" space="local" size={0.8}
           onMouseDown={() => { dragging.current = true; }} onMouseUp={() => { dragging.current = false; }}
           onObjectChange={() => {
             const c = explodeInfo.centers.get(selected);
@@ -286,6 +302,9 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance }: Sce
   const [, force] = useMemoState();
   const [focus, setFocus] = useState(!hero);          // in the dashboard hero, wheel-zoom only after a click so the page still scrolls
   const [spin, setSpin] = useState(!!hero);
+  const orient = useViewer((s) => s.orient);
+  const turn = useMemo(() => { const m = viewMatrix(orient); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(m[0][0], m[0][1], m[0][2], 0, m[1][0], m[1][1], m[1][2], 0, m[2][0], m[2][1], m[2][2], 0, 0, 0, 0, 1)); }, [orient]);
+  const pivot = center.current.clone().sub(center.current.clone().applyQuaternion(turn));      // turn about the model centre: the camera target does not move
   return (
     <div style={{ width: "100%", height: "100%" }} onPointerDownCapture={() => hero && setFocus(true)} onPointerLeave={() => hero && setFocus(false)}>
     <Canvas flat onPointerMissed={() => !hero && select(null)} gl={{ preserveDrawingBuffer: true, antialias: true }} data-testid="viewer-canvas">
@@ -295,14 +314,18 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance }: Sce
       <ambientLight intensity={1.1} />
       <directionalLight position={[2, -3, 4]} intensity={1.5} />
       <directionalLight position={[-3, 2, -1]} intensity={0.6} />
-      <Model url={url} classes={classes} onReady={onReady}
-        onBounds={(c, r) => { center.current.copy(c); radius.current = r; force(); }} />
-      {showCg && cgM && (
-        <mesh position={cgM as [number, number, number]}>
-          <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />
-        </mesh>
-      )}
-      {balance && <BalanceMarks o={balance} r={radius.current} />}
+      {/* Orientation panel: the whole model (parts, drag handle, explode lines, CG and balance marks) turns about its own centre as ONE group;
+          the camera, ground grid and axis gizmo stay fixed in the world. Everything inside is computed in the model's frame. */}
+      <group position={pivot} quaternion={turn}>
+        <Model url={url} classes={classes} onReady={onReady}
+          onBounds={(c, r) => { center.current.copy(c); radius.current = r; force(); }} />
+        {showCg && cgM && (
+          <mesh position={cgM as [number, number, number]}>
+            <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />
+          </mesh>
+        )}
+        {balance && <BalanceMarks o={balance} r={radius.current} />}
+      </group>
       {!hero && <gridHelper args={[2, 40, theme === "dark" ? "#2d3037" : "#c4c8cf", theme === "dark" ? "#16181c" : "#e3e5e9"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.0005]} />}
       <OrbitControls makeDefault enableDamping={false} autoRotate={spin} autoRotateSpeed={0.8} enableZoom={focus} enablePan={!hero}
         minDistance={radius.current * 0.25} maxDistance={radius.current * 14} onStart={() => setSpin(false)} />
