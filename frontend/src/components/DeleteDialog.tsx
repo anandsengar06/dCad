@@ -36,7 +36,7 @@ export default function DeleteDialog({ kind, id, name, onClose, onDone }: { kind
   const err = pv.error ? errText(pv.error) : go.error ? errText(go.error) : null;
   const dependents = !!p && p.used_by.length > 0;
   const blocked = !!p && (p.blockers.length > 0 || (dependents && !also));
-  const reasonOff = !p ? "Loading what would be deleted..." : p.blockers.length ? "Blocked, see below." : dependents && !also ? "Tick 'also move these to the trash' to continue." : "";
+  const reasonOff = !p ? "Loading what would be deleted..." : p.blockers.length ? "Blocked, see the reason above." : dependents && !also ? "Tick 'also move these to the trash' to continue." : "";
   const c = p?.counts;
   return (
     <div className="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
