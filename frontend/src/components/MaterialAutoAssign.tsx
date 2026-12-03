@@ -69,7 +69,7 @@ export default function MaterialAutoAssign({ uid, who, auto, selected, roleLabel
 
   return (
     <>
-      <button onClick={openAs("assign")} disabled={!auto.available && false} data-testid="mat-auto-open" title="Suggest released library materials per body from the roles / process families (preview first, nothing changes until you confirm)">Auto-assign</button>
+      <button onClick={openAs("assign")} data-testid="mat-auto-open" title="Suggest released library materials per body from the roles / process families (preview first, nothing changes until you confirm)">Auto-assign</button>
       {auto.can_undo && <button onClick={openAs("undo")} data-testid="mat-auto-undo-open" title={auto.last_run ? `Last auto-assign: ${auto.last_run.count} bodies by ${auto.last_run.by}` : ""}>Undo last auto-assign</button>}
       {open && (
         <div className="modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
