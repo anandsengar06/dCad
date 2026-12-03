@@ -23,7 +23,7 @@ from . import audit
 from .access import current
 from .accounts_db import ReleaseRecord
 from .cnc_service import CncChoice
-from .db import ChangeRequest, ChangeRequestEvent, Design, ProductionAssumption, Project, Upload
+from .db import ChangeRequest, ChangeRequestEvent, Design, ProductionAssumption, Project, Upload, next_design_number
 from .moulding_service import MouldingChoice, family_of
 from .release import RELEASED_LIKE, effective_state
 
@@ -379,7 +379,7 @@ def install_changereq(app, settings, sm, rules, runner=None) -> None:
             raise _err(409, "NEW_VERSION_EXISTS", f"change request {cid} is already linked to design {r.new_design_id}.", "Compare it, or open a new change request.")
         who_, role = who(request, body.created_by)
         old = s.get(Design, r.base_design_id)
-        n = s.query(Design).filter(Design.project_id == old.project_id).count() + 1
+        n = next_design_number(s, old.project_id)
         opts = {k: v for k, v in (old.options or {}).items() if k not in ("point_masses_log",)}
         d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method, created_by=who_,
                    options={**opts, "previous_design_id": old.id, "change_request_id": r.id})

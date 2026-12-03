@@ -41,6 +41,12 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/users"): "manage_users",
     ("PATCH", "/api/users/{user_id}"): "manage_users",
     ("POST", "/api/rules/preview"): "edit_rules",
+    ("DELETE", "/api/projects/{pid}"): "trash",                   # move to trash (soft delete; docs/TRASH.md)
+    ("DELETE", "/api/uploads/{uid}"): "trash",
+    ("DELETE", "/api/designs/{did}"): "trash",
+    ("POST", "/api/trash/{batch}/restore"): "trash",
+    ("DELETE", "/api/trash/{batch}"): "purge",                    # delete forever (only items that were never released)
+    ("DELETE", "/api/trash"): "purge",
     ("POST", "/api/projects"): "upload",
     ("PATCH", "/api/projects/{pid}"): "upload",
     ("POST", "/api/projects/{pid}/uploads"): "upload",
@@ -86,6 +92,9 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
 ]
 # Routes whose handlers write their own (richer) audit entries.
 SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials)")
+# Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
+SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
+                   ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
@@ -283,6 +292,8 @@ class AccessMiddleware:
         if method in SAFE or tmpl is None or SELF_AUDITED.match(tmpl) or permission_for(method, tmpl) == PUBLIC:
             return
         code = status["code"]
+        if (method, tmpl) in SELF_AUDITED_OK and code < 400:
+            return
         if code >= 400 and code not in (401, 403, 409):
             return                                              # validation errors etc.: nothing happened
         who = p or Principal("unauthenticated", "", "", frozenset(), None, "none")
@@ -337,6 +348,27 @@ def current(request: Request) -> Principal | None:
     return getattr(request.state, "principal", None)
 
 
+TRASH_PARAMS = (("pid", "project", "Project", "name"), ("uid", "upload", "Upload", "filename"), ("did", "design", "Design", None))
+
+
+def trashed_or_raise(access: Access, tmpl: str, params: dict) -> None:
+    """A project / upload / design id in the path that is in the trash answers 410 ITEM_IN_TRASH (not a vague 404)."""
+    if tmpl.startswith("/api/trash") or not any(k in params for k, *_ in TRASH_PARAMS):
+        return
+    from . import db as dbm
+    with access.sm() as s:
+        for key, kind, cls, namecol in TRASH_PARAMS:
+            raw = params.get(key)
+            if raw is None or not str(raw).isdigit():
+                continue
+            row = s.get(getattr(dbm, cls), int(raw), execution_options={"include_trashed": True})
+            if row is not None and row.deleted_at is not None:
+                name = getattr(row, namecol) if namecol else f"v{row.number}"
+                raise HTTPException(410, {"code": "ITEM_IN_TRASH", "message": f"{kind} {raw} ('{name}') is in the trash, so it is hidden everywhere.",
+                                          "hint": "Restore it from the Trash page (POST /api/trash/{batch}/restore) to use it again.",
+                                          "trash_batch": row.trash_batch, "kind": kind, "id": int(raw)})
+
+
 def make_guard(access: Access):
     def guard(request: Request):
         if not request.url.path.startswith("/api/"):
@@ -354,6 +386,7 @@ def make_guard(access: Access):
             raise http_error(403, "PERMISSION_DENIED",
                              f"'{p.username}' (role '{p.role}') lacks the '{perm}' permission needed for {request.method} {tmpl}.",
                              f"Ask an administrator for a role that has '{perm}' (config/rules/roles.yaml lists which roles do).")
+        trashed_or_raise(access, tmpl, request.path_params)
         frozen = FROZEN_EDITS.get((request.method, tmpl))
         if frozen and "did" in request.path_params:
             from .db import Design

@@ -35,7 +35,7 @@ from dronecad.rules.roles import roles_of
 from . import audit
 from .access import Principal, current, http_error
 from .accounts_db import ReleaseEvent, ReleaseRecord, User
-from .db import Design, Project, Upload
+from .db import Design, Project, Upload, next_design_number
 
 STANDING_WARNING = ("RULE-CHECKED ONLY. This design version was checked against the configured company rule set. It has NOT been "
                     "structurally analysed (no FEA/CFD) and this record is NOT an airworthiness certification or a permit to fly. "
@@ -672,7 +672,7 @@ def install_release(app, settings, sm, rules, runner) -> ReleaseService:
         p = current(request)
         with sm() as s:
             old = svc._load(s, did)
-            n = s.query(Design).filter(Design.project_id == old.project_id).count() + 1
+            n = next_design_number(s, old.project_id)
             opts = {k: v for k, v in (old.options or {}).items() if k not in ("point_masses_log",)}
             d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method,
                        created_by=(p.username if p and not p.anonymous else old.created_by), options={**opts, "previous_design_id": old.id})

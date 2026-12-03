@@ -8,6 +8,8 @@ import ViewControls from "../components/ViewControls";
 import { usePipeline, useViewer } from "../store";
 import StageHero from "../components/StageHero";
 import HelpLink from "../components/HelpLink";
+import DeleteDialog from "../components/DeleteDialog";
+import { can, useMe } from "../auth";
 
 const METHOD: Record<string, string> = { print: "3D printed", composite: "Composite", foam_plastic: "Foam + plywood", hybrid: "Hybrid" };
 const g = (kg: number) => (kg >= 1 ? `${kg.toFixed(2)} KG` : `${Math.round(kg * 1000)} G`);
@@ -227,6 +229,8 @@ function Overview({ f }: { f: NonNullable<Dash["featured"]> }) {
 }
 
 function ProjectCard({ p }: { p: DashProject }) {
+  const { data: me } = useMe();
+  const [del, setDel] = useState(false);
   const up = p.uploads.find((u) => u.plan) ?? p.uploads[0];
   const d = p.latest_design;
   const tone = d ? (d.status === "READY" ? (d.fail ? "bad" : d.warn ? "warn" : "ok") : d.status === "FAILED" ? "bad" : "warn") : "";
@@ -242,7 +246,9 @@ function ProjectCard({ p }: { p: DashProject }) {
           <div><dt>{d?.method === "foam_plastic" ? "Foam pieces" : "Segments"}</dt><dd>{d?.summary ? d.summary.segments : "—"}</dd></div>
           <div><dt>Panel mass</dt><dd>{d?.summary ? g(d.summary.panel_mass_kg) : "—"}</dd></div>
         </dl>
+        {can(me, "trash") && <div style={{ marginTop: 10 }}><button className="sm delbtn" onClick={() => setDel(true)} aria-label={`Delete project ${p.name}`}>Delete</button></div>}
       </div>
+      {del && <DeleteDialog kind="project" id={p.id} name={p.name} onClose={() => setDel(false)} />}
     </div>
   );
 }

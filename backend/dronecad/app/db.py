@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, create_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker, with_loader_criteria
 
 
 def now() -> datetime:
@@ -14,7 +14,19 @@ class Base(DeclarativeBase):
     pass
 
 
-class Project(Base):
+class SoftDelete:
+    """Soft delete (docs/TRASH.md): a trashed row stays in the database, is hidden from every query (see the loader criteria at the
+    end of this file) and can be restored. trash_batch ties a project and everything under it to the one 'Move to trash' action."""
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    deleted_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    trash_batch: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+
+
+SOFT_DELETE_COLUMNS = {"deleted_at": "DATETIME", "deleted_by": "VARCHAR(100)", "deleted_reason": "VARCHAR(500)", "trash_batch": "VARCHAR(60)"}
+
+
+class Project(SoftDelete, Base):
     __tablename__ = "projects"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
@@ -30,7 +42,7 @@ class Project(Base):
 
 
 # Upload status machine: UPLOADED -> INGESTING -> AWAITING_CONFIRMATION -> PUBLISHING -> READY ; any -> FAILED
-class Upload(Base):
+class Upload(SoftDelete, Base):
     __tablename__ = "uploads"
     id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
@@ -68,7 +80,7 @@ class Part(Base):
     upload: Mapped[Upload] = relationship(back_populates="parts")
 
 
-class Design(Base):
+class Design(SoftDelete, Base):
     """One generated manufacturing design (a version). Records the exact rule set used."""
     __tablename__ = "designs"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -180,7 +192,70 @@ def _migrate(engine) -> None:
                 c.execute(text("ALTER TABLE parts ADD COLUMN process_family VARCHAR(30)"))
 
 
+def _migrate_soft_delete(engine) -> None:
+    """Add the soft-delete columns (deleted_at, deleted_by, deleted_reason, trash_batch) to databases created before the trash existed.
+    Idempotent; existing rows get NULL (= not deleted), so no data changes."""
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    ts = DateTime(timezone=True).compile(dialect=engine.dialect)
+    for table in ("projects", "uploads", "designs"):
+        if not insp.has_table(table):
+            continue
+        have = {c["name"] for c in insp.get_columns(table)}
+        with engine.begin() as c:
+            for name, ddl in SOFT_DELETE_COLUMNS.items():
+                if name not in have:
+                    c.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ts if name == 'deleted_at' else ddl}"))
+            c.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_trash_batch ON {table} (trash_batch)"))
+
+
 def make_sessionmaker(engine):
     _migrate(engine)
+    _migrate_soft_delete(engine)
     Base.metadata.create_all(engine)
     return sessionmaker(engine, expire_on_commit=False)
+
+
+# ---------------------------------------------------------------------------------------------------------------- trash visibility
+# Every ORM SELECT silently excludes trashed rows (and rows that hang off a trashed one), so lists, totals, roll-ups, pickers and
+# aggregations never see them. Code that must see them (the trash itself, number allocation) passes
+# execution_options(include_trashed=True).
+def _live_upload_ids():
+    return select(Upload.id).where(Upload.deleted_at.is_(None))
+
+
+def _live_design_ids():
+    return select(Design.id).where(Design.deleted_at.is_(None))
+
+
+HIDE_TRASHED: list = [
+    with_loader_criteria(Project, lambda cls: cls.deleted_at.is_(None), include_aliases=True),
+    with_loader_criteria(Upload, lambda cls: cls.deleted_at.is_(None), include_aliases=True),
+    with_loader_criteria(Design, lambda cls: cls.deleted_at.is_(None), include_aliases=True),
+    with_loader_criteria(Part, lambda cls: cls.upload_id.in_(_live_upload_ids()), include_aliases=True),
+    with_loader_criteria(DesignPart, lambda cls: cls.design_id.in_(_live_design_ids()), include_aliases=True),
+    # a change request is hidden while its base (or linked new) version is in the trash; it comes back with the version
+    with_loader_criteria(ChangeRequest, lambda cls: cls.base_design_id.in_(_live_design_ids()) & (cls.new_design_id.is_(None) | cls.new_design_id.in_(_live_design_ids())),
+                         include_aliases=True),
+]
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _hide_trashed(state):
+    if state.is_select and not state.execution_options.get("include_trashed"):
+        state.statement = state.statement.options(*HIDE_TRASHED)
+
+
+def taken_part_codes(s, project_id: int, exclude_upload_id: int, code: str) -> set[str]:
+    """Part-number serials already used under `code` in a project, trashed uploads included (a restore must never clash)."""
+    q = (s.query(Part.part_no).join(Upload, Part.upload_id == Upload.id)
+         .filter(Upload.project_id == project_id, Upload.id != exclude_upload_id, Part.part_no.like(code + "-%"))
+         .execution_options(include_trashed=True))
+    return {pn.split("-")[1] for (pn,) in q}
+
+
+def next_design_number(s, project_id: int) -> int:
+    """Next version number in a project: above every number ever used, trashed versions included (a restore must never clash)."""
+    from sqlalchemy import func
+    top = s.query(func.max(Design.number)).filter(Design.project_id == project_id).execution_options(include_trashed=True).scalar()
+    return (top or 0) + 1

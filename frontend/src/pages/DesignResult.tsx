@@ -14,6 +14,8 @@ import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
 import HelpLink from "../components/HelpLink";
 import BomTab from "../components/BomTab";
+import DeleteDialog from "../components/DeleteDialog";
+import { can, useMe } from "../auth";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -186,6 +188,9 @@ function ControlSurfacesTab({ d }: { d: Design }) {
 
 export default function DesignResult() {
   const did = Number(useParams().did);
+  const nav = useNavigate();
+  const { data: me } = useMe();
+  const [delOpen, setDelOpen] = useState(false);
   const [tab, setTab] = useState("parts");
   const { data: d, error } = useQuery({ queryKey: ["design", did], queryFn: () => api.design(did),
     refetchInterval: (q) => (ACTIVE.has(q.state.data?.status ?? "") ? 1500 : false) });
@@ -206,11 +211,15 @@ export default function DesignResult() {
             <span className={"chip relstate " + (d.state === "READY" ? "" : STATE_CHIP[d.state] ?? "")} data-testid="release-state" title="Release state (Release sign-off panel below)">Release: {RELEASE_LABEL[d.state] ?? d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
             {d.rules_stale && <span className="chip warn" style={{ marginLeft: 8 }}>rules changed since</span>}</p>
         </div>
-        {d.status === "READY" && <div className="row">
-          <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
-          <Link className="btn" to={`/designs/${d.id}/payload`}>Payload swap</Link>
-          <DownloadPackage url={api.exportUrl(d.id)} /></div>}
+        <div className="row">
+          {d.status === "READY" && <>
+            <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
+            <Link className="btn" to={`/designs/${d.id}/payload`}>Payload swap</Link>
+            <DownloadPackage url={api.exportUrl(d.id)} /></>}
+          {can(me, "trash") && !ACTIVE.has(d.status) && <button onClick={() => setDelOpen(true)}>Delete this version</button>}
+        </div>
       </div>
+      {delOpen && <DeleteDialog kind="design" id={d.id} name={`v${d.number}`} onClose={() => setDelOpen(false)} onDone={() => nav(`/projects/${d.project_id}`)} />}
 
       {ACTIVE.has(d.status) && (
         <div className="card">

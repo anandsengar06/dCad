@@ -21,6 +21,8 @@ permissions:
   - {id: manage_users, description: "Create and disable user accounts and set their roles."}
   - {id: export, description: "Download manufacturing packages, release records, originals and vault files."}
   - {id: release_materials, description: "Release imported library materials for use (and revoke a release); only released materials can be assigned to bodies."}
+  - {id: trash, description: "Move projects, sub-projects, uploaded parts and design versions to the trash, and restore them from it."}
+  - {id: purge, description: "Delete trashed items forever (Delete forever / Empty trash); allowed only for items that were never released."}
 roles:
   - rule_id: ROLE-VIEWER-001
     version: 1
@@ -31,7 +33,7 @@ roles:
     version: 1
     id: designer
     description: Uploads geometry, generates design versions and submits them for review (placeholder).
-    permissions: [view, upload, generate_design, edit_point_masses, export]
+    permissions: [view, upload, generate_design, edit_point_masses, export, trash]
   - rule_id: ROLE-REVIEWER-001
     version: 1
     id: reviewer
@@ -51,12 +53,12 @@ roles:
     version: 1
     id: admin
     description: Every permission including user management; separation of duties still applies (placeholder).
-    permissions: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export, release_materials]
+    permissions: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export, release_materials, trash, purge]
   - rule_id: ROLE-ENGINEER-001
     version: 1
     id: engineer
     description: Releases imported library materials for use and assigns materials to bodies (placeholder).
-    permissions: [view, upload, export, release_materials]
+    permissions: [view, upload, export, release_materials, trash]
 release_policy:
   rule_id: REL-SOD-001
   version: 1

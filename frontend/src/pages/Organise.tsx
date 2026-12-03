@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, TreeNode } from "../api";
+import DeleteDialog from "../components/DeleteDialog";
+import { can, useMe } from "../auth";
 
 const kg = (x: number) => `${(x * 1000).toFixed(0)} g`;
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-function Row({ n, depth, root, sel, onSel }: { n: TreeNode; depth: number; root: number; sel: number; onSel: (id: number) => void }) {
+function Row({ n, depth, root, sel, onSel, onDelete }: { n: TreeNode; depth: number; root: number; sel: number; onSel: (id: number) => void; onDelete?: (n: TreeNode) => void }) {
   return (
     <>
       <tr className={n.id === sel ? "selrow" : ""} onClick={() => onSel(n.id)} style={{ cursor: "pointer" }}>
@@ -15,9 +17,10 @@ function Row({ n, depth, root, sel, onSel }: { n: TreeNode; depth: number; root:
         <td className="num">{n.total.parts}</td><td className="num">{kg(n.total.mass_kg)}</td>
         <td>{n.total.fail ? <span className="chip bad">{n.total.fail} FAIL</span> : n.total.warn ? <span className="chip warn">{n.total.warn} review</span> : n.design ? <span className="chip ok">pass</span> : null}
           {n.total.stale > 0 && <span className="chip warn" title="Designs generated with an older rule set">{n.total.stale} out of date</span>}</td>
-        <td><Link className="btn" to={`/projects/${n.id}`} onClick={(e) => e.stopPropagation()}>Open</Link></td>
+        <td><div className="row" style={{ gap: 6 }}><Link className="btn" to={`/projects/${n.id}`} onClick={(e) => e.stopPropagation()}>Open</Link>
+          {onDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(n); }} aria-label={`Delete ${n.name}`}>Delete</button>}</div></td>
       </tr>
-      {n.children.map((c) => <Row key={c.id} n={c} depth={depth + 1} root={root} sel={sel} onSel={onSel} />)}
+      {n.children.map((c) => <Row key={c.id} n={c} depth={depth + 1} root={root} sel={sel} onSel={onSel} onDelete={onDelete} />)}
     </>
   );
 }
@@ -25,6 +28,9 @@ function Row({ n, depth, root, sel, onSel }: { n: TreeNode; depth: number; root:
 export default function Organise() {
   const pid = Number(useParams().pid);
   const qc = useQueryClient();
+  const nav = useNavigate();
+  const { data: me } = useMe();
+  const [delNode, setDelNode] = useState<TreeNode | null>(null);
   const [sel, setSel] = useState(pid);
   const [name, setName] = useState(""); const [code, setCode] = useState("");
   const tree = useQuery({ queryKey: ["tree", pid], queryFn: () => api.projectTree(pid), refetchInterval: 5000 });
@@ -50,7 +56,8 @@ export default function Organise() {
         <div><dt>Checks</dt><dd>{t.total.fail} FAIL / {t.total.warn} REVIEW</dd></div><div><dt>Vault files</dt><dd>{vault.data?.files ?? "…"}</dd></div>
       </dl>
       <table className="tbl" aria-label="Project tree"><thead><tr><th>Project</th><th>Design</th><th className="num">Parts</th><th className="num">Mass</th><th>Status</th><th /></tr></thead>
-        <tbody><Row n={t} depth={0} root={pid} sel={sel} onSel={setSel} /></tbody></table>
+        <tbody><Row n={t} depth={0} root={pid} sel={sel} onSel={setSel} onDelete={can(me, "trash") ? setDelNode : undefined} /></tbody></table>
+      {delNode && <DeleteDialog kind="project" id={delNode.id} name={delNode.name} onClose={() => setDelNode(null)} onDone={() => { if (delNode.id === pid) nav("/"); else { if (sel === delNode.id) setSel(pid); qc.invalidateQueries({ queryKey: ["tree", pid] }); } }} />}
       <div className="row" style={{ margin: "16px 0 30px" }}>
         <input placeholder={`New sub-project under selected`} value={name} onChange={(e) => setName(e.target.value)} aria-label="Sub-project name" />
         <input placeholder="Code (e.g. WNG)" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Sub-project code" style={{ width: 150 }} />

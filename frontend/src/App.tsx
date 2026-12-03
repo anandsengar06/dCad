@@ -28,6 +28,7 @@ import Sourcing from "./pages/Sourcing";
 import PayloadSwap from "./pages/PayloadSwap";           // WP-C swappable payload mode
 import Bay from "./pages/Bay";
 import ChangeRequests from "./pages/ChangeRequests";
+import Trash from "./pages/Trash";                         // trash: restore / delete forever (docs/TRASH.md)
 const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -86,7 +87,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
           <span className="spacer" />
           <ThemeToggle />
           <RuleChip />
@@ -122,6 +123,7 @@ export default function App() {
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />
+          <Route path="/trash" element={<Trash />} />
           <Route path="/guide" element={<Suspense fallback={<p className="muted">Loading the guide...</p>}><Guide /></Suspense>} />
           <Route path="/guide/:section" element={<Suspense fallback={<p className="muted">Loading the guide...</p>}><Guide /></Suspense>} />
           <Route path="*" element={<p>Page not found. <Link to="/">Back to projects</Link></p>} />
