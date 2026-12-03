@@ -1,15 +1,18 @@
 import { useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Upload } from "../api";
 import { Design } from "../api";
 import { VariantsPanel } from "./Variants";
 import CgTargetCard from "../components/CgTargetCard";
+import DeleteDialog from "../components/DeleteDialog";
+import { can, useMe } from "../auth";
 
 const HINTS = ["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"];
 const ACTIVE = new Set(["UPLOADED", "INGESTING", "PUBLISHING"]);
 
-function Row({ u }: { u: Upload }) {
+function Row({ u, canTrash }: { u: Upload; canTrash: boolean }) {
+  const [del, setDel] = useState(false);
   return (
     <tr>
       <td>{u.filename}</td>
@@ -31,6 +34,8 @@ function Row({ u }: { u: Upload }) {
           <div className="alert bad" role="alert"><b>{u.error.code}</b>: {u.error.message}<br /><span>{u.error.hint}</span></div>
         )}
         {u.rules_stale && <div className="alert warn">Rules changed since this was published; masses use the current rule set.</div>}
+        {canTrash && <button className="sm" style={{ marginTop: 6 }} onClick={() => setDel(true)} aria-label={`Delete file ${u.filename}`}>Delete</button>}
+        {del && <DeleteDialog kind="upload" id={u.id} name={u.filename} onClose={() => setDel(false)} />}
       </td>
     </tr>
   );
@@ -39,6 +44,9 @@ function Row({ u }: { u: Upload }) {
 export default function Project() {
   const pid = Number(useParams().pid);
   const qc = useQueryClient();
+  const nav = useNavigate();
+  const { data: me } = useMe();
+  const [delProject, setDelProject] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [hint, setHint] = useState("auto");
   const { data, error } = useQuery({
@@ -55,7 +63,9 @@ export default function Project() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">{data?.kind === "master" ? "Master project" : "Project"}{data?.parent_id ? <> · <Link to={`/projects/${data.parent_id}`}>parent</Link></> : null} · <Link to={`/projects/${pid}/organise`}>Organise / sub-projects / vault</Link></div><h1>{data?.name ?? "Project"}</h1></div>
-        <Link className="btn" to={`/projects/${pid}/mass`}>Mass and CG</Link></div>
+        <div className="row"><Link className="btn" to={`/projects/${pid}/mass`}>Mass and CG</Link>
+          {can(me, "trash") && data && <button onClick={() => setDelProject(true)}>Delete project</button>}</div></div>
+      {delProject && data && <DeleteDialog kind="project" id={pid} name={data.name} onClose={() => setDelProject(false)} onDone={() => nav("/")} />}
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Upload rough CAD</h2>
         <div className="row">
@@ -75,7 +85,7 @@ export default function Project() {
       <div className="card">
         {data?.uploads.length === 0 ? <span className="muted">Nothing uploaded yet.</span> :
           <table><thead><tr><th>File</th><th>Status</th><th></th></tr></thead>
-            <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} />)}</tbody></table>}
+            <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} canTrash={can(me, "trash")} />)}</tbody></table>}
       </div>
       <CgTargetCard pid={pid} />
       {data && <VariantsPanel pid={pid} uploads={data.uploads} designs={designs ?? []} />}
