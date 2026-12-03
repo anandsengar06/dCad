@@ -124,7 +124,7 @@ export default function OrientationPanel({ storageKey, uploadId, suggestion, sav
             </div>
           </div>
 
-          {uploadId != null && (
+          {(uploadId != null || !!saveBlocked) && (
             <div className="orient-sec">
               <div className="orient-h">Model orientation (saved)</div>
               <div className="orient-row">

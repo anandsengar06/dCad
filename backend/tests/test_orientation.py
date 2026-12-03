@@ -56,8 +56,8 @@ def upload(c, name, data, headers=None):
     return r.json()
 
 
-def confirm_box(c, up, apply_orientation=False):
-    r = c.post(f"/api/uploads/{up['id']}/confirm", json={"part_class": "component", "unit_scale": 1, "apply_orientation": apply_orientation, "confirmed_by": "alice"})
+def confirm_box(c, up, apply_orientation=False, part_class="component"):
+    r = c.post(f"/api/uploads/{up['id']}/confirm", json={"part_class": part_class, "unit_scale": 1, "apply_orientation": apply_orientation, "confirmed_by": "alice"})
     assert r.status_code == 200 and r.json()["status"] == "READY", r.text
     return r.json()
 
@@ -181,15 +181,18 @@ def test_composition_with_ingest_proposal_is_saved_after_proposal(c, steps):
     uid = up["id"]
     A = np.array(up["ingest"]["analysis"]["rotation"])
     assert not np.array_equal(A, np.eye(3))                      # the proposal permutes axes for this box
-    confirm_box(c, up, apply_orientation=True)
+    confirm_box(c, up, apply_orientation=True, part_class="horizontal_tail")      # the class the ingest proposed: its proposal A is the one applied
     p0 = stored_part(c, uid)
     S = ori.parse_steps(["X+90"])
     c.put(f"/api/uploads/{uid}/orientation", json={"matrix": S.tolist(), "confirmed_by": "alice"})
     p1 = stored_part(c, uid)
     assert p1["centroid_mm"] == pytest.approx((S @ np.array(p0["centroid_mm"])).tolist(), abs=1e-9)          # S applied after the proposal and its shift
     assert p1["bbox"] == pytest.approx(rot_bbox(lambda q: tuple(S @ np.array(q)), p0["bbox"]), abs=1e-9)
-    wrong = (np.array(p0["centroid_mm"]) @ S)                    # the other order would give S^T p: different
-    assert not np.allclose(wrong, p1["centroid_mm"])
+    # hand: file box 100 x 40 x 10; A swaps X/Y and flips Z -> extents (40, 100, 10); then X+90 swaps Y/Z -> (40, 10, 100).
+    ext = lambda bb: [bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]]
+    assert ext(p0["bbox"]) == pytest.approx([40, 100, 10]) and ext(p1["bbox"]) == pytest.approx([40, 10, 100])
+    # the other order (proposal after the saved turn) would give: X+90 first (100, 10, 40), then A (10, 100, 40): not what is published
+    assert ext(p1["bbox"]) != pytest.approx([10, 100, 40])
 
 
 # ------------------------------------------------------------------ API errors, dependents, audit
@@ -291,11 +294,11 @@ def test_cg_of_known_assembly_equals_hand_rotated_values(c, steps):
         return np.array(tree["children"][0]["cg_mm"]), tree["children"][0]["mass_kg"]
     cg0, m0 = cg(0)
     # hand: same material and allowance, so mass ~ volume: 40000 mm3 box at (50,20,5), 8000 mm3 cube at (210,10,60)
-    assert cg0 == pytest.approx([(50 * 40000 + 210 * 8000) / 48000, (20 * 40000 + 10 * 8000) / 48000, (5 * 40000 + 60 * 8000) / 48000], abs=1e-3)
+    assert cg0 == pytest.approx([(50 * 40000 + 210 * 8000) / 48000, (20 * 40000 + 10 * 8000) / 48000, (5 * 40000 + 60 * 8000) / 48000], abs=0.01)      # API rounds cg to 0.01 mm
     r = c.put(f"/api/uploads/{uid}/orientation", json={"steps": ["Z+90"], "confirmed_by": "alice"})
     assert r.status_code == 200 and r.json()["republished"]
     cg1, m1 = np.array(c.get(f"/api/projects/{c.pid}/mass").json()["tree"]["children"][0]["cg_mm"]), None
-    assert cg1 == pytest.approx([-cg0[1], cg0[0], cg0[2]], abs=1e-6)               # Rz(90): (x,y,z) -> (-y, x, z)
+    assert cg1 == pytest.approx([-cg0[1], cg0[0], cg0[2]], abs=0.02)               # Rz(90): (x,y,z) -> (-y, x, z)
     assert c.get(f"/api/projects/{c.pid}/mass").json()["tree"]["children"][0]["mass_kg"] == pytest.approx(m0)      # mass unchanged by a turn
     # the original file is not touched
     assert hashlib.sha256(c.get(f"/api/uploads/{uid}/original").content).hexdigest() == hashlib.sha256(two).hexdigest()

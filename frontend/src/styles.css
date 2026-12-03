@@ -354,3 +354,5 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .orient-legend { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; } .orient-legend .chip { font-size: 11px; padding: 2px 8px; } .orient-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .orient-dialog { margin-top: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--soft); }
 .orient-dialog ul { margin: 4px 0 4px 18px; padding: 0; }
+.orient-pop button:disabled { opacity: .5; cursor: not-allowed; }
+.orient-pop button.primary:disabled { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }

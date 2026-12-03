@@ -27,6 +27,7 @@ erDiagram
 | **Project** | id, name, owner, created_at |
 | **Upload** | id, project_id, kind (step/iges/stl/obj/dxf/sketch/component), sha256, storage_key, original_filename, status, error (actionable message) |
 | **GeometryChange** | upload_id, kind (heal/reorient/rescale/…), tolerance_mm, volume_delta_pct, detail; anything beyond tolerance requires user confirmation |
+| **UploadOrientation** | id, upload_id, kind (set/reset), matrix (3x3 integers, det +1), steps (`X+90`, ...), saved_by, saved_at, note; append-only, newest row is current; applied after the proposed axis permutation: published = S @ (A @ p + t). `upload.confirm.orientation_applied` records what a publish used. See [ORIENTATION.md](ORIENTATION.md) |
 | **DetectedParams** | upload_id, part_class, span_mm, root/tip chord, taper, sweep, twist, dihedral, airfoils, stations; `confirmed_by`, `confirmed_at` |
 | **RuleSet** | ruleset_id (content hash), file_versions, placeholder_files, created_by/at, snapshot_key |
 | **RuleChange** (audit) | ts, event, proposal_id, file, author, approver, diff, rule_changes — mirrors `audit.jsonl` **(built)** |

@@ -92,7 +92,7 @@ export default function Confirm() {
               <h2 style={{ marginTop: 0 }}>Orientation preview</h2>
               <p className="muted">The model is shown in the file's own axes. Turn it to check how it should sit (X aft, Y starboard, Z up) before you confirm.
                 {proposed && <> DroneCAD suggests: <b>{describePermutation(A)}</b>.</>}</p>
-              <div style={{ position: "relative", height: 420, border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden" }}>
+              <div style={{ position: "relative", height: 560, border: "1px solid var(--line)", borderRadius: 8 }}>
                 <div className="toolbar"><OrientationPanel storageKey={`upload:${uid}`} uploadId={uid} fileFrame={{ proposal: orient ? A : IDENTITY }}
                   suggestion={proposed ? { matrix: A, text: describePermutation(A) } : null} /></div>
                 <Suspense fallback={<p style={{ padding: 16 }}>Loading preview...</p>}><Scene url={api.glbUrl(uid, "preview")} classes={{}} /></Suspense>
