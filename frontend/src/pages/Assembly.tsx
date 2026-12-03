@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import ProgressBanner from "../components/ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,9 @@ import { api, AsmBody, AsmBodyIn, AssemblyView, Material } from "../api";
 import { FAMILY_LABEL, techApi, UPLOAD_CLASS, VERDICT_LABEL } from "../techniquesApi";
 import MaterialAssignment from "../components/MaterialAssignment";
 import PartThumb from "../previews/PartThumb";
-import { nodeNameOf } from "../previews/helpers";
+import { BodySkipProvider, useBodySkip } from "../skip/BodySkip";
+import { DeletedBodies, SkipBar, SkippedChip, SkipToggle } from "../skip/SkipUi";
+import { applyFilter, skippedSignature, SkipFilter, thumbSource } from "../skip/helpers";
 
 /** Multi-body (assembly) confirmation: every body with its PROPOSED role, confidence and reason (citing the ING-* rule), the
  *  person's role / material / process family per body (bulk-apply to a selection), then one confirmation by name. Nothing is
@@ -19,7 +21,7 @@ const STATUS_TONE: Record<string, string> = { OK: "OK", REPAIRED: "PASS", OPEN_S
 
 function initDraft(b: AsmBody, defMat: string): Draft {
   const c = b.confirmed;
-  return { role: c?.role ?? b.role.role, material_id: c?.material_id ?? defMat, include: c ? c.include : b.duplicate_of === null,
+  return { role: c?.role ?? b.role.role, material_id: c?.material_id ?? defMat, include: c ? c.include : (b.state?.include ?? b.duplicate_of === null),
            accept_volume: c?.accept_volume ?? false, process_family: c?.process_family ?? "" };
 }
 
@@ -37,7 +39,9 @@ function Summary({ v, totalG, partial }: { v: AssemblyView; totalG: number; part
   return (
     <div className="card" data-testid="asm-summary">
       <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span className="chip">{s.bodies} bodies</span>
+        <span className="chip" data-testid="chip-bodies">{v.body_counts?.active ?? s.bodies} bodies</span>
+        {(v.body_counts?.skipped ?? 0) > 0 && <span className="chip warn" data-testid="chip-skipped">{v.body_counts!.skipped} skipped</span>}
+        {(v.body_counts?.deleted ?? 0) > 0 && <span className="chip warn" data-testid="chip-deleted">{v.body_counts!.deleted} deleted</span>}
         <span className="chip ok">{s.closed} closed</span>
         <span className={"chip " + (s.open_surfaces ? "warn" : "ok")}>{s.open_surfaces} open surface{s.open_surfaces === 1 ? "" : "s"}</span>
         <span className="chip">{s.repaired} orientation repaired</span>
@@ -81,7 +85,14 @@ function Findings({ v }: { v: AssemblyView }) {
 
 export default function Assembly() {
   const uid = Number(useParams().uid);
+  return <BodySkipProvider uid={uid}><AssemblyInner uid={uid} /></BodySkipProvider>;
+}
+
+function AssemblyInner({ uid }: { uid: number }) {
   const qc = useQueryClient();
+  const sk = useBodySkip();
+  const [skipFilter, setSkipFilter] = useState<SkipFilter>("all");
+  const lastSrv = useRef<Record<number, boolean>>({});
   const { data: up } = useQuery({ queryKey: ["upload", uid], queryFn: () => api.getUpload(uid),
     refetchInterval: (q) => (["UPLOADED", "INGESTING", "PUBLISHING"].includes(q.state.data?.status ?? "") ? 1500 : false) });
   const ready = up && up.ingest?.source_kind === "assembly";
@@ -124,13 +135,29 @@ export default function Assembly() {
     if (v.confirm) setOrient(v.confirm.apply_orientation);
   }, [v?.upload_id, v?.status, v?.confirm?.confirmed_at]); // eslint-disable-line
 
-  const rows = useMemo(() => (v?.bodies ?? []).filter((b) => {
+  useEffect(() => {          // a Skip / Include done from a thumbnail, the Material table or the viewer arrives here as a new server state: follow it
+    if (!v) return;
+    setDrafts((d) => {
+      let n = d;
+      for (const b of v.bodies) {
+        const inc = b.state?.include;
+        if (inc !== undefined && lastSrv.current[b.index] !== undefined && lastSrv.current[b.index] !== inc && d[b.index]) { if (n === d) n = { ...d }; n[b.index] = { ...d[b.index], include: inc }; }
+        if (inc !== undefined) lastSrv.current[b.index] = inc;
+      }
+      return n;
+    });
+  }, [v]);
+  const skipRows = useMemo(() => (v?.bodies ?? []).map((b) => ({ index: b.index, skipped: !!b.state?.skipped, included: !!b.state?.include })), [v]);
+  const skippedSig = useMemo(() => skippedSignature(skipRows), [skipRows]);
+  const isSkipped = (i: number) => !!v?.bodies.find((b) => b.index === i)?.state?.skipped;
+
+  const rows = useMemo(() => applyFilter((v?.bodies ?? []).map((b) => ({ ...b, skipped: !!b.state?.skipped })), skipFilter).filter((b) => {
     const d = drafts[b.index];
     if (roleF && b.role.role !== roleF && d?.role !== roleF) return false;
     if (statusF && b.status !== statusF) return false;
     if (q && !(b.label + " " + b.name).toLowerCase().includes(q.toLowerCase())) return false;
     return true;
-  }), [v, drafts, roleF, statusF, q]);
+  }), [v, drafts, roleF, statusF, q, skipFilter]);
 
   const set = (i: number, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [i]: { ...d[i], ...patch } }));
   const applyBulk = (targets: number[]) => setDrafts((d) => {
@@ -200,6 +227,7 @@ export default function Assembly() {
           </select>
           <span className="muted">{rows.length} shown, {sel.size} selected</span>
         </div>
+        <SkipBar rows={skipRows} sel={sel} filter={skipFilter} onFilter={setSkipFilter} onClear={() => setSel(new Set())} />
         <div className="row" style={{ flexWrap: "wrap", gap: 8, marginBottom: 8 }} aria-label="Bulk apply">
           <b>Bulk:</b>
           <select aria-label="Bulk role" value={bulk.role} onChange={(e) => setBulk({ ...bulk, role: e.target.value })}>
@@ -221,7 +249,7 @@ export default function Assembly() {
           <table data-testid="asm-table">
             <thead><tr>
               <th><input type="checkbox" aria-label="Select all shown" checked={allSel} onChange={toggleAll} /></th>
-              <th aria-label="Preview">3D</th><th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Technique</th><th>Incl.</th>
+              <th aria-label="Preview">3D</th><th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Technique</th><th>Skip</th>
               <th className="num">Volume [cm3]</th><th>Size [mm]</th><th>Status</th><th>Mirror</th><th className="num">Mass [g]</th><th />
             </tr></thead>
             <tbody>
@@ -232,11 +260,12 @@ export default function Assembly() {
                 const srv = b.mass?.mass_g;
                 return (
                   <Fragment key={b.index}>
-                    <tr data-testid={`body-${b.label}`} className={sel.has(b.index) ? "sel" : ""}>
+                    <tr data-testid={`body-${b.label}`} className={(sel.has(b.index) ? "sel" : "") + (b.skipped ? " sk-row-skipped" : "")}>
                       <td><input type="checkbox" aria-label={`Select ${b.label}`} checked={sel.has(b.index)} onChange={() => setSel((s) => { const n = new Set(s); n.has(b.index) ? n.delete(b.index) : n.add(b.index); return n; })} /></td>
-                      <td className="pt-cell"><PartThumb glbUrl={`/api/uploads/${uid}/glb?s=${v.status}`} partNo={nodeNameOf(v.status, b.label, b.part_no)} size={44} partClass={b.role.role} name={b.name}
-                        role={b.role.label} bboxMm={b.bbox_mm} massG={b.mass?.mass_g} eager={b.index < 300} selected={sel.has(b.index)} /></td>
-                      <td title={b.name}><b>{b.label}</b>{b.part_no && <div className="muted">{b.part_no}</div>}{b.name_source === "file" && <div className="muted">{b.name}</div>}</td>
+                      <td className="pt-cell"><PartThumb {...thumbSource(uid, v.status, b, skippedSig)} size={44} partClass={b.role.role} name={b.name}
+                        role={b.role.label} bboxMm={b.bbox_mm} massG={b.mass?.mass_g} eager={b.index < 300} selected={sel.has(b.index)} skipped={b.skipped}
+                        actions={v.status === "PUBLISHING" ? undefined : sk.thumbActions(b.index, b.label, b.skipped)} /></td>
+                      <td title={b.name}><b>{b.label}</b>{b.skipped && <> <SkippedChip /></>}{b.part_no && <div className="muted">{b.part_no}</div>}{b.name_source === "file" && <div className="muted">{b.name}</div>}</td>
                       <td title={b.role.reason}>{b.role.label} <span className={"chip " + (b.role.confidence_label === "high" ? "ok" : b.role.confidence_label === "medium" ? "" : "warn")}>{Math.round(b.role.confidence * 100)}%</span>
                         <div className="muted" style={{ fontSize: 11, maxWidth: 280 }}>{b.role.reason}</div></td>
                       <td><select aria-label={`Role ${b.label}`} value={d.role} onChange={(e) => set(b.index, { role: e.target.value })}>
@@ -259,7 +288,7 @@ export default function Assembly() {
                           </optgroup>)}
                         </select>;
                       })()}{b.part_no && tch?.current[b.part_no] && <div className="muted">by {tch.current[b.part_no].by}</div>}</td>
-                      <td><input type="checkbox" aria-label={`Include ${b.label}`} checked={d.include} onChange={(e) => set(b.index, { include: e.target.checked })} /></td>
+                      <td className="sk-keep"><SkipToggle index={b.index} label={b.label} skipped={isSkipped(b.index)} /></td>
                       <td className="num">{b.volume_cm3 === null ? <span className="muted">none</span> : b.volume_cm3.toFixed(2)}</td>
                       <td>{b.box_dims_mm.map((x) => x.toFixed(0)).join(" x ")}</td>
                       <td><span className={"badge " + (STATUS_TONE[b.status] ?? "")}>{b.status}</span>
@@ -284,6 +313,7 @@ export default function Assembly() {
             </tbody>
           </table>
         </div>
+        <DeletedBodies deleted={v.deleted ?? []} />
       </div>
 
       <div className="card">

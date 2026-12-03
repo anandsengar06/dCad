@@ -9,6 +9,8 @@ const Popup = lazy(() => import("./PartPreviewPopup"));
 const Modal = lazy(() => import("./PartPreviewModal"));
 
 export interface PartInfo { name?: string; role?: string; bboxMm?: number[] | null; massG?: number | null }
+/** Skip / delete buttons of an imported assembly's body, shown in the hover card and the modal (src/skip/). */
+export interface PartActions { skipped: boolean; onToggleSkip: () => void; onDelete: () => void }
 export interface PartThumbProps extends PartInfo {
   glbUrl: string; partNo: string; size?: number; partClass?: string; selected?: boolean;
   /** Render in the background even when the row is off screen (the first 300 rows); false = only when scrolled into view. */
@@ -17,6 +19,10 @@ export interface PartThumbProps extends PartInfo {
   noMesh?: string | null;
   /** Let the click also reach the row (the viewer tree selects the part); default false so a row's own click handler is not triggered. */
   propagate?: boolean;
+  /** The body is skipped (not a part): the thumbnail is greyed. */
+  skipped?: boolean;
+  /** Adds 'Skip this part' / 'Delete this part' buttons to the hover card and the modal. */
+  actions?: PartActions;
 }
 
 const hoverCapable = (e: React.PointerEvent) => e.pointerType === "mouse";
@@ -65,15 +71,22 @@ export default function PartThumb(p: PartThumbProps) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setHover(true), 250);
   }, [open]);
-  const onLeave = useCallback(() => { clearTimeout(timer.current); setHover(false); }, []);
+  const hasActions = !!p.actions;
+  const onLeave = useCallback(() => {
+    clearTimeout(timer.current);
+    if (hasActions) timer.current = setTimeout(() => setHover(false), 220);     // the pointer may move onto the card to press a button
+    else setHover(false);
+  }, [hasActions]);
+  const closeNow = useCallback(() => { clearTimeout(timer.current); setHover(false); }, []);
+  const keepHover = useCallback(() => clearTimeout(timer.current), []);
   const rect = hover ? btn.current?.getBoundingClientRect() : undefined;
   const info = { name: p.name, role: p.role, bboxMm: p.bboxMm, massG: p.massG };
   return (
     <>
-      <button type="button" ref={btn} className={`pt pt-${state}${p.selected ? " pt-sel" : ""}`} style={{ width: size, height: size }} data-testid={`thumb-${p.partNo}`} data-state={state}
+      <button type="button" ref={btn} className={`pt pt-${state}${p.selected ? " pt-sel" : ""}${p.skipped ? " pt-skipped" : ""}`} style={{ width: size, height: size }} data-testid={`thumb-${p.partNo}`} data-state={state}
         aria-label={label} aria-haspopup="dialog" title={why ?? label}
         onPointerEnter={onEnter} onPointerLeave={onLeave}
-        onClick={(e) => { if (!p.propagate) e.stopPropagation(); onLeave(); setOpen(true); }}
+        onClick={(e) => { if (!p.propagate) e.stopPropagation(); closeNow(); setOpen(true); }}
         onKeyDown={(e) => { if (!p.propagate && (e.key === "Enter" || e.key === " ")) e.stopPropagation(); }}>
         {res?.ok ? <img src={res.src} alt="" width={size} height={size} draggable={false} />
           : <span className="pt-ph" aria-hidden="true" style={{ color: CLASS_COLOR[cls] ?? CLASS_COLOR.unknown, fontSize: Math.max(8, Math.round(size / 4)) }}>{state === "loading" ? "" : size >= 36 ? "no 3D" : "-"}</span>}
@@ -81,12 +94,12 @@ export default function PartThumb(p: PartThumbProps) {
       </button>
       {hover && rect && !open && (
         <Suspense fallback={null}>
-          <Popup anchor={{ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }} glbUrl={p.glbUrl} partNo={p.partNo} partClass={cls} {...info} blocked={why} />
+          <Popup anchor={{ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }} glbUrl={p.glbUrl} partNo={p.partNo} partClass={cls} {...info} blocked={why} actions={p.actions} onEnter={keepHover} onLeave={onLeave} onAct={closeNow} />
         </Suspense>
       )}
       {open && (
         <Suspense fallback={null}>
-          <Modal glbUrl={p.glbUrl} partNo={p.partNo} partClass={cls} {...info} blocked={why} onClose={() => { setOpen(false); requestAnimationFrame(() => btn.current?.focus()); }} />
+          <Modal glbUrl={p.glbUrl} partNo={p.partNo} partClass={cls} {...info} blocked={why} actions={p.actions} onClose={() => { setOpen(false); requestAnimationFrame(() => btn.current?.focus()); }} />
         </Suspense>
       )}
     </>

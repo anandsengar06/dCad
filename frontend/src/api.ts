@@ -60,6 +60,7 @@ export interface AsmBody {
   role: AsmRole; mirror: { partner: number; partner_label: string; axis: string; plane_mm: number } | null; duplicate_of: number | null; mesh_triangles: number;
   confirmed: AsmBodyConfirm | null; part_no: string | null; mass: MassNode | null; process_family?: string | null;
   suggested_process?: { process_family: string; technique: string; label: string; rule_id: string; reason: string } | null;   // CNC proposal (docs/CNC.md)
+  state?: { include: boolean; skipped: boolean; deleted: boolean };                                                          // skip / delete state (docs/ASSEMBLY_SKIP.md)
 }
 export interface AsmAxes { bbox_mm: number[]; extents_mm: number[]; length_axis: string; span_axis: string; height_axis: string; length_mm: number; span_mm: number; height_mm: number;
   mirror_plane: { axis: string; at_mm: number } | null; rotation_to_aircraft: number[][]; is_identity: boolean; confidence: string; rule_id: string; notes: string[] }
@@ -70,6 +71,7 @@ export interface AssemblyView {
   interference: Record<string, any>; changes: { body: number; label: string; code: string; detail: string }[]; warnings: string[]; findings: AsmFinding[];
   confirm: { confirmed_by: string; confirmed_at: string; apply_orientation: boolean } | null; mass: MassNode | null; bodies: AsmBody[];
   roles: { id: string; label: string }[]; process_families: string[];
+  deleted?: import("./skip/skipApi").DeletedBody[]; body_counts?: import("./skip/skipApi").Counts;
 }
 export interface AsmBodyIn { index: number; role?: string | null; material_id?: string | null; include?: boolean; accept_volume?: boolean; process_family?: string | null }
 
