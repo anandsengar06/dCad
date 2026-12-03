@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { BomRow, errText, sourcingApi } from "../sourcingApi";
+import PartThumb from "../previews/PartThumb";
 import "./sourcing.css";
 
 const STATUS_CHIP: Record<string, string> = { approved: "ok", pending: "warn", blocked: "bad", "no record": "warn" };
@@ -26,9 +27,10 @@ export default function BomTab({ did }: { did: number }) {
         <div className="row"><a className="btn" href={sourcingApi.bomUrl(did, "csv", v)}>BOM CSV</a><a className="btn" href={sourcingApi.bomUrl(did, "xlsx", v)}>BOM XLSX</a></div>
       </div>
       <div className="card" style={{ padding: 4 }}><div className="sr-scroll"><table className="sr-bom">
-        <thead><tr><th>Item</th><th>Part</th><th className="num">Qty</th><th>Make / buy</th><th className="grp">Supplier</th><th>Supplier P/N</th><th className="num">Unit price</th><th className="num">Lead (d)</th><th className="num">MOQ</th><th className="num">Alternates</th><th>Status</th></tr></thead>
+        <thead><tr><th>Item</th><th aria-label="Preview">3D</th><th>Part</th><th className="num">Qty</th><th>Make / buy</th><th className="grp">Supplier</th><th>Supplier P/N</th><th className="num">Unit price</th><th className="num">Lead (d)</th><th className="num">MOQ</th><th className="num">Alternates</th><th>Status</th></tr></thead>
         <tbody>{rows.map((r) => (
-          <tr key={r.part_no}><td className="mono muted">{r.item}</td><td className="name"><b>{r.label ?? r.name}</b><div className="muted mono">{r.part_no}</div></td><td className="num">{r.qty}</td>
+          <tr key={r.part_no}><td className="mono muted">{r.item}</td>
+            <td className="pt-cell"><PartThumb glbUrl={`/api/designs/${did}/glb`} partNo={r.part_no} size={36} partClass={r.kind} name={r.label ?? r.name} eager /></td><td className="name"><b>{r.label ?? r.name}</b><div className="muted mono">{r.part_no}</div></td><td className="num">{r.qty}</td>
             <td><span className={"chip " + (r.make_buy === "Buy" ? "" : "accent")}>{r.make_buy}</span></td>
             <td className="grp">{r.make_buy === "Buy" ? dash(r.supplier) : <span className="muted">-</span>}</td>
             <td className="mono">{r.make_buy === "Buy" ? dash(r.supplier_pn) : ""}</td>

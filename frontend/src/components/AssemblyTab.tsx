@@ -3,6 +3,7 @@ import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WiFixture, WiStation, WiStep, WiTarget, WorkInstructions, workinstApi } from "../workinstApi";
 import HelpLink from "./HelpLink";
+import PartThumb from "../previews/PartThumb";
 
 const min = (s: number | null | undefined, d = 1) => (s == null ? "-" : (s / 60).toFixed(d));
 const METHOD_LABEL: Record<string, string> = { screw: "screw", heat_set_insert: "insert", snap_fit: "snap", press_fit: "press fit", alignment_pin: "pins",
@@ -53,7 +54,7 @@ function BalanceBars({ wi }: { wi: WorkInstructions }) {
   );
 }
 
-function StepCard({ s, open, onToggle }: { s: WiStep; open: boolean; onToggle: () => void }) {
+function StepCard({ s, open, onToggle, glb }: { s: WiStep; open: boolean; onToggle: () => void; glb: string }) {
   const missing = s.torque.some((t) => t.missing);
   return (
     <div className="card" style={{ padding: "10px 12px", marginBottom: 8 }} data-testid="wi-step">
@@ -67,6 +68,7 @@ function StepCard({ s, open, onToggle }: { s: WiStep; open: boolean; onToggle: (
         {s.qc.map((q) => <span key={q} className="chip accent mono" style={{ fontSize: 11 }}>{q}</span>)}
         <span className="muted mono" style={{ fontSize: 12 }}>{s.time_s} s</span>
       </div>
+      {s.parts.length > 0 && <div className="row" style={{ gap: 4, marginTop: 6, flexWrap: "wrap" }}>{s.parts.map((p) => <PartThumb key={p.part_no} glbUrl={glb} partNo={p.part_no} size={32} name={p.label} eager />)}</div>}
       {s.parts.length > 0 && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{s.parts.map((p) => `${p.label} (${p.part_no})${p.qty > 1 ? ` ×${p.qty}` : ""}`).join(" · ")}</div>}
       {open && <div style={{ marginTop: 8 }}>
         <ol style={{ margin: "4px 0 6px 18px", padding: 0 }}>{s.instructions.map((t, i) => <li key={i} style={{ margin: "3px 0", color: t.startsWith("STOP") ? "var(--bad)" : undefined }}>{t}</li>)}</ol>
@@ -187,7 +189,7 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
         </div>
         <div className="muted" style={{ fontSize: 12, margin: "6px 0 10px" }}>PPE: {data.safety.general.join(" ")} · Gate <span className="mono">{st.gate}</span> · <code>{st.rule_id}</code></div>
         {svg && <img alt={`Exploded view of station ${st.code}`} src={workinstApi.stationSvgUrl(t, id, st.code)} style={{ width: "100%", maxWidth: 900, background: "#fff", borderRadius: 8, marginBottom: 10 }} />}
-        {st.steps.map((s) => <StepCard key={s.id} s={s} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} />)}
+        {st.steps.map((s) => <StepCard key={s.id} glb={t === "design" ? `/api/designs/${id}/glb` : `/api/uploads/${id}/glb`} s={s} open={open === s.id} onToggle={() => setOpen(open === s.id ? null : s.id)} />)}
       </div>}
 
       <h2>Jigs and fixtures</h2>

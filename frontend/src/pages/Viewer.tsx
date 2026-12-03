@@ -5,6 +5,7 @@ import { api, PartInfo } from "../api";
 import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
 import Scene, { CLASS_COLOR } from "../components/Scene";
+import PartThumb from "../previews/PartThumb";
 import { RenderMode, useViewer, ViewName } from "../store";
 import OrientationPanel from "../components/OrientationPanel";
 import { IDENTITY, roundMat, describePermutation, isQuarterTurnMatrix } from "../orientation";
@@ -12,7 +13,7 @@ import { IDENTITY, roundMat, describePermutation, isQuarterTurnMatrix } from "..
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Shaded + edges"], ["wireframe", "Wireframe"]];
 
-function Tree({ parts }: { parts: PartInfo[] }) {
+function Tree({ parts, glb }: { parts: PartInfo[]; glb: string }) {
   const { partOpacity, cyclePartOpacity, selected, select, hidden, toggleHidden, isolated, isolate } = useViewer();
   const [q, setQ] = useState("");
   const list = parts.filter((p) => (p.part_no + " " + p.name + " " + (p.material_id ?? "")).toLowerCase().includes(q.toLowerCase()));
@@ -22,6 +23,8 @@ function Tree({ parts }: { parts: PartInfo[] }) {
       <VisibilityBar parts={parts.map((x) => x.part_no)} />
       {list.map((p) => (
         <div key={p.part_no} className={"tree-item" + (selected === p.part_no ? " sel" : "")} onClick={() => select(p.part_no)} data-testid={`tree-${p.part_no}`}>
+          <PartThumb glbUrl={glb} partNo={p.part_no} size={28} partClass={p.part_class} name={p.name} bboxMm={p.bbox_mm} massG={p.mass.mass_g}
+            selected={selected === p.part_no} eager propagate />
           <span className="dot" style={{ background: CLASS_COLOR[p.part_class] }} />
           <span className="name" title={p.name}><b>{p.part_no}</b> {p.name}</span>
           <span className="muted">{p.mass.mass_g === null ? "-" : p.mass.mass_g.toFixed(0) + " g"}</span>
@@ -91,7 +94,7 @@ export default function Viewer() {
       {asmPreview && <div className="alert warn" style={{ gridColumn: "1 / -1", margin: 0, borderRadius: 0 }} data-testid="asm-preview-banner">Preview before confirmation: bodies are shown as read (B001, B002, ...). Check the orientation and nose direction here, then go back and confirm the roles. <Link to={`/uploads/${uid}/assembly`}>Back to the assembly page</Link></div>}
       <aside aria-label="Part tree">
         <p><Link to={`/projects/${data.upload.project_id}`}>&larr; {data.upload.filename}</Link></p>
-        <Tree parts={parts} />
+        <Tree parts={parts} glb={api.glbUrl(uid, data.upload.ruleset_id)} />
       </aside>
       <div className="stage">
         <div className="toolbar" role="toolbar" aria-label="Viewer controls">
