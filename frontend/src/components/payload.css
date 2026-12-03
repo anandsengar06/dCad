@@ -9,7 +9,8 @@
 .ps-table td, .ps-table th { white-space: nowrap; padding: 8px 10px; font-size: 13px; }
 .ps-table td.case { white-space: normal; min-width: 150px; font-weight: 600; }
 .ps-table tr.min td, .ps-table tr.max td { background: var(--softer); }
-.ps-rules { font: 500 11px var(--mono); color: var(--muted); white-space: normal !important; max-width: 220px; }
+.ps-rules { font: 500 11px var(--mono); color: var(--muted); white-space: normal !important; min-width: 200px; max-width: 260px; }
+.ps-table td.ps-rules { min-width: 220px; }
 .ps-slots td { padding: 4px 6px; border: 0; }
 .ps-slots input, .ps-slots select { width: 100%; min-width: 0; padding: 6px 8px; font-size: 13px; }
 .ps-find { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 8px 4px; border-bottom: 1px solid var(--line2); font-size: 13px; }

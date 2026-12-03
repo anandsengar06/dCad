@@ -33,7 +33,7 @@ export const EXAMPLE: Form = {
   protocol: "example_protocol", bus: "example_bus", replace: "", battery: "", trayLimit: "", ballastArm: "", notes: "Example only.",
   options: [{ name: "EXAMPLE EO camera", mass_kg: "0.3", cg: ["", "", ""], env: ["90", "70", "80"], current_a: "1.5" },
             { name: "EXAMPLE LiDAR", mass_kg: "1.8", cg: ["", "", ""], env: ["180", "120", "110"], current_a: "4" },
-            { name: "EXAMPLE parachute", mass_kg: "4.5", cg: ["-30", "0", "0"], env: ["210", "150", "130"], current_a: "" }],
+            { name: "EXAMPLE parachute", mass_kg: "4.5", cg: ["", "", ""], env: ["210", "150", "130"], current_a: "" }],
 };
 
 function fromView(v: PayloadView): Form {
