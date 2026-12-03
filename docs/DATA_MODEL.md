@@ -74,5 +74,7 @@ Two tables, created with the other tables by `create_all` (new tables: no ALTER 
 |---|---|
 | `sourcing_suppliers` | id, name, name_key (lower case, unique), contact_note, created_by / created_at, updated_by / updated_at |
 | `sourcing_records` | id, item_key, supplier_id -> sourcing_suppliers, supplier_pn, unit_price (nullable), currency (3-letter text code, nullable, never converted), lead_time_days (nullable), moq (nullable), preferred, status (approved / pending / blocked), position (1 = first choice; the alternates), note, created_by / created_at, updated_by / updated_at |
+| `change_requests` | id, project_id, base_design_id -> designs, new_design_id -> designs (nullable), title, reason, requested_by, requested_at, status (open / in_review / accepted / rejected / closed; the list is `CHG-REC-001`), patch (JSON, free description of the requested change), comparison_sha (nullable) |
+| `change_request_events` | id, change_request_id, at, actor, kind (created, edited, status, new_version, compared, carry_over), from_status, to_status, detail (JSON). Append-only: database triggers refuse UPDATE and DELETE (docs/CHANGE_REQUESTS.md) |
 
 `item_key` is `component:<CMP rule id>`, `connector:<CON rule id>`, `fastener:<fastener id>`, `material:<material id>` or `free:<text>`. No supplier, part number, price or lead time ships with the app.
