@@ -76,3 +76,7 @@ Two tables, created with the other tables by `create_all` (new tables: no ALTER 
 | `sourcing_records` | id, item_key, supplier_id -> sourcing_suppliers, supplier_pn, unit_price (nullable), currency (3-letter text code, nullable, never converted), lead_time_days (nullable), moq (nullable), preferred, status (approved / pending / blocked), position (1 = first choice; the alternates), note, created_by / created_at, updated_by / updated_at |
 
 `item_key` is `component:<CMP rule id>`, `connector:<CON rule id>`, `fastener:<fastener id>`, `material:<material id>` or `free:<text>`. No supplier, part number, price or lead time ships with the app.
+
+## Bay check cache (docs/BAY_CHECK.md)
+
+No database table. Results are cached in memory and as `<state_dir>/bay_cache/<sha256>.json`, keyed by the hash of the normalised request, the ruleset id and a fingerprint of the design or assembly context. Nothing in a design or upload is changed by a check.
