@@ -25,6 +25,7 @@ import Users from "./pages/Users";
 import Approvals from "./pages/Approvals";
 import Audit from "./pages/Audit";
 import Sourcing from "./pages/Sourcing";
+import ChangeRequests from "./pages/ChangeRequests";
 const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -83,7 +84,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/guide">Guide</NavLink></nav>
           <span className="spacer" />
           <ThemeToggle />
           <RuleChip />
@@ -112,6 +113,7 @@ export default function App() {
           <Route path="/techniques" element={<Techniques />} />
           <Route path="/sourcing" element={<Sourcing />} />
           <Route path="/materials" element={<Materials />} />
+          <Route path="/change-requests" element={<ChangeRequests />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />

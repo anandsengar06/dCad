@@ -70,7 +70,9 @@ def compare_part(pa: dict, pb: dict, tol: dict) -> dict:
         d["centroid_mm"] = {"a": pa["centroid_mm"], "b": pb["centroid_mm"], "max_delta_mm": _r(cc, 2)}
     geometry_changed = bool(d)
     ma, mb = pa.get("mass_g"), pb.get("mass_g")
-    if (ma is None) != (mb is None) or (ma is not None and abs(mb - ma) > MASS_NOISE_G):
+    # mass is derived from volume x density: a mass difference inside the volume tolerance (same material) is tolerated, not a change
+    if (geometry_changed or pa.get("material_id") != pb.get("material_id")) and (
+            (ma is None) != (mb is None) or (ma is not None and abs(mb - ma) > MASS_NOISE_G)):
         d["mass_g"] = {"a": _r(ma, 2), "b": _r(mb, 2), "delta": None if ma is None or mb is None else _r(mb - ma, 2)}
     for f in ("material_id", "process", "kind", "qty", "name"):
         if pa.get(f) != pb.get(f):

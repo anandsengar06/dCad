@@ -27,6 +27,7 @@ from .db import ChangeRequest, ChangeRequestEvent, Design, ProductionAssumption,
 from .moulding_service import MouldingChoice, family_of
 from .release import RELEASED_LIKE, effective_state
 
+FMT = Literal["json", "md", "html", "csv", "xlsx"]
 FROZEN_TARGET = ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN")
 
 
@@ -412,8 +413,6 @@ def install_changereq(app, settings, sm, rules, runner=None) -> None:
             return Response(report_mod.csv_report(c), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
         return Response(report_mod.xlsx_bytes(c, title), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
-
-    FMT = Literal["json", "md", "html", "csv", "xlsx"]
 
     @router.get("/api/designs/{a}/compare/{b}")
     def compare_ep(a: int, b: int, format: FMT = "json", s=Depends(db)):
