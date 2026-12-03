@@ -125,8 +125,8 @@ def publish_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
             for old in list(up.parts):
                 s.delete(old)
             s.flush()
-            taken = {p.part_no.split("-")[1] for q in up.project.uploads if q.id != up.id for p in q.parts
-                     if p.part_no.startswith(code + "-")}
+            from .db import taken_part_codes
+            taken = taken_part_codes(s, up.project_id, up.id, code)
             k = 1
             while f"{k:03d}" in taken:
                 k += 1

@@ -19,7 +19,7 @@ from dronecad.mass.rollup import PartMassInput, part_mass, rollup
 from dronecad.rules import RuleSetManager
 
 from dronecad import progress
-from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker
+from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker, next_design_number
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
@@ -620,7 +620,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             for c in body.components:
                 if c.get("component_id") not in rs.components:
                     raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
-            n = s.query(Design).filter(Design.project_id == up.project_id).count() + 1
+            n = next_design_number(s, up.project_id)
             d = Design(project_id=up.project_id, upload_id=up.id, number=n, method=body.method, created_by=body.created_by.strip(),
                        options={"printer_id": None, "material_id": None, "segments": None, "infill_pct": None, "fuselage_upload_id": None, "wing_x_mm": None,
                                 "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces,
@@ -647,7 +647,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, "The fuselage upload must be confirmed and classified as a fuselage.")
             if not up.parts or up.parts[0].part_class not in ("wing", "horizontal_tail"):
                 raise HTTPException(422, "Only a wing can be mounted on a fuselage here (this upload is not a wing).")
-        n = s.query(Design).filter(Design.project_id == up.project_id).count() + 1
+        n = next_design_number(s, up.project_id)
         d = Design(project_id=up.project_id, upload_id=up.id, number=n, method=body.method, created_by=body.created_by.strip(),
                    options={"printer_id": pr.id, "material_id": body.material_id or pr.supported_materials[0],
                             "segments": body.segments, "infill_pct": body.infill_pct,
@@ -683,7 +683,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for c in body.components:
             if c.get("component_id") not in rs.components:
                 raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
-        n = s.query(Design).filter(Design.project_id == old.project_id).count() + 1
+        n = next_design_number(s, old.project_id)
         d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method, created_by=body.created_by.strip(),
                    options={**old.options, "components": _with_retention(body.components, body.default_retention or old.options.get("default_retention")),
                             "default_retention": body.default_retention or old.options.get("default_retention") or "screws", "previous_design_id": old.id})
@@ -729,7 +729,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         old = get_design(s, did)
         if old.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
             raise HTTPException(422, "Control surfaces are available for the print, composite, foam_plastic and epp_moulded methods only for now.")
-        n = s.query(Design).filter(Design.project_id == old.project_id).count() + 1
+        n = next_design_number(s, old.project_id)
         d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method, created_by=body.created_by.strip(),
                    options={**old.options, "control_surfaces": body.control_surfaces, "previous_design_id": old.id})
         s.add(d); s.commit()
@@ -1028,6 +1028,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
     from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
     from .bay_service import install_bay; install_bay(app, st, sm, rules)             # WP-B1 battery / payload bay sizing and fit check (docs/BAY_CHECK.md)
+
+    from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():

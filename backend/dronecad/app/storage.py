@@ -23,6 +23,9 @@ class LocalStore:
     def keys(self, prefix: str) -> list[str]:
         return []
 
+    def delete_prefix(self, prefix: str) -> int:
+        return 0                                 # the local store IS the state directory: the caller removes the folder
+
 
 class S3Store:
     kind = "s3"
@@ -56,6 +59,13 @@ class S3Store:
             if not r.get("IsTruncated"):
                 return sorted(out)
             token = r["NextContinuationToken"]
+
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every object under `prefix/` (callers pass 'uploads/<id>' or 'designs/<id>' built from database ids only)."""
+        keys = self.keys(prefix)
+        for i in range(0, len(keys), 1000):
+            self.client.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]]})
+        return len(keys)
 
     def sync_up(self, local_dir: Path, prefix: str) -> int:
         n = 0

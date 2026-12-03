@@ -221,12 +221,12 @@ class VariantService:
         return opts
 
     def _new_design(self, s, up, vdef, shared, who, vs, when):
-        from dronecad.app.db import Design
+        from dronecad.app.db import Design, next_design_number
         rs = self.rules.active
         opts = self._options(up, vdef, shared, rs, vs)
         if opts.get("point_masses"):
             opts["point_masses_updated"] = {"by": who, "at": when}
-        n = s.query(Design).filter(Design.project_id == up.project_id).count() + 1
+        n = next_design_number(s, up.project_id)
         d = Design(project_id=up.project_id, upload_id=up.id, number=n, method=vdef.design_method, created_by=who, options=opts)
         s.add(d)
         s.flush()
@@ -295,7 +295,8 @@ class VariantService:
         for a in actions:
             d = cur.get(a["variant"])
             if a["action"] == "new_version":
-                n = s.query(Design).filter(Design.project_id == vs.project_id).count() + 1
+                from dronecad.app.db import next_design_number
+                n = next_design_number(s, vs.project_id)
                 opts = {**d.options, **{f: new_vals[f] for f in a["fields"]}, "previous_design_id": d.id}
                 if "point_masses" in a["fields"]:
                     opts["point_masses_updated"] = {"by": who, "at": when}
