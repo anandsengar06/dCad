@@ -1,6 +1,6 @@
 DroneCAD for Windows
 
-DroneCAD runs on this PC. Starting it opens DroneCAD in its own window (Microsoft Edge or Chrome in app mode; the default browser if neither is found) at a local address. Close the DroneCAD window to stop it; "Stop DroneCAD" in the Start menu stops it if it keeps running. Nothing is sent over the network.
+DroneCAD runs on this PC. Starting it opens DroneCAD in its own window (Microsoft Edge or Chrome in app mode; the default browser if neither is found) at a local address. Close the DroneCAD window to stop it. If your browser opened DroneCAD in an already running browser window or tab, DroneCAD keeps running in the background; starting it again just opens it again, and "Stop DroneCAD" in the Start menu stops it. If another program uses port 8765, DroneCAD picks another port and tells you the address. Problems are shown with a code (DC-LAUNCH-nn), what happened and what to do; details are in %LOCALAPPDATA%\DroneCAD\launcher.log. Nothing is sent over the network.
 
 Your projects, designs and rule-edit history are stored in %LOCALAPPDATA%\DroneCAD and are kept if you uninstall.
 Rule files are in %LOCALAPPDATA%\DroneCAD\config. When you install a newer version, your previous rule files are
