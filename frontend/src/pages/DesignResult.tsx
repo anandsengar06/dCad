@@ -33,8 +33,7 @@ function PartsTab({ parts, did }: { parts: DesignPart[]; did: number }) {
         {[...parts].sort((a, b) => (a.item ?? "").localeCompare(b.item ?? "", undefined, { numeric: true })).map((p, i) => (
           <>
             <tr key={p.part_no} onClick={() => setOpen(open === p.part_no ? null : p.part_no)} style={{ cursor: "pointer" }}>
-              <td className="pt-cell"><PartThumb glbUrl={api.designGlbUrl(did)} partNo={p.part_no} size={44} partClass={p.kind} name={p.label ?? p.name} role={KIND[p.kind] ?? p.kind} bboxMm={p.bbox_mm} massG={p.mass_g}
-                noMesh={p.standard ? "Standard or purchased component: it has no mesh in the design model." : null} eager={i < 300} /></td>
+              <td className="pt-cell"><PartThumb glbUrl={api.designGlbUrl(did)} partNo={p.part_no} size={44} partClass={p.kind} name={p.label ?? p.name} role={KIND[p.kind] ?? p.kind} bboxMm={p.bbox_mm} massG={p.mass_g} eager={i < 300} /></td>
               <td><span className="mono muted">{p.item}</span> <b>{p.label ?? p.part_no}</b><div className="muted">{p.assembly ? `${p.assembly} · ${p.subgroup} · ` : ""}<span className="mono">{p.part_no}</span></div></td>
               <td><span className={"chip " + (p.standard ? "" : "accent")}>{KIND[p.kind] ?? p.kind}</span></td>
               <td>{p.material_id.toUpperCase()}<div className="muted">{p.material_rule_id}</div></td>

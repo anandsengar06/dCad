@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "e2e": "node e2e/smoke.cjs"
+    "e2e": "node e2e/smoke.cjs",
+    "test:unit": "node scripts/test-previews.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.1.0",
