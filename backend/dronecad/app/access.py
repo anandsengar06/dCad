@@ -60,6 +60,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/approve"): "approve_release",
     ("POST", "/api/designs/{did}/release/release"): "approve_release",
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
+    ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
+    ("POST", "/api/uploads/{uid}/bay/check"): "view",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
     ("GET", "/api/designs/{did}/bom"): "view",

@@ -1,0 +1,26 @@
+/* Bay check page (tokens from styles.css; light and dark follow the theme) */
+.bay-grid { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .bay-grid { grid-template-columns: 1fr; } }
+.bay-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; align-items: end; }
+.bay-form .wide { grid-column: 1 / -1; }
+.bay-form fieldset { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px 10px; grid-column: 1 / -1; }
+.bay-form legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
+.bay-form .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bay-form input[type=checkbox] { width: auto; }
+.bay-scroll { overflow-x: auto; }
+.bay-t td, .bay-t th { padding: 7px 10px; font-size: 13px; white-space: nowrap; }
+.bay-t td.num, .bay-t th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bay-t td.neg { color: var(--bad); font-weight: 600; }
+.bay-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.bay-verdict .big { font: 600 18px var(--sans, inherit); }
+.bay-ex { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--warn); }
+.bay-find { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line2); font-size: 13px; }
+.bay-find:last-child { border-bottom: 0; }
+.bay-find .rid { font: 500 11px var(--mono); color: var(--muted); }
+.bay-flag { border-left: 3px solid var(--warn); padding-left: 10px; margin: 6px 0; font-size: 13px; }
+.bay-flag.INFO { border-left-color: var(--line-strong); }
+.bay-bar { position: relative; height: 22px; background: var(--softer); border: 1px solid var(--line); border-radius: var(--r-sm); margin: 6px 0 14px; }
+.bay-bar .seg { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.bay-bar .seg.bad { background: var(--bad-soft); border-color: var(--bad); }
+.bay-bar .seg.zone { background: var(--warn-soft); border-color: var(--warn); }
+.bay-bar .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }

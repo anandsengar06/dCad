@@ -1026,6 +1026,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from . import cnc_service
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
     from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
+    from .bay_service import install_bay; install_bay(app, st, sm, rules)             # WP-B1 battery / payload bay sizing and fit check (docs/BAY_CHECK.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():

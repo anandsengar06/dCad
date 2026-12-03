@@ -78,3 +78,7 @@ Two tables, created with the other tables by `create_all` (new tables: no ALTER 
 | `payload_options` | id, project_id -> projects, name (unique per project), position, data (JSON: mass_kg, cg_offset_mm or null = interface, envelope_mm or null, current_a or null), updated_by / updated_at. Named payload options of the interface (e.g. EO camera 0.3 kg, LiDAR 1.8 kg, parachute 4.5 kg). Swap-check results are not stored: they are computed on request and carry an input hash |
 
 `item_key` is `component:<CMP rule id>`, `connector:<CON rule id>`, `fastener:<fastener id>`, `material:<material id>` or `free:<text>`. No supplier, part number, price or lead time ships with the app.
+
+## Bay check cache (docs/BAY_CHECK.md)
+
+No database table. Results are cached in memory and as `<state_dir>/bay_cache/<sha256>.json`, keyed by the hash of the normalised request, the ruleset id and a fingerprint of the design or assembly context. Nothing in a design or upload is changed by a check.
