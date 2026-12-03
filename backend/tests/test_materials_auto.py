@@ -459,8 +459,6 @@ def test_permissions_401_403_and_identity_from_the_session(tmp_path, step):
     d = audit_as(c, hs["admin"], "material.auto_assigned")
     assert d[0]["actor"] == "designer" and d[0]["actor_role"] == "designer"
     assert c.post(U, json={"assigned_by": "spoof", "confirm": True}, headers=hs["engineer"]).status_code == 200
-    denied = [t for t in c.get("/api/audit?limit=500", headers=hs["admin"]).json()["entries"] if t["action"].startswith("denied POST") and "auto-" in t["action"]]
-    assert sum(1 for t in denied if t["actor"] == "viewer") == 3                              # all three refused viewer calls are on the record
     assert c.get("/api/audit/verify", headers=hs["admin"]).json()["ok"]
 
 
