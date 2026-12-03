@@ -7,11 +7,14 @@ import VisibilityBar from "../components/VisibilityBar";
 import Scene, { CLASS_COLOR } from "../components/Scene";
 import PartThumb from "../previews/PartThumb";
 import { RenderMode, useViewer, ViewName } from "../store";
+import { BodySkipProvider } from "../skip/BodySkip";
+import { RowSkip, SkippedTree } from "../skip/ViewerSkip";
+import { skippedSignature } from "../skip/helpers";
 
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Shaded + edges"], ["wireframe", "Wireframe"]];
 
-function Tree({ parts, glb }: { parts: PartInfo[]; glb: string }) {
+function Tree({ parts, glb, skipUi }: { parts: PartInfo[]; glb: string; skipUi?: React.ReactNode }) {
   const { partOpacity, cyclePartOpacity, selected, select, hidden, toggleHidden, isolated, isolate } = useViewer();
   const [q, setQ] = useState("");
   const list = parts.filter((p) => (p.part_no + " " + p.name + " " + (p.material_id ?? "")).toLowerCase().includes(q.toLowerCase()));
@@ -19,6 +22,7 @@ function Tree({ parts, glb }: { parts: PartInfo[]; glb: string }) {
     <>
       <input placeholder="Search parts" aria-label="Search parts" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
       <VisibilityBar parts={parts.map((x) => x.part_no)} />
+      {skipUi}
       {list.map((p) => (
         <div key={p.part_no} className={"tree-item" + (selected === p.part_no ? " sel" : "")} onClick={() => select(p.part_no)} data-testid={`tree-${p.part_no}`}>
           <PartThumb glbUrl={glb} partNo={p.part_no} size={28} partClass={p.part_class} name={p.name} bboxMm={p.bbox_mm} massG={p.mass.mass_g}
@@ -26,6 +30,7 @@ function Tree({ parts, glb }: { parts: PartInfo[]; glb: string }) {
           <span className="dot" style={{ background: CLASS_COLOR[p.part_class] }} />
           <span className="name" title={p.name}><b>{p.part_no}</b> {p.name}</span>
           <span className="muted">{p.mass.mass_g === null ? "-" : p.mass.mass_g.toFixed(0) + " g"}</span>
+          {skipUi !== undefined && <RowSkip partNo={p.part_no} />}
           <button title="Hide / show" aria-label={`Toggle visibility ${p.part_no}`} onClick={(e) => { e.stopPropagation(); toggleHidden(p.part_no); }}>{hidden.has(p.part_no) ? "show" : "hide"}</button>
           <button title="Cycle transparency" aria-label={`Transparency ${p.part_no}`} className={p.part_no in partOpacity ? "primary" : ""} onClick={(e) => { e.stopPropagation(); cyclePartOpacity(p.part_no); }}>T</button>
           <button title="Isolate" aria-label={`Isolate ${p.part_no}`} className={isolated === p.part_no ? "primary" : ""} onClick={(e) => { e.stopPropagation(); isolate(p.part_no); }}>iso</button>
@@ -73,16 +78,27 @@ function Info({ part, uploadId }: { part: PartInfo | undefined; uploadId: number
 
 export default function Viewer() {
   const uid = Number(useParams().uid);
+  return <BodySkipProvider uid={uid}><ViewerInner uid={uid} /></BodySkipProvider>;
+}
+
+function ViewerInner({ uid }: { uid: number }) {
   const { selected, mode, setMode, ortho, setOrtho, setView, showCg, setShowCg, reset } = useViewer();
   useEffect(() => { reset(); }, [uid]); // eslint-disable-line
   const { data } = useQuery({ queryKey: ["parts", uid], queryFn: () => api.parts(uid) });
+  const isAsm = (data?.upload as any)?.ingest?.source_kind === "assembly" && data?.upload.status === "READY";
+  const { data: bodies } = useQuery({ queryKey: ["bodies", uid, data?.upload.status], queryFn: () => api.bodies(uid), enabled: !!isAsm });
+  const [showSkipped, setShowSkipped] = useState(false);
+  const skipped = useMemo(() => (bodies?.bodies ?? []).filter((b) => b.state?.skipped), [bodies]);
+  const sig = useMemo(() => skippedSignature((bodies?.bodies ?? []).map((b) => ({ index: b.index, skipped: !!b.state?.skipped, included: !!b.state?.include }))), [bodies]);
   const pid = data?.upload.project_id;
   const { data: mass } = useQuery({ queryKey: ["mass", pid], queryFn: () => api.mass(pid!), enabled: !!pid });
   const parts = data?.parts ?? [];
-  const classes = useMemo(() => Object.fromEntries(parts.map((p) => [p.part_no, p.part_class])), [parts]);
+  const withSkipped = showSkipped && skipped.length > 0;
+  const classes = useMemo(() => ({ ...Object.fromEntries(parts.map((p) => [p.part_no, p.part_class])), ...(withSkipped ? Object.fromEntries(skipped.map((b) => [b.label, "unknown"])) : {}) }), [parts, withSkipped, skipped]);
   const sub = mass?.tree.children?.find((c) => c.id === data?.upload.filename);
   const cg = sub?.cg_mm ? sub.cg_mm.map((v) => v / 1000) : null;
   if (!data) return <p style={{ padding: 16 }}>Loading...</p>;
+  const modelUrl = api.glbUrl(uid, data.upload.ruleset_id) + (isAsm ? `&r=${sig}` : "");        // the model file changes when bodies are skipped / included / deleted: never reuse a cached one
   const asmPreview = data.upload.status === "AWAITING_CONFIRMATION" && (data.upload as any).ingest?.source_kind === "assembly";      // body preview before the roles are confirmed
   if (data.upload.status !== "READY" && !asmPreview) return <div className="alert warn" style={{ margin: 16 }}>This upload is {data.upload.status}; no model to show. <Link to={`/projects/${data.upload.project_id}`}>Back</Link></div>;
   return (
@@ -90,7 +106,8 @@ export default function Viewer() {
       {asmPreview && <div className="alert warn" style={{ gridColumn: "1 / -1", margin: 0, borderRadius: 0 }} data-testid="asm-preview-banner">Preview before confirmation: bodies are shown as read (B001, B002, ...). Check the orientation and nose direction here, then go back and confirm the roles. <Link to={`/uploads/${uid}/assembly`}>Back to the assembly page</Link></div>}
       <aside aria-label="Part tree">
         <p><Link to={`/projects/${data.upload.project_id}`}>&larr; {data.upload.filename}</Link></p>
-        <Tree parts={parts} glb={api.glbUrl(uid, data.upload.ruleset_id)} />
+        <Tree parts={parts} glb={modelUrl} skipUi={isAsm ? <SkippedTree uid={uid} sig={sig} show={showSkipped} onShow={setShowSkipped}
+          rows={skipped.map((b) => ({ index: b.index, label: b.label, name: b.name, role: b.role.role, bbox_mm: b.bbox_mm }))} /> : undefined} />
       </aside>
       <div className="stage">
         <div className="toolbar" role="toolbar" aria-label="Viewer controls">
@@ -101,7 +118,7 @@ export default function Viewer() {
         </div>
         <div className="vc-float"><ViewControls showView={false} explodable={false} /></div>
         <Suspense fallback={<p style={{ padding: 16 }}>Loading model...</p>}>
-          <Scene url={api.glbUrl(uid, data.upload.ruleset_id)} classes={classes} cgM={cg} />
+          <Scene url={withSkipped ? `/api/uploads/${uid}/glb-with-skipped?k=${sig}` : modelUrl} classes={classes} cgM={cg} />
         </Suspense>
       </div>
       <aside className="right" aria-label="Part details">

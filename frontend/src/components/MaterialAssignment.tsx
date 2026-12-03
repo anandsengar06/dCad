@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "../auth";
 import { MatApiError, matApi, Selectable } from "../materialsApi";
 import PartThumb from "../previews/PartThumb";
-import { nodeNameOf } from "../previews/helpers";
+import { useBodySkip } from "../skip/BodySkip";
+import { SkipBar, SkippedChip, SkipToggle } from "../skip/SkipUi";
+import { applyFilter, skippedSignature, SkipFilter, thumbSource } from "../skip/helpers";
 import "./materials.css";
 
 /** Per-body material assignment of an assembly (inside the Assembly page). Bodies without an assignment keep the material of the
@@ -34,18 +36,21 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
   const [scopeVal, setScopeVal] = useState("");
   const [bulkMat, setBulkMat] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const sk = useBodySkip();
+  const [skipFilter, setSkipFilter] = useState<SkipFilter>("all");
   const done = (r: { changed: unknown[]; parts_updated: number; skipped_excluded: string[] }) => {
     setMsg(`${r.changed.length} body assignment(s) changed${r.parts_updated ? `, ${r.parts_updated} part(s) updated` : " (applied when the bodies are confirmed)"}${r.skipped_excluded.length ? `; ${r.skipped_excluded.length} excluded bod${r.skipped_excluded.length === 1 ? "y" : "ies"} skipped` : ""}.`);
     qc.invalidateQueries({ queryKey: ["matassign", uid] }); qc.invalidateQueries({ queryKey: ["bodies", uid] }); qc.invalidateQueries({ queryKey: ["parts", uid] });
   };
   const assign = useMutation({ mutationFn: (b: Parameters<typeof matApi.assign>[1]) => matApi.assign(uid, b), onSuccess: done, onError: () => setMsg(null) });
-  const rows = useMemo(() => (data?.bodies ?? []).filter((b) => (!onlyPh || (b.include && b.placeholder)) &&
-    (!q || (b.label + " " + b.name + " " + (b.part_no ?? "")).toLowerCase().includes(q.toLowerCase()))), [data, onlyPh, q]);
+  const rows = useMemo(() => applyFilter((data?.bodies ?? []).map((b) => ({ ...b, skipped: !b.include })), skipFilter).filter((b) => (!onlyPh || (b.include && b.placeholder)) &&
+    (!q || (b.label + " " + b.name + " " + (b.part_no ?? "")).toLowerCase().includes(q.toLowerCase()))), [data, onlyPh, q, skipFilter]);
+  const skipRows = useMemo(() => (data?.bodies ?? []).map((b) => ({ index: b.index, skipped: !b.include, included: b.include })), [data]);
+  const skippedSig = useMemo(() => skippedSignature(skipRows), [skipRows]);
   if (error) return <div className="alert bad">{(error as unknown as MatApiError).message}</div>;
   if (!data) return <p className="muted">Loading material assignment...</p>;
   const c = data.counts, ph = data.placeholder_material_id;
   const roleLabel = (id: string) => roles.find((r) => r.id === id)?.label ?? id;
-  const glb = `/api/uploads/${uid}/glb?s=${data.status}`;           // before confirmation the server sends the body preview (nodes B001...)
   const allSel = rows.length > 0 && rows.every((b) => sel.has(b.index));
   const applyBulk = () => {
     const mat = bulkMat || null;
@@ -61,6 +66,8 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
         <span className="chip">{c.included} included bodies</span>
         <span className="chip ok">{c.assigned} assigned</span>
         <span className={"chip " + (c.on_placeholder ? "warn" : "ok")} data-testid="mat-placeholder-count">{c.on_placeholder} still on placeholder{ph ? ` (${ph})` : ""}</span>
+        {(c.skipped ?? 0) > 0 && <span className="chip warn" data-testid="mat-skipped-count">{c.skipped} skipped</span>}
+        {(c.deleted ?? 0) > 0 && <span className="chip warn" data-testid="mat-deleted-count">{c.deleted} deleted</span>}
         {c.without_material > 0 && <span className="chip bad">{c.without_material} without any material</span>}
       </div>
       <p className="muted" style={{ marginTop: 0 }}>A body with no assignment keeps the material chosen at confirmation, which is the placeholder{ph ? <> <code>{ph}</code></> : ""}: its mass, process choice and cost are placeholders.
@@ -83,21 +90,22 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
         <label><input type="checkbox" checked={onlyPh} onChange={(e) => setOnlyPh(e.target.checked)} /> only bodies still on placeholder</label>
         <span className="muted">{rows.length} shown</span>
       </div>
+      <SkipBar rows={skipRows} sel={sel} filter={skipFilter} onFilter={setSkipFilter} onClear={() => setSel(new Set())} />
       {msg && <div className="alert ok" role="status">{msg}</div>}
       {assign.error && <div className="alert bad" role="alert">{(assign.error as unknown as MatApiError).message}</div>}
       <div style={{ overflowX: "auto" }}>
         <table className="mat-table" data-testid="mat-table">
           <thead><tr>
             <th><input type="checkbox" aria-label="Select all shown bodies" checked={allSel} onChange={() => setSel((s) => { const n = new Set(s); rows.forEach((b) => (allSel ? n.delete(b.index) : n.add(b.index))); return n; })} /></th>
-            <th aria-label="Preview">3D</th><th>Part no</th><th>Name</th><th>Role</th><th>Process</th><th>Material</th><th>Basis</th></tr></thead>
+            <th aria-label="Preview">3D</th><th>Part no</th><th>Name</th><th>Role</th><th>Process</th><th>Material</th><th>Basis</th><th>Skip</th></tr></thead>
           <tbody>
             {rows.map((b, i) => (
-              <tr key={b.index} data-testid={`matrow-${b.label}`} className={b.include && b.placeholder ? "mat-ph" : ""} style={{ opacity: b.include ? 1 : 0.55 }}>
+              <tr key={b.index} data-testid={`matrow-${b.label}`} className={(b.include && b.placeholder ? "mat-ph" : "") + (b.skipped ? " sk-row-skipped" : "")}>
                 <td><input type="checkbox" aria-label={`Select ${b.label} for bulk`} checked={sel.has(b.index)} onChange={() => setSel((s) => { const n = new Set(s); n.has(b.index) ? n.delete(b.index) : n.add(b.index); return n; })} /></td>
-                <td className="pt-cell"><PartThumb glbUrl={glb} partNo={nodeNameOf(data.status, b.label, b.part_no)} size={44} partClass={b.role} name={b.name} role={roleLabel(b.role)}
-                  eager={i < 300} selected={sel.has(b.index)} /></td>
+                <td className="pt-cell"><PartThumb {...thumbSource(uid, data.status, b, skippedSig)} size={44} partClass={b.role} name={b.name} role={roleLabel(b.role)}
+                  eager={i < 300} selected={sel.has(b.index)} skipped={b.skipped} actions={data.status === "PUBLISHING" ? undefined : sk.thumbActions(b.index, b.label, b.skipped)} /></td>
                 <td className="mono">{b.part_no ?? b.label}{b.part_no && <div className="muted">{b.label}</div>}</td>
-                <td>{b.name}{!b.include && <div className="muted">excluded</div>}</td>
+                <td>{b.name}{b.skipped && <div><SkippedChip /></div>}</td>
                 <td>{roleLabel(b.role)}</td>
                 <td>{b.process_family ? pfLabel[b.process_family] ?? b.process_family : <span className="muted">-</span>}</td>
                 <td><MatSelect value={b.assignment?.material_id ?? ""} options={data.selectable} label={`Material of ${b.label}`}
@@ -106,6 +114,7 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
                 <td>{b.assignment ? <span className="chip ok" title={`${b.assignment.source}, by ${b.assignment.by}`}>assigned</span>
                   : b.placeholder ? <span className="chip warn" title="No assignment: the confirmation's default material is a placeholder">placeholder{b.material_id ? ` ${b.material_id}` : " (none)"}</span>
                   : <span className="chip">from confirmation: {b.material_id}</span>}</td>
+                <td className="sk-keep"><SkipToggle index={b.index} label={b.label} skipped={b.skipped} /></td>
               </tr>))}
           </tbody>
         </table>

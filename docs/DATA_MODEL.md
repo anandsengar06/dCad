@@ -26,6 +26,7 @@ erDiagram
 |---|---|
 | **Project** | id, name, owner, created_at |
 | **Upload** | id, project_id, kind (step/iges/stl/obj/dxf/sketch/component), sha256, storage_key, original_filename, status, error (actionable message) |
+| **Upload.confirm.bodies[i]** (assembly) | JSON, no migration: `include`, plus `deleted` (default false), `deleted_by`, `deleted_at`, `deleted_reason`, `prev_include` for a soft-deleted body (restore = back to `prev_include`; records without these keys read as not deleted). Before confirmation the same state is `Upload.ingest.body_flags`. Skip = `include` false; delete never touches the file or the stored meshes. `docs/ASSEMBLY_SKIP.md` |
 | **GeometryChange** | upload_id, kind (heal/reorient/rescale/…), tolerance_mm, volume_delta_pct, detail; anything beyond tolerance requires user confirmation |
 | **DetectedParams** | upload_id, part_class, span_mm, root/tip chord, taper, sweep, twist, dihedral, airfoils, stations; `confirmed_by`, `confirmed_at` |
 | **RuleSet** | ruleset_id (content hash), file_versions, placeholder_files, created_by/at, snapshot_key |

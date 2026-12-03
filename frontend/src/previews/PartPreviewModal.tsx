@@ -7,7 +7,7 @@ import { useTheme } from "../store";
 import { CLASS_COLOR, GOLD } from "../components/Scene";
 import { loadModel, ModelEntry, PartData, retainModel } from "./service";
 import { formatMassG, formatSizeMm, Size3, sizeFromBbox } from "./helpers";
-import type { PartInfo } from "./PartThumb";
+import type { PartActions, PartInfo } from "./PartThumb";
 
 type ViewId = "iso" | "front" | "side" | "top";
 const DIRS: Record<ViewId, [number, number, number]> = { iso: [-1, -1.2, 0.9], front: [-1, 0, 0.0001], side: [0, -1, 0.0001], top: [0, 0.0001, 1] };
@@ -71,7 +71,7 @@ function Rig({ center, radius, view }: { center: THREE.Vector3; radius: number; 
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function PartPreviewModal(p: PartInfo & { glbUrl: string; partNo: string; partClass: string; blocked?: string | null; onClose: () => void }) {
+export default function PartPreviewModal(p: PartInfo & { glbUrl: string; partNo: string; partClass: string; blocked?: string | null; actions?: PartActions; onClose: () => void }) {
   const theme = useTheme((t) => t.theme);
   const titleId = useId();
   const dlg = useRef<HTMLDivElement>(null);
@@ -150,6 +150,11 @@ export default function PartPreviewModal(p: PartInfo & { glbUrl: string; partNo:
               <button type="button" disabled={!pd} onClick={() => setView((v) => ({ id: "iso", n: v.n + 1 }))}>Reset view</button>
               <button type="button" aria-pressed={context} className={context ? "on" : ""} disabled={!pd} onClick={() => setContext((x) => !x)}>Show in context</button>
             </div>
+            {p.actions && (
+              <div className="pt-acts" role="group" aria-label="Part actions" data-testid="modal-actions">
+                <button type="button" onClick={() => { p.onClose(); p.actions!.onToggleSkip(); }}>{p.actions.skipped ? "Include this part" : "Skip this part"}</button>
+                <button type="button" className="sk-danger" onClick={() => { p.onClose(); p.actions!.onDelete(); }}>Delete this part</button>
+              </div>)}
             <p className="muted pt-help">Drag to rotate, scroll or pinch to zoom, right-drag or two fingers to pan. Esc closes. Size is along the model axes (X aft, Y starboard, Z up).</p>
           </div>
         </div>

@@ -1,0 +1,32 @@
+/* Skip / delete of unwanted bodies. Tokens come from styles.css, so dark and light follow the theme. */
+.sk-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.sk-toggle.on { color: var(--warn); }
+.sk-chip { background: var(--warn-soft) !important; color: var(--warn) !important; border-color: color-mix(in srgb, var(--warn) 35%, transparent) !important; }
+tr.sk-row-skipped > td:not(.sk-keep), .tree-item.sk-skipped > :not(.sk-keep) { opacity: .5; }
+tr.sk-row-skipped .pt img, .tree-item.sk-skipped .pt img, .pt.pt-skipped img { filter: grayscale(1); opacity: .55; }
+.pt.pt-skipped { border-style: dashed; }
+.sk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--softer); }
+.sk-seg { display: inline-flex; gap: 4px; margin-left: auto; }
+.sk-seg button.on, button.sm.on { background: var(--ink); color: var(--bg); }
+button.sk-danger { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+button.sk-danger:hover:not(:disabled) { background: var(--bad); color: var(--bg); border-color: var(--bad); }
+.sk-deleted { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; }
+.sk-deleted summary { cursor: pointer; font-weight: 600; }
+
+.sk-back { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 16px; }
+.sk-dlg { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.sk-dlg h2 { margin: 0 0 6px; }
+.sk-dlg .code { font-family: var(--mono); font-size: 12px; }
+.sk-dlg ul { margin: 6px 0 10px; padding-left: 20px; }
+.sk-ba { width: 100%; margin: 8px 0; }
+.sk-ba th, .sk-ba td { padding: 6px 8px; } .sk-ba .num { text-align: right; font-family: var(--mono); }
+.sk-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.sk-toast { position: fixed; z-index: 95; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(640px, calc(100vw - 32px));
+  padding: 10px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: 0 10px 34px rgba(0,0,0,.45); font-size: 14px; }
+.sk-toast.bad { border-color: var(--bad); }
+
+/* hover card and modal actions */
+.pt-pop.pt-pop-actions { pointer-events: auto; }
+.pt-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pt-acts button { padding: 5px 10px; }
+@media (prefers-reduced-motion: reduce) { .sk-toast { transition: none; } }

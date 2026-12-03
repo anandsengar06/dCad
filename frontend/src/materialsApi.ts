@@ -27,7 +27,7 @@ export interface BodyAssign {
 export interface MatFinding { check: string; status: "WARN" | "FAIL"; rule_id: string; rule_version: number; material_id: string | null; part_nos: string[]; message: string; suggested_fix: string }
 export interface AssignView {
   upload_id: number; status: string; rules_file: boolean; placeholder_material_id: string | null;
-  counts: { bodies: number; included: number; assigned: number; on_placeholder: number; without_material: number };
+  counts: { bodies: number; included: number; skipped?: number; deleted?: number; assigned: number; on_placeholder: number; without_material: number };
   bodies: BodyAssign[]; selectable: Selectable[]; findings: MatFinding[]; note: string;
 }
 export interface AssignIn { assigned_by: string; items?: { index: number; material_id: string | null }[]; note?: string;
