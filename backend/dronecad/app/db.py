@@ -178,6 +178,13 @@ def _migrate(engine) -> None:
         with engine.begin() as c:
             if "process_family" not in pcols:
                 c.execute(text("ALTER TABLE parts ADD COLUMN process_family VARCHAR(30)"))
+    if inspect(engine).has_table("body_material_assignments"):           # MAT-AUTO: how an assignment was made (old rows are manual)
+        bcols = {c["name"] for c in inspect(engine).get_columns("body_material_assignments")}
+        with engine.begin() as c:
+            if "basis" not in bcols:
+                c.execute(text("ALTER TABLE body_material_assignments ADD COLUMN basis VARCHAR(10) NOT NULL DEFAULT 'manual'"))
+            if "basis_rule_id" not in bcols:
+                c.execute(text("ALTER TABLE body_material_assignments ADD COLUMN basis_rule_id VARCHAR(40)"))
 
 
 def make_sessionmaker(engine):

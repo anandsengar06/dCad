@@ -4,12 +4,12 @@ MATERIAL_IMPORT_RULES_MISSING (409); nothing falls back to a silent default.
 """
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .errors import ValidationIssue
-from .models import Ident, Meta, Rule, Strict
+from .models import Ident, Meta, Process, Rule, Strict
 
 Severity = Literal["WARN", "FAIL"]
 
@@ -44,6 +44,44 @@ class PlaceholderMaterial(Rule):
     severity: Severity
 
 
+# Same values as dronecad/geometry/assembly.py ROLES / PROCESS_FAMILIES and the library FAMILIES (a drift test compares them; the rules
+# package does not import the geometry code).
+BodyRole = Literal["skin", "rib_plate", "core", "spar_tube", "hardware", "block", "complex", "unknown"]
+BodyProcessFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut", "machined",
+                            "cnc_milled_metal_fitting", "cnc_turned_hardware", "cnc_routed_plate"]
+LibFamily = Literal["composite", "foam", "polymer", "metal", "wood"]
+
+
+class AutoMapping(Strict):
+    """One ordered mapping of MAT-AUTO-001: body role and / or process family -> what a released library material must carry."""
+    role: Optional[BodyRole] = None
+    process_family: Optional[BodyProcessFamily] = None
+    accepts_families: Annotated[list[LibFamily], Field(min_length=1)]
+    requires_processes_any: list[Process] = Field(default_factory=list)
+    preferred_ids: list[Ident] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.role is None and self.process_family is None:
+            raise ValueError("a mapping needs a role and / or a process_family")
+        for f in ("accepts_families", "requires_processes_any", "preferred_ids"):
+            v = getattr(self, f)
+            if len(set(v)) != len(v):
+                raise ValueError(f"{f} must be unique")
+        return self
+
+
+class AutoAssign(Rule):
+    """MAT-AUTO-001"""
+    mappings: Annotated[list[AutoMapping], Field(min_length=1)]
+
+
+class AutoUnmatched(Rule):
+    """MAT-AUTO-002"""
+    ambiguous_policy: Literal["lowest_id", "leave_unassigned"]
+    max_bodies_per_apply_count: Annotated[int, Field(ge=1, le=5000)]
+
+
 class MaterialImportFile(Strict):
     meta: Meta
     import_limits: ImportLimits
@@ -51,6 +89,8 @@ class MaterialImportFile(Strict):
     unreleased_use: UnreleasedUse
     no_process_mapping: NoProcessMapping
     placeholder_material: PlaceholderMaterial
+    auto_assign: Optional[AutoAssign] = None            # optional: without them the auto-assign API answers MATERIAL_AUTO_RULES_MISSING (409)
+    auto_unmatched: Optional[AutoUnmatched] = None
 
 
 def run_material_import_crossrefs(mi: MaterialImportFile | None, materials) -> list[ValidationIssue]:

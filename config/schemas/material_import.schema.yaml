@@ -4,7 +4,8 @@ title: material_import.yaml
 description: >-
   Material library import and per-body assignment rules (MAT-IMP-* rules): import size limits and the mandatory source note, the
   release policy for imported materials, the findings raised for unreleased or unmapped library materials, and the placeholder
-  material that unassigned bodies count against. All values PLACEHOLDER. Optional file: without it the material import API answers
+  material that unassigned bodies count against, plus the optional auto-assign mapping (MAT-AUTO-001 / 002: which released library material
+  a body of a given role / process family may be suggested; deterministic, previewed and confirmed by a person). All values PLACEHOLDER. Optional file: without it the material import API answers
   MATERIAL_IMPORT_RULES_MISSING (409).
 type: object
 additionalProperties: false
@@ -61,3 +62,45 @@ properties:
       description: {$ref: 'common.schema.json#/$defs/description'}
       placeholder_material_id: {$ref: 'common.schema.json#/$defs/ident'}
       severity: {enum: [WARN, FAIL]}
+  auto_assign:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, mappings]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      mappings:
+        description: Ordered mappings; the first whose role and / or process_family match the body decides the candidate materials.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [accepts_families]
+          properties:
+            role: {enum: [skin, rib_plate, core, spar_tube, hardware, block, complex, unknown]}
+            process_family: {enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut, printed, foam_cut, machined, cnc_milled_metal_fitting, cnc_turned_hardware, cnc_routed_plate]}
+            accepts_families:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: {enum: [composite, foam, polymer, metal, wood]}
+            requires_processes_any:
+              type: array
+              uniqueItems: true
+              items: {$ref: 'common.schema.json#/$defs/process'}
+            preferred_ids:
+              type: array
+              uniqueItems: true
+              items: {$ref: 'common.schema.json#/$defs/ident'}
+  auto_unmatched:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, ambiguous_policy, max_bodies_per_apply_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      ambiguous_policy: {enum: [lowest_id, leave_unassigned]}
+      max_bodies_per_apply_count: {type: integer, minimum: 1, maximum: 5000}
