@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dronecad.materials.auto import MAPPING_RULE, STATUSES, Candidate, input_hash, suggest
 from dronecad.materials.library import entry_fingerprint, parse_library
 from dronecad.rules.cr_common import CrRuleError, require_rules
 
@@ -73,6 +74,26 @@ class BodyMaterialAssignment(Base):
     source: Mapped[str] = mapped_column(String(10))                          # rules | library
     assigned_by: Mapped[str] = mapped_column(String(100))
     assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    basis: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")        # manual | auto (MAT-AUTO-*)
+    basis_rule_id: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)                 # the rule of an auto assignment
+
+
+class MaterialAutoRun(Base):
+    """One confirmed auto-assign: who, which rule versions, what changed per body (the rows' state before and after). The undo
+    restores exactly those rows from `changes`; it is never rewritten, only marked undone."""
+    __tablename__ = "material_auto_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    upload_id: Mapped[int] = mapped_column(ForeignKey("uploads.id"), index=True)
+    actor: Mapped[str] = mapped_column(String(100))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    ruleset_id: Mapped[str] = mapped_column(String(80), default="")
+    rule_id: Mapped[str] = mapped_column(String(40), default="MAT-AUTO-001")
+    rule_version: Mapped[int] = mapped_column(Integer, default=1)
+    preview_hash: Mapped[str] = mapped_column(String(64), default="")
+    scope: Mapped[dict] = mapped_column(JSON, default=dict)
+    changes: Mapped[list] = mapped_column(JSON, default=list)
+    undone_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    undone_by: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
 
 
 # ------------------------------------------------------------------ library lookup + rule-set proxy
@@ -187,7 +208,8 @@ def body_state(rs, up, s) -> list[dict]:
                      "name": cb["name"] if cb else bd["name"], "role": cb["role"] if cb else bd["role"]["role"], "proposed_role": bd["role"]["role"],
                      "process_family": cb.get("process_family") if cb else None, "include": include, "status": bd["status"],
                      "confirmed_material_id": conf_mat, "assignment": None if a is None else {
-                         "material_id": a.material_id, "source": a.source, "by": a.assigned_by, "at": a.assigned_at.isoformat()},
+                         "material_id": a.material_id, "source": a.source, "by": a.assigned_by, "at": a.assigned_at.isoformat(),
+                         "basis": a.basis or "manual", "rule_id": a.basis_rule_id},
                      "material_id": eff, "material_source": "assignment" if a else ("confirmation" if conf_mat else "none"),
                      "placeholder": a is None and (conf_mat is None or conf_mat == ph)})
     return rows
@@ -241,6 +263,109 @@ def body_index_of(part_no: str) -> Optional[int]:
         return None
 
 
+# ------------------------------------------------------------------ auto-assign (MAT-AUTO-001 / 002)
+def _auto_rules(rs):
+    mi = getattr(rs, "material_import", None)
+    if mi is None or mi.auto_assign is None or mi.auto_unmatched is None:
+        raise err(409, "MATERIAL_AUTO_RULES_MISSING", "config/rules/material_import.yaml has no auto_assign (MAT-AUTO-001) / auto_unmatched (MAT-AUTO-002) section.",
+                  "Add the two sections (see the shipped material_import.yaml), then reload the rules; nothing is assigned without them.")
+    return mi.auto_assign, mi.auto_unmatched
+
+
+def released_candidates(s) -> list[Candidate]:
+    """RELEASED library materials only, by id (rule-file materials, proposed and revoked entries are never candidates)."""
+    return [Candidate(m.material_id, m.name, m.family, tuple(m.data.get("processes") or ()), m.released_fingerprint or m.fingerprint)
+            for m in s.query(MaterialProposal).filter(MaterialProposal.released.is_(True)).order_by(MaterialProposal.material_id)]
+
+
+def _snap(a: Optional[BodyMaterialAssignment]) -> Optional[dict]:
+    return None if a is None else {"material_id": a.material_id, "source": a.source, "basis": a.basis or "manual", "rule_id": a.basis_rule_id,
+                                   "by": a.assigned_by, "at": a.assigned_at.isoformat()}
+
+
+def auto_state(s, rs, uid: int) -> dict:
+    """What the assignment table needs to show the Auto-assign button: are the rules there, how many released materials exist, the last run."""
+    mi = getattr(rs, "material_import", None)
+    last = s.query(MaterialAutoRun).filter(MaterialAutoRun.upload_id == uid, MaterialAutoRun.undone_at.is_(None)).order_by(MaterialAutoRun.id.desc()).first()
+    return {"available": bool(mi is not None and mi.auto_assign is not None and mi.auto_unmatched is not None),
+            "rule_id": MAPPING_RULE, "released_library_count": s.query(MaterialProposal).filter(MaterialProposal.released.is_(True)).count(),
+            "last_run": None if last is None else {"id": last.id, "by": last.actor, "at": last.at.isoformat(), "count": len(last.changes), "rule_id": last.rule_id,
+                                                   "rule_version": last.rule_version},
+            "can_undo": last is not None}
+
+
+def compute_auto_preview(s, rs, up, scope: str, indexes, roles, process_families, replace_manual: bool) -> dict:
+    """The deterministic preview: one row per body in scope (status will_assign / keep_manual / no_match / ambiguous / excluded / unchanged),
+    summary counts and the hash of every input. Writes nothing."""
+    aa, un = _auto_rules(rs)
+    mi = rs.material_import
+    ph = mi.placeholder_material.placeholder_material_id
+    lib = released_candidates(s)
+    asg = assignments_for(s, up.id)
+    n_bodies = len(up.ingest["assembly"]["bodies"])
+    for i in indexes or []:
+        if not 0 <= i < n_bodies:
+            raise err(422, "BODY_UNKNOWN", f"Body index {i} does not exist (bodies 0..{n_bodies - 1}).", "Use the index from GET /api/uploads/{id}/bodies.")
+    parts_by = {}
+    for p in up.parts:
+        i = body_index_of(p.part_no)
+        if i is not None:
+            parts_by[i] = p.part_no
+    rows, not_in_scope = [], 0
+    for b in body_state(rs, up, s):
+        i = b["index"]
+        a = asg.get(i)
+        in_scope = (scope == "all" or (scope == "unassigned" and a is None) or (scope == "selected" and i in (indexes or []))
+                    or (scope == "role" and b["role"] in (roles or [])) or (scope == "process_family" and b["process_family"] in (process_families or [])))
+        if not in_scope:
+            not_in_scope += 1
+            continue
+        cur = _snap(a)
+        row = {"index": i, "label": b["label"], "part_no": b["part_no"], "name": b["name"], "role": b["role"], "process_family": b["process_family"],
+               "include": b["include"], "current": cur, "confirmed_material_id": b["confirmed_material_id"], "suggestion": None, "rule_id": None,
+               "reason": "", "hint": "", "status": "", "replaces": None, "candidates": []}
+        if not b["include"]:
+            row.update(status="excluded", reason="Excluded from the model on the confirm step: auto-assign never touches excluded bodies.")
+        elif a is not None and (a.basis or "manual") == "manual" and not replace_manual:
+            row.update(status="keep_manual", reason=f"Your manual choice {a.material_id} (by {a.assigned_by}) is kept.",
+                       hint="Tick 'also replace manual choices' to let auto-assign replace it.")
+        elif a is None and b["confirmed_material_id"] and b["confirmed_material_id"] != ph and not replace_manual:
+            row.update(status="keep_manual", reason=f"The material chosen at confirmation ({b['confirmed_material_id']}) is kept: it is not the placeholder.",
+                       hint="Tick 'also replace manual choices' to let auto-assign replace it.")
+        else:
+            sg = suggest(aa, un, b["role"], b["process_family"], lib)
+            row.update(status=sg.status, rule_id=sg.rule_id, reason=sg.reason, hint=sg.hint, candidates=sg.candidates, mapping_index=sg.mapping_index)
+            if sg.status == "will_assign":
+                row["suggestion"] = {"material_id": sg.material_id, "name": sg.material_name}
+                if a is not None and a.material_id == sg.material_id and (a.basis or "manual") == "auto" and a.basis_rule_id == sg.rule_id:
+                    row.update(status="unchanged", reason=f"Already auto-assigned {sg.material_id} ({sg.rule_id}).", hint="")
+                else:
+                    row["replaces"] = None if a is None else (a.basis or "manual")
+                    if a is not None:
+                        row["reason"] += f" Replaces the {'manual' if row['replaces'] == 'manual' else 'earlier auto'} assignment {a.material_id}."
+            elif a is None and b["confirmed_material_id"] and b["confirmed_material_id"] != ph:
+                row["reason"] += f" The confirmation's material {b['confirmed_material_id']} stays."
+        rows.append(row)
+    counts = {k: sum(1 for r in rows if r["status"] == k) for k in STATUSES}
+    counts.update(in_scope=len(rows), not_in_scope=not_in_scope, replaces_manual=sum(1 for r in rows if r["status"] == "will_assign" and r["replaces"] == "manual"))
+    groups: dict[tuple, dict] = {}
+    for r in rows:
+        if r["status"] in ("no_match", "ambiguous"):
+            g = groups.setdefault((r["status"], r["reason"], r["hint"]), {"status": r["status"], "reason": r["reason"], "hint": r["hint"], "count": 0, "labels": []})
+            g["count"] += 1
+            g["labels"].append(r["label"])
+    h = input_hash({"v": 1, "upload": up.id, "status": up.status, "ruleset": rs.ruleset_id, "scope": scope, "indexes": sorted(indexes or []), "roles": sorted(roles or []),
+                    "process_families": sorted(process_families or []), "replace_manual": bool(replace_manual),
+                    "rules": [aa.rule_id, aa.version, un.rule_id, un.version], "library": [[c.id, c.fingerprint] for c in lib],
+                    "rows": [[r["index"], r["status"], (r["suggestion"] or {}).get("material_id"), r["rule_id"], r["current"], r["confirmed_material_id"], r["role"], r["process_family"]] for r in rows]})
+    return {"upload_id": up.id, "ruleset_id": rs.ruleset_id, "rule_id": aa.rule_id, "rule_version": aa.version, "unmatched_rule_id": un.rule_id,
+            "unmatched_rule_version": un.version, "ambiguous_policy": un.ambiguous_policy, "scope": scope, "replace_manual": bool(replace_manual),
+            "released_library_count": len(lib), "preview_hash": h, "counts": counts, "groups": sorted(groups.values(), key=lambda g: (g["status"], g["reason"])),
+            "rows": rows,
+            "note": "A preview only: nothing is assigned until you confirm it. Suggestions come from rules MAT-AUTO-001 / MAT-AUTO-002 (PLACEHOLDER mapping) and only "
+                    "ever name RELEASED library materials."}
+
+
 # ------------------------------------------------------------------ API
 class ReleaseIn(BaseModel):
     released_by: str = Field(min_length=1, max_length=100)
@@ -275,6 +400,28 @@ class AssignIn(BaseModel):
     items: list[AssignItem] = Field(default_factory=list)
     bulk: Optional[AssignBulk] = None
     note: str = Field(default="", max_length=500)
+
+
+class AutoScopeIn(BaseModel):
+    scope: str = Field("unassigned", pattern="^(unassigned|all|selected|role|process_family)$",
+                       description="unassigned (default: bodies without an assignment) | all | selected (indexes) | role (roles) | process_family (process_families)")
+    indexes: Optional[list[int]] = None
+    roles: Optional[list[str]] = None
+    process_families: Optional[list[str]] = None
+    replace_manual: bool = Field(False, description="also replace manual assignments and the confirmation's own material (default: never)")
+
+
+class AutoApplyIn(AutoScopeIn):
+    preview_hash: str = Field(min_length=8, max_length=64, description="the preview_hash of the preview the person looked at")
+    skip_indexes: list[int] = Field(default_factory=list, description="rows the person unticked in the preview")
+    confirm: bool = False
+    assigned_by: str = Field(min_length=1, max_length=100)
+    note: str = Field(default="", max_length=500)
+
+
+class AutoUndoIn(BaseModel):
+    assigned_by: str = Field(min_length=1, max_length=100)
+    confirm: bool = False
 
 
 def err(status: int, code: str, message: str, hint: str = "") -> HTTPException:
@@ -491,7 +638,8 @@ def install_materials(app, st, sm, rules, db, get_upload):
             findings.append(placeholder_dict(mi, n_ph, len(inc), [r["label"] for r in inc if r["placeholder"]], n_none))
         return {"upload_id": uid, "status": up.status, "ruleset_id": rs.ruleset_id, "rules_file": mi is not None, "placeholder_material_id": ph,
                 "counts": {"bodies": len(rows), "included": len(inc), "assigned": sum(1 for r in inc if r["assignment"]), "on_placeholder": n_ph,
-                           "without_material": n_none},
+                           "without_material": n_none, "auto_assigned": sum(1 for r in inc if r["assignment"] and r["assignment"]["basis"] == "auto")},
+                "auto": auto_state(s, rs, uid),
                 "bodies": rows, "selectable": selectable(s, rs), "findings": findings,
                 "note": "Bodies without an assignment keep the material of the confirmation (the placeholder). Assignments are stored per upload and survive re-confirmation."}
 
@@ -567,28 +715,19 @@ def install_materials(app, st, sm, rules, db, get_upload):
             new = target[i]
             old = existing.get(i)
             old_mat = old.material_id if old else None
-            if new == old_mat:
+            if new == old_mat and (old is None or (old.basis or "manual") == "manual"):
                 continue
             if new is None:
                 s.delete(old)
             else:
                 src = check(new)
                 if old is None:
-                    s.add(BodyMaterialAssignment(upload_id=uid, body_index=i, material_id=new, source=src, assigned_by=actor, assigned_at=now()))
+                    s.add(BodyMaterialAssignment(upload_id=uid, body_index=i, material_id=new, source=src, assigned_by=actor, assigned_at=now(), basis="manual"))
                 else:
-                    old.material_id, old.source, old.assigned_by, old.assigned_at = new, src, actor, now()
+                    old.material_id, old.source, old.assigned_by, old.assigned_at, old.basis, old.basis_rule_id = new, src, actor, now(), "manual", None
             changes.append({"index": i, "label": rows[i]["label"], "part_no": rows[i]["part_no"], "from": old_mat or f"(confirmation: {rows[i]['confirmed_material_id'] or 'none'})", "to": new})
         s.flush()
-        applied_parts = 0
-        if up.status == "READY":                      # same parts, same geometry: only the material id of the part changes
-            asg = assignments_for(s, uid)
-            conf = {b_["index"]: b_["material_id"] for b_ in (up.confirm or {}).get("bodies", [])}
-            for p in up.parts:
-                i = body_index_of(p.part_no)
-                if i is None or i not in {c["index"] for c in changes}:
-                    continue
-                p.material_id = asg[i].material_id if i in asg else conf.get(i)
-                applied_parts += 1
+        applied_parts = _sync_parts(s, up, uid, {c["index"] for c in changes})
         s.commit()
         if changes:
             audit.append(s, actor=actor, actor_role=role, action="material.assigned", entity_type="upload", entity_id=str(uid), from_state=up.status, to_state=up.status,
@@ -596,6 +735,144 @@ def install_materials(app, st, sm, rules, db, get_upload):
                                  "parts_updated": applied_parts})
         view = upload_materials(uid, s)
         return {**view, "changed": changes, "skipped_excluded": skipped, "parts_updated": applied_parts}
+
+
+    # -------------------------------------------------------------- auto-assign (preview -> confirmed apply -> undo)
+    def _auto_upload(s, uid: int):
+        up = get_upload(s, uid)
+        _need_rules(rules.active)
+        if not is_assembly_upload(up):
+            raise err(409, "NOT_AN_ASSEMBLY", f"upload {uid} is not a multi-body assembly.", "Auto-assign works per body of an assembly upload; single parts use PUT /api/parts/{part_no}/material.")
+        if up.status not in ("AWAITING_CONFIRMATION", "READY"):
+            raise err(409, "ASSEMBLY_NOT_READY", f"upload is {up.status}; materials can be assigned once the bodies are read (AWAITING_CONFIRMATION) or confirmed (READY).",
+                      "Wait for the import to finish.")
+        return up
+
+    def _check_scope(b: AutoScopeIn):
+        need = {"selected": b.indexes, "role": b.roles, "process_family": b.process_families}
+        if b.scope in need and not need[b.scope]:
+            raise err(422, "AUTO_SCOPE_NEEDS_SELECTOR", f"Scope '{b.scope}' needs a selection.",
+                      {"selected": "Send indexes [body indexes].", "role": "Send roles [role ids].", "process_family": "Send process_families [family ids]."}[b.scope])
+
+    @app.post("/api/uploads/{uid}/materials/auto-preview")
+    def auto_preview(uid: int, body: AutoScopeIn, s=Depends(db)):
+        """PREVIEW of an auto-assign: per body the suggested RELEASED library material, its rule (MAT-AUTO-001 / 002), the reason and a status
+        (will_assign / keep_manual / no_match / ambiguous / excluded / unchanged), summary counts and a stable input hash. Writes nothing."""
+        s.expire_all()
+        up = _auto_upload(s, uid)
+        _check_scope(body)
+        return compute_auto_preview(s, rules.active, up, body.scope, body.indexes, body.roles, body.process_families, body.replace_manual)
+
+    @app.post("/api/uploads/{uid}/materials/auto-apply")
+    def auto_apply(uid: int, body: AutoApplyIn, request: Request, s=Depends(db)):
+        """APPLY a confirmed auto-assign: recomputes the preview on the server, refuses (AUTO_PREVIEW_STALE) when its hash differs from the one the
+        person saw, then writes only the will_assign rows that were not unticked, with basis 'auto' and the rule id. One audit entry + a run record for undo."""
+        s.expire_all()
+        up = _auto_upload(s, uid)
+        rs = rules.active
+        _check_scope(body)
+        actor, role = _who(request, body.assigned_by)
+        if not actor:
+            raise err(422, "ASSIGNER_MISSING", "Say who is assigning (assigned_by).", "Send assigned_by with your name.")
+        if not body.confirm:
+            raise err(422, "AUTO_CONFIRM_REQUIRED", "Auto-assign changes assignments, so it needs confirm=true after the person looked at the preview.", "Preview first, then apply with confirm=true.")
+        pv = compute_auto_preview(s, rs, up, body.scope, body.indexes, body.roles, body.process_families, body.replace_manual)
+        if pv["preview_hash"] != body.preview_hash:
+            raise err(409, "AUTO_PREVIEW_STALE", "The bodies, assignments, released materials or rules changed since this preview was made.",
+                      "Preview again and check the new result before applying.")
+        skip = set(body.skip_indexes)
+        todo = [r for r in pv["rows"] if r["status"] == "will_assign" and r["index"] not in skip]
+        if not todo:
+            raise err(422, "AUTO_NOTHING_TO_APPLY", "No row would be assigned" + (" (all were unticked)." if skip and pv["counts"]["will_assign"] else "."),
+                      "Nothing matched: " + ("import and release the materials the rows need on the Materials page, or assign by hand." if pv["counts"]["no_match"] else "change the scope or tick 'also replace manual choices'."))
+        limit = rs.material_import.auto_unmatched.max_bodies_per_apply_count
+        if len(todo) > limit:
+            raise err(422, "AUTO_TOO_MANY", f"{len(todo)} assignments exceed the limit of {limit} per apply (rule {pv['unmatched_rule_id']}).", "Apply in smaller scopes (by role or process family).")
+        existing = assignments_for(s, uid)
+        changes = []
+        for r in todo:
+            i, new = r["index"], r["suggestion"]["material_id"]
+            old = existing.get(i)
+            before = _snap(old)
+            if old is None:
+                s.add(BodyMaterialAssignment(upload_id=uid, body_index=i, material_id=new, source="library", assigned_by=actor, assigned_at=now(),
+                                             basis="auto", basis_rule_id=r["rule_id"]))
+            else:
+                old.material_id, old.source, old.assigned_by, old.assigned_at, old.basis, old.basis_rule_id = new, "library", actor, now(), "auto", r["rule_id"]
+            changes.append({"index": i, "label": r["label"], "part_no": r["part_no"], "from": before, "to": {"material_id": new, "source": "library", "basis": "auto",
+                            "rule_id": r["rule_id"], "by": actor, "at": None}, "reason": r["reason"]})
+        s.flush()
+        for c_ in changes:
+            c_["to"]["at"] = assignments_for(s, uid)[c_["index"]].assigned_at.isoformat()
+        applied_parts = _sync_parts(s, up, uid, {c_["index"] for c_ in changes})
+        scope = {"scope": body.scope, "indexes": body.indexes, "roles": body.roles, "process_families": body.process_families, "replace_manual": body.replace_manual,
+                 "skipped_by_person": sorted(skip & {r["index"] for r in pv["rows"] if r["status"] == "will_assign"})}
+        run = MaterialAutoRun(upload_id=uid, actor=actor, ruleset_id=rs.ruleset_id, rule_id=pv["rule_id"], rule_version=pv["rule_version"], preview_hash=pv["preview_hash"],
+                              scope=scope, changes=changes)
+        s.add(run)
+        s.commit()
+        audit.append(s, actor=actor, actor_role=role, action="material.auto_assigned", entity_type="upload", entity_id=str(uid), from_state=up.status, to_state=up.status,
+                     detail={"upload_id": uid, "filename": up.filename, "run_id": run.id, "count": len(changes), "rule_id": pv["rule_id"], "rule_version": pv["rule_version"],
+                             "unmatched_rule_id": pv["unmatched_rule_id"], "unmatched_rule_version": pv["unmatched_rule_version"], "ruleset_id": rs.ruleset_id,
+                             "preview_hash": pv["preview_hash"], "scope": scope, "changes": changes, "note": body.note, "parts_updated": applied_parts,
+                             "replaced_manual": sum(1 for c_ in changes if c_["from"] and c_["from"]["basis"] == "manual"),
+                             "not_assigned": {k: pv["counts"][k] for k in ("keep_manual", "no_match", "ambiguous", "excluded", "unchanged")}})
+        view = upload_materials(uid, s)
+        return {**view, "changed": changes, "run_id": run.id, "parts_updated": applied_parts, "skipped_excluded": [], "rule_id": pv["rule_id"], "rule_version": pv["rule_version"]}
+
+    @app.post("/api/uploads/{uid}/materials/auto-undo")
+    def auto_undo(uid: int, body: AutoUndoIn, request: Request, s=Depends(db)):
+        """Undo the LAST auto-assign of this upload: each row it changed goes back to exactly what it was (including 'no assignment'), unless
+        someone changed that row since, in which case it is left alone and listed."""
+        up = _auto_upload(s, uid)
+        rs = rules.active
+        actor, role = _who(request, body.assigned_by)
+        if not actor:
+            raise err(422, "ASSIGNER_MISSING", "Say who is undoing (assigned_by).", "Send assigned_by with your name.")
+        if not body.confirm:
+            raise err(422, "AUTO_CONFIRM_REQUIRED", "Undo changes assignments, so it needs confirm=true.", "Send confirm=true after the person agreed.")
+        run = s.query(MaterialAutoRun).filter(MaterialAutoRun.upload_id == uid, MaterialAutoRun.undone_at.is_(None)).order_by(MaterialAutoRun.id.desc()).first()
+        if run is None:
+            raise err(404, "AUTO_NOTHING_TO_UNDO", "There is no auto-assign of this upload to undo.", "Only the most recent, not yet undone auto-assign can be undone.")
+        existing = assignments_for(s, uid)
+        restored, skipped = [], []
+        for c_ in run.changes:
+            i, cur, to = c_["index"], existing.get(c_["index"]), c_["to"]
+            same = cur is not None and (cur.material_id, cur.basis, cur.basis_rule_id, cur.assigned_by) == (to["material_id"], "auto", to["rule_id"], to["by"])
+            if not same:
+                skipped.append({"index": i, "label": c_["label"], "reason": "changed since the auto-assign (by someone else or by a later assignment): left as it is"})
+                continue
+            fr = c_["from"]
+            if fr is None:
+                s.delete(cur)
+            else:
+                cur.material_id, cur.source, cur.basis, cur.basis_rule_id, cur.assigned_by = fr["material_id"], fr["source"], fr["basis"], fr["rule_id"], fr["by"]
+                cur.assigned_at = datetime.fromisoformat(fr["at"])
+            restored.append({"index": i, "label": c_["label"], "from": to["material_id"], "to": None if fr is None else fr["material_id"]})
+        s.flush()
+        applied_parts = _sync_parts(s, up, uid, {r_["index"] for r_ in restored})
+        run.undone_at, run.undone_by = now(), actor
+        s.commit()
+        audit.append(s, actor=actor, actor_role=role, action="material.auto_undone", entity_type="upload", entity_id=str(uid), from_state=up.status, to_state=up.status,
+                     detail={"upload_id": uid, "run_id": run.id, "restored": restored, "skipped_changed_since": skipped, "ruleset_id": rs.ruleset_id, "parts_updated": applied_parts})
+        view = upload_materials(uid, s)
+        return {**view, "restored": restored, "skipped": skipped, "run_id": run.id, "parts_updated": applied_parts}
+
+
+def _sync_parts(s, up, uid: int, indexes) -> int:
+    """For a READY upload the parts' material id follows the assignments (same parts, same geometry: only the material id changes)."""
+    if up.status != "READY":
+        return 0
+    asg = assignments_for(s, uid)
+    conf = {b_["index"]: b_["material_id"] for b_ in (up.confirm or {}).get("bodies", [])}
+    n = 0
+    for p in up.parts:
+        i = body_index_of(p.part_no)
+        if i is None or i not in indexes:
+            continue
+        p.material_id = asg[i].material_id if i in asg else conf.get(i)
+        n += 1
+    return n
 
 
 def _row_err_released(mid, old):

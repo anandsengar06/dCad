@@ -2,12 +2,15 @@
 # Imported materials NEVER enter materials.yaml: they live in a "material proposals" store, unverified until a person with the
 # release_materials permission releases them. Only released entries can be assigned to bodies. Anything that uses an unreleased
 # entry, or a released entry that has no process / price rule yet, carries a visible finding citing the rule id below.
+# MAT-AUTO-001 / 002 (auto-assign): a deterministic, previewed and confirmed suggestion of a RELEASED library material per body from its
+# role and process family. The mapping below is a PLACEHOLDER classification, not engineering data: it never invents a property, it only
+# says which library family / process tag a released material must carry for a body of that role or process family.
 meta:
   schema_version: 1
   file: material_import
   file_version: 0.1.0
   status: PLACEHOLDER
-  description: Material library import limits, release policy, downstream warnings and placeholder-material definition (placeholder).
+  description: Material library import limits, release policy, downstream warnings, placeholder-material definition and auto-assign mapping (placeholder).
   owner: engineering@example.com
 
 import_limits:
@@ -44,3 +47,37 @@ placeholder_material:
   description: A body without a recorded material assignment that carries this material (or none) counts as still on the placeholder material.
   placeholder_material_id: epo_30
   severity: WARN
+
+auto_assign:
+  rule_id: MAT-AUTO-001
+  version: 1
+  description: >-
+    Auto-assign mapping (PLACEHOLDER). The FIRST mapping (file order) matching the body's role and / or process family names the
+    families and process tags a RELEASED library material must carry; preferred_ids is an explicit preference order, else the lowest
+    id wins (MAT-AUTO-002). Rule-file and unreleased materials are never suggested.
+  mappings:
+    - {process_family: foam_moulded, accepts_families: [foam], requires_processes_any: [foam], preferred_ids: []}
+    - {process_family: foam_cut, accepts_families: [foam], requires_processes_any: [foam], preferred_ids: []}
+    - {process_family: injection_moulded, accepts_families: [polymer], requires_processes_any: [], preferred_ids: []}
+    - {process_family: composite, accepts_families: [composite], requires_processes_any: [composite], preferred_ids: []}
+    - {process_family: printed, accepts_families: [polymer, composite], requires_processes_any: [print], preferred_ids: []}
+    - {process_family: plate_cut, accepts_families: [wood, composite, polymer, metal], requires_processes_any: [sheet], preferred_ids: []}
+    - {process_family: cnc_routed_plate, accepts_families: [wood, composite, polymer], requires_processes_any: [sheet], preferred_ids: []}
+    - {process_family: machined, accepts_families: [metal], requires_processes_any: [metal], preferred_ids: []}
+    - {process_family: cnc_milled_metal_fitting, accepts_families: [metal], requires_processes_any: [metal], preferred_ids: []}
+    - {process_family: cnc_turned_hardware, accepts_families: [metal], requires_processes_any: [metal], preferred_ids: []}
+    - {role: core, accepts_families: [foam], requires_processes_any: [foam], preferred_ids: []}
+    - {role: block, accepts_families: [foam], requires_processes_any: [foam], preferred_ids: []}
+    - {role: skin, accepts_families: [composite], requires_processes_any: [composite], preferred_ids: []}
+    - {role: rib_plate, accepts_families: [wood, composite, polymer], requires_processes_any: [sheet], preferred_ids: []}
+    - {role: spar_tube, accepts_families: [composite, metal], requires_processes_any: [], preferred_ids: []}
+
+auto_unmatched:
+  rule_id: MAT-AUTO-002
+  version: 1
+  description: >-
+    No match and ambiguity handling (PLACEHOLDER). A body with no mapping or no released candidate is never guessed: it stays as it is
+    and is listed with a reason and a hint. With several candidates and none preferred, lowest_id picks the lowest material id,
+    leave_unassigned lists the body as ambiguous.
+  ambiguous_policy: lowest_id
+  max_bodies_per_apply_count: 2000

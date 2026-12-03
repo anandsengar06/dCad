@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "../auth";
 import { MatApiError, matApi, Selectable } from "../materialsApi";
+import MaterialAutoAssign from "./MaterialAutoAssign";
 import "./materials.css";
 
 /** Per-body material assignment of an assembly (inside the Assembly page). Bodies without an assignment keep the material of the
@@ -74,6 +75,7 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
         <label className="field">Material<MatSelect value={bulkMat} options={data.selectable} onChange={setBulkMat} label="Bulk material" empty="(clear assignment)" /></label>
         <button className="primary" disabled={!bulkReady} onClick={applyBulk}>Apply</button>
         <button onClick={() => setSel(new Set())}>Clear selection</button>
+        <MaterialAutoAssign uid={uid} who={who} auto={data.auto} selected={[...sel]} roleLabel={roleLabel} pfLabel={pfLabel} onDone={setMsg} />
       </div>
       <div className="row" style={{ marginBottom: 8 }}>
         <input placeholder="Search part no, label or name" aria-label="Search material table" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -98,7 +100,7 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
                 <td><MatSelect value={b.assignment?.material_id ?? ""} options={data.selectable} label={`Material of ${b.label}`}
                   empty={b.confirmed_material_id ? `(placeholder: ${b.confirmed_material_id})` : "(none)"}
                   onChange={(v) => assign.mutate({ assigned_by: who, items: [{ index: b.index, material_id: v || null }] })} /></td>
-                <td>{b.assignment ? <span className="chip ok" title={`${b.assignment.source}, by ${b.assignment.by}`}>assigned</span>
+                <td>{b.assignment ? <span className="chip ok" title={`${b.assignment.source}, by ${b.assignment.by}`}>{b.assignment.basis === "auto" ? `auto ${b.assignment.rule_id ?? ""}` : "manual"}</span>
                   : b.placeholder ? <span className="chip warn" title="No assignment: the confirmation's default material is a placeholder">placeholder{b.material_id ? ` ${b.material_id}` : " (none)"}</span>
                   : <span className="chip">from confirmation: {b.material_id}</span>}</td>
               </tr>))}
