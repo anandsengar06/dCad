@@ -38,6 +38,21 @@ On the **Assembly** page, the **Material per body** table lists every body with 
 - Pick a material in a row to override that one body. Choose the empty entry to go back to the placeholder.
 - **Bulk**: apply a material to the selected rows, to every body with a role (for example all ribs), to every body with a process family, to every body still unassigned, or to all included bodies.
 - Only rule-file materials and **released** library materials are offered.
+- **Auto-assign** suggests released library materials for you (see below).
+
+### Auto-assign
+
+**Auto-assign** (next to **Bulk**) suggests a released library material for each body from its role and process family. It never changes anything until you have looked at the result and confirmed it.
+
+1. Click **Auto-assign**. Choose **Only unassigned bodies** (default), **All bodies** or **Selected rows**. Leave **Also replace my manual choices** off unless you really want that.
+2. Click **Preview**. The table shows, per body, the suggested material, the rule (`MAT-AUTO-001`), a reason and a status: **will assign**, **kept** (your manual choice, or a material you chose at confirmation), **no released material**, **ambiguous**, **excluded** or **already auto**. Untick any row you do not want.
+3. Click **Apply n assignments**, then **Yes, apply**. The table refreshes; the placeholder counters update; the Basis column shows **auto MAT-AUTO-001** for these rows and **manual** for your own choices.
+
+Rules of the road: only **released** library materials are ever suggested (never the company rule-file materials, never unverified or revoked ones). A body with no matching released material stays as it is and is listed with the reason and what to do, for example "No released material for process family machined: import and release one on the Materials page". Bodies excluded from the model are never touched. If the bodies, the assignments or the released materials change between Preview and Apply, the apply is refused with `AUTO_PREVIEW_STALE`: preview again. The warning `MAT-IMP-005` stays until every included body has a real assignment.
+
+**Undo last auto-assign** puts exactly the rows that auto-assign changed back to what they were (including "no assignment"). A row someone changed since is left alone and listed. The audit trail records who applied it, how many bodies, the rule version and the rule-set id.
+
+The mapping from role / process family to the kind of material (library family and process tag, a preference order, what to do on ambiguity) is a **placeholder** in `material_import.yaml` (`MAT-AUTO-001`, `MAT-AUTO-002`); the engineers set the real one.
 
 Assignments are stored per assembly upload, with who and when, and survive **Re-confirm**. They change the part's material at once without touching the geometry. Mass, the production plan, moulding, CNC and the quality plan read the part material as before.
 
@@ -53,7 +68,7 @@ Assignments are stored per assembly upload, with who and when, and survive **Re-
 
 - Every included body is assigned (the placeholder count is 0) before you trust mass or cost.
 - The source note and the release note name a real document.
-- The audit trail (**Audit**) shows every import, release, revoke and assignment with the person's name.
+- The audit trail (**Audit**) shows every import, release, revoke, assignment, auto-assign and undo with the person's name.
 
 ## If something goes wrong
 
@@ -64,3 +79,7 @@ Assignments are stored per assembly upload, with who and when, and survive **Re-
 | "MAT_RELEASE_SELF" | Company policy: someone else must release what you imported. |
 | "MAT_ALREADY_RELEASED" on import | The id is already released. Use a new id for the new revision. |
 | A material is missing in the table | Only rule-file materials and released library materials are listed. |
+| "Import and release materials first" in Auto-assign | No library material is released yet. Import and release some on the Materials page. |
+| Auto-assign lists a body as "no released material" | No released material has the family and process tag the rule asks for. Import and release one, or assign that body by hand. |
+| "AUTO_PREVIEW_STALE" | Something changed after your preview. Click **Preview again** and check the new result. |
+| "MATERIAL_AUTO_RULES_MISSING" | `material_import.yaml` has no `auto_assign` / `auto_unmatched` section. Add them through the rule approval flow. |

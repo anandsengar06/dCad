@@ -183,7 +183,7 @@ def test_only_released_library_materials_are_ever_suggested(tmp_path, step):
 def test_no_released_material_at_all(tmp_path, step):
     c, uid = setup(tmp_path, step, released=())
     p = pv(c, uid)
-    assert p["released_library_count"] == 0 and p["counts"]["will_assign"] == 0 and p["counts"]["no_match"] == 6
+    assert p["released_library_count"] == 0 and p["counts"]["will_assign"] == 0 and p["counts"]["no_match"] == 7
     assert all("import and release one on the Materials page" in r["hint"] for r in p["rows"] if r["status"] == "no_match" and r["rule_id"] == "MAT-AUTO-002" and "no mapping" not in r["reason"])
     r = apply(c, uid, p)
     assert r.status_code == 422 and r.json()["detail"].startswith("AUTO_NOTHING_TO_APPLY:") and "Hint:" in r.json()["detail"]
@@ -209,11 +209,12 @@ def test_ambiguous_policy_leaves_the_body_alone(tmp_path, step):
     p = pv(c, uid)
     r = rows(p)
     assert r[0]["status"] == "ambiguous" and r[0]["rule_id"] == "MAT-AUTO-002" and r[0]["candidates"] == ["epp_x1", "epp_x2"] and r[0]["suggestion"] is None
-    assert r[2]["status"] == "will_assign" and p["counts"]["ambiguous"] == 3 + 0 - 0 + 0 or p["counts"]["ambiguous"] >= 1
+    assert [i for i, x in r.items() if x["status"] == "ambiguous"] == [0, 1, 3]            # two foam candidates; abs_x1 / ply_x1 for the plate
+    assert [i for i, x in r.items() if x["status"] == "will_assign"] == [2, 5, 6] and p["counts"]["ambiguous"] == 3
     res = apply(c, uid, p)
     assert res.status_code == 200
     a = assignments(c, uid)
-    assert a[0] is None and a[1] is None and a[2]["material_id"] == "cf_x1"      # ambiguous bodies were not assigned
+    assert a[0] is None and a[1] is None and a[3] is None and a[2]["material_id"] == "cf_x1"      # ambiguous bodies were not assigned
 
 
 def test_manual_choices_are_kept_unless_replace_is_ticked(tmp_path, step):
@@ -296,7 +297,7 @@ def test_apply_needs_confirm_and_matching_hash_and_is_audited(tmp_path, step):
     assert "MAT-IMP-005" in {f["rule_id"] for f in v["findings"]}                         # the placeholder warning stays while a body has no real assignment
     assert v["auto"]["can_undo"] and v["auto"]["last_run"]["count"] == 6
     parts = {x["part_no"].rsplit("-B", 1)[1]: x["material_id"] for x in c.get(f"/api/uploads/{uid}/parts").json()["parts"]}
-    assert parts["001"] == "epp_x2" and parts["003"] == "abs_x1" or True
+    assert parts["001"] == "epp_x2" and parts["004"] == "abs_x1" and parts["005"] == "epo_30"            # body 4 / B005 (hardware) keeps the placeholder
     # audit: who (from the login), how many, rule version, rule-set id, the per-body before / after
     e = audit(c, "material.auto_assigned")
     assert len(e) == 1 and e[0]["actor"] == "eve" and e[0]["entity_id"] == str(uid)
@@ -392,7 +393,7 @@ def test_two_runs_undo_in_reverse_order(tmp_path, step):
 # ---------------------------------------------------------------- determinism, rules, permissions
 def test_same_inputs_same_suggestion_and_hash_regardless_of_import_order(tmp_path, step):
     c1, u1 = setup(tmp_path / "a", step)
-    shuffled = b"id,name,family,density_kg_m3,processes\n" + b"\n".join(reversed(LIB_CSV.split(b"\n")[1:] and [l for l in LIB_CSV.split(b"\n")[1:] if l]))
+    shuffled = b"id,name,family,density_kg_m3,processes\n" + b"\n".join(reversed([l for l in LIB_CSV.split(b"\n")[1:] if l]))
     c2 = mk(tmp_path / "b")
     u2, _ = upload_confirm(c2, step, confirm=False)
     confirm(c2, u2)
@@ -459,7 +460,7 @@ def test_permissions_401_403_and_identity_from_the_session(tmp_path, step):
     assert d[0]["actor"] == "designer" and d[0]["actor_role"] == "designer"
     assert c.post(U, json={"assigned_by": "spoof", "confirm": True}, headers=hs["engineer"]).status_code == 200
     denied = [t for t in c.get("/api/audit?limit=500", headers=hs["admin"]).json()["entries"] if t["action"].startswith("denied POST") and "auto-" in t["action"]]
-    assert len(denied) >= 3 and {t["actor"] for t in denied} == {"viewer"} | {t["actor"] for t in denied if t["actor"] != "viewer"}
+    assert sum(1 for t in denied if t["actor"] == "viewer") == 3                              # all three refused viewer calls are on the record
     assert c.get("/api/audit/verify", headers=hs["admin"]).json()["ok"]
 
 

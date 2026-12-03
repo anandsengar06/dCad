@@ -130,6 +130,9 @@ def test_field_names_match(schema_dir):
         (set(s["material_import"]["properties"]["unreleased_use"]["properties"]), MIM.UnreleasedUse),
         (set(s["material_import"]["properties"]["no_process_mapping"]["properties"]), MIM.NoProcessMapping),
         (set(s["material_import"]["properties"]["placeholder_material"]["properties"]), MIM.PlaceholderMaterial),
+        (set(s["material_import"]["properties"]["auto_assign"]["properties"]), MIM.AutoAssign),
+        (set(s["material_import"]["properties"]["auto_unmatched"]["properties"]), MIM.AutoUnmatched),
+        (set(s["material_import"]["properties"]["auto_assign"]["properties"]["mappings"]["items"]["properties"]), MIM.AutoMapping),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -163,6 +166,14 @@ def test_enums_match(schema_dir):
     assert set(S["changereq"]["properties"]["documents"]["properties"]["documents"]["items"]["properties"]["id"]["enum"]) == set(CHG.DOCUMENT_IDS)
     assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)
     assert set(S["sourcing"]["properties"]["directory"]["properties"]["default_status"]["enum"]) == set(SRC.STATUSES)
+    # material auto-assign mapping: roles / process families / library families are the same sets the code uses
+    from dronecad.geometry.assembly import PROCESS_FAMILIES, ROLES
+    from dronecad.materials.library import FAMILIES
+    mp = S["material_import"]["properties"]["auto_assign"]["properties"]["mappings"]["items"]["properties"]
+    assert set(mp["role"]["enum"]) == set(typing.get_args(MIM.BodyRole)) == set(ROLES)
+    assert set(mp["process_family"]["enum"]) == set(typing.get_args(MIM.BodyProcessFamily)) == set(PROCESS_FAMILIES)
+    assert set(mp["accepts_families"]["items"]["enum"]) == set(typing.get_args(MIM.LibFamily)) == set(FAMILIES)
+    assert set(S["material_import"]["properties"]["auto_unmatched"]["properties"]["ambiguous_policy"]["enum"]) == set(typing.get_args(MIM.AutoUnmatched.model_fields["ambiguous_policy"].annotation))
 
 
 def test_material_import_columns_match_the_materials_rule_model():
