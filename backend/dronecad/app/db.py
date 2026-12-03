@@ -125,6 +125,37 @@ class ProductionAssumption(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+
+class ChangeRequest(Base):
+    """A change request on a design version (docs/CHANGE_REQUESTS.md, rules CHG-REC-001): why version N should change, what is asked
+    (free-text patch), which version it is compared with. Never changes a design; the history is change_request_events (append-only)."""
+    __tablename__ = "change_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    base_design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"), index=True)
+    new_design_id: Mapped[int | None] = mapped_column(ForeignKey("designs.id"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    reason: Mapped[str] = mapped_column(String(4000))
+    requested_by: Mapped[str] = mapped_column(String(100))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    status: Mapped[str] = mapped_column(String(30), default="open")
+    patch: Mapped[dict] = mapped_column(JSON, default=dict)
+    comparison_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class ChangeRequestEvent(Base):
+    """Append-only history of a change request (who / what / when); UPDATE and DELETE are refused by database triggers."""
+    __tablename__ = "change_request_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    change_request_id: Mapped[int] = mapped_column(ForeignKey("change_requests.id"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    actor: Mapped[str] = mapped_column(String(100), default="")
+    kind: Mapped[str] = mapped_column(String(40))
+    from_status: Mapped[str] = mapped_column(String(30), default="")
+    to_status: Mapped[str] = mapped_column(String(30), default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 def make_engine(url: str):
     kw = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
     return create_engine(url, **kw)
