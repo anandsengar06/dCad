@@ -74,6 +74,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
 PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/rules/", "edit_rules"),
     ("*", "/api/users", "manage_users"),
+    ("*", "/api/change-requests", "generate_design"),       # change requests, comparison, carry-over confirmation (changereq_service.py)
     ("*", "/api/sourcing", "generate_design"),             # supplier directory writes (no separate purchasing permission yet)
     ("*", "/api/designs/", "generate_design"),
     ("*", "/api/uploads/", "upload"),
@@ -84,7 +85,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|materials/import|uploads/\{uid\}/materials)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials)")
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),

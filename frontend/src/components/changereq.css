@@ -1,0 +1,26 @@
+/* Change requests page and comparison tables (pages/ChangeRequests.tsx, components/ChangeCompare.tsx). Shared design tokens only; light and dark follow the app theme. */
+.cr-grid { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .cr-grid { grid-template-columns: 1fr; } }
+.cr-list { display: flex; flex-direction: column; gap: 6px; }
+.cr-item { text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--softer); cursor: pointer; }
+.cr-item.on { border-color: var(--accent); background: var(--accent-soft); }
+.cr-item .k { font-size: 12px; color: var(--muted); }
+.cr-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cr-form .wide { grid-column: 1 / -1; }
+@media (max-width: 640px) { .cr-form { grid-template-columns: 1fr; } }
+.cc-scroll { overflow-x: auto; }
+.cc-sec { margin: 18px 0 6px; }
+.cc-sec h3 { margin: 0 0 6px; }
+.cc-st { display: inline-block; padding: 0 8px; border-radius: var(--pill); font-size: 12px; font-weight: 600; background: var(--soft); color: var(--muted); }
+.cc-st.added { background: var(--ok-soft); color: var(--ok); }
+.cc-st.removed { background: var(--bad-soft); color: var(--bad); }
+.cc-st.changed, .cc-st.rework_needed, .cc-st.membership_changed, .cc-st.OUT_OF_DATE { background: var(--warn-soft, var(--accent-soft)); color: var(--warn); }
+.cc-st.new { background: var(--ok-soft); color: var(--ok); }
+.cc-st.obsolete { background: var(--bad-soft); color: var(--bad); }
+.cc-st.UP_TO_DATE { background: var(--ok-soft); color: var(--ok); }
+.cc-num { font-variant-numeric: tabular-nums; text-align: right; }
+.cc-hash { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+.cc-small { font-size: 12px; }
+.cc-carry td { vertical-align: top; }
+.cc-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
