@@ -589,9 +589,13 @@ def install_sourcing(app, st, sm, rules) -> None:
         try:
             v = compute_bom(s, d, None)
             use = v.get("active") and not v.get("error")
+            mf0 = pkg / "manifest.json"
+            recorded = (json.loads(mf0.read_text()).get("files") or {}) if mf0.exists() else {}
             for fn in ("bom.csv", "bom.xlsx"):
                 f = pkg / fn
                 if f.exists() and not (keep / fn).exists():
+                    if fn in recorded and hashlib.sha256(f.read_bytes()).hexdigest() != recorded[fn]:
+                        return          # edited since the package was written: never adopt it as 'the original' or re-hash it into the manifest; the release integrity check then refuses it (PACKAGE_INTEGRITY_FAILED)
                     keep.mkdir(exist_ok=True)
                     shutil.copy2(f, keep / fn)
             hashes: dict[str, Optional[str]] = {}
