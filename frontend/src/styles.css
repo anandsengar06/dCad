@@ -356,3 +356,4 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .orient-dialog ul { margin: 4px 0 4px 18px; padding: 0; }
 .orient-pop button:disabled { opacity: .5; cursor: not-allowed; }
 .orient-pop button.primary:disabled { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+.orient-pop button.primary:not(:disabled) { background: var(--ink); color: var(--bg); border: 1px solid var(--ink); }
