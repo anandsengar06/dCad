@@ -25,6 +25,7 @@ import Users from "./pages/Users";
 import Approvals from "./pages/Approvals";
 import Audit from "./pages/Audit";
 import Sourcing from "./pages/Sourcing";
+import PayloadSwap from "./pages/PayloadSwap";           // WP-C swappable payload mode
 const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -108,6 +109,7 @@ export default function App() {
           <Route path="/uploads/:uid/design" element={<DesignWorkspace />} />
           <Route path="/designs/:did" element={<DesignResult />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
+          <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />
           <Route path="/sourcing" element={<Sourcing />} />

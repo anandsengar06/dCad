@@ -208,6 +208,7 @@ export default function DesignResult() {
         </div>
         {d.status === "READY" && <div className="row">
           <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
+          <Link className="btn" to={`/designs/${d.id}/payload`}>Payload swap</Link>
           <DownloadPackage url={api.exportUrl(d.id)} /></div>}
       </div>
 
