@@ -284,12 +284,20 @@ def run_check(ctx: Context, raw: dict) -> dict:
     def after_report(m_g: float) -> dict:
         return _bal(ctx, base + [PointMass(pm_name, m_g * 1e-3, tuple(v * 1e-3 for v in centre), box_m)])
 
-    before = _bal(ctx, existing)
+    try:
+        before = _bal(ctx, existing)
+    except BayError as e:
+        if e.code != "NO_MASS":
+            raise
+        before = None                                   # nothing with a mass in the model yet: the CG after is the item (and point masses) alone
     findings += double_count(ctx, item, existing, req["replace_point_mass"])
     reps = {k: after_report(m) for k, m in cases}
     for k, m in cases:
         findings += _cg_finding(reps[k], f"{k} {m:g} g", "after")
-    findings += _cg_finding(before, "as stored", "before")
+    if before is not None:
+        findings += _cg_finding(before, "as stored", "before")
+    else:
+        findings.append(_f("bay.cg.before", "WARN", "The model has no mass or centroid yet, so there is no CG before.", None, None, "Assign materials / add point masses."))
 
     # tray travel
     host = ctx.host
@@ -401,9 +409,9 @@ def run_check(ctx: Context, raw: dict) -> dict:
         "item": {"name": item.name, "kind": item.kind, "component_id": item.component_id, "rule_id": item.rule_id, "user_defined": item.user_defined, "mass_g": item.mass_g,
                  "dims_mm": list(item.dims_mm), "cell_format": item.cell_format, "cg_offset_mm": list(item.cg_offset_mm)},
         "envelope": env, "fit": fit, "connectors": conns["connectors"], "cg": {
-            "before": _cg_summary(before), "after": {k: _cg_summary(r) for k, r in reps.items()},
-            "delta_x_mm": {k: r2(reps[k]["cg_mm"][0] - before["cg_mm"][0]) for k in reps},
-            "delta_pct_mac": {k: (None if reps[k]["cg_pct_mac"] is None or before["cg_pct_mac"] is None else r2(reps[k]["cg_pct_mac"] - before["cg_pct_mac"])) for k in reps},
+            "before": None if before is None else _cg_summary(before), "after": {k: _cg_summary(r) for k, r in reps.items()},
+            "delta_x_mm": {k: (None if before is None else r2(reps[k]["cg_mm"][0] - before["cg_mm"][0])) for k in reps},
+            "delta_pct_mac": {k: (None if before is None or reps[k]["cg_pct_mac"] is None or before["cg_pct_mac"] is None else r2(reps[k]["cg_pct_mac"] - before["cg_pct_mac"])) for k in reps},
             "item_point_mass": pm_name, "replaced_point_mass": req["replace_point_mass"],
             "note": "The checked item is added as a point mass at the pack centre plus its CG offset; point masses and parts of the design are unchanged. Harness mass is not included."},
         "tray": tr, "harness": harness, "canopy": canopy, "findings": findings, "flags": flag_findings,
