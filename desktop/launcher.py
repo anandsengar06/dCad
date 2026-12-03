@@ -5,6 +5,7 @@ Used by the Windows installer (PyInstaller bundles this file), and also works fr
     python desktop/launcher.py --selftest   start on a free port, check the app answers, exit 0 (used by CI on the frozen build)
                                             add --full to also build a real design from the bundled sample wing (about a minute)
     python desktop/launcher.py --no-browser start without opening a window
+    python desktop/launcher.py --version    print the version and exit (use DroneCAD-console.exe in the installed app)
     python desktop/launcher.py --quit       stop a running DroneCAD
 Single instance: starting DroneCAD while it already runs (it answers /api/health on its port) just opens the window again.
 If the preferred port 8765 is taken by another program, a free port is used and the user is told which.
@@ -411,6 +412,9 @@ def full_build_check(base: str, root: Path) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = set(argv if argv is not None else sys.argv[1:])
+    if "--version" in args:                                                     # used by the auto-update; touches no data and starts nothing
+        print(APP_VERSION)
+        return 0
     root, data = bundle_root(), data_dir()
     setup_output(data)
     if "--selftest" in args:
