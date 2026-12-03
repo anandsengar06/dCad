@@ -8,7 +8,8 @@ const assert = require("assert");
 
 const [base, asmFile, wingFile, out] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const j = async (m, u, b) => { const r = await fetch(base + u, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined }); const t = await r.text(); if (!r.ok) throw new Error(m + " " + u + " " + r.status + " " + t.slice(0, 300)); return JSON.parse(t); };
+const j = async (m, u, b) => { let r; for (let i = 0; ; i++) { try { r = await fetch(base + u, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined }); break; } catch (e) { if (i >= 4) throw e; await sleep(1500); } }   // the dev server resets idle sockets now and then
+  const t = await r.text(); if (!r.ok) throw new Error(m + " " + u + " " + r.status + " " + t.slice(0, 300)); return JSON.parse(t); };
 async function upload(pid, file) {
   const fd = new FormData(); fd.append("file", new Blob([fs.readFileSync(file)]), path.basename(file));
   const r = await fetch(`${base}/api/projects/${pid}/uploads`, { method: "POST", body: fd }); const u = await r.json();
@@ -116,7 +117,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
     assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-testid")), "thumb-B004", "focus restored to the thumb");
     await th.click(); await dlg.waitFor();
     await page.mouse.click(5, 5); await dlg.waitFor({ state: "detached" });          // click outside closes
-    await sleep(500);
+    await page.waitForFunction(() => window.__gl.created - window.__gl.lost === 1, null, { timeout: 5000 }).catch(() => undefined);   // r3f releases its context ~0.5 s after unmount
     assert.equal(await live(page), 1, "modal canvas released");
     await ctx.close();
   }
@@ -135,6 +136,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "detached" });
     assert((await page.locator(".tree-item.sel .pt.pt-sel").count()) === 1, "selected row shows the gold outline on its thumb");
+    await page.waitForFunction(() => window.__gl.created - window.__gl.lost <= 2, null, { timeout: 5000 }).catch(() => undefined);
     report.viewer = { contexts: await live(page), states: await states(page, ".tree-item .pt") };
     assert(report.viewer.contexts <= 2);
     await page.screenshot({ path: path.join(out, "viewer-tree-dark.png") });
@@ -172,7 +174,10 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
     const page = await ctx.newPage(); watch(page);
     await page.goto(`${base}/designs/${did}`);
     await page.waitForFunction(() => [...document.querySelectorAll("table .pt")].some((e) => e.dataset.state === "ok"), null, { timeout: 30000 });
-    await page.locator("table .pt").first().tap();
+    await page.evaluate(() => document.querySelector("table .pt").scrollIntoView({ block: "center" }));
+    await sleep(300);
+    const bb = await page.locator("table .pt").first().boundingBox();
+    await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2);
     await page.getByRole("dialog").waitFor();
     assert.equal(await page.locator('[data-testid="part-popover"]').count(), 0, "no hover card on touch");
     await page.screenshot({ path: path.join(out, "modal-touch-dark.png") });
@@ -189,7 +194,8 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
     await page.locator('[data-testid="mat-table"]').waitFor();
     await page.evaluate(() => document.querySelector('[data-testid="mat-table"]').scrollIntoView());
     await page.waitForFunction(() => document.querySelector('[data-testid="mat-table"] .pt[data-state="fail"]'), null, { timeout: 20000 });
-    assert(/WebGL is not available/.test(await page.locator('[data-testid="mat-table"] .pt-sr').first().innerText()));
+    const msg = await page.locator('[data-testid="mat-table"] .pt[data-state="fail"] .pt-sr').first().innerText();
+    assert(/WebGL is not available/i.test(msg), "fallback message: " + msg);
     assert.equal(errs.length, 0, "no uncaught errors without WebGL: " + errs.join(";"));
     await page.screenshot({ path: path.join(out, "no-webgl-dark.png") });
     report.noWebgl = "placeholders with message, page works";

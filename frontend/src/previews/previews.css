@@ -38,3 +38,6 @@
 .pt-help { margin: 0; font-size: 12px; }
 @media (max-width: 760px) { .pt-modal-body { grid-template-columns: 1fr; } .pt-side { border-left: 0; border-top: 1px solid var(--line2); } .pt-stage { height: 52vh; } }
 @media (prefers-reduced-motion: reduce) { .pt-loading { animation: none; } .pt-pop, .pt-modal { animation: none; } }
+/* the viewer tree hides its row buttons until hover and pads them: a thumb is always shown and unpadded */
+.viewer aside .tree-item button.pt, .pt.pt { display: inline-grid; padding: 0; font-size: inherit; }
+.tree-item .pt { margin-right: 2px; }
