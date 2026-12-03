@@ -175,14 +175,18 @@ def body_state(rs, up, s) -> list[dict]:
         i = body_index_of(p.part_no)
         if i is not None:
             parts[i] = p
+    from . import body_skip
+    sk = body_skip.states(up)
     rows = []
     for bd in A["bodies"]:
         i = bd["index"]
+        if sk[i]["deleted"]:                      # soft-deleted bodies are not listed (assembly_service / body_skip.py)
+            continue
         cb = c["bodies"][i] if c else None
         a = asg.get(i)
         conf_mat = cb["material_id"] if cb else None
         eff = a.material_id if a else conf_mat
-        include = cb["include"] if cb else bd.get("duplicate_of") is None
+        include = sk[i]["include"]
         rows.append({"index": i, "label": bd["label"], "part_no": parts[i].part_no if (i in parts and up.status == "READY") else None,
                      "name": cb["name"] if cb else bd["name"], "role": cb["role"] if cb else bd["role"]["role"], "proposed_role": bd["role"]["role"],
                      "process_family": cb.get("process_family") if cb else None, "include": include, "status": bd["status"],
@@ -490,7 +494,8 @@ def install_materials(app, st, sm, rules, db, get_upload):
         if mi is not None and n_ph:
             findings.append(placeholder_dict(mi, n_ph, len(inc), [r["label"] for r in inc if r["placeholder"]], n_none))
         return {"upload_id": uid, "status": up.status, "ruleset_id": rs.ruleset_id, "rules_file": mi is not None, "placeholder_material_id": ph,
-                "counts": {"bodies": len(rows), "included": len(inc), "assigned": sum(1 for r in inc if r["assignment"]), "on_placeholder": n_ph,
+                "counts": {"bodies": len(rows), "included": len(inc), "skipped": len(rows) - len(inc),
+                           "deleted": len(up.ingest["assembly"]["bodies"]) - len(rows), "assigned": sum(1 for r in inc if r["assignment"]), "on_placeholder": n_ph,
                            "without_material": n_none},
                 "bodies": rows, "selectable": selectable(s, rs), "findings": findings,
                 "note": "Bodies without an assignment keep the material of the confirmation (the placeholder). Assignments are stored per upload and survive re-confirmation."}
@@ -534,6 +539,8 @@ def install_materials(app, st, sm, rules, db, get_upload):
         for it in body.items:
             if it.index >= n_bodies:
                 raise err(422, "BODY_UNKNOWN", f"Body index {it.index} does not exist (bodies 0..{n_bodies - 1}).", "Use the index from GET /api/uploads/{id}/bodies.")
+            if it.index not in rows:
+                raise err(409, "BODY_DELETED", f"Body index {it.index} is deleted from this assembly.", "Restore it from the Deleted bodies list first.")
             if it.index in target:
                 raise err(422, "BODY_DUPLICATE", f"Body index {it.index} is listed twice.", "")
             check(it.material_id)
@@ -547,6 +554,8 @@ def install_materials(app, st, sm, rules, db, get_upload):
             for i in b.indexes or []:
                 if not 0 <= i < n_bodies:
                     raise err(422, "BODY_UNKNOWN", f"Body index {i} does not exist (bodies 0..{n_bodies - 1}).", "")
+                if i not in rows:
+                    raise err(409, "BODY_DELETED", f"Body index {i} is deleted from this assembly.", "Restore it from the Deleted bodies list first.")
             for i, r in sorted(rows.items()):
                 if b.indexes and i not in b.indexes:
                     continue

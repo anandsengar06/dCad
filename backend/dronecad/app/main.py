@@ -135,6 +135,8 @@ class BodyConfirmIn(BaseModel):
     accept_volume: bool = Field(False, description="INVALID bodies only: use the computed volume for mass anyway")
     process_family: Optional[ProcessFamily] = Field(None, description="free production tag for later manufacturing (DFM) steps")
     name: Optional[str] = Field(None, max_length=200)
+    deleted: Optional[bool] = Field(None, description="true = soft-delete the body (restorable), false = restore it, omitted = keep its recorded state (docs/ASSEMBLY_SKIP.md)")
+    deleted_reason: Optional[str] = Field(None, max_length=500)
 
 
 class AssemblyConfirmIn(BaseModel):
@@ -142,6 +144,7 @@ class AssemblyConfirmIn(BaseModel):
     apply_orientation: bool = Field(False, description="apply the proposed axis permutation to aircraft axes (X aft, Y starboard, Z up)")
     default_material_id: Optional[str] = Field(None, description="material for bodies that do not name one")
     bodies: list[BodyConfirmIn] = Field(default_factory=list, description="overrides per body; unlisted bodies keep the proposal")
+    confirm_dependents: bool = Field(False, description="re-confirming that changes which bodies are included while DRAFT / READY designs depend on the upload")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -532,9 +535,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status not in ("AWAITING_CONFIRMATION", "READY"):
             raise HTTPException(409, f"Upload is {up.status}; it can only be confirmed when AWAITING_CONFIRMATION (or re-confirmed when READY).")
         try:
-            up.confirm = build_confirm(up, body, rules.active)
+            new_confirm = build_confirm(up, body, rules.active)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        from .body_skip import check_confirm_change
+        check_confirm_change(s, up, new_confirm, body.confirm_dependents)       # 409 BODY_DELETE_BLOCKED_DEPENDENTS (docs/ASSEMBLY_SKIP.md)
+        up.confirm = new_confirm
         s.commit()
         runner.enqueue("publish", up.id)
         s.expire_all()
@@ -542,6 +548,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         eff, lib_findings = materials_service.view_context(s, rules.active, up)
         return bodies_view(up, eff, lib_findings)
 
+    from .body_skip import install_body_skip
+    install_body_skip(app, st, sm, rules, db, get_upload)                         # skip / delete / restore bodies (docs/ASSEMBLY_SKIP.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")

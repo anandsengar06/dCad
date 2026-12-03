@@ -55,9 +55,12 @@ def ingest_record(L, up, d: Path) -> dict:
 def build_confirm(up, body, rs) -> dict:
     """Validate the person's choices; raise ValueError(message) on anything unknown. Bodies not listed keep the PROPOSED
     role (the person confirms the proposal by submitting), no material, included."""
+    from . import body_skip
     A = up.ingest["assembly"]
     bodies = A["bodies"]
     n = len(bodies)
+    prev, flagged = body_skip.states(up), body_skip.explicit_flags(up)     # skip / delete state recorded before this confirmation
+    stamp = datetime.now(timezone.utc).isoformat()
     given = {}
     for b in body.bodies:
         if not 0 <= b.index < n:
@@ -76,10 +79,21 @@ def build_confirm(up, body, rs) -> dict:
         role = (g.role if g and g.role else None) or prop
         if g and g.accept_volume and bd["status"] != "INVALID":
             raise ValueError(f"Body {bd['label']} is {bd['status']}; accept_volume is only for INVALID bodies.")
-        out.append({"index": i, "label": bd["label"], "role": role, "proposed_role": prop,
+        pv = prev[i]
+        include = (True if g is None else bool(g.include)) if not (g is None and i in flagged) else pv["include"]
+        dele = pv["deleted"] if (g is None or g.deleted is None) else bool(g.deleted)     # None keeps the recorded state: a re-confirmation never revives a deleted body
+        if dele and not pv["deleted"]:
+            dstate = {"deleted_by": body.confirmed_by.strip(), "deleted_at": stamp, "deleted_reason": (g.deleted_reason or None) if g else None, "prev_include": include}
+        elif dele:
+            dstate = {k: pv[k] for k in ("deleted_by", "deleted_at", "deleted_reason", "prev_include")}
+        else:
+            dstate = {"deleted_by": None, "deleted_at": None, "deleted_reason": None, "prev_include": None}
+            if pv["deleted"]:
+                include = True if pv["prev_include"] is None else bool(pv["prev_include"])    # restored by this confirmation
+        out.append({"index": i, "label": bd["label"], "role": role, "proposed_role": prop, "deleted": dele, **dstate,
                     "role_source": "override" if role != prop else "proposal_confirmed",
                     "material_id": (g.material_id if g and g.material_id else None) or body.default_material_id,
-                    "include": True if g is None else bool(g.include), "accept_volume": bool(g and g.accept_volume),
+                    "include": False if dele else include, "accept_volume": bool(g and g.accept_volume),
                     "process_family": g.process_family if g else None,
                     "name": (g.name.strip() if g and g.name else None) or bd["name"]})
     return {"kind": "assembly", "confirmed_by": body.confirmed_by.strip(), "confirmed_at": datetime.now(timezone.utc).isoformat(),
@@ -153,10 +167,20 @@ def bodies_view(up, rs, extra_findings: list | None = None) -> dict:
             by_index[int(p.part_no.rsplit("-B", 1)[1]) - 1] = p
         except (IndexError, ValueError):
             pass
-    rows, inputs = [], []
+    from . import body_skip
+    st = body_skip.states(up)
+    rows, inputs, deleted = [], [], []
     for bd in A["bodies"]:
         row = dict(bd)
         cb = c["bodies"][bd["index"]] if c else None
+        s_ = st[bd["index"]]
+        row["state"] = {"include": s_["include"], "skipped": (not s_["include"]) and not s_["deleted"], "deleted": s_["deleted"]}
+        if s_["deleted"]:        # soft-deleted: not listed with the bodies, no part, no mass (the stored geometry is untouched)
+            deleted.append({"index": bd["index"], "label": bd["label"], "name": (cb["name"] if cb else bd["name"]), "role": (cb["role"] if cb else bd["role"]["role"]),
+                            "deleted_by": s_["deleted_by"], "deleted_at": s_["deleted_at"], "deleted_reason": s_["deleted_reason"],
+                            "restores_as": "included" if s_["prev_include"] is None or s_["prev_include"] else "skipped",
+                            "volume_cm3": bd.get("volume_cm3"), "bbox_mm": bd.get("bbox_mm"), "status": bd["status"]})
+            continue
         p = by_index.get(bd["index"]) if up.status == "READY" else None
         row["confirmed"] = cb
         row["suggested_process"] = suggest_process(bd, rs)          # CNC machining proposal (dronecad.cnc.suggest); roles unchanged
@@ -190,19 +214,25 @@ def bodies_view(up, rs, extra_findings: list | None = None) -> dict:
                              "location_mm": None, "message": f"Every included body has a material and a trusted volume; total {mass['mass_g']} g.",
                              "suggested_fix": ""})
     findings.extend(extra_findings or [])                      # MAT-IMP-001 / 002 for library materials in use (empty otherwise)
-    excluded = [cb["label"] for cb in (c["bodies"] if c else []) if not cb["include"]]
+    excluded = [bd["label"] for bd in A["bodies"] if not st[bd["index"]]["include"] and not st[bd["index"]]["deleted"]]
     if excluded:
         findings.append({"check": "assembly.excluded", "status": "WARN", "rule_id": None, "rule_version": None, "body": None, "part_no": None,
                          "location_mm": None, "message": f"{len(excluded)} bod{'y' if len(excluded) == 1 else 'ies'} excluded by "
-                         f"{c['confirmed_by']}: {', '.join(excluded[:30])}{' ...' if len(excluded) > 30 else ''} (not parts, not in mass).",
-                         "suggested_fix": ""})
+                         f"{c['confirmed_by'] if c else 'the person'}: {', '.join(excluded[:30])}{' ...' if len(excluded) > 30 else ''} (not parts, not in mass).",
+                         "suggested_fix": "Include them again with the Skip toggle in the Bodies or Material table."})
+    if deleted:
+        findings.append({"check": "assembly.deleted", "status": "WARN", "rule_id": None, "rule_version": None, "body": None, "part_no": None, "location_mm": None,
+                         "message": f"{len(deleted)} bod{'y' if len(deleted) == 1 else 'ies'} deleted from the assembly: {', '.join(d['label'] for d in deleted[:30])}"
+                                    f"{' ...' if len(deleted) > 30 else ''} (not parts, not in mass; the file is unchanged).",
+                         "suggested_fix": "Restore them from the Deleted bodies list under the Bodies table."})
     for f in findings:
         if f.get("body") is not None and f["body"] in by_index:
             f["part_no"] = by_index[f["body"]].part_no
     return {"upload_id": up.id, "filename": up.filename, "status": up.status, "summary": A["summary"], "axes": A["axes"],
             "counts": A["counts"], "mirror_pairs": A["mirror_pairs"], "duplicates": A["duplicates"], "interference": A["interference"],
             "changes": A["changes"], "warnings": A["warnings"], "rules_from_file": A["rules_from_file"], "findings": findings,
-            "confirm": {k: v for k, v in c.items() if k != "bodies"} if c else None, "mass": mass, "bodies": rows,
+            "confirm": {k: v for k, v in c.items() if k != "bodies"} if c else None, "mass": mass, "bodies": rows, "deleted": deleted,
+            "body_counts": body_skip.counts_of(st),
             "roles": [{"id": r, "label": asm.ROLE_LABEL[r]} for r in asm.ROLES], "process_families": list(asm.PROCESS_FAMILIES),
             "timing_s": up.ingest.get("timing_s"), "units": A["units"],
             "disclaimer": "Roles are geometric proposals until confirmed. Rule checks only; not a structural analysis."}
