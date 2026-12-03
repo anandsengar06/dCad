@@ -21,7 +21,7 @@ MAX_COORD_MM = 100_000.0
 MAX_MASS_KG = 1000.0
 ROLES = ("power", "data", "power_data")
 FACES = ("+x", "-x", "+y", "-y", "+z", "-z")
-_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_ .\-]{0,63}$")
+_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_ .()\-]{0,63}$")
 _TAG = re.compile(r"^[a-z0-9][a-z0-9_]{0,63}$")
 
 
@@ -202,7 +202,7 @@ def parse_options(raw, iface: dict, rules=None) -> list[dict]:
         _extra(o, {"name", "mass_kg", "cg_offset_mm", "envelope_mm", "current_a", "notes"}, what)
         name = _text(o.get("name"), f"{what}.name", 60)
         if not _ID.match(name):
-            raise PayloadError("PAYLOAD_OPTION_NAME_INVALID", f"{what}.name {name!r} has unsupported characters.", "Use letters, digits, space, '_', '.', '-' (up to 64 characters).")
+            raise PayloadError("PAYLOAD_OPTION_NAME_INVALID", f"{what}.name {name!r} has unsupported characters.", "Use letters, digits, space, '_', '.', '-', '(' and ')' (up to 64 characters).")
         if name.lower() in seen:
             raise PayloadError("PAYLOAD_OPTION_DUPLICATE", f"Option name '{name}' is used twice.", "Option names must be unique (case-insensitive).")
         seen.add(name.lower())
