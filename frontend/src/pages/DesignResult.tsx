@@ -14,6 +14,7 @@ import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
 import HelpLink from "../components/HelpLink";
 import BomTab from "../components/BomTab";
+import PartThumb from "../previews/PartThumb";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -24,14 +25,16 @@ function Kpi({ label, value, sub }: { label: string; value: string | number; sub
   return <div className="kpi"><div className="eyebrow">{label}</div><div className="v">{value}</div>{sub && <div className="s">{sub}</div>}</div>;
 }
 
-function PartsTab({ parts }: { parts: DesignPart[] }) {
+function PartsTab({ parts, did }: { parts: DesignPart[]; did: number }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="card" style={{ padding: 4 }}>
-      <table><thead><tr><th>Item and name</th><th>Type</th><th>Material</th><th className="num">Mass</th><th>Features</th></tr></thead><tbody>
-        {[...parts].sort((a, b) => (a.item ?? "").localeCompare(b.item ?? "", undefined, { numeric: true })).map((p) => (
+      <table><thead><tr><th aria-label="Preview">3D</th><th>Item and name</th><th>Type</th><th>Material</th><th className="num">Mass</th><th>Features</th></tr></thead><tbody>
+        {[...parts].sort((a, b) => (a.item ?? "").localeCompare(b.item ?? "", undefined, { numeric: true })).map((p, i) => (
           <>
             <tr key={p.part_no} onClick={() => setOpen(open === p.part_no ? null : p.part_no)} style={{ cursor: "pointer" }}>
+              <td className="pt-cell"><PartThumb glbUrl={api.designGlbUrl(did)} partNo={p.part_no} size={44} partClass={p.kind} name={p.label ?? p.name} role={KIND[p.kind] ?? p.kind} bboxMm={p.bbox_mm} massG={p.mass_g}
+                noMesh={p.standard ? "Standard or purchased component: it has no mesh in the design model." : null} eager={i < 300} /></td>
               <td><span className="mono muted">{p.item}</span> <b>{p.label ?? p.part_no}</b><div className="muted">{p.assembly ? `${p.assembly} · ${p.subgroup} · ` : ""}<span className="mono">{p.part_no}</span></div></td>
               <td><span className={"chip " + (p.standard ? "" : "accent")}>{KIND[p.kind] ?? p.kind}</span></td>
               <td>{p.material_id.toUpperCase()}<div className="muted">{p.material_rule_id}</div></td>
@@ -39,7 +42,7 @@ function PartsTab({ parts }: { parts: DesignPart[] }) {
               <td>{p.features.length} <span className="muted">{open === p.part_no ? "hide" : "show"}</span></td>
             </tr>
             {open === p.part_no && (
-              <tr key={p.part_no + "x"}><td colSpan={5} style={{ background: "var(--softer)" }}>
+              <tr key={p.part_no + "x"}><td colSpan={6} style={{ background: "var(--softer)" }}>
                 <div className="muted" style={{ marginBottom: 8 }}>{p.mass_note}</div>
                 <table><thead><tr><th>Feature</th><th>Rule</th><th>Parameters</th></tr></thead><tbody>
                   {Object.entries(p.features.reduce<Record<string, { n: number; f: DesignPart["features"][0] }>>((a, f) => { const k = f.kind + f.rule_id; a[k] = a[k] ? { n: a[k].n + 1, f: a[k].f } : { n: 1, f }; return a; }, {})).map(([k, { n, f }]) => (
@@ -248,7 +251,7 @@ export default function DesignResult() {
             {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
-          {tab === "parts" && <PartsTab parts={d.parts} />}
+          {tab === "parts" && <PartsTab parts={d.parts} did={d.id} />}
           {tab === "bom" && <BomTab did={d.id} />}
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "epp" && eppM && <EppTab d={d} />}

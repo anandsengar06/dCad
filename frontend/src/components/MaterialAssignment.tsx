@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "../auth";
 import { MatApiError, matApi, Selectable } from "../materialsApi";
+import PartThumb from "../previews/PartThumb";
+import { nodeNameOf } from "../previews/helpers";
 import "./materials.css";
 
 /** Per-body material assignment of an assembly (inside the Assembly page). Bodies without an assignment keep the material of the
@@ -43,6 +45,7 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
   if (!data) return <p className="muted">Loading material assignment...</p>;
   const c = data.counts, ph = data.placeholder_material_id;
   const roleLabel = (id: string) => roles.find((r) => r.id === id)?.label ?? id;
+  const glb = `/api/uploads/${uid}/glb?s=${data.status}`;           // before confirmation the server sends the body preview (nodes B001...)
   const allSel = rows.length > 0 && rows.every((b) => sel.has(b.index));
   const applyBulk = () => {
     const mat = bulkMat || null;
@@ -86,11 +89,13 @@ export default function MaterialAssignment({ uid, roles, processFamilies, pfLabe
         <table className="mat-table" data-testid="mat-table">
           <thead><tr>
             <th><input type="checkbox" aria-label="Select all shown bodies" checked={allSel} onChange={() => setSel((s) => { const n = new Set(s); rows.forEach((b) => (allSel ? n.delete(b.index) : n.add(b.index))); return n; })} /></th>
-            <th>Part no</th><th>Name</th><th>Role</th><th>Process</th><th>Material</th><th>Basis</th></tr></thead>
+            <th aria-label="Preview">3D</th><th>Part no</th><th>Name</th><th>Role</th><th>Process</th><th>Material</th><th>Basis</th></tr></thead>
           <tbody>
-            {rows.map((b) => (
+            {rows.map((b, i) => (
               <tr key={b.index} data-testid={`matrow-${b.label}`} className={b.include && b.placeholder ? "mat-ph" : ""} style={{ opacity: b.include ? 1 : 0.55 }}>
                 <td><input type="checkbox" aria-label={`Select ${b.label} for bulk`} checked={sel.has(b.index)} onChange={() => setSel((s) => { const n = new Set(s); n.has(b.index) ? n.delete(b.index) : n.add(b.index); return n; })} /></td>
+                <td className="pt-cell"><PartThumb glbUrl={glb} partNo={nodeNameOf(data.status, b.label, b.part_no)} size={44} partClass={b.role} name={b.name} role={roleLabel(b.role)}
+                  eager={i < 300} selected={sel.has(b.index)} /></td>
                 <td className="mono">{b.part_no ?? b.label}{b.part_no && <div className="muted">{b.label}</div>}</td>
                 <td>{b.name}{!b.include && <div className="muted">excluded</div>}</td>
                 <td>{roleLabel(b.role)}</td>

@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, AsmBody, AsmBodyIn, AssemblyView, Material } from "../api";
 import { FAMILY_LABEL, techApi, UPLOAD_CLASS, VERDICT_LABEL } from "../techniquesApi";
 import MaterialAssignment from "../components/MaterialAssignment";
+import PartThumb from "../previews/PartThumb";
+import { nodeNameOf } from "../previews/helpers";
 
 /** Multi-body (assembly) confirmation: every body with its PROPOSED role, confidence and reason (citing the ING-* rule), the
  *  person's role / material / process family per body (bulk-apply to a selection), then one confirmation by name. Nothing is
@@ -219,7 +221,7 @@ export default function Assembly() {
           <table data-testid="asm-table">
             <thead><tr>
               <th><input type="checkbox" aria-label="Select all shown" checked={allSel} onChange={toggleAll} /></th>
-              <th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Technique</th><th>Incl.</th>
+              <th aria-label="Preview">3D</th><th>Body</th><th>Proposed role</th><th>Role</th><th>Material</th><th>Process</th><th>Technique</th><th>Incl.</th>
               <th className="num">Volume [cm3]</th><th>Size [mm]</th><th>Status</th><th>Mirror</th><th className="num">Mass [g]</th><th />
             </tr></thead>
             <tbody>
@@ -232,6 +234,8 @@ export default function Assembly() {
                   <Fragment key={b.index}>
                     <tr data-testid={`body-${b.label}`} className={sel.has(b.index) ? "sel" : ""}>
                       <td><input type="checkbox" aria-label={`Select ${b.label}`} checked={sel.has(b.index)} onChange={() => setSel((s) => { const n = new Set(s); n.has(b.index) ? n.delete(b.index) : n.add(b.index); return n; })} /></td>
+                      <td className="pt-cell"><PartThumb glbUrl={`/api/uploads/${uid}/glb?s=${v.status}`} partNo={nodeNameOf(v.status, b.label, b.part_no)} size={44} partClass={b.role.role} name={b.name}
+                        role={b.role.label} bboxMm={b.bbox_mm} massG={b.mass?.mass_g} eager={b.index < 300} selected={sel.has(b.index)} /></td>
                       <td title={b.name}><b>{b.label}</b>{b.part_no && <div className="muted">{b.part_no}</div>}{b.name_source === "file" && <div className="muted">{b.name}</div>}</td>
                       <td title={b.role.reason}>{b.role.label} <span className={"chip " + (b.role.confidence_label === "high" ? "ok" : b.role.confidence_label === "medium" ? "" : "warn")}>{Math.round(b.role.confidence * 100)}%</span>
                         <div className="muted" style={{ fontSize: 11, maxWidth: 280 }}>{b.role.reason}</div></td>
