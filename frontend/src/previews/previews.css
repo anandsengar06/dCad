@@ -41,3 +41,5 @@
 /* the viewer tree hides its row buttons until hover and pads them: a thumb is always shown and unpadded */
 .viewer aside .tree-item button.pt, .pt.pt { display: inline-grid; padding: 0; font-size: inherit; }
 .tree-item .pt { margin-right: 2px; }
+.viewer aside .tree-item.sel > span.name { flex: 1 1 calc(100% - 84px); min-width: 0; }
+.viewer aside .tree-item.sel > span.name + .muted { margin-left: 0; }
