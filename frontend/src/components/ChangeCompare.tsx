@@ -118,6 +118,7 @@ export default function ChangeCompare({ c, carry }: { c: Comparison; carry?: Rea
 
       <Sec title="Tooling and process" rule={c.tooling.rule_id}>
         <p className="muted cc-small">{c.tooling.tool_count_a} tools in N, {c.tooling.tool_count_b} in N+1; {c.tooling.unaffected_tool_count} unaffected. {c.tooling.eur_values_reported ? "" : "No EUR values are reported (rule policy)."}</p>
+        {c.tooling.pending_choices.length > 0 && <p className="muted cc-small">{c.tooling.pending_choices.length} tool(s) are not listed as changes: {c.tooling.pending_choices.map((x) => x.tool_id).join(", ")} - the part is unchanged but its accepted choice exists on only one version (see carry-over).</p>}
         {c.tooling.affected.length === 0 ? <Empty text="No tool is affected." /> : (
           <div className="cc-scroll"><table aria-label="Tooling delta"><thead><tr><th>Tool</th><th>Kind</th><th>Status</th><th>Why</th>{c.tooling.eur_values_reported && <th className="cc-num">Rework EUR</th>}</tr></thead>
             <tbody>{c.tooling.affected.map((t) => <tr key={t.tool_id}><td><b>{t.tool_id}</b></td><td>{t.kind} ({t.family})</td><td><St s={t.status} /></td><td>{t.reason}</td>{c.tooling.eur_values_reported && <td className="cc-num">{fmt(t.rework_cost_eur)}</td>}</tr>)}</tbody></table></div>)}

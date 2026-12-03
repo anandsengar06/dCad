@@ -178,6 +178,15 @@ def test_tooling_delta_lists_only_affected_tools_without_eur(CF):
     assert t["unaffected_tool_count"] == 2
 
 
+def test_tool_from_a_choice_only_on_one_version_is_pending_not_obsolete(CF):
+    parts = D.compare_parts([prt("A"), prt("B")], [prt("A"), prt("B", vol=30)], CF.tolerances.model_dump() | {"rule_id": "CHG-TOL-001"})
+    pol = {"rule_id": "CHG-TLG-001", "flag_tools_whose_parts_changed": True, "report_eur_values": False, "tool_rework_cost_eur_by_family": []}
+    tl = lambda *ids: [{"tool_id": f"MOULD-{i}", "kind": "mould", "family": "injection", "material_id": "m", "parts": [i]} for i in ids]
+    t = D.compare_tooling(tl("A", "B"), tl("B"), parts["rows"], pol)               # A unchanged but its accepted choice is not on N+1 yet
+    assert [r["tool_id"] for r in t["affected"]] == ["MOULD-B"]
+    assert [r["tool_id"] for r in t["pending_choices"]] == ["MOULD-A"] and "carry-over pending" in t["pending_choices"][0]["reason"]
+
+
 def test_tooling_eur_only_when_policy_allows(CF):
     parts = D.compare_parts([prt("B")], [prt("B", vol=30)], CF.tolerances.model_dump() | {"rule_id": "CHG-TOL-001"})
     tl = [{"tool_id": "MOULD-B", "kind": "mould", "family": "injection", "material_id": "m", "parts": ["B"]}]

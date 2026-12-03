@@ -226,10 +226,17 @@ def compare_tooling(a: list[dict], b: list[dict], part_rows: list[dict], pol: di
     geom = {r["part_no"] for r in part_rows if r["status"] in ("added", "removed") or r.get("geometry_changed")
             or any(k in r["changes"] for k in ("material_id", "process", "features"))}
     rework = {x["family"]: x["rework_cost_eur"] for x in pol.get("tool_rework_cost_eur_by_family", [])}
-    rows = []
+    same = {r["part_no"] for r in part_rows if r["status"] in ("unchanged", "changed")}   # parts present in both versions
+    rows, pending = [], []
     for tid in sorted(set(A) | set(B)):
         ta, tb = A.get(tid), B.get(tid)
         t = tb or ta
+        if (ta is None or tb is None) and all(p in same for p in t["parts"]):
+            # the part exists in both versions: the tool differs only because an accepted choice exists on one version and not on the other
+            pending.append({"tool_id": tid, "kind": t.get("kind"), "family": t.get("family"), "parts": sorted(t["parts"]), "rule_id": pol["rule_id"],
+                            "reason": "part exists in both versions; the accepted choice that defines this tool exists only on " + ("N" if tb is None else "N+1")
+                                      + (" (carry-over pending, see the carry-over list)" if tb is None else "")})
+            continue
         if ta is None:
             st, why = "new", "tool needed for N+1 only"
         elif tb is None:
@@ -249,7 +256,7 @@ def compare_tooling(a: list[dict], b: list[dict], part_rows: list[dict], pol: di
             row["rework_cost_eur"] = rework.get(t.get("family"))
         rows.append(row)
     out = {"rule_id": pol["rule_id"], "tool_count_a": len(A), "tool_count_b": len(B), "affected": rows,
-           "eur_values_reported": bool(pol.get("report_eur_values")),
+           "eur_values_reported": bool(pol.get("report_eur_values")), "pending_choices": pending,
            "basis": "tools are derived from the stored parts and the accepted moulding / CNC choices (one tool per moulded part number; "
                     "mirror / identical-part sharing needs the full moulding report)",
            "unaffected_tool_count": len(set(A) & set(B)) - sum(1 for r in rows if r["status"] in ("membership_changed", "rework_needed"))}

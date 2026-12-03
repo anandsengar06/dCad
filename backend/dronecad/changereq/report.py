@@ -84,7 +84,8 @@ def tables(c: dict) -> list[tuple[str, list[str], list[list]]]:
               or [["", "", "", c["cost"]["note"]]]))
     T = c["tooling"]
     cols = ["tool_id", "kind", "family", "status", "reason"] + (["rework_cost_eur"] if T["eur_values_reported"] else []) + ["rule_id"]
-    t.append(("Tooling and process delta", cols, [[r[k] if k in r else "" for k in cols] for r in T["affected"]]))
+    t.append(("Tooling and process delta", cols, [[r[k] if k in r else "" for k in cols] for r in T["affected"]]
+              + [[r["tool_id"], r["kind"], r["family"], "choice_pending", r["reason"]] + [""] * (len(cols) - 5) for r in T.get("pending_choices", [])]))
     t.append(("Documents (CHG-DOC-001)", ["document", "status", "changed inputs", "rule_id"],
               [[d["id"], d["status"], ", ".join(d["changed_inputs"]), d["rule_id"]] for d in c["documents"]["documents"]]))
     t.append(("Released packages to reissue", ["design", "version", "state", "file", "document", "rule_id"],

@@ -29,7 +29,7 @@ export interface Comparison {
   findings: { new: FindingRow[]; resolved: FindingRow[]; changed: FindingRow[]; counts_a: Record<string, number>; counts_b: Record<string, number> };
   bom: { counts: Record<string, number>; rows: { part_no: string; name: string | null; status: string; qty_a: number | null; qty_b: number | null; changes: Record<string, { a: unknown; b: unknown }> }[] };
   cost: { basis: string; note: string; per_currency: { currency: string; a: number; b: number; delta: number }[]; unpriced_purchased_parts_a: string[]; unpriced_purchased_parts_b: string[] };
-  tooling: { rule_id: string; tool_count_a: number; tool_count_b: number; affected: ToolRow[]; eur_values_reported: boolean; basis: string; unaffected_tool_count: number; rework_total_eur?: number };
+  tooling: { rule_id: string; tool_count_a: number; tool_count_b: number; affected: ToolRow[]; pending_choices: { tool_id: string; kind: string; family: string; reason: string; parts: string[]; rule_id: string }[]; eur_values_reported: boolean; basis: string; unaffected_tool_count: number; rework_total_eur?: number };
   documents: { rule_id: string; changed_inputs: Record<string, string[]>; documents: DocRow[]; out_of_date_count: number; released_packages: ReleasedPackage[] };
   carry_over: CarryOver; summary: { findings: SummaryFinding[]; release_policy: { rule_id: string; block_release_with_open_change_request: boolean } };
 }
