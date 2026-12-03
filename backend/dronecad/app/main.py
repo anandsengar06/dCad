@@ -1025,6 +1025,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     moulding_service.install(app, st, sm, rules, get_upload, get_design, design_dir)   # mould-ready geometry checks (docs/MOULDING.md)
     from . import cnc_service
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
+    from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():
