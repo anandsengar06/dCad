@@ -111,6 +111,9 @@ def publish(s, state_dir: Path, up, rs, Part) -> None:
     from .materials_service import assignments_for        # per-body material assignments override the confirmation's material (none = unchanged)
     assigned = {i: a.material_id for i, a in assignments_for(s, up.id).items()}
     R = np.array(A["axes"]["rotation_to_aircraft"], float) if c.get("apply_orientation") else np.eye(3)
+    from .orientation_service import apply_to_rt, stamp
+    R, _ = apply_to_rt(s, up, R)                      # saved orientation (90-degree steps) applied after the proposal: S @ R
+    stamp(up, s)
     for old in list(up.parts):
         s.delete(old)
     s.flush()

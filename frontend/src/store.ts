@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { VIEW_IDENTITY, ViewOrient } from "./orientation";
 
 export type RenderMode = "shaded" | "edges" | "wireframe";
 export type ViewName = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom";
@@ -13,6 +14,7 @@ interface ViewerState {
   xray: boolean; xrayOpacity: number; partOpacity: Record<string, number>; setXray: (b: boolean) => void; setXrayOpacity: (v: number) => void; setPartOpacity: (p: string, v: number | null) => void; cyclePartOpacity: (p: string) => void;
   hideAll: (parts: string[]) => void; showAll: () => void; invertHidden: (parts: string[]) => void; hideOthers: (keep: string, parts: string[]) => void;
   moveMode: boolean; offsets: Record<string, [number, number, number]>; setMoveMode: (b: boolean) => void; setOffset: (p: string, v: [number, number, number]) => void; clearOffsets: () => void;
+  orient: ViewOrient; setOrient: (o: ViewOrient) => void;
   setView: (v: ViewName) => void; reset: () => void;
 }
 
@@ -36,6 +38,7 @@ export const useViewer = create<ViewerState>((set) => ({
   invertHidden: (parts) => set((s) => ({ hidden: new Set(parts.filter((x) => !s.hidden.has(x))), isolated: null })),
   hideOthers: (keep, parts) => set({ hidden: new Set(parts.filter((x) => x !== keep)), isolated: null }),
   moveMode: false, offsets: {}, setMoveMode: (moveMode) => set({ moveMode }), setOffset: (p, v) => set((s) => ({ offsets: { ...s.offsets, [p]: v } })), clearOffsets: () => set({ offsets: {} }),
+  orient: VIEW_IDENTITY, setOrient: (orient) => set({ orient }),
   select: (p) => set({ selected: p }),
   toggleHidden: (p) => set((s) => { const h = new Set(s.hidden); h.has(p) ? h.delete(p) : h.add(p); return { hidden: h }; }),
   isolate: (p) => set((s) => ({ isolated: s.isolated === p ? null : p })),

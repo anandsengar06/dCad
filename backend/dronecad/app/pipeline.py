@@ -74,6 +74,12 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
                 "changes": [c.to_dict() for c in L.changes], "warnings": L.warnings,
                 "analysis": a.to_dict(),
             }
+            try:                                     # preview in the file's own axes (scaled to the proposed mm) so the orientation can be checked before confirming
+                export_glb([PartGeo("PREVIEW", apply_to_mesh(L.mesh, a.unit_scale, np.eye(3), np.zeros(3)), None, {"preview": True})],
+                           upload_dir(state_dir, upload_id) / "preview.glb")
+                push_upload_files(state_dir, upload_id)
+            except Exception as e:  # noqa: BLE001  (the preview is a convenience; ingest never fails because of it)
+                log.warning("preview.glb not written: %s", e)
             up.status = "AWAITING_CONFIRMATION"
         except IngestError as e:
             up.status, up.error = "FAILED", e.to_dict()
@@ -120,6 +126,9 @@ def publish_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
                 R, t = np.array(a.rotation), np.array(a.translation_mm)
             else:
                 R, t = np.eye(3), np.zeros(3)
+            from .orientation_service import apply_to_rt, stamp
+            R, t = apply_to_rt(s, up, R, t)           # saved orientation (90-degree steps) applied after the proposal: S @ (R p + t)
+            stamp(up, s)
             # existing part numbers for this class in the project (excluding this upload's old ones)
             code = CODE[c["part_class"]]
             for old in list(up.parts):

@@ -45,6 +45,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("PATCH", "/api/projects/{pid}"): "upload",
     ("POST", "/api/projects/{pid}/uploads"): "upload",
     ("POST", "/api/uploads/{uid}/confirm"): "upload",
+    ("PUT", "/api/uploads/{uid}/orientation"): "upload",          # same permission as confirming geometry
+    ("DELETE", "/api/uploads/{uid}/orientation"): "upload",
     ("PUT", "/api/parts/{part_no}/material"): "upload",
     ("POST", "/api/materials/{mid}/release"): "release_materials",       # engineer: verify an imported material and release it for use
     ("POST", "/api/materials/{mid}/revoke"): "release_materials",
@@ -85,7 +87,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation)")
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),

@@ -6,6 +6,7 @@ import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
 import Scene, { BalanceOverlay, CLASS_COLOR } from "../components/Scene";
 import { RenderMode, useViewer, ViewName } from "../store";
+import OrientationPanel from "../components/OrientationPanel";
 
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Edges"], ["wireframe", "Wireframe"]];
@@ -88,6 +89,7 @@ export default function DesignViewer() {
           <div className="grp">{VIEWS.map((v) => <button key={v} onClick={() => setView(v)}>{v}</button>)}</div>
           <div className="grp">{MODES.map(([m, l]) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{l}</button>)}</div>
           <div className="grp"><button className={ortho ? "on" : ""} onClick={() => setOrtho(!ortho)}>{ortho ? "Orthographic" : "Perspective"}</button></div>
+          <OrientationPanel storageKey={`design:${did}`} saveBlocked="A generated design is built from its upload and is never re-oriented. To change the model's orientation, set it on the upload and create a new version." />
           <div className="grp"><button className={showBal ? "on" : ""} aria-pressed={showBal} title="Centre of gravity marker and the allowed CG band (% MAC) on the wing" onClick={() => setShowBal(!showBal)}>CG / MAC</button></div>
           {showBal && bal && <div className="grp" data-testid="balance-readout"><span className="mono" style={{ padding: "5px 10px", fontSize: 12 }}>
             CG {bal.cg_pct_mac == null ? `x ${bal.cg_mm[0].toFixed(0)} mm (no MAC)` : `${bal.cg_pct_mac.toFixed(1)}% MAC`} · allowed {bal.envelope.forward_limit_pct_mac}–{bal.envelope.aft_limit_pct_mac}%</span></div>}

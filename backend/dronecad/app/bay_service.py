@@ -233,9 +233,11 @@ def install_bay(app, st, sm, rules) -> None:
                     idx = int(p.part_no.rsplit("-B", 1)[1]) - 1
                     if cache and idx in cache:
                         mesh = cache[idx].copy()
-                        if (up.confirm or {}).get("apply_orientation"):
-                            R = np.array(up.ingest["assembly"]["axes"]["rotation_to_aircraft"], float)
-                            mesh.vertices = mesh.vertices @ R.T
+                        R = np.array(up.ingest["assembly"]["axes"]["rotation_to_aircraft"], float) if (up.confirm or {}).get("apply_orientation") else np.eye(3)
+                        so = ((up.confirm or {}).get("orientation_applied") or {}).get("matrix")        # saved orientation, as published: S @ R
+                        if so is not None:
+                            R = np.array(so, float) @ R
+                        mesh.vertices = mesh.vertices @ R.T
                 except (OSError, ValueError, KeyError, IndexError):
                     mesh = None
                 if mesh is not None and len(mesh.faces):

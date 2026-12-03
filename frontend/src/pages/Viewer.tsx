@@ -6,6 +6,8 @@ import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
 import Scene, { CLASS_COLOR } from "../components/Scene";
 import { RenderMode, useViewer, ViewName } from "../store";
+import OrientationPanel from "../components/OrientationPanel";
+import { IDENTITY, roundMat, describePermutation, isQuarterTurnMatrix } from "../orientation";
 
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Shaded + edges"], ["wireframe", "Wireframe"]];
@@ -80,6 +82,8 @@ export default function Viewer() {
   const sub = mass?.tree.children?.find((c) => c.id === data?.upload.filename);
   const cg = sub?.cg_mm ? sub.cg_mm.map((v) => v / 1000) : null;
   if (!data) return <p style={{ padding: 16 }}>Loading...</p>;
+  const prop0 = (data.upload as any).ingest?.analysis?.rotation as number[][] | undefined;
+  const proposal = prop0 ? roundMat(prop0) : null;
   const asmPreview = data.upload.status === "AWAITING_CONFIRMATION" && (data.upload as any).ingest?.source_kind === "assembly";      // body preview before the roles are confirmed
   if (data.upload.status !== "READY" && !asmPreview) return <div className="alert warn" style={{ margin: 16 }}>This upload is {data.upload.status}; no model to show. <Link to={`/projects/${data.upload.project_id}`}>Back</Link></div>;
   return (
@@ -95,10 +99,12 @@ export default function Viewer() {
           <div className="grp">{MODES.map(([m, l]) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{l}</button>)}</div>
           <div className="grp"><button className={ortho ? "on" : ""} onClick={() => setOrtho(!ortho)}>{ortho ? "Orthographic" : "Perspective"}</button>
             <button className={showCg ? "on" : ""} onClick={() => setShowCg(!showCg)} disabled={!cg}>CG</button></div>
+          <OrientationPanel storageKey={`upload:${uid}`} uploadId={uid} fileFrame={asmPreview ? { proposal: proposal ?? IDENTITY } : undefined}
+            suggestion={asmPreview && proposal && isQuarterTurnMatrix(proposal) && proposal.some((r, i) => r[i] !== 1) ? { matrix: proposal, text: describePermutation(proposal) } : null} />
         </div>
         <div className="vc-float"><ViewControls showView={false} explodable={false} /></div>
         <Suspense fallback={<p style={{ padding: 16 }}>Loading model...</p>}>
-          <Scene url={api.glbUrl(uid, data.upload.ruleset_id)} classes={classes} cgM={cg} />
+          <Scene url={api.glbUrl(uid, `${data.upload.ruleset_id}-${(data.upload as any).confirm?.orientation_applied?.rev ?? 0}`)} classes={classes} cgM={cg} />
         </Suspense>
       </div>
       <aside className="right" aria-label="Part details">
