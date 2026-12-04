@@ -275,6 +275,7 @@ def build_bay(res: dict, host, rs, mat, proc, set_no: str, opts: dict) -> Out:
         _interference(out, sp, tp, tray_info)
     info["cavity_mm"] = {"min": [round(v, 2) for v in cav_lo], "max": [round(v, 2) for v in cav_hi]}
     info["outer_mm"] = {"min": [round(v, 2) for v in O_lo], "max": [round(v, 2) for v in O_hi]}
+    out.info = info
     return out
 
 
