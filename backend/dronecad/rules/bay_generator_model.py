@@ -80,6 +80,7 @@ class BgnMount(Rule):
     """BGN-MNT-001: mounting flange tabs."""
     flange_width_mm: PosMm
     flange_thickness_mm: PosMm
+    clearance_hole_extra_mm: NonNegMm
     fastener: Ident
     insert: Ident
     screws_per_side_count: Count

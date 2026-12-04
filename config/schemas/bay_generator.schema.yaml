@@ -91,13 +91,14 @@ properties:
   mount:
     type: object
     additionalProperties: false
-    required: [rule_id, version, description, flange_width_mm, flange_thickness_mm, fastener, insert, screws_per_side_count, hole_edge_distance_diameters]
+    required: [rule_id, version, description, flange_width_mm, flange_thickness_mm, clearance_hole_extra_mm, fastener, insert, screws_per_side_count, hole_edge_distance_diameters]
     properties:
       rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
       description: {$ref: 'common.schema.json#/$defs/description'}
       flange_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       flange_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      clearance_hole_extra_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
       fastener: {$ref: 'common.schema.json#/$defs/ident'}
       insert: {$ref: 'common.schema.json#/$defs/ident'}
       screws_per_side_count: {type: integer, minimum: 1, maximum: 1000}

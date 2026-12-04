@@ -78,8 +78,9 @@ mount:
   rule_id: BGN-MNT-001
   version: 1
   description: Mounting flange tabs with screw holes for fixing the shell into the fuselage; the contact with the fuselage wall is not modelled (placeholder).
-  flange_width_mm: 10.0
+  flange_width_mm: 12.0
   flange_thickness_mm: 2.4
+  clearance_hole_extra_mm: 0.4
   fastener: m3_socket_12
   insert: m3_insert
   screws_per_side_count: 2
