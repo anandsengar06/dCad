@@ -126,7 +126,7 @@ def test_release_refused_with_code_on_the_server(on):
     c = on
     d = c.get(f"/api/projects/{c.state['project_id']}/designs", headers=c.H["dan"]).json()[0]["id"]
     for who, action, body in (("dan", "submit", {"comment": "please"}), ("rita", "review", {"decision": "approve", "comment": "looks fine to me"}),
-                              ("alex", "waive", {"blocker": "placeholder_rules", "reason": "waiving this because it is a demo " * 2}),
+                              ("alex", "waivers", {"blocker": "placeholder_rules", "reason": "waiving this because it is a demo " * 2}),
                               ("alex", "approve", {"comment": "approved"}), ("alex", "release", None)):
         r = c.post(f"/api/designs/{d}/release/{action}", json=body, headers=c.H[who]) if body is not None else c.post(f"/api/designs/{d}/release/{action}", headers=c.H[who])
         assert r.status_code == 409, (action, r.status_code, r.text)
@@ -187,7 +187,8 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
             out[f"{d['summary']['kind']}_v{d['number']}"] = [(p["part_no"], p["mass_kg"], p["bbox_mm"]) for p in full["parts"]]
             fus = d["id"] if d["summary"]["kind"] == "fuselage" else fus
         bs = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]
-        out["bayset"] = (bs["input_hash"], bs["part_numbers"], bs["printed_mass_g"])
+        man = json.loads(zipfile.ZipFile(io.BytesIO(c.get(f"/api/bay-sets/{bs['id']}/download", headers=H).content)).read("manifest.json"))
+        out["bayset"] = (bs["part_numbers"], bs["printed_mass_g"], man["part_hashes"])           # sha256 of every generated STL (the set's input_hash holds timestamps of the applied mounts, so it is not compared)
         return out
     fa, fb = fingerprint(a, a.H["dan"]), fingerprint(b)
     assert fa == fb and fa["wing_v2"] and fa["fuselage_v3"]
