@@ -165,7 +165,7 @@ def test_tour_links_and_rule_ids_are_real(on):
     # every deep link of a design / upload names an object of the demo project
     pid = c.state["project_id"]
     for s in t["steps"]:
-        parts = s["link"].strip("/").split("/")
+        parts = s["link"].split("?")[0].strip("/").split("/")
         if parts[0] == "designs":
             assert c.get(f"/api/designs/{parts[1]}", headers=H).json()["project_id"] == pid
         if parts[0] == "uploads":

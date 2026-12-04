@@ -43,8 +43,7 @@ export function DemoProgress() {
 export function DemoBanner({ hasRealProjects }: { hasRealProjects: boolean }) {
   const { data } = useDemo();
   if (!data) return null;
-  if (data.state === "ready" && hasRealProjects) return <div className="section"><Link to="/demo" data-testid="demo-link">Demo project and guided tour</Link></div>;
-  if (data.state === "ready") return null;
+  if (data.state === "ready") return <div className="section"><Link to="/demo" data-testid="demo-link">Demo project and guided tour</Link></div>;
   return (
     <div className="card demo-banner" data-testid="demo-banner">
       <div className="eyebrow">{hasRealProjects ? "Sample project" : "New here?"}</div>
