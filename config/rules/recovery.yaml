@@ -1,0 +1,103 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Parachute / recovery bay and hatch rules (docs/RECOVERY.md).
+# The parachute is described by dimensions the USER enters from the manufacturer's datasheet (canopy diameter, packed bag size,
+# mass, line length): the app holds no parachute, release-mechanism or supplier data. These rules only size the bay and hatch
+# around those dimensions, set the deployment-path keep-out cone and the clearance it must keep from props, tail, antennas and
+# structure. The hatch is its own printed part in the style of the canopy rules (canopy.yaml): when canopy.yaml is present the
+# rim ledge, fit clearance, corner radius and latch hardware come from CNP-RIM-001 / CNP-CAN-001 / CNP-OPN-001 / CNP-LAT-*
+# (hatch.use_canopy_rules); otherwise the values below are used. The five RCV-FLG items are always WARN, never PASS: descent
+# rate, deployment reliability, attachment loads, hatch retention and regulatory acceptance are NOT analysed by this software.
+meta:
+  schema_version: 1
+  file: recovery
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Parachute recovery bay, hatch, deployment-path keep-out and CG rules (placeholder example values).
+  owner: engineering@example.com
+
+defaults:
+  rule_id: RCV-DEF-001
+  version: 1
+  description: Default printed material for the hatch and bay shell (must be on the printer) and the directions a hatch may face (placeholder).
+  material_id: petg
+  directions_allowed: [up, down, forward, aft, port, starboard]
+
+bay:
+  rule_id: RCV-BAY-001
+  version: 1
+  description: Recovery bay sized from the entered packed parachute (bag diameter and length) plus clearances and wall (placeholder).
+  pack_radial_clearance_mm: 5.0
+  pack_length_clearance_mm: 10.0
+  bay_wall_mm: 1.6
+
+hatch:
+  rule_id: RCV-HAT-001
+  version: 1
+  description: Recovery hatch part - opening from the packed diameter, thickness, ledge and fit, retention options reused from the canopy rules (placeholder).
+  hatch_thickness_mm: 2.0
+  opening_margin_mm: 6.0
+  use_canopy_rules: true
+  ledge_width_mm: 4.0
+  ledge_depth_mm: 2.0
+  fit_clearance_mm: 0.3
+  corner_radius_mm: 8.0
+  canopy_rule_ids: [CNP-RIM-001, CNP-CAN-001, CNP-OPN-001]
+  allowed_latch_types: [screws, snap, magnet_pin]
+  default_latch_type: screws
+  fallback_fastener_id: m3_socket_12
+  fallback_fastener_count: 4
+
+deployment:
+  rule_id: RCV-DEP-001
+  version: 1
+  description: Deployment-path keep-out cone from the hatch opening - half angle, length from the canopy diameter and line length, clearances (placeholder).
+  cone_half_angle_deg: 30.0
+  cone_length_canopy_diameters: 1.0
+  cone_start_margin_mm: 5.0
+  min_path_to_prop_mm: 20.0
+  min_path_to_antenna_mm: 20.0
+  min_path_to_structure_mm: 5.0
+
+integration:
+  rule_id: RCV-INT-001
+  version: 1
+  description: Hatch as a canopy variant (interface id for a future canopy generator), CG shift warning and warning band (placeholder).
+  canopy_variant_id: recovery_hatch
+  cg_shift_warn_pct_mac: 0.5
+  warn_margin_pct: 20.0
+
+flags:
+  - rule_id: RCV-FLG-001
+    version: 1
+    description: Checklist item, descent rate and impact energy under the parachute (always WARN).
+    topic: descent_rate
+    status_emitted: WARN
+    text: "Descent rate, impact energy and the canopy size needed for this aircraft mass are not analysed. Take them from the manufacturer's data and a test."
+    required_signoff_role: approver
+  - rule_id: RCV-FLG-002
+    version: 1
+    description: Checklist item, deployment reliability (always WARN).
+    topic: deployment_reliability
+    status_emitted: WARN
+    text: "Deployment reliability (ejection, line snagging, canopy inflation) is not analysed; the keep-out cone is a geometric check only. Deployment tests are required."
+    required_signoff_role: approver
+  - rule_id: RCV-FLG-003
+    version: 1
+    description: Checklist item, attachment hard-point and opening-shock loads (always WARN).
+    topic: attachment_loads
+    status_emitted: WARN
+    text: "The parachute attachment point, harness and the opening-shock load path into the airframe are not analysed. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: RCV-FLG-004
+    version: 1
+    description: Checklist item, hatch retention and unintended opening (always WARN).
+    topic: hatch_retention
+    status_emitted: WARN
+    text: "Hatch retention against unintended opening in flight and vibration is not analysed. Define the latch force with the engineers."
+    required_signoff_role: reviewer
+  - rule_id: RCV-FLG-005
+    version: 1
+    description: Checklist item, regulatory and customer acceptance of the recovery system (always WARN).
+    topic: regulatory
+    status_emitted: WARN
+    text: "Whether the recovery system is accepted by the regulator or customer is not decided by this software."
+    required_signoff_role: approver

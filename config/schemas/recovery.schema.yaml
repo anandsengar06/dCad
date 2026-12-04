@@ -1,0 +1,115 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/recovery.schema.json
+title: recovery.yaml
+description: >-
+  Parachute recovery bay and hatch rules (RCV-* rules, 10 rules): default material and allowed hatch directions, bay sizing from
+  the entered packed parachute, the hatch part (reusing the canopy rim, fit and latch rules when canopy.yaml is present), the
+  deployment-path keep-out cone and clearances, CG shift warning and the canopy-variant interface id, and five always-WARN flags
+  (descent rate, deployment reliability, attachment loads, hatch retention, regulatory). The file holds no parachute data:
+  the user enters the datasheet dimensions. All values PLACEHOLDER. Optional file: without it the recovery features answer
+  RECOVERY_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, defaults, bay, hatch, deployment, integration, flags]
+$defs:
+  count: {type: integer, minimum: 1, maximum: 1000}
+  pos: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+  text: {type: string, minLength: 1, maxLength: 500}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  defaults:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, material_id, directions_allowed]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      material_id: {$ref: 'common.schema.json#/$defs/ident'}
+      directions_allowed:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [up, down, forward, aft, port, starboard]}
+  bay:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, pack_radial_clearance_mm, pack_length_clearance_mm, bay_wall_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      pack_radial_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      pack_length_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      bay_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  hatch:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, hatch_thickness_mm, opening_margin_mm, use_canopy_rules, ledge_width_mm, ledge_depth_mm,
+               fit_clearance_mm, corner_radius_mm, canopy_rule_ids, allowed_latch_types, default_latch_type, fallback_fastener_id,
+               fallback_fastener_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      hatch_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      opening_margin_mm: {description: The opening is the packed diameter plus this margin on each side., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+      use_canopy_rules: {description: When true and canopy.yaml exists, ledge, fit clearance, corner radius and latches come from the canopy rules., type: boolean}
+      ledge_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      ledge_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      corner_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      canopy_rule_ids:
+        description: CNP-* rules this hatch reuses; they must exist in canopy.yaml when it is present.
+        type: array
+        minItems: 1
+        items: {$ref: 'common.schema.json#/$defs/rule_id'}
+      allowed_latch_types:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [magnet_pin, quarter_turn, cam, hook, screws, snap]}
+      default_latch_type: {enum: [magnet_pin, quarter_turn, cam, hook, screws, snap]}
+      fallback_fastener_id: {description: A fastener of joints.yaml used for screws when canopy.yaml is absent., $ref: 'common.schema.json#/$defs/ident'}
+      fallback_fastener_count: {$ref: '#/$defs/count'}
+  deployment:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, cone_half_angle_deg, cone_length_canopy_diameters, cone_start_margin_mm, min_path_to_prop_mm,
+               min_path_to_antenna_mm, min_path_to_structure_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      cone_half_angle_deg: {type: number, exclusiveMinimum: 0, maximum: 80}
+      cone_length_canopy_diameters: {$ref: '#/$defs/pos'}
+      cone_start_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_path_to_prop_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_path_to_antenna_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_path_to_structure_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  integration:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, canopy_variant_id, cg_shift_warn_pct_mac, warn_margin_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      canopy_variant_id: {description: Identifier a future canopy generator uses for this variant., $ref: 'common.schema.json#/$defs/ident'}
+      cg_shift_warn_pct_mac: {$ref: 'common.schema.json#/$defs/pct'}
+      warn_margin_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [descent_rate, deployment_reliability, attachment_loads, hatch_retention, regulatory]}
+        status_emitted: {description: Always WARN, never PASS., const: WARN}
+        text: {$ref: '#/$defs/text'}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}
