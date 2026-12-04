@@ -63,3 +63,11 @@ processes:
     tolerance_mm: 0.15
     kerf_mm: 0.2
     min_feature_size_mm: 1.0
+  - rule_id: PRC-VCS-001
+    version: 1
+    description: Vacuum-cast PU parts in silicone moulds (prototypes, 1 - 50 pieces); the resin limits are in vacuum_casting.yaml (placeholder).
+    process: vacuum_cast
+    min_wall_thickness_mm: 1.0
+    min_rib_thickness_mm: 1.0
+    min_internal_radius_mm: 0.3
+    tolerance_mm: 0.3

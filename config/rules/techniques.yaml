@@ -231,3 +231,24 @@ techniques:
     limitations: [Bounding-box shelf nesting (not true-shape), Nominal geometry in the DXF - the CAM system applies tool-radius compensation, No G-code]
     pros: [No tooling at any volume, Accurate profiles and holes in one setup, Scales with more sheets and machines]
     cons: [Flat parts only, Sheet waste between profiles, Dust extraction for composite sheet]
+  - rule_id: TEC-VCS-001
+    version: 1
+    description: Vacuum-cast PU prototypes in silicone moulds made around a 3D-printed master (placeholder window; docs/VACUUM_CASTING.md).
+    id: vacuum_cast_silicone
+    label: Vacuum cast (silicone mould)
+    summary: Test and prototype parts (1 - 50 pieces) cast in PU resin under vacuum in a silicone mould poured around a printed master. Soft tooling a small workshop can make in days.
+    applies_to: [fittings, control_surface, tail, fuselage, wing]
+    generator_method: definition_only
+    generator_part_classes: []
+    use_instead: 3d_printed
+    dfm_processes: []
+    process_family: vacuum_cast
+    volume_min_per_month_count: 1
+    volume_max_per_month_count: 50
+    tooling_required: true
+    lead_time_class: days
+    materials: [pu_abs_like, pu_pp_like, pu_rubber_60a]
+    generates: [Rules for chamber size, silicones, resins, mould box, sprue / vents and undercuts (vacuum_casting.yaml)]
+    limitations: [Rules only so far - the master pattern, mould box, quantities and casting sheet are not generated yet, PU castings are prototypes with no released allowables, Not for EPP / EPO / EPS foam parts]
+    pros: [Soft tooling in days for tens of EUR, Undercuts release by stretching the silicone, Production-like surface and material feel for fit and handling tests]
+    cons: [Each mould lasts about 20 castings, Manual mixing and pouring per part, Parts larger than the vacuum chamber must be split into segments]

@@ -45,6 +45,7 @@ _FILES = {
     "canopy": ("CANOPY_RULES_MISSING", "canopy.yaml", "the fuselage canopy rules (CNP-* rules)"),
     "fitcheck": ("FITCHECK_RULES_MISSING", "fitcheck.yaml", "the print-first fit-check rules (FIT-* rules)"),
     "sourcing": ("SOURCING_RULES_MISSING", "sourcing.yaml", "the supplier directory policy and BOM sourcing findings (SRC-* rules)"),
+    "vacuum_casting": ("VACUUM_CASTING_RULES_MISSING", "vacuum_casting.yaml", "the vacuum casting rules (VCS-* rules)"),
     "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
 }
 

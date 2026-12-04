@@ -1,0 +1,163 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Vacuum casting rules (docs/VACUUM_CASTING.md section 4): silicone moulds
+# around a 3D-printed master, polyurethane (PU) resin cast under vacuum, for test and prototype parts (1 - 50 pieces).
+# Replace every value with the real workshop sizes and the datasheets of the silicone and resin actually bought, then release
+# the file. Rule checks, estimates and starting-point geometry only: not a flow, bubble or cure simulation, not a qualified
+# casting process and not a structural analysis. PU castings are prototypes, not flight parts.
+meta:
+  schema_version: 1
+  file: vacuum_casting
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Vacuum casting workshop, split, silicone, resin, mould, sprue / vent, undercut and part rules (placeholder example values).
+  owner: engineering@example.com
+
+workshop:
+  rule_id: VCS-WSP-001
+  version: 1
+  description: Vacuum chamber inner size, degassing headroom, largest mixing cup and the printers that make masters (placeholder).
+  chamber_inner_mm: [400, 400, 450]
+  chamber_headroom_mm: 80
+  max_cup_volume_cm3: 1000
+  master_printers: [bambu_h2s, bambu_a1]
+  default_box_build: printed
+  max_pours_per_mould_count: 2
+
+split:
+  rule_id: VCS-SPL-001
+  version: 1
+  description: Automatic split of parts whose mould does not fit the chamber into cast segments with designed joints (placeholder).
+  auto_split: true
+  max_segments_count: 12
+  cut_scan_window_mm: 30
+  scan_step_mm: 2
+  min_feature_distance_mm: 5
+  min_cut_area_mm2: 150
+  snap_to_rib_grid: true
+  default_joint: tongue_pins
+  tongue_joint: ss_tongue_groove
+  pin_joint: ss_alignment_pins
+  adhesive: PU or epoxy adhesive (placeholder - use the one qualified for the chosen resin)
+  clamp_h: 0.5
+
+silicones:
+  - rule_id: VCS-SIL-PT30
+    version: 1
+    description: Platinum-cure moulding silicone, Shore 30 A (placeholder datasheet values).
+    id: pt_silicone_30a
+    label: Platinum silicone 30A
+    hardness_shore_a: 30
+    density_kg_m3: 1100
+    mix_b_per_a_by_weight_ratio: 0.1
+    pot_life_s: 1200
+    demould_h: 16
+    linear_shrink_pct: 0.1
+    degas_expansion_factor: 4
+    castings_per_mould_count: 20
+    price_eur_per_kg: 30
+  - rule_id: VCS-SIL-PT40
+    version: 1
+    description: Platinum-cure moulding silicone, Shore 40 A (placeholder datasheet values).
+    id: pt_silicone_40a
+    label: Platinum silicone 40A
+    hardness_shore_a: 40
+    density_kg_m3: 1100
+    mix_b_per_a_by_weight_ratio: 0.1
+    pot_life_s: 1200
+    demould_h: 16
+    linear_shrink_pct: 0.1
+    degas_expansion_factor: 4
+    castings_per_mould_count: 25
+    price_eur_per_kg: 32
+default_silicone: pt_silicone_30a
+
+resins:
+  - rule_id: VCS-RES-ABS
+    version: 1
+    description: ABS-like two-part PU casting resin (placeholder datasheet values).
+    id: pu_abs_like
+    label: PU resin, ABS-like
+    material: pu_abs_like
+    density_kg_m3: 1050
+    mix_b_per_a_by_weight_ratio: 1.0
+    pot_life_s: 240
+    demould_h: 1
+    linear_shrink_pct: 0.3
+    min_wall_mm: 1.0
+    max_wall_mm: 8
+    price_eur_per_kg: 25
+  - rule_id: VCS-RES-PP
+    version: 1
+    description: PP-like (tough, slightly flexible) two-part PU casting resin (placeholder datasheet values).
+    id: pu_pp_like
+    label: PU resin, PP-like
+    material: pu_pp_like
+    density_kg_m3: 1040
+    mix_b_per_a_by_weight_ratio: 1.0
+    pot_life_s: 300
+    demould_h: 2
+    linear_shrink_pct: 0.4
+    min_wall_mm: 1.0
+    max_wall_mm: 8
+    price_eur_per_kg: 28
+  - rule_id: VCS-RES-60A
+    version: 1
+    description: Rubber-like Shore 60 A two-part PU casting resin for seals and bumpers (placeholder datasheet values).
+    id: pu_rubber_60a
+    label: PU rubber 60A
+    material: pu_rubber_60a
+    density_kg_m3: 1080
+    mix_b_per_a_by_weight_ratio: 1.0
+    pot_life_s: 360
+    demould_h: 4
+    linear_shrink_pct: 0.5
+    min_wall_mm: 1.5
+    max_wall_mm: 12
+    price_eur_per_kg: 30
+default_resin: pu_abs_like
+
+mould:
+  rule_id: VCS-MLD-001
+  version: 1
+  description: Silicone wall and cover around the master, mould box build, parting board, cut-guide ridge and method (placeholder).
+  silicone_wall_mm: 12
+  top_cover_mm: 12
+  printed_wall_mm: 3
+  panel_thickness_mm: 4
+  board_clearance_mm: 0.2
+  key_count: 4
+  key_diameter_mm: 8
+  cut_ridge_height_mm: 0.4
+  cut_ridge_width_mm: 0.6
+  cut_ridge_default: true
+  default_method: cut
+  volume_check_pct: 1
+
+gating:
+  rule_id: VCS-GAT-001
+  version: 1
+  description: Sprue, funnel, runner clearance, vents and mixing loss (placeholder).
+  default_fill: top
+  sprue_diameter_mm: 8
+  funnel_top_diameter_mm: 25
+  funnel_height_mm: 20
+  runner_clearance_mm: 6
+  vent_diameter_mm: 3
+  vent_spacing_mm: 15
+  mix_loss_pct: 10
+
+undercut:
+  rule_id: VCS-UND-001
+  version: 1
+  description: Undercut depth the silicone can stretch over per Shore hardness, hard limit and deep zero-draft walls (placeholder).
+  max_undercut_depth:
+    - {hardness_shore_a: 30, max_depth_mm: 4}
+    - {hardness_shore_a: 40, max_depth_mm: 3}
+  hard_limit_factor: 2
+  deep_wall_mm: 40
+
+part:
+  rule_id: VCS-PRT-001
+  version: 1
+  description: Part checks for casting (thin tall features) and the part classes vacuum casting is offered for (placeholder).
+  max_feature_aspect_ratio: 6
+  part_classes: [fittings, control_surface, tail, fuselage, wing]

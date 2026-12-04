@@ -19,7 +19,7 @@ PartClassT = Literal["wing", "tail", "fuselage", "control_surface", "fittings", 
 PART_CLASSES: tuple[str, ...] = ("wing", "tail", "fuselage", "control_surface", "fittings", "spar", "rib_plate")
 GeneratorMethod = Literal["print", "composite", "foam_plastic", "epp_moulded", "definition_only"]
 GENERATOR_METHODS: tuple[str, ...] = ("print", "composite", "foam_plastic", "epp_moulded")
-TechFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut", "machined"]
+TechFamily = Literal["foam_moulded", "injection_moulded", "composite", "purchased", "plate_cut", "printed", "foam_cut", "machined", "vacuum_cast"]
 Count = Annotated[int, Field(ge=1, le=10_000_000)]
 Text = Annotated[str, Field(min_length=1, max_length=300)]
 TextList = Annotated[list[Text], Field(min_length=1, max_length=20)]

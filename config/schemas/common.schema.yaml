@@ -22,7 +22,7 @@ $defs:
     maxLength: 64
   process:
     description: Manufacturing process. Every value used anywhere must be defined in processes.yaml.
-    enum: [composite, foam, print, metal, sheet]
+    enum: [composite, foam, print, metal, sheet, vacuum_cast]
   build_method:
     enum: [composite, foam_plastic, print, metal, hybrid]
   section:

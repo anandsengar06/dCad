@@ -79,7 +79,7 @@ properties:
           items: {$ref: 'common.schema.json#/$defs/ident'}
         process_family:
           description: Process family tag given to assembly bodies made this way.
-          enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut, printed, foam_cut, machined]
+          enum: [foam_moulded, injection_moulded, composite, purchased, plate_cut, printed, foam_cut, machined, vacuum_cast]
         volume_min_per_month_count: {$ref: '#/$defs/count'}
         volume_max_per_month_count: {$ref: '#/$defs/count'}
         tooling_required: {type: boolean}

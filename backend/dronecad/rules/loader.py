@@ -107,6 +107,12 @@ from .material_import_model import MaterialImportFile, run_material_import_cross
 _MODEL_BY_KIND["material_import"] = MaterialImportFile
 OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
 
+# Silicone-mould vacuum casting (vacuum_casting.yaml), docs/VACUUM_CASTING.md: without it the vacuum casting features answer
+# VACUUM_CASTING_RULES_MISSING
+from .vacuum_casting_model import VacuumCastingFile, run_vacuum_casting_crossrefs
+_MODEL_BY_KIND["vacuum_casting"] = VacuumCastingFile
+OPTIONAL_FILES["vacuum_casting.yaml"] = "the vacuum casting checks, silicone moulds and casting sheets (VCS-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -242,6 +248,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
                                      models.get("roles.yaml"))
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+    issues += run_vacuum_casting_crossrefs(models.get("vacuum_casting.yaml"), models.get("materials.yaml"), models.get("printers.yaml"),
+                                           models.get("joints.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -297,6 +305,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         fitcheck=models.get("fitcheck.yaml"),
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
+        vacuum_casting=models.get("vacuum_casting.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),
