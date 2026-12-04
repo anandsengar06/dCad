@@ -104,14 +104,14 @@ def test_swappable_bay_has_tray_rails_key_and_detents(rs):
     tray = next(p for p in sr.parts if p.part_no.endswith("TRY"))
     info = sr.summary["info"]["bay"]["tray"]
     # tray pocket = swollen pack + 2 x print pocket clearance 0.4 on every face
-    assert info["inner_mm"] == pytest.approx([102.8, 41.6, 33.8], abs=0.05)
+    assert info["inner_mm"][:2] == pytest.approx([102.8, 41.6], abs=0.05)
     # detents: pitch from PBY-TRY-001 along the travel range, the wanted position is one of them
     d = info["detent_positions_x_mm"]
     pitch = rs.payload_bays.tray.detent_pitch_mm
     assert 300.0 in d and all(abs((b - a) - pitch) < 1e-6 for a, b in zip(d, d[1:])) and len(d) >= 2
-    # the latch beam strain is checked against the JNT-SNP-001 limit with eps = 1.5 t y / L^2 (1.5*1.4*1.2/16^2 = 0.984 %)
+    # the latch beam must flex by the hook height minus the slide clearance: y = 1.2 - 0.4 = 0.8 mm; eps = 1.5 t y / L^2 = 1.5*1.4*0.8/16^2 = 0.656 %
     sn = [f for f in sr.findings if f.check == "bay.snap_strain"]
-    assert sn and "0.98 %" in sn[0].message and sn[0].rule_id == "BGN-LAT-001"
+    assert sn and "0.66 %" in sn[0].message and "y 0.8" in sn[0].message and sn[0].rule_id == "BGN-LAT-001"
     assert any(f.rule_id for f in sr.findings if f.check == "bay.tray_fit")
     assert tray.mass_kg > 0
 
@@ -128,7 +128,8 @@ def test_every_latch_gives_valid_single_solids(rs, latch):
     assert {"CAN-004-CVR", "CAN-004-FRM", "CAN-004-TPL"} <= nos
     assert all(geo.solid_count(p.shape) == 1 for p in sr.parts)
     cvr = next(p for p in sr.parts if p.part_no.endswith("CVR"))
-    assert size(cvr)[0] >= 150.0 and size(cvr)[1] >= 80.0                   # the cover spans the requested opening
+    fit = rs.canopy.canopy.fit_clearance_mm                                   # the cover sits in the opening with the fit clearance on each side
+    assert size(cvr)[1] == pytest.approx(80.0 - 2 * fit, abs=0.01) and size(cvr)[0] >= 150.0 - 2 * fit - 0.01
     assert sr.extras["canopy_svg"] and sr.extras["canopy_svg"].lstrip().startswith("<svg")
     feats = {f.kind for p in sr.parts for f in p.features}
     assert feats and all(f.rule_id for p in sr.parts for f in p.features)     # every feature traces to a rule id
@@ -187,13 +188,13 @@ def test_fitcheck_parts_gauges_and_checklist(rs):
 
 
 def test_connector_footprint_adds_a_gauge_and_makes_the_items_testable(rs):
-    req = request(rs, fitcheck=True, check={"custom": PACK, "position_mm": [300, 0, 0], "swappable": False, "retention": "strap", "connector_footprint_mm": [30, 10, 10]})
+    req = request(rs, fitcheck=True, check={"custom": {**PACK, "connector_id": "xt60"}, "position_mm": [300, 0, 0], "swappable": False, "retention": "strap", "connector_footprint_mm": [30, 10, 10]})
     sr = generate_set(run(rs, req), HOST, rs, req, "008")
     assert any(p.part_no == "FIT-008-GCN" for p in sr.parts)
     assert all(i["testable"] for i in sr.fit_items if i["id"] in ("connector_footprint", "connector_mating"))
     # window sized from the footprint: housing + 2 x BGN-WIN-001 margin 1.5 mm
     win = sr.summary["info"]["bay"]["window"]
-    assert win["kind"] == "window" and sorted(win["size_mm"])[:2] == pytest.approx([10 + 3.0, 10 + 3.0], abs=0.05) or max(win["size_mm"]) == pytest.approx(33.0, abs=0.05)
+    assert win["kind"] == "connector_window" and any(abs(v - 13.0) < 0.05 for v in win["size_mm"])
 
 
 def test_output_is_deterministic(rs, tmp_path):

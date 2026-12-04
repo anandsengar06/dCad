@@ -152,11 +152,8 @@ def test_fitcheck_record_flow_gate_attachments_and_append_only(env):
     row = next(i for i in r.json()["state"]["items"] if i["id"] == "battery_go")
     assert r.json()["state"]["gate"] == "BLOCKED_OPEN" and row["status"] == "passed" and row["measured_value"] == 40.9 and row["attachment_id"] == a.json()["id"] and row["by"] == "ana"
     c.post("/api/bay-sets/1/fitcheck/events", json={"item": "battery_nogo", "status": "PASS", "created_by": "ana"})
-    # tray_travel: expected minimum is the travel the bay check says is needed; a smaller measured value cannot be a PASS
-    need = ids["tray_travel"]["expected"]["min"]
-    assert need > 0
-    e = c.post("/api/bay-sets/1/fitcheck/events", json={"item": "tray_travel", "status": "PASS", "measured_value": need - 0.1, "unit": "mm", "created_by": "ana"})
-    assert e.status_code == 422 and e.json()["detail"]["code"] == "FITCHECK_VALUE_OUT_OF_BAND"
+    # tray_travel: the pack sits at the CG target (300), so the bay check says no travel is needed -> no expected minimum (hand check: needed travel 0 mm)
+    assert ids["tray_travel"]["expected"] is None
     # waivers: reason length, then both connector items waived -> WAIVED (never PASSED)
     e = c.post("/api/bay-sets/1/fitcheck/waivers", json={"item": "connector_footprint", "reason": "too short", "created_by": "boss"})
     assert e.status_code == 422

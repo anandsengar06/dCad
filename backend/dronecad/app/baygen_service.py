@@ -86,8 +86,7 @@ class BayFitAttachment(Base):
     filename: Mapped[str] = mapped_column(String(200))
     content_type: Mapped[str] = mapped_column(String(80))
     size_bytes: Mapped[int] = mapped_column(Integer)
-    sha256: Mapped[str] = mapped_column(String(64))
-    rel_path: Mapped[str] = mapped_column(String(300))
+    sha256: Mapped[str] = mapped_column(String(64))              # the file is <state>/baygen/<set>/attachments/<id>_<filename>
 
 
 def _err(status: int, code: str, message: str, hint: str = "") -> HTTPException:
@@ -237,7 +236,7 @@ def install_baygen(app, st, sm, rules) -> None:
     def generate(did: int, request: Request, body: dict = Body(...), s=Depends(db)):
         d = s.get(Design, did)
         if d is None:
-            raise _err(404, "DESIGN_NOT_FOUND", f"design {did} not found", "")
+            raise _err(404, "DESIGN_NOT_FOUND", f"design {did} not found", "Use an id from the project page.")
         rs = rules.active
         who_ = current(request)
         actor = (who_.username if who_ is not None else "") or "anonymous"
@@ -287,7 +286,7 @@ def install_baygen(app, st, sm, rules) -> None:
     @app.get("/api/designs/{did}/bay-sets")
     def list_for_design(did: int, s=Depends(db)):
         if s.get(Design, did) is None:
-            raise _err(404, "DESIGN_NOT_FOUND", f"design {did} not found", "")
+            raise _err(404, "DESIGN_NOT_FOUND", f"design {did} not found", "Use an id from the project page.")
         rows = s.execute(select(BaySet).where(BaySet.design_id == did).order_by(BaySet.id.desc())).scalars().all()
         return {"design_id": did, "sets": [brief(s, b) for b in rows]}
 
@@ -337,16 +336,16 @@ def install_baygen(app, st, sm, rules) -> None:
         b = get_set(s, sid)
         d = s.get(Design, b.design_id)
         if d is None:
-            raise _err(404, "DESIGN_NOT_FOUND", f"design {b.design_id} not found", "")
+            raise _err(404, "DESIGN_NOT_FOUND", f"design {b.design_id} not found", "The design of this set was removed.")
         if d.state in ("APPROVED", "RELEASED"):
             raise _err(409, "POINT_MASSES_LOCKED", f"Design {d.id} is {d.state}; its documents are approved.", "Create a new design version to change the balance.")
         if d.status != "READY":
-            raise _err(409, "BALANCE_NOT_READY", f"Design {d.id} is {d.status}; point masses can be set once it is READY.", "")
+            raise _err(409, "BALANCE_NOT_READY", f"Design {d.id} is {d.status}; point masses can be set once it is READY.", "Wait until the design is READY.")
         p = current(request)
         actor = (p.username if p is not None else "") or "anonymous"
         parts = [x for x in (b.data or {}).get("summary", {}).get("parts", []) if x.get("in_aircraft")]
-        prefix = f"BAY-{b.id:03d}-"
-        keep = [m for m in ((d.options or {}).get("point_masses") or []) if not str(m.get("name", "")).startswith(prefix)]
+        mine = {x["part_no"] for x in (b.data or {}).get("summary", {}).get("parts", [])}          # masses of this set from an earlier click are replaced, not duplicated
+        keep = [m for m in ((d.options or {}).get("point_masses") or []) if m.get("name") not in mine]
         new = []
         for x in parts:
             bb = x["bbox_mm"]
@@ -461,15 +460,14 @@ def install_baygen(app, st, sm, rules) -> None:
         if ct not in rec_mod.ATTACH_TYPES:
             raise _err(415, "FITCHECK_ATTACHMENT_TYPE", f"Content type '{ct or 'none'}' is not accepted.", f"Allowed: {', '.join(sorted(rec_mod.ATTACH_TYPES))}.")
         if not data:
-            raise _err(422, "FITCHECK_ATTACHMENT_EMPTY", "The file is empty.", "")
+            raise _err(422, "FITCHECK_ATTACHMENT_EMPTY", "The file is empty.", "Choose a non-empty file.")
         if len(data) > rec_mod.ATTACH_MAX_BYTES:
             raise _err(413, "FITCHECK_ATTACHMENT_TOO_LARGE", f"{len(data)} bytes; the limit is {rec_mod.ATTACH_MAX_BYTES} bytes.", "Reduce the photo size.")
         actor, _role = who(request, None)
-        a = BayFitAttachment(set_id=sid, actor=actor, filename=_safe_name(filename), content_type=ct, size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), rel_path="")
+        a = BayFitAttachment(set_id=sid, actor=actor, filename=_safe_name(filename), content_type=ct, size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
         s.add(a)
         s.flush()
         rel = f"attachments/{a.id}_{a.filename}"
-        a.rel_path = rel
         (root / str(sid) / "attachments").mkdir(parents=True, exist_ok=True)
         (root / str(sid) / rel).write_bytes(data)
         audit.append(s, actor=actor, actor_role="", action="baygen.fitcheck.attachment", entity_type="bay_set", entity_id=sid,
@@ -481,8 +479,8 @@ def install_baygen(app, st, sm, rules) -> None:
     def fit_attachment(sid: int, aid: int, s=Depends(db)):
         a = s.get(BayFitAttachment, aid)
         if a is None or a.set_id != sid:
-            raise _err(404, "FITCHECK_ATTACHMENT_NOT_FOUND", f"attachment {aid} not found for set {sid}", "")
-        f = root / str(sid) / a.rel_path
+            raise _err(404, "FITCHECK_ATTACHMENT_NOT_FOUND", f"attachment {aid} not found for set {sid}", "Use an id from the fit-check record.")
+        f = root / str(sid) / f"attachments/{a.id}_{a.filename}"
         if not f.exists():
-            raise _err(404, "FITCHECK_ATTACHMENT_NOT_FOUND", "The file is not on this server.", "")
+            raise _err(404, "FITCHECK_ATTACHMENT_NOT_FOUND", "The file is not on this server.", "Upload it again.")
         return FileResponse(f, media_type=a.content_type, filename=a.filename)
