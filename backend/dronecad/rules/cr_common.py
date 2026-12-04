@@ -46,6 +46,8 @@ _FILES = {
     "fitcheck": ("FITCHECK_RULES_MISSING", "fitcheck.yaml", "the print-first fit-check rules (FIT-* rules)"),
     "sourcing": ("SOURCING_RULES_MISSING", "sourcing.yaml", "the supplier directory policy and BOM sourcing findings (SRC-* rules)"),
     "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
+    "mounts": ("MOUNTS_RULES_MISSING", "mounts.yaml", "the motor, propeller and landing-gear mount rules (MNT-* rules)"),
+    "recovery": ("RECOVERY_RULES_MISSING", "recovery.yaml", "the parachute recovery bay and hatch rules (RCV-* rules)"),
 }
 
 
@@ -85,6 +87,14 @@ def require_fitcheck(rs):
 
 def require_sourcing(rs):
     return require_rules(rs, "sourcing")
+
+
+def require_mounts(rs):
+    return require_rules(rs, "mounts")
+
+
+def require_recovery(rs):
+    return require_rules(rs, "recovery")
 
 
 def connector_footprint(rs, connector_id: str) -> dict:

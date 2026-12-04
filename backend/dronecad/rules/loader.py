@@ -107,6 +107,15 @@ from .material_import_model import MaterialImportFile, run_material_import_cross
 _MODEL_BY_KIND["material_import"] = MaterialImportFile
 OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
 
+# Motor / propeller / landing-gear mounts (mounts.yaml, docs/MOUNTS.md) and the parachute recovery bay + hatch (recovery.yaml, docs/RECOVERY.md):
+# optional; the features answer MOUNTS_RULES_MISSING / RECOVERY_RULES_MISSING without them.
+from .mounts_model import MountsFile, run_mounts_crossrefs
+from .recovery_model import RecoveryFile, run_recovery_crossrefs
+_MODEL_BY_KIND["mounts"] = MountsFile
+_MODEL_BY_KIND["recovery"] = RecoveryFile
+OPTIONAL_FILES["mounts.yaml"] = "the motor, propeller and landing-gear mount generator and prop-clearance check (MNT-* rules) cannot run until it is added"
+OPTIONAL_FILES["recovery.yaml"] = "the parachute recovery bay, hatch and deployment-path check (RCV-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -242,6 +251,9 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
                                      models.get("roles.yaml"))
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+    issues += run_mounts_crossrefs(models.get("mounts.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("roles.yaml"))
+    issues += run_recovery_crossrefs(models.get("recovery.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("joints.yaml"),
+                                     models.get("roles.yaml"), models.get("canopy.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -297,6 +309,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         fitcheck=models.get("fitcheck.yaml"),
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
+        mounts=models.get("mounts.yaml"),
+        recovery=models.get("recovery.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),
