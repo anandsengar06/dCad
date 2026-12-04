@@ -13,8 +13,8 @@ the address is opened in the default browser once and DroneCAD keeps running unt
 Data lives in %LOCALAPPDATA%\\DroneCAD (Windows) or ~/.local/share/dronecad (elsewhere); nothing is sent anywhere.
 
 Rule files: the shipped rules are copied to <data>/config on first run so rule edits (propose / approve / activate) have a
-writable home. When the app version changes, the user's rule files are backed up to <data>/config-backup-<old version> and the
-shipped files are installed, because new versions add rules and schemas that must match each other. Rule-edit history stays in
+writable home. When the app version or the shipped rule files change, the user's rule files are backed up to
+<data>/config-backup-<old version> and the shipped files are installed, because new versions add rules and schemas that must match each other. Rule-edit history stays in
 <data>/state.
 """
 from __future__ import annotations
@@ -147,22 +147,38 @@ def free_port(preferred: int = 8765) -> int:
     raise RuntimeError("no free local port")
 
 
+def shipped_digest(shipped: Path) -> str:
+    """Short hash of every shipped rule file (path and bytes), so a build that changes the rules without a version bump is noticed."""
+    import hashlib
+    h = hashlib.sha256()
+    for f in sorted(p for p in shipped.rglob("*") if p.is_file()):
+        h.update(f.relative_to(shipped).as_posix().encode() + b"\0")
+        h.update(f.read_bytes() + b"\0")
+    return h.hexdigest()[:12]
+
+
 def prepare_config(shipped: Path, data: Path, version: str = APP_VERSION) -> Path:
-    """Return the writable config directory, installing or upgrading it from the shipped rules."""
+    """Return the writable config directory, installing or upgrading it from the shipped rules.
+
+    The stamp is "<version>+<digest of the shipped rule files>": the user's copy is replaced (after a backup) when either the
+    version or the shipped files change. A version-only stamp missed builds that added rules under the same version, and the
+    server then refused to start (e.g. permission 'trash' enforced but not declared in the user's old roles.yaml)."""
     cfg, stamp = data / "config", data / "config.version"
+    want = f"{version}+{shipped_digest(shipped)}"
     have = stamp.read_text().strip() if stamp.exists() else None
-    if cfg.exists() and have == version:
+    if cfg.exists() and have == want:
         return cfg
     if cfg.exists():
-        backup = data / f"config-backup-{have or 'unknown'}"
+        old = (have or "unknown").split("+")[0]                                   # backups keep the readable config-backup-<version> name
+        backup = data / f"config-backup-{old}"
         n = 1
         while backup.exists():
             n += 1
-            backup = data / f"config-backup-{have or 'unknown'}-{n}"
+            backup = data / f"config-backup-{old}-{n}"
         shutil.move(str(cfg), str(backup))
         print(f"Rule files updated for DroneCAD {version}; your previous rule files are in {backup}")
     shutil.copytree(shipped, cfg)
-    stamp.write_text(version)
+    stamp.write_text(want)
     return cfg
 
 

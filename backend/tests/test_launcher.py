@@ -37,6 +37,32 @@ def test_upgrade_backs_up_user_rules_and_installs_shipped(tmp_path):
     assert (data / "config-backup-1.0" / "rules" / "x.yaml").read_text() == "a: edited\n"
 
 
+def test_changed_rules_under_the_same_version_are_installed(tmp_path):
+    # A build can add rules (for example a new permission) without a version bump; the old copy must not be kept.
+    data = tmp_path / "data"; data.mkdir()
+    cfg = launcher.prepare_config(_shipped(tmp_path), data, "1.0")
+    (cfg / "rules" / "x.yaml").write_text("a: edited\n")
+    cfg2 = launcher.prepare_config(_shipped(tmp_path, "a: 2\n"), data, "1.0")
+    assert (cfg2 / "rules" / "x.yaml").read_text() == "a: 2\n"
+    assert (data / "config-backup-1.0" / "rules" / "x.yaml").read_text() == "a: edited\n"
+    (tmp_path / "shipped" / "rules" / "y.yaml").write_text("b: 1\n")               # a new file counts as a change too
+    cfg3 = launcher.prepare_config(tmp_path / "shipped", data, "1.0")
+    assert (cfg3 / "rules" / "y.yaml").exists()
+    assert (data / "config-backup-1.0-2").exists()
+
+
+def test_version_only_stamp_from_older_builds_is_refreshed(tmp_path):
+    data = tmp_path / "data"; data.mkdir()
+    (data / "config" / "rules").mkdir(parents=True)
+    (data / "config" / "rules" / "x.yaml").write_text("a: old\n")
+    (data / "config.version").write_text("1.0")                                   # stamp written by launchers before the digest
+    cfg = launcher.prepare_config(_shipped(tmp_path), data, "1.0")
+    assert (cfg / "rules" / "x.yaml").read_text() == "a: 1\n"
+    assert (data / "config-backup-1.0" / "rules" / "x.yaml").read_text() == "a: old\n"
+    assert launcher.prepare_config(_shipped(tmp_path), data, "1.0") == cfg              # and stays put afterwards
+    assert not (data / "config-backup-1.0-2").exists()
+
+
 def test_read_instance_tolerates_missing_and_broken_files(tmp_path):
     assert launcher.read_instance(tmp_path) is None
     (tmp_path / "instance.json").write_text("not json")
