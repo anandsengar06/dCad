@@ -235,7 +235,8 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
         if R.cs.hinge_type == "living":
             raise GenerationError("EPP_LIVING_HINGE_NOT_SUPPORTED", f"The EPP control-surface rule {R.cs.rule_id} asks for a living hinge, which the "
                                   "EPP moulded generator does not build yet.", "Set control_surfaces.hinge_type to 'tape' in epp.yaml, or build the "
-                                  "living hinge in CAD and upload it.")
+                                  "living hinge in CAD and upload it. The strain of a planned EPP living hinge can be checked on the Checks page "
+                                  "(POST /api/remaining/living-hinge/check, process 'epp').")
         from .control_surface import CSSpec
         cs_specs = CSSpec.parse(control_surfaces, mesh)
     placements = []
