@@ -38,6 +38,7 @@ KIND_BY_FILE = {
     "fitcheck.yaml": "fitcheck",        # optional: print-first fit-check rules (FIT-*)
     "sourcing.yaml": "sourcing",        # optional: supplier directory policy and BOM sourcing findings (SRC-*)
     "material_import.yaml": "material_import",   # optional: material library import / release / assignment rules (MAT-IMP-*)
+    "bay_generator.yaml": "bay_generator",   # optional: printable bay / canopy / fit-check generator rules (BGN-*)
 }
 COMPONENT_KIND = "component"
 

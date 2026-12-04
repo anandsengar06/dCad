@@ -27,6 +27,7 @@ import Audit from "./pages/Audit";
 import Sourcing from "./pages/Sourcing";
 import PayloadSwap from "./pages/PayloadSwap";           // WP-C swappable payload mode
 import Bay from "./pages/Bay";
+import FitCheck from "./pages/FitCheck";
 import ChangeRequests from "./pages/ChangeRequests";
 import Trash from "./pages/Trash";                         // trash: restore / delete forever (docs/TRASH.md)
 const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
@@ -87,7 +88,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
           <span className="spacer" />
           <ThemeToggle />
           <RuleChip />
@@ -113,6 +114,8 @@ export default function App() {
           <Route path="/designs/:did" element={<DesignResult />} />
           <Route path="/bay" element={<Bay />} />
           <Route path="/bay/:kind/:id" element={<Bay />} />
+          <Route path="/fit-check" element={<FitCheck />} />
+          <Route path="/fit-check/:sid" element={<FitCheck />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
           <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />

@@ -1,0 +1,180 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/bay_generator.schema.json
+title: bay_generator.yaml
+description: >-
+  Printable battery / payload bay, canopy and fit-check generator rules (BGN-* rules): shell, tray and rails, position latch, connector window,
+  cable channel, mounting flange, retention hardware, canopy frame, fit-check parts and part-number codes. Geometry example values only, not
+  structural design values; the checklist flags are always WARN. All values PLACEHOLDER. Optional file: without it the generator answers
+  BAY_GENERATOR_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, shell, tray, latch, window, cable, mount, retention, canopy, fitcheck, numbering, flags]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  shell:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, wall_thickness_mm, floor_thickness_mm, corner_radius_mm, rib_thickness_mm, rib_pitch_mm, rib_depth_mm, rib_height_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      floor_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      corner_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      rib_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rib_pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rib_depth_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      rib_height_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+  tray:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, wall_thickness_mm, floor_thickness_mm, rail_width_mm, rail_height_mm, rail_clearance_mm, slide_clearance_mm, lead_in_chamfer_mm, key_clearance_mm, handle_width_mm, handle_height_mm, handle_thickness_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      wall_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      floor_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rail_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rail_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rail_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      slide_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      lead_in_chamfer_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      key_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      handle_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      handle_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      handle_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  latch:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, beam_length_mm, beam_width_mm, beam_thickness_mm, hook_height_mm, hook_length_mm, notch_clearance_mm, notch_depth_mm, snap_rule_id, max_strain_utilisation_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      beam_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      beam_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      beam_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      hook_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      hook_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      notch_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      notch_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      snap_rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      max_strain_utilisation_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+  window:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, margin_mm, min_web_mm, cable_hole_margin_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_web_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cable_hole_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  cable:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, channel_clearance_mm, min_channel_width_mm, channel_depth_mm, channel_length_mm, tie_slot_width_mm, tie_slot_thickness_mm, tie_slot_pitch_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      channel_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_channel_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      channel_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      channel_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tie_slot_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tie_slot_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tie_slot_pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  mount:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, flange_width_mm, flange_thickness_mm, clearance_hole_extra_mm, fastener, insert, screws_per_side_count, hole_edge_distance_diameters]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      flange_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      flange_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      clearance_hole_extra_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      fastener: {$ref: 'common.schema.json#/$defs/ident'}
+      insert: {$ref: 'common.schema.json#/$defs/ident'}
+      screws_per_side_count: {type: integer, minimum: 1, maximum: 1000}
+      hole_edge_distance_diameters: {type: number, exclusiveMinimum: 0, maximum: 20}
+  retention:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, clip_hook_thickness_mm, clip_hook_overhang_mm, clip_beam_width_mm, boss_diameter_mm, boss_height_mm, bar_width_mm, bar_thickness_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      clip_hook_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      clip_hook_overhang_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      clip_beam_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      boss_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      boss_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      bar_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      bar_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  canopy:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, frame_flange_width_mm, frame_flange_thickness_mm, finger_notch_radius_mm, finger_notch_depth_mm, boss_diameter_mm, boss_height_mm, hinge_boss_width_mm, surface_samples_count, corner_overlap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      frame_flange_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      frame_flange_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      finger_notch_radius_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      finger_notch_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      boss_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      boss_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      hinge_boss_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      surface_samples_count: {type: integer, minimum: 3, maximum: 101}
+      corner_overlap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  fitcheck:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, base_plate_thickness_mm, datum_pin_diameter_mm, datum_pin_height_mm, datum_hole_clearance_mm, step_gauge_step_mm, step_gauge_count, step_gauge_nominal_width_mm, label_plate_thickness_mm, trim_wall_height_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      base_plate_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      datum_pin_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      datum_pin_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      datum_hole_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      step_gauge_step_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      step_gauge_count: {type: integer, minimum: 2, maximum: 30}
+      step_gauge_nominal_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      label_plate_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      trim_wall_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  numbering:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, bay_code, canopy_code, fitcheck_code]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      bay_code: {type: string, pattern: '^[A-Z]{2,5}$'}
+      canopy_code: {type: string, pattern: '^[A-Z]{2,5}$'}
+      fitcheck_code: {type: string, pattern: '^[A-Z]{2,5}$'}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [mounting_load_path, fitcheck_scope]}
+        status_emitted: {const: WARN}
+        text: {type: string, minLength: 1, maxLength: 500}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}

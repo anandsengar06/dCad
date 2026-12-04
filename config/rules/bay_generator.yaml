@@ -1,0 +1,151 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Printable bay and canopy generator rules (docs/BAY_GENERATOR.md, wave 3).
+# The generator builds a NEW printable part set (shell, tray, latch, rails, connector window, cable channel, canopy, frame, fit-check
+# parts) around the envelope computed by the bay check (payload_bays.yaml PBY-*, connectors.yaml CON-*, canopy.yaml CNP-*,
+# fitcheck.yaml FIT-*). It never changes the uploaded geometry. Every number below is an example geometry value until the company's
+# engineers release real ones: wall, rib, rail and latch sizes are NOT structural design values and nothing here is an analysis.
+# The fit-check parts prove fit at the printed tolerance only: not EPP / moulded fit, not structure, not airworthiness.
+meta:
+  schema_version: 1
+  file: bay_generator
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Printable battery / payload bay, canopy and fit-check generator rules (placeholder example geometry values).
+  owner: engineering@example.com
+
+shell:
+  rule_id: BGN-SHL-001
+  version: 1
+  description: Printed bay shell (cradle) walls, floor, corner radius and outside stiffening ribs (placeholder).
+  wall_thickness_mm: 2.0
+  floor_thickness_mm: 2.4
+  corner_radius_mm: 3.0
+  rib_thickness_mm: 1.6
+  rib_pitch_mm: 40.0
+  rib_depth_mm: 6.0
+  rib_height_pct: 70.0
+
+tray:
+  rule_id: BGN-TRY-001
+  version: 1
+  description: Swappable tray, side rails and shell grooves, sliding clearances, orientation key and pull handle (placeholder).
+  wall_thickness_mm: 1.6
+  floor_thickness_mm: 2.0
+  rail_width_mm: 4.0
+  rail_height_mm: 3.0
+  rail_clearance_mm: 0.3
+  slide_clearance_mm: 0.4
+  lead_in_chamfer_mm: 1.2
+  key_clearance_mm: 0.3
+  handle_width_mm: 24.0
+  handle_height_mm: 8.0
+  handle_thickness_mm: 2.0
+
+latch:
+  rule_id: BGN-LAT-001
+  version: 1
+  description: Tray position latch, a printed cantilever tab with a hook that drops into notches along the shell wall; reuses the snap-fit strain formula (placeholder).
+  beam_length_mm: 16.0
+  beam_width_mm: 8.0
+  beam_thickness_mm: 1.4
+  hook_height_mm: 1.2
+  hook_length_mm: 3.0
+  notch_clearance_mm: 0.3
+  notch_depth_mm: 1.6
+  snap_rule_id: JNT-SNP-001
+  max_strain_utilisation_ratio: 0.8
+
+window:
+  rule_id: BGN-WIN-001
+  version: 1
+  description: Connector window through the bay wall, margin around the measured housing and the cable-only hole when the connector check is skipped (placeholder).
+  margin_mm: 1.5
+  min_web_mm: 2.0
+  cable_hole_margin_mm: 1.0
+
+cable:
+  rule_id: BGN-CBL-001
+  version: 1
+  description: Cable channel beside the connector window, tie-wrap slots and the shortest channel (placeholder).
+  channel_clearance_mm: 2.0
+  min_channel_width_mm: 8.0
+  channel_depth_mm: 6.0
+  channel_length_mm: 40.0
+  tie_slot_width_mm: 4.0
+  tie_slot_thickness_mm: 1.6
+  tie_slot_pitch_mm: 20.0
+
+mount:
+  rule_id: BGN-MNT-001
+  version: 1
+  description: Mounting flange tabs with screw holes for fixing the shell into the fuselage; the contact with the fuselage wall is not modelled (placeholder).
+  flange_width_mm: 12.0
+  flange_thickness_mm: 2.4
+  clearance_hole_extra_mm: 0.4
+  fastener: m3_socket_12
+  insert: m3_insert
+  screws_per_side_count: 2
+  hole_edge_distance_diameters: 2.5
+
+retention:
+  rule_id: BGN-RET-001
+  version: 1
+  description: Pack retention hardware (strap slots, hold-down clip (hook over the pack edge), screw bosses and hold-down bar), placeholder.
+  clip_hook_thickness_mm: 1.2
+  clip_hook_overhang_mm: 3.0
+  clip_beam_width_mm: 10.0
+  boss_diameter_mm: 8.0
+  boss_height_mm: 4.0
+  bar_width_mm: 12.0
+  bar_thickness_mm: 2.4
+
+canopy:
+  rule_id: BGN-CAN-001
+  version: 1
+  description: Printed hatch frame, canopy edge lip, finger notch, hinge and latch bosses around the canopy opening (placeholder).
+  frame_flange_width_mm: 8.0
+  frame_flange_thickness_mm: 2.0
+  finger_notch_radius_mm: 8.0
+  finger_notch_depth_mm: 3.0
+  boss_diameter_mm: 8.0
+  boss_height_mm: 5.0
+  hinge_boss_width_mm: 14.0
+  surface_samples_count: 9
+  corner_overlap_mm: 1.0
+
+fitcheck:
+  rule_id: BGN-FIT-001
+  version: 1
+  description: Fit-check print parts (base plate, datum pins and holes, clearance step gauge, canopy test frame and label plate), placeholder.
+  base_plate_thickness_mm: 3.0
+  datum_pin_diameter_mm: 3.0
+  datum_pin_height_mm: 6.0
+  datum_hole_clearance_mm: 0.2
+  step_gauge_step_mm: 0.1
+  step_gauge_count: 7
+  step_gauge_nominal_width_mm: 3.0
+  label_plate_thickness_mm: 2.0
+  trim_wall_height_mm: 12.0
+
+numbering:
+  rule_id: BGN-NUM-001
+  version: 1
+  description: Part-number codes of the generated sets; every set gets its own serial per project (placeholder).
+  bay_code: BAY
+  canopy_code: CAN
+  fitcheck_code: FIT
+
+flags:
+  - rule_id: BGN-FLG-001
+    version: 1
+    description: Checklist item, mounting and load path of the printed bay (always WARN).
+    topic: mounting_load_path
+    status_emitted: WARN
+    text: "How the printed shell is fixed to the fuselage, how the pack, tray and latch loads reach the airframe, and the strength of walls, ribs, rails and latch are not analysed. The contact surface with the fuselage wall is not modelled. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: BGN-FLG-002
+    version: 1
+    description: Checklist item, fit-check parts prove printed-part fit only (always WARN).
+    topic: fitcheck_scope
+    status_emitted: WARN
+    text: "A fit-check print proves that the geometry fits and mates at the printed tolerance only. It says nothing about EPP or moulded fit (different process and shrinkage), structure, vibration, thermal behaviour, EMI, ingress or airworthiness."
+    required_signoff_role: reviewer
