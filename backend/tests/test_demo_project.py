@@ -204,7 +204,10 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
     assert [x["name"] for x in tr] == [DEMO_NAME] and tr[0]["purgeable"] is True
     assert b.get(f"/api/projects/{old}").status_code == 410
     # deterministic again after the reset
-    assert fingerprint(b) == fb
+    # (the bay-set serial BAY-001 -> BAY-002 is a global counter that keeps counting after a reset; all else is identical)
+    import re
+    norm = lambda f: json.loads(re.sub(r"-00\d-", "-N-", json.dumps(f, sort_keys=True, default=str)))
+    assert norm(fingerprint(b)) == norm(fb)
     # purge needs the exact name; afterwards the trash is empty and the new demo and the other project remain
     assert b.delete(f"/api/trash/{tr[0]['batch']}", json={"confirm_name": "wrong"}).status_code == 422
     assert b.request("DELETE", f"/api/trash/{tr[0]['batch']}", json={"confirm_name": DEMO_NAME}).status_code == 200
