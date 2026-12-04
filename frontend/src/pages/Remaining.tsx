@@ -57,8 +57,8 @@ function Linkage({ defaults }: { defaults: { servo_arm_length_mm: number; max_pu
             Reachable deflection +{r.result.achievable_deflection_deg.plus} / -{r.result.achievable_deflection_deg.minus} deg.</p>
           <Findings fs={r.findings} />
           {r.arm_options && r.arm_options.length > 0 && (
-            <table style={{ marginTop: 8 }}><thead><tr><th>Arm (mm)</th><th>Verdict</th><th>Servo angle</th><th>Pushrod angle</th></tr></thead>
-              <tbody>{r.arm_options.map((o) => <tr key={o.arm_length_mm}><td className="num">{o.arm_length_mm}</td><td><Verdict v={o.verdict} /></td><td className="num">{o.max_servo_deg ?? "bind"}</td><td className="num">{o.max_horn_angle_deg ?? "bind"}</td></tr>)}</tbody></table>)}
+            <table style={{ marginTop: 8 }}><thead><tr><th>Arm (mm)</th><th>Verdict</th><th>Servo angle (deg)</th><th>Pushrod angle (deg)</th><th>Codes</th></tr></thead>
+              <tbody>{r.arm_options.map((o) => <tr key={o.arm_length_mm}><td className="num">{o.arm_length_mm}</td><td><Verdict v={o.status} /></td><td className="num">{o.max_servo_deg ?? "bind"}</td><td className="num">{o.max_pushrod_angle_deg ?? "bind"}</td><td>{o.codes.join(", ")}</td></tr>)}</tbody></table>)}
         </div>)}
     </section>
   );

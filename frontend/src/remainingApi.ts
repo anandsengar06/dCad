@@ -11,7 +11,7 @@ export interface LinkResult { arm_length_mm: number; horn_radius_mm: number; rod
   bind_at_deg: number[]; max_servo_deg: number | null; max_arm_angle_deg: number | null; max_horn_angle_deg: number | null; servo_limit_deg: number;
   achievable_deflection_deg: { plus: number; minus: number } }
 export interface LinkCheck { disclaimer: string; rule_id: string; verdict: string; result: LinkResult; findings: Finding[];
-  arm_options?: { arm_length_mm: number; verdict: string; max_servo_deg: number | null; max_horn_angle_deg: number | null; achievable_deflection_deg?: { plus: number; minus: number } }[] }
+  arm_options?: { arm_length_mm: number; status: string; max_servo_deg: number | null; max_pushrod_angle_deg: number | null; rod_length_mm?: number; codes: string[] }[] }
 export interface HingeCheck { disclaimer: string; rule_id: string; verdict: string; material: string; process: string; thickness_mm: number; flex_length_mm: number; deflection_deg: number;
   strain_pct: number; allowable_strain_pct: number; utilisation_ratio: number; max_deflection_deg: number; min_flex_length_mm: number; findings: Finding[] }
 export interface MeshLocation { category: string; count: number; hint: string; station_mm: number; triangle_ids: number[] }
