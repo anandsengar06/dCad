@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import BayCheck from "../components/BayCheck";
+import BayGenerator from "../components/BayGenerator";
+import type { BayRequest } from "../bayApi";
 import HelpLink from "../components/HelpLink";
 
 function Picker() {
@@ -33,6 +36,7 @@ function ProjectRow({ pid, name }: { pid: number; name: string }) {
 
 export default function Bay() {
   const { kind, id } = useParams();
+  const [lastReq, setLastReq] = useState<BayRequest | null>(null);
   if (!kind || !id || !["design", "upload"].includes(kind) || !Number.isFinite(Number(id))) return <Picker />;
   return (
     <div>
@@ -40,7 +44,8 @@ export default function Bay() {
         <h2 style={{ margin: 0 }}>Bay check - {kind === "design" ? `design ${id}` : `assembly upload ${id}`}</h2>
         <span className="row" style={{ gap: 10 }}><Link to="/bay">Pick another</Link><HelpLink to="bay-check" label="Bay check" /></span>
       </div>
-      <BayCheck key={kind + id} kind={kind as "design" | "upload"} id={Number(id)} />
+      <BayCheck key={kind + id} kind={kind as "design" | "upload"} id={Number(id)} onRequest={setLastReq} />
+      {kind === "design" && <BayGenerator key={"g" + id} did={Number(id)} request={lastReq} />}
     </div>
   );
 }

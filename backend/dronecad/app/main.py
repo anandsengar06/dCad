@@ -1030,6 +1030,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
     from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
     from .bay_service import install_bay; install_bay(app, st, sm, rules)             # WP-B1 battery / payload bay sizing and fit check (docs/BAY_CHECK.md)
+    from .baygen_service import install_baygen; install_baygen(app, st, sm, rules)     # printable bay / canopy / fit-check sets and the fit-check record (docs/BAY_GENERATOR.md)
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
 

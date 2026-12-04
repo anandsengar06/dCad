@@ -43,6 +43,8 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 31. [Change requests and version comparison](#31-change-requests-and-version-comparison)
 32. [Delete and the Trash](#32-delete-and-the-trash)
 33. [Orientation of the model](#33-orientation-of-the-model)
+34. [Printable bay generator](#34-printable-bay-generator)
+35. [Canopy options and fit-check prints](#35-canopy-options-and-fit-check-prints)
 
 ---
 
@@ -2293,3 +2295,97 @@ If designs or variant sets were already made from the upload, saving a different
 - Only proper rotations are offered. A mirror would change the handedness of a part, so it is not allowed; if a part is mirrored, fix it in CAD.
 - Saving needs the same permission as confirming geometry; viewing needs none. Every save, reset and refusal is in the audit log (**Audit**).
 - A generated design cannot be re-oriented; its Orientation panel is view only.
+
+---
+
+## 34. Printable bay generator
+
+You will: turn a bay check into a printable part set (shell, tray and latch, connector window, cable channel, optional payload plate) with its own part numbers, mass in the CG, a BOM and print orientation, without changing your fuselage geometry.
+
+### Why this exists
+
+The bay check tells you whether a battery or payload fits. This page goes one step further: it builds the printed bay around the item, so the first aircraft and the fit-check prints can come off an in-house printer before anyone cuts EPP foam or an injection mould. Every dimension (wall, rib, rail, clearance, latch beam) comes from `bay_generator.yaml` (BGN-*), the swap rules (PBY-*), the canopy rules (CNP-*) and the connector footprints, and every finding names its rule.
+
+> **Important:** This is a rule check, not structural, thermal, EMI or airworthiness analysis. The rule values shipped today are PLACEHOLDER values until your engineers release real ones. The generated set is labelled DRAFT / UNRELEASED: there is no release path for it, and the load path of the shell into the fuselage is an always-WARN checklist item (BGN-FLG-001).
+
+### 1. Generate a set
+
+1. Open **Bay**, pick a READY design (fuselage or wing) and run the bay check as usual.
+2. Below the result, in **Generate the printable bay set**, choose the mounting (flange with screw holes or none), outer ribs, the cable channel and the printer.
+3. Press **Generate bay set**. It takes about ten seconds. Nothing is generated when the check does not fit: you get the numbers and what to change instead.
+
+The same input always gives the same set: an identical request returns the stored set (marked "identical set reused").
+
+### 2. What you get
+
+- **Shell** (`BAY-nnn-SHL`): open-top cradle around the pack with walls, floor, corner radius and ribs. Fixed bays get strap slots, snap clip hooks (with a snap-strain check against JNT-SNP-001) or screw bosses with hold-down bars (`BAA`, `BAB`).
+- **Tray** (`BAY-nnn-TRY`) for swappable batteries and payloads: rails with a sliding clearance, an orientation key so the pack cannot be inserted the wrong way round, a pull handle and a position latch with a notch for every detent of the tray travel.
+- **Connector window**, sized from the connector footprint plus a margin. With the connector check skipped you get a cable hole and a WARN. A window that would leave less than the minimum web is refused.
+- **Cable channel** with tie-wrap slots beside the window (horizontal exits).
+- Optional **payload interface plate** (bolt plate); other interface kinds are not generated and say so.
+- **Part numbers** `BAY-<set>-<code>` from BGN-NUM-001, a **BOM** with Make rows for the printed parts and Buy rows for straps, screws, inserts and gaskets, and the **mass** of every printed part.
+
+The set is checked against your host before anything is made: if the shell outer box (walls, flange, ribs, handle) does not fit the fuselage section you get BAY_SHELL_DOES_NOT_FIT with the shortfall. The shell is never shrunk silently.
+
+### 3. Balance
+
+The result shows the CG before and after adding the printed parts. Nothing is added to the design until you press **Add printed masses to the design**: that adds one point mass per part, named by its part number, and is refused for an approved or released design. Hardware with unknown mass (screws, straps) is listed in the BOM with "unknown" and is not in the CG.
+
+### 4. Downloads
+
+The zip holds STEP and STL for each part, the print-orientation STL, 3MF plates (aircraft parts and fit-check parts separately), `bom.csv`, the print sheet, `findings.csv`, the fit-check checklist, the canopy cut-out template and a manifest with a SHA-256 of every file.
+
+### 5. Limits you should know
+
+- Only the bolt plate payload interface and the top swap direction are generated.
+- Hardware masses are not invented: where a rule has no mass the BOM says so.
+- The flush step between canopy and fuselage (0.4 mm) is above the canopy rule limit (0.2 mm) for printed parts: you get a WARN, not a silent change.
+
+---
+
+## 35. Canopy options and fit-check prints
+
+You will: choose every latch, opening and sealing option for a printable canopy, print a fast fit-check version of bay and canopy, test it with the real battery, payload and connector, and record PASS, FAIL or a waiver that later gates the EPP bay.
+
+### Why this exists
+
+A printed part that fits is worth little if the EPP or moulded part does not. The fit-check prints are small, fast prints with datum features, GO and NO-GO gauges and labels, so the team finds a wrong connector window or battery pocket in an afternoon, not after tooling. The record keeps who tested what, with the measured value and a photo.
+
+> **Important:** A fit-check print proves printed-part fit only (BGN-FLG-002). It says nothing about EPP or moulded fit, structure, vibration, thermal behaviour, EMI, ingress or airworthiness. The EPP step is not built yet; the record only exposes the gate state it will read.
+
+### 1. The canopy options
+
+Tick **Canopy / hatch** in the generator. All options of `canopy.yaml` are offered; an option switched off in the rules is greyed out.
+
+- **Latch**: magnet and pin, quarter turn, cam, hook, screws, snap. Each shows the rule (CNP-*) and its effect note. The snap latch gets a strain check; the magnet latch warns when the pocket depth is limited by the minimum wall.
+- **Opening**: hinged (knuckles, pin bore and a pin row in the BOM) or removable.
+- **Hinge side** for hinged canopies.
+- **Sealing**: drip lip, or a gasket groove (the frame is thickened to keep the print minimum wall and a gasket row is added to the BOM).
+- **Opening size** (optional): the cover follows the outer top profile of your fuselage.
+
+You also get a finger notch and a cut-out template (`CAN-nnn-TPL` and an SVG) to check the opening on the real fuselage.
+
+### 2. The fit-check parts
+
+With **Fit-check prints** ticked you get `FIT-nnn-*` parts: a trimmed coaster of the bay with datum pins, a datum plate, a GO gauge (pack minus tolerance), a NO-GO gauge (pocket plus margin), a connector plug and a keep-out plug for the mating zone, a step gauge for the side gap, and for a canopy an opening plate and a flat cover. All carry engraved labels. They print on separate plates with reduced infill; the time estimate comes from FIT-TIM-001.
+
+Without a connector footprint there is no connector gauge. The two connector items then stay open and cannot be passed: type the measured footprint and generate again, or an approver records a waiver.
+
+### 3. Record the result
+
+Open **Fit-check** in the top bar and pick the set.
+
+1. **Record the print**: who printed it, on which printer and material. The hashes of the printed parts are stored.
+2. **Record each item**: pick the item, PASS or FAIL, the measured value, a note (required for FAIL) and optionally a photo or PDF (10 MB). A PASS outside the expected band is refused.
+3. **Waiver**: a reviewer or approver may waive an item with a reason of at least 20 characters. The gate then shows WAIVED, never PASSED.
+
+Entries are append-only: the latest entry of an item counts, the earlier ones stay in the history, and the database refuses to change or delete them.
+
+### 4. The gate
+
+- **PASSED**: every mandatory item passed (applicable optional items too).
+- **WAIVED**: nothing failed, but at least one item was waived.
+- **BLOCKED_FAILED**: an item failed.
+- **BLOCKED_OPEN**: the print is not recorded or a mandatory item is still open.
+
+`GET /api/bay-sets/{id}/fitcheck/gate` returns the gate and whether the EPP step would be allowed (FIT-LNK-001).

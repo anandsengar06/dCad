@@ -250,7 +250,7 @@ function Results({ r }: { r: BayResult }) {
   );
 }
 
-export default function BayCheck({ kind, id, example }: { kind: "design" | "upload"; id: number; example?: { form: Partial<FormState>; result?: BayResult } }) {
+export default function BayCheck({ kind, id, example, onRequest }: { kind: "design" | "upload"; id: number; example?: { form: Partial<FormState>; result?: BayResult }; onRequest?: (b: BayRequest) => void }) {
   const pr = useQuery({ queryKey: ["bay-presets"], queryFn: bayApi.presets });
   const [res, setRes] = useState<BayResult | null>(example?.result ?? null);
   const [err, setErr] = useState("");
@@ -262,7 +262,7 @@ export default function BayCheck({ kind, id, example }: { kind: "design" | "uplo
     <div className="bay-grid">
       <div className="card"><h3 style={{ marginTop: 0 }}>Battery or payload bay</h3>
         <p className="muted" style={{ fontSize: 12 }}>Sizing and fit check against the rules ({pr.data.ruleset_id}{pr.data.placeholder_rules ? ", placeholder values" : ""}). Nothing is generated or changed{kind === "upload" ? "; imported assemblies are check-only" : ""}.</p>
-        <Form pr={pr.data} busy={run.isPending} onRun={(b) => run.mutate(b)} init={init} /></div>
+        <Form pr={pr.data} busy={run.isPending} onRun={(b) => { onRequest?.(b); run.mutate(b); }} init={init} /></div>
       <div className="card">
         {err && <div className="alert bad" role="alert" data-testid="bay-error">{err}</div>}
         {!res && !err && <p className="muted">Fill in the item and the wanted position, then check. You get what fits and what no longer fits with numbers, the CG before and after, the tray travel, the harness length, the canopy opening and the checklist flags.</p>}
