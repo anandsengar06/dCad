@@ -107,6 +107,11 @@ from .material_import_model import MaterialImportFile, run_material_import_cross
 _MODEL_BY_KIND["material_import"] = MaterialImportFile
 OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
 
+# Remaining-scope rules (remaining.yaml, docs/REMAINING_SCOPE.md): linkage kinematics, living hinge, fuselage quick-release, mesh guard, snapshot parity
+from .remaining_model import RemainingFile, run_remaining_crossrefs
+_MODEL_BY_KIND["remaining"] = RemainingFile
+OPTIONAL_FILES["remaining.yaml"] = "servo linkage checks, the living-hinge option, fuselage quick-release, the mesh sliver guard and snapshot parity (RMN-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -242,6 +247,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
                                      models.get("roles.yaml"))
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+    issues += run_remaining_crossrefs(models.get("remaining.yaml"), models.get("materials.yaml"), models.get("joints.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -297,6 +303,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         fitcheck=models.get("fitcheck.yaml"),
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
+        remaining=models.get("remaining.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

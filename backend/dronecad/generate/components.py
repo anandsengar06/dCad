@@ -81,7 +81,7 @@ def _cable_axes(face: str):
     return face[-1], ("-" if face[0] == "-" else "+")
 
 
-def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placements: list[Placement], wing_no: str, solid=None):
+def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placements: list[Placement], wing_no: str, solid=None, section: str = "wing"):
     """Mutates `parts` (cuts host segments, appends new parts). Returns (findings, summary list)."""
     findings: list[Finding] = []
     summary: list[dict] = []
@@ -100,8 +100,9 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
         except KeyError:
             raise GenerationError("COMPONENT_UNKNOWN", f"No component '{pl.component_id}' in the rule set.",
                                   f"Known components: {', '.join(sorted(rs.components)) or 'none'}. Add one under config/rules/components.")
-        if "wing" not in comp.installable_in_sections:
-            raise GenerationError("COMPONENT_NOT_FOR_WING", f"'{comp.id}' is not installable in a wing (allowed: {', '.join(comp.installable_in_sections)}).",
+        if section not in comp.installable_in_sections:
+            raise GenerationError("COMPONENT_NOT_FOR_WING" if section == "wing" else "COMPONENT_NOT_FOR_SECTION",
+                                  f"'{comp.id}' is not installable in a {section} (allowed: {', '.join(comp.installable_in_sections)}).",
                                   "Choose another component or update installable_in_sections in its rule file.")
         n = counters[comp.id] = counters.get(comp.id, 0) + 1
         tag = f"{comp.component_type[:3].upper()}{n:02d}"

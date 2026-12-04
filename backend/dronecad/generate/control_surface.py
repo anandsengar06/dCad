@@ -387,6 +387,10 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                                         f"'{sp.name}': control horn at span {yh:.0f} mm (hole {rh:.1f} mm from the hinge axis) and a {rod_len:.0f} mm pushrod to servo '{servo['label']}' (rule {hr.rule_id}). At +/-{defl:g} deg the horn hole travels +/-{travel:.1f} mm; " +
                                         (f"the servo arm slot allows +/-{slot_half:.1f} mm." if slot else "no arm slot exists in the hatch cover.") + " Servo arm length, rotation and pushrod angle at the extremes are not analysed.",
                                         hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Check arm length, throw and the arm exit slot in your build."))
+                from dronecad.remaining.linkage import generator_findings        # kinematic arm / pushrod / horn check (RMN-LNK-001), advisory
+                for kf in generator_findings(rs, A, Bp, [xh, yh, hole_z], servo, defl, hh, R.material.id):
+                    findings.append(Finding("control_surface." + kf["check"].replace(".", "_"), kf["status"], kf["message"], kf["rule_id"], rs.remaining.linkage.version, cs.part_no,
+                                            [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], kf["hint"]))
             else:
                 findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Install a servo in the Components tab to size the pushrod."))
         # ---- sweep through the rule's full deflection against the wing

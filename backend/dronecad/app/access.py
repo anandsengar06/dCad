@@ -70,6 +70,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
     ("POST", "/api/uploads/{uid}/bay/check"): "view",
+    ("POST", "/api/remaining/linkage/check"): "view",             # read-only what-if calculators of the remaining-scope tools (nothing is stored)
+    ("POST", "/api/remaining/living-hinge/check"): "view",
+    ("POST", "/api/uploads/{uid}/mesh-guard/repair-preview"): "view",   # preview only: nothing is changed or stored
+    ("GET", "/api/remaining/living-hinge/coupon"): "export",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
     ("GET", "/api/designs/{did}/bom"): "view",

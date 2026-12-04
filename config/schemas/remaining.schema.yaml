@@ -1,0 +1,101 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/remaining.schema.json
+title: remaining.yaml
+description: >-
+  Rules of the remaining-scope items (RMN-* rules): servo linkage / control horn kinematic limits, the living-hinge option for printed and
+  EPP control surfaces, the fuselage section quick-release, the mesh sliver guard and snapshot parity. Kinematic / geometric screening only:
+  no structural analysis, no fatigue life, no airworthiness claim. All values PLACEHOLDER. Optional file: without it the features answer
+  REMAINING_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, linkage, living_hinge, fuselage_quick_release, mesh_guard, snapshot]
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  linkage:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, servo_arm_length_mm, arm_length_options_mm, servo_max_rotation_deg, min_servo_reserve_pct,
+               max_pushrod_angle_deg, min_horn_radius_mm, max_arm_to_horn_ratio, min_rod_length_mm, sweep_step_deg]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      servo_arm_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      arm_length_options_mm:
+        type: array
+        minItems: 1
+        maxItems: 20
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      servo_max_rotation_deg: {type: number, exclusiveMinimum: 0, maximum: 180}
+      min_servo_reserve_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      max_pushrod_angle_deg: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 90}
+      min_horn_radius_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_arm_to_horn_ratio: {type: number, exclusiveMinimum: 0, maximum: 20}
+      min_rod_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      sweep_step_deg: {type: number, exclusiveMinimum: 0, maximum: 30}
+  living_hinge:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, hinge_thickness_mm, flex_length_mm, max_deflection_deg, warn_utilisation_ratio, print_flat_required, materials]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      hinge_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      flex_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_deflection_deg: {type: number, exclusiveMinimum: 0, maximum: 90}
+      warn_utilisation_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      print_flat_required: {type: boolean}
+      materials:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [material, process, allowable_strain_pct, min_thickness_mm]
+          properties:
+            material: {$ref: 'common.schema.json#/$defs/ident'}
+            process: {enum: [print, epp]}
+            allowable_strain_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+            min_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  fuselage_quick_release:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, pin_fastener, pins_per_joint_count, hole_clearance_mm, min_feature_gap_mm, tool_free]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      pin_fastener: {$ref: 'common.schema.json#/$defs/ident'}
+      pins_per_joint_count: {enum: [1, 2]}
+      hole_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_feature_gap_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tool_free: {type: boolean}
+  mesh_guard:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_triangle_height_mm, min_edge_length_mm, min_thickness_mm,
+               thickness_sample_count, warn_flagged_pct, fail_flagged_pct, max_listed_locations_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_triangle_height_mm: {type: number, minimum: 0, maximum: 100}
+      min_edge_length_mm: {type: number, minimum: 0, maximum: 100}
+      min_thickness_mm: {type: number, minimum: 0, maximum: 1000}
+      thickness_sample_count: {type: integer, minimum: 10, maximum: 20000}
+      warn_flagged_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      fail_flagged_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      max_listed_locations_count: {type: integer, minimum: 1, maximum: 100}
+  snapshot:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, require_snapshot, report_active_diff, max_listed_files_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      require_snapshot: {type: boolean}
+      report_active_diff: {type: boolean}
+      max_listed_files_count: {type: integer, minimum: 1, maximum: 200}
