@@ -43,6 +43,7 @@ KIND_BY_FILE = {
     "keepout.yaml": "keepout",          # optional: antenna / GPS keep-out zone rules (KOZ-*)
     "mounts.yaml": "mounts",             # optional: motor / propeller / landing-gear mount rules (MNT-*)
     "recovery.yaml": "recovery",         # optional: parachute recovery bay + hatch rules (RCV-*)
+    "remaining.yaml": "remaining",      # optional: remaining-scope rules (RMN-*): linkage, living hinge, fuselage quick-release, mesh guard, snapshot parity
 }
 COMPONENT_KIND = "component"
 

@@ -591,6 +591,10 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
                                    mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the part outside the wing skin near the horn is drawn)", material_rule_id=pm.rule_id)
                 findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn at span {yh:.0f} mm and a {rod_len:.0f} mm pushrod to servo '{servo['label']}' (rule {hr.rule_id}). The servo-arm exit through the skin and the arm/horn throw are not modelled or analysed.",
                                         hr.rule_id, hr.version, horn_part.part_no, [round(float(xh), 1), round(yh, 1), round(float(hole_z), 1)], "Check arm length, throw and the arm exit slot in your build."))
+                from dronecad.remaining.linkage import generator_findings        # kinematic arm / pushrod / horn check (RMN-LNK-001), advisory
+                for kf in generator_findings(rs, A, Bp, [xh, yh, hole_z], servo, defl, hh, pmat.id):
+                    findings.append(Finding("control_surface." + kf["check"].replace(".", "_"), kf["status"], kf["message"], kf["rule_id"], rs.remaining.linkage.version, horn_part.part_no,
+                                            [round(float(xh), 1), round(yh, 1), round(float(hole_z), 1)], kf["hint"]))
             else:
                 findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn added at span {yh:.0f} mm (rule {hr.rule_id}); no servo is installed in the wing, so no pushrod is generated.",
                                         hr.rule_id, hr.version, horn_part.part_no, [round(float(xh), 1), round(yh, 1), round(float(hole_z), 1)], "Install a servo in the Components tab to size the pushrod."))

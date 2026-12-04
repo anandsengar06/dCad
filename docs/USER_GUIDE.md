@@ -44,6 +44,13 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 32. [Delete and the Trash](#32-delete-and-the-trash)
 33. [Part previews](#33-part-previews)
 34. [Orientation of the model](#34-orientation-of-the-model)
+35. [Printable bay generator](#35-printable-bay-generator)
+36. [Canopy options and fit-check prints](#36-canopy-options-and-fit-check-prints)
+37. [Wiring harness planning](#37-wiring-harness-planning)
+38. [Antenna and GPS keep-out zones](#38-antenna-and-gps-keep-out-zones)
+39. [Motor, propeller and landing-gear mounts](#39-motor-propeller-and-landing-gear-mounts)
+40. [Parachute recovery bay and hatch](#40-parachute-recovery-bay-and-hatch)
+41. [Linkage, hinge, mesh and snapshot checks](#41-linkage-hinge-mesh-and-snapshot-checks)
 
 ---
 
@@ -2355,3 +2362,269 @@ If designs or variant sets were already made from the upload, saving a different
 - Only proper rotations are offered. A mirror would change the handedness of a part, so it is not allowed; if a part is mirrored, fix it in CAD.
 - Saving needs the same permission as confirming geometry; viewing needs none. Every save, reset and refusal is in the audit log (**Audit**).
 - A generated design cannot be re-oriented; its Orientation panel is view only.
+
+---
+
+## 35. Printable bay generator
+
+You will: turn a bay check into a printable part set (shell, tray and latch, connector window, cable channel, optional payload plate) with its own part numbers, mass in the CG, a BOM and print orientation, without changing your fuselage geometry.
+
+### Why this exists
+
+The bay check tells you whether a battery or payload fits. This page goes one step further: it builds the printed bay around the item, so the first aircraft and the fit-check prints can come off an in-house printer before anyone cuts EPP foam or an injection mould. Every dimension (wall, rib, rail, clearance, latch beam) comes from `bay_generator.yaml` (BGN-*), the swap rules (PBY-*), the canopy rules (CNP-*) and the connector footprints, and every finding names its rule.
+
+> **Important:** This is a rule check, not structural, thermal, EMI or airworthiness analysis. The rule values shipped today are PLACEHOLDER values until your engineers release real ones. The generated set is labelled DRAFT / UNRELEASED: there is no release path for it, and the load path of the shell into the fuselage is an always-WARN checklist item (BGN-FLG-001).
+
+### 1. Generate a set
+
+1. Open **Bay**, pick a READY design (fuselage or wing) and run the bay check as usual.
+2. Below the result, in **Generate the printable bay set**, choose the mounting (flange with screw holes or none), outer ribs, the cable channel and the printer.
+3. Press **Generate bay set**. It takes about ten seconds. Nothing is generated when the check does not fit: you get the numbers and what to change instead.
+
+The same input always gives the same set: an identical request returns the stored set (marked "identical set reused").
+
+### 2. What you get
+
+- **Shell** (`BAY-nnn-SHL`): open-top cradle around the pack with walls, floor, corner radius and ribs. Fixed bays get strap slots, snap clip hooks (with a snap-strain check against JNT-SNP-001) or screw bosses with hold-down bars (`BAA`, `BAB`).
+- **Tray** (`BAY-nnn-TRY`) for swappable batteries and payloads: rails with a sliding clearance, an orientation key so the pack cannot be inserted the wrong way round, a pull handle and a position latch with a notch for every detent of the tray travel.
+- **Connector window**, sized from the connector footprint plus a margin. With the connector check skipped you get a cable hole and a WARN. A window that would leave less than the minimum web is refused.
+- **Cable channel** with tie-wrap slots beside the window (horizontal exits).
+- Optional **payload interface plate** (bolt plate); other interface kinds are not generated and say so.
+- **Part numbers** `BAY-<set>-<code>` from BGN-NUM-001, a **BOM** with Make rows for the printed parts and Buy rows for straps, screws, inserts and gaskets, and the **mass** of every printed part.
+
+The set is checked against your host before anything is made: if the shell outer box (walls, flange, ribs, handle) does not fit the fuselage section you get BAY_SHELL_DOES_NOT_FIT with the shortfall. The shell is never shrunk silently.
+
+### 3. Balance
+
+The result shows the CG before and after adding the printed parts. Nothing is added to the design until you press **Add printed masses to the design**: that adds one point mass per part, named by its part number, and is refused for an approved or released design. Hardware with unknown mass (screws, straps) is listed in the BOM with "unknown" and is not in the CG.
+
+### 4. Downloads
+
+The zip holds STEP and STL for each part, the print-orientation STL, 3MF plates (aircraft parts and fit-check parts separately), `bom.csv`, the print sheet, `findings.csv`, the fit-check checklist, the canopy cut-out template and a manifest with a SHA-256 of every file.
+
+### 5. Limits you should know
+
+- Only the bolt plate payload interface and the top swap direction are generated.
+- Hardware masses are not invented: where a rule has no mass the BOM says so.
+- The flush step between canopy and fuselage (0.4 mm) is above the canopy rule limit (0.2 mm) for printed parts: you get a WARN, not a silent change.
+
+---
+
+## 36. Canopy options and fit-check prints
+
+You will: choose every latch, opening and sealing option for a printable canopy, print a fast fit-check version of bay and canopy, test it with the real battery, payload and connector, and record PASS, FAIL or a waiver that later gates the EPP bay.
+
+### Why this exists
+
+A printed part that fits is worth little if the EPP or moulded part does not. The fit-check prints are small, fast prints with datum features, GO and NO-GO gauges and labels, so the team finds a wrong connector window or battery pocket in an afternoon, not after tooling. The record keeps who tested what, with the measured value and a photo.
+
+> **Important:** A fit-check print proves printed-part fit only (BGN-FLG-002). It says nothing about EPP or moulded fit, structure, vibration, thermal behaviour, EMI, ingress or airworthiness. The EPP step is not built yet; the record only exposes the gate state it will read.
+
+### 1. The canopy options
+
+Tick **Canopy / hatch** in the generator. All options of `canopy.yaml` are offered; an option switched off in the rules is greyed out.
+
+- **Latch**: magnet and pin, quarter turn, cam, hook, screws, snap. Each shows the rule (CNP-*) and its effect note. The snap latch gets a strain check; the magnet latch warns when the pocket depth is limited by the minimum wall.
+- **Opening**: hinged (knuckles, pin bore and a pin row in the BOM) or removable.
+- **Hinge side** for hinged canopies.
+- **Sealing**: drip lip, or a gasket groove (the frame is thickened to keep the print minimum wall and a gasket row is added to the BOM).
+- **Opening size** (optional): the cover follows the outer top profile of your fuselage.
+
+You also get a finger notch and a cut-out template (`CAN-nnn-TPL` and an SVG) to check the opening on the real fuselage.
+
+### 2. The fit-check parts
+
+With **Fit-check prints** ticked you get `FIT-nnn-*` parts: a trimmed coaster of the bay with datum pins, a datum plate, a GO gauge (pack minus tolerance), a NO-GO gauge (pocket plus margin), a connector plug and a keep-out plug for the mating zone, a step gauge for the side gap, and for a canopy an opening plate and a flat cover. All carry engraved labels. They print on separate plates with reduced infill; the time estimate comes from FIT-TIM-001.
+
+Without a connector footprint there is no connector gauge. The two connector items then stay open and cannot be passed: type the measured footprint and generate again, or an approver records a waiver.
+
+### 3. Record the result
+
+Open **Fit-check** in the top bar and pick the set.
+
+1. **Record the print**: who printed it, on which printer and material. The hashes of the printed parts are stored.
+2. **Record each item**: pick the item, PASS or FAIL, the measured value, a note (required for FAIL) and optionally a photo or PDF (10 MB). A PASS outside the expected band is refused.
+3. **Waiver**: only a person with the approver role (FIT-REC-001) may waive an item with a reason of at least 20 characters. The gate then shows WAIVED, never PASSED.
+
+Entries are append-only: the latest entry of an item counts, the earlier ones stay in the history, and the database refuses to change or delete them.
+
+### 4. The gate
+
+- **PASSED**: every mandatory item passed (applicable optional items too).
+- **WAIVED**: nothing failed, but at least one item was waived.
+- **BLOCKED_FAILED**: an item failed.
+- **BLOCKED_OPEN**: the print is not recorded or a mandatory item is still open.
+
+`GET /api/bay-sets/{id}/fitcheck/gate` returns the gate and whether the EPP step would be allowed (FIT-LNK-001).
+
+---
+
+## 37. Wiring harness planning
+
+You will: describe the wiring of a design (battery, ESC, flight controller, payload), let the rules pick a wire class from the current and the length, and read the estimated length, voltage drop, pinout gaps and the harness bill of materials. This is planning with estimates, not a wiring drawing and not an electrical analysis.
+
+### What it does and does not do
+
+DroneCAD adds up a routed length, selects a **wire class** from the current, estimates the **voltage drop**, compares the current with the catalogue **rating** of each connector and lists what to buy. All numbers come from placeholder rules (`harness.yaml`) until your engineers release real ones. Heat, EMI, vibration, fusing, polarity and connector mating are **not** analysed; the checklist at the bottom of the tab always asks for an engineer's sign-off, so the result is never PASS.
+
+### Enter the harness
+
+Open a design, then the **Harness** tab.
+
+1. **Nodes**: add the parts that are wired (battery, ESC, flight controller, payload). Give each a position in millimetres (X aft, Y starboard, Z up), or pick a source (an installed component's part number or a point mass name) to take the position from. List its connectors as `main=xt60, aux`: the name of the connector on the node, then optionally the catalogue connector.
+2. **Links**: add a link between two node connectors, set the **current per conductor** and, for power, the voltage (or set the nominal voltage once above). Leave the wire class on **auto** to let the rules select one, or choose one yourself.
+3. **Cable channels** (optional): type points along a channel through a bay, the fuselage or the wing, then put `ch:channel_id` in the link's **Via** column. A link enters the channel at its nearer end. Plain waypoints are `x/y/z`.
+4. **Pinouts**: pick a connector and type its pins and signals, or **import a CSV or XLSX** with the columns node, connector, pin, signal, link, note. The file is checked first; one bad row stops the whole import and the message names the row and column. DroneCAD never invents a pinout: a connector without one is a warning.
+5. **Save harness**. The page then shows the report for what you saved.
+
+The harness belongs to the design version. It is locked once the version is in review, approved or released; create a new version to change it (the harness is carried over).
+
+### Read the report
+
+- **Links**: length, wire class, drop in per cent and volts, mass, status.
+- **Findings**: each names its rule (`HAR-...`) and what to do. A FAIL (for example a voltage drop above the limit) must be fixed or waived by a person who may.
+- **Harness bill of materials**: wire in metres per class (with the cut waste), connectors, terminals, sleeving and the harness assembly as a make row. No supplier, part number or price is invented; match the rows on the Sourcing page.
+- **CSV, XLSX, SVG table** buttons export the same tables.
+
+### In the package and the release record
+
+When a harness was entered, the downloaded package contains the harness tables and a "Wiring harness" section in the design document, and the release record lists a summary with who entered it and a fingerprint of the input. Without a harness nothing changes in the package.
+
+### Limits to remember
+
+The path is an axis-aligned estimate through the points you give; the wire table is a placeholder example; the voltage drop is a DC estimate. Treat everything as a first plan for engineers to review.
+
+---
+
+## 38. Antenna and GPS keep-out zones
+
+You will: mark where the GPS and radio antennas are, see which carbon parts, metal parts, batteries, motors and ESCs come too close, and see the zones in the 3D viewer. This is a geometry check. **There is no RF analysis.**
+
+### What it does and does not do
+
+An antenna gets a box. A **zone** is that box grown by a distance for each kind of neighbour (carbon, metal, battery, motor, ESC). Anything whose box comes inside the zone is flagged with the rule that set the distance (`KOZ-...`). The distances are placeholders until your engineers release real ones. DroneCAD does **not** compute propagation, antenna pattern, gain, ground plane, detuning or interference, so a design with no flag is not proven to have a good link or a clean GPS. The checklist always asks for engineer sign-off and the result is never PASS.
+
+### Enter the items
+
+Open a design, then the **Keep-out** tab.
+
+1. **Antenna and GPS items**: add each antenna with its **kind** (GPS, radio link, video, other), the **centre** and the **size** of its box in millimetres (X aft, Y starboard, Z up). An antenna component you installed on the design appears automatically; set its kind in the list below the table.
+2. **Extra sources**: add motors, ESCs or anything else that is not in the design geometry, with a centre and a size.
+3. **Point masses as sources**: a point mass from the Balance tab is only checked when you choose a kind for it. DroneCAD shows a proposal from keywords in its name (for example "LiPo pack" suggests battery) but never applies it for you.
+4. **Save keep-out items**.
+
+Carbon parts and metal parts of the design are found by their material, and batteries by their component type. A wing modelled as one panel is mirrored to the other side and checked there too.
+
+### Read the result
+
+- **Top view**: antennas (cyan), dashed zones and the sources; a red outline marks an overlap. X aft is drawn to the left, Y starboard downwards.
+- **Overlaps**: the antenna, the source, the distance the rule asks for, the actual gap and the intrusion in millimetres.
+- **Findings** also include two antennas that are closer than the minimum gap and a warning when no antenna is entered at all.
+- **Show zones in 3D** opens the viewer with the **Keep-out** button on; the boxes are drawn over the model.
+
+### In the package and the release record
+
+With antennas present, the package gets `keepout_report.csv` and a keep-out section in the design document, and the release record gets a summary. The design version locks like the rest of the design inputs once it is in review, approved or released.
+
+---
+
+## 39. Motor, propeller and landing-gear mounts
+
+You will: type the dimensions of your motor, propeller and landing gear, and get printed mounts sized by the rules, a propeller clearance check, keep-out volumes, mass and balance, BOM rows, and print orientation and DFM.
+
+### Why this exists
+
+A motor mount is the plate, the screw pockets and the clamp that hold a motor on an arm, a wing or a fuselage. DroneCAD holds no motor, propeller or gear data: you type the dimensions from your own data. The wall, plate, pocket, clamp and socket sizes then come from `mounts.yaml` (MNT-*), the edge distances from `joints.yaml`, and the printed minimums from `processes.yaml`. Every size, feature and finding shows the rule it came from.
+
+> **Important:** This is a rule check, not a structural, vibration, thermal or airworthiness analysis. Thrust and crash loads, motor heat, screw torque and propeller strike are NOT analysed: five checklist items (MNT-FLG-001 to 005) are always WARN, so the overall result is never PASS. The rule values shipped today are PLACEHOLDER values until your engineers release real ones. Your uploaded geometry is never changed.
+
+### 1. Open it
+
+Open a READY design and click the **Mounts** tab. **Load illustrative example** fills in made-up numbers so you can see the screen; replace every value with your own.
+
+### 2. Add the mounts
+
+- **Motor mount**: position of the mount's host face (centre), thrust direction (host toward the propeller), arm direction (motor toward the body), the motor can, shaft, bolt pattern (circle or rectangle), screw size and thread depth, the propeller diameter and mass, and how it attaches: **arm / boom tube** (a split clamp) or **wing / fuselage** (a flat flange with your host bolt pattern).
+- **Landing-gear mount**: position of the pad, leg direction, leg tube diameter and mass, wheel radius and mass, the contact point below the pad, the compression at touchdown and the host bolt pattern.
+- **Add the mirrored copy** makes the port or starboard twin (id with an R).
+- **Obstacles** are boxes you type (fuselage, wing, canopy, tail, antenna) and, if ticked, the bounding boxes of the design's parts. A part box that contains the mount is treated as its host.
+
+### 3. Read the result
+
+- **Findings** with the rule id of each: screw length against the motor thread depth (a screw that would bottom out is a FAIL), host bolts against the motor pockets, and the propeller clearance.
+- **Propeller clearance** (MNT-CLR-001): the swept disc of each propeller (tip radius plus the flex allowance) against the structure, antennas, other propellers and the ground. The ground check lowers the aircraft by the gear compression and tilts it by the pitch and roll angles of the rule. Distances are exact, not sampled.
+- **Sizing, rule by rule**: every wall, plate thickness, pocket and clamp dimension and the rule behind it.
+- **Keep-out volumes**: the propeller disc, the motor, the mount and the wheel sweep, as boxes other items must stay out of.
+- **Centre of gravity before and after**, and the **mass points** that will be added.
+- **Bill of materials**: printed mounts are *make*, screws and nuts are *buy* from the rule table, motors, propellers, legs and wheels are *buy* with your mass. No supplier or datasheet data is invented: the supplier column stays empty.
+- **Print**: build direction, supports, bed fit, and the process ranking from the existing DFM path.
+
+### 4. Apply it
+
+**Check mounts** stores nothing. **Apply to the balance** (needs your name; same permission and freeze rule as point masses) stores the request on this design version and adds the mass points to the balance and the bay check. Applying with FAIL findings needs a tick. After approval the mounts are locked with the design: make a new version to change them. The **package** download gives STEP and STL files, `bom.csv`, `keepouts.json` and a report, and the same folder is added to the design export.
+
+### Limits
+
+Propellers are rigid discs. Boxes taken from design parts are conservative. The clamp assumes the arm tube ends at the motor. The gear contact point is the one you type, and compression is applied straight down. Uploaded models can only be checked through the API, never changed.
+
+---
+
+## 40. Parachute recovery bay and hatch
+
+You will: type the size of your parachute and get a printed recovery bay and hatch, the deployment-path keep-out cone, a check of that cone against propellers, tail, antennas and structure, and the effect on the balance.
+
+### Why this exists
+
+A recovery system needs a bay for the packed parachute, a hatch that opens, and a clear path for the canopy to leave. DroneCAD holds no parachute data: you type the canopy diameter, the packed bag diameter and length, the mass and the line length from the parachute's own data. The bay and hatch are sized by `recovery.yaml` (RCV-*), and the hatch uses the canopy rim, fit and latch rules of `canopy.yaml` (CNP-RIM-001, CNP-CAN-001, CNP-LAT-*) so a future canopy generator can take it over: the result contains a `canopy_variant` interface for that.
+
+> **Important:** This is a rule check. Descent rate, deployment reliability, attachment and opening-shock loads, hatch retention and regulatory acceptance are NOT analysed: five checklist items (RCV-FLG-001 to 005) are always WARN, so the overall result is never PASS. The rule values are PLACEHOLDER values until your engineers release real ones. Deployment tests are required.
+
+### 1. Open it
+
+Open a READY design and click the **Recovery** tab. **Load illustrative example** fills in made-up numbers.
+
+### 2. Fill in the form
+
+- **Hatch centre and direction**: where the hatch plane is and which way the parachute leaves (up, down, forward, aft, port, starboard).
+- **Parachute**: canopy diameter, packed diameter, packed length, mass, and line length (it lengthens the cone).
+- **Latch**: screws or magnet and pin generate the latch holes or pockets; the other types list hardware only.
+- **Obstacles and propellers**: tail, antennas and structure as boxes, extra propeller discs, and the design's part boxes. Propellers from the **Mounts** tab are used automatically once the mounts are applied. A part that contains the hatch is its host, not an obstacle.
+
+### 3. Read the result
+
+- **Bay and hatch, rule by rule**: opening, bore, length, flange and hatch thickness with the rule of each.
+- **Deployment cone** (RCV-DEP-001): its length is the canopy diameter times the rule factor plus the line length; the check measures the exact distance to each obstacle and propeller disc against the minimum paths of the rule.
+- **CG before and after**, with a warning when the shift is larger than the rule allows, the mass points and the BOM (hatch and bay are *make*, the parachute is *buy* with your mass and no supplier data).
+- Print orientation and DFM for the hatch and the bay.
+
+### 4. Apply it
+
+Same as the Mounts tab: **Apply to the balance** stores the request on this design version and adds the hatch, bay and parachute masses to the balance. The package contains STEP and STL files, `bom.csv`, `keepouts.json` and `canopy_variant.json`.
+
+---
+
+## 41. Linkage, hinge, mesh and snapshot checks
+
+You will: check a servo linkage, a living hinge, an uploaded mesh and the rule snapshot of a design, from the **Checks** page in the top bar.
+
+All numbers come from `remaining.yaml`, which is **placeholder** until engineers release real values. These are rule checks: **not structural analysis, not fatigue, not airworthiness.** Nothing on this page changes your geometry.
+
+### Servo linkage
+
+Enter the distance from the hinge line to the horn hole, how far in front of the hinge the servo shaft is, the servo arm length and the deflection. **Check linkage** shows the rod length, the servo angle needed, the pushrod angle at the arm and at the horn and the deflection you can really reach. A table compares the standard arm lengths. Codes such as `PUSHROD_ANGLE_EXCEEDED` or `SERVO_ROTATION_EXCEEDED` tell you what to change (longer horn, shorter or longer arm, servo further back). In a generated control surface the same check appears as advisory findings.
+
+### Living hinge
+
+Pick a material, web thickness, flex length and deflection. **Check hinge** gives the surface strain against the allowed strain for that material and the deflection the web tolerates. Print the control surface flat, with the layer lines along the hinge. **Coupon STEP / STL** downloads a bend-test coupon so you can replace the placeholder allowable strain with a measured one. A material without a rule is refused with `LIVING_HINGE_MATERIAL_NOT_RULED`.
+
+### Mesh sliver guard
+
+When you upload an STL or OBJ wing, DroneCAD checks it for degenerate (zero-area) triangles, sliver triangles and near-zero thickness, and lists the findings with a location (distance along the long axis and triangle numbers). Open the upload number on the Checks page to see the report or a **repair preview**. The preview only shows what a repair would remove; it never changes your file. Repair the mesh in your mesh tool and upload it again.
+
+### Snapshot parity
+
+Each design records the rule set it was made with. Snapshot parity checks that this snapshot still exists, still matches its recorded hash, and shows what differs from the active rule set. A difference is a warning, not an error: regenerate the design with **New version** when the changes matter.
+
+### Fuselage quick-release and components
+
+Printed fuselage designs can carry components (for example a battery pocket with a hatch) and a tool-free quick-release pin at each section joint (rule RMN-FQR-001). The pin goes through the solid joint bulkheads; if the bulkhead is too thin for the rule's edge distance the design is refused with `QR_BULKHEAD_TOO_THIN` instead of being thickened silently.

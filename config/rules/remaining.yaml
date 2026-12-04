@@ -1,0 +1,68 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Rules of the remaining-scope items (docs/REMAINING_SCOPE.md).
+# Kinematic / geometric screening only: no structural analysis, no fatigue life, no airworthiness claim. Every number below is an
+# illustrative placeholder until company engineers release real values (servo arms, hinge materials, pin and mesh thresholds).
+meta:
+  schema_version: 1
+  file: remaining
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Servo linkage limits, living-hinge option, fuselage quick-release, mesh sliver guard and snapshot parity (placeholder example values).
+  owner: engineering@example.com
+
+linkage:
+  rule_id: RMN-LNK-001
+  version: 1
+  description: Servo arm, pushrod and control horn kinematic limits - arm length, servo rotation reserve, pushrod angle at the arm and at the horn (placeholder).
+  servo_arm_length_mm: 12.0
+  arm_length_options_mm: [8.0, 10.0, 12.0, 15.0, 20.0]
+  servo_max_rotation_deg: 45.0
+  min_servo_reserve_pct: 10.0
+  max_pushrod_angle_deg: 30.0
+  min_horn_radius_mm: 8.0
+  max_arm_to_horn_ratio: 1.5
+  min_rod_length_mm: 15.0
+  sweep_step_deg: 2.5
+
+living_hinge:
+  rule_id: RMN-LHG-001
+  version: 1
+  description: Living (integral thin-web) hinge option for printed and EPP control surfaces - web thickness, flex length and allowable surface strain per material (placeholder).
+  hinge_thickness_mm: 0.6
+  flex_length_mm: 8.0
+  max_deflection_deg: 30.0
+  warn_utilisation_ratio: 0.7
+  print_flat_required: true
+  materials:
+    - {material: petg, process: print, allowable_strain_pct: 3.0, min_thickness_mm: 0.4}
+    - {material: nylon_pa12, process: print, allowable_strain_pct: 5.0, min_thickness_mm: 0.4}
+    - {material: epp_30, process: epp, allowable_strain_pct: 25.0, min_thickness_mm: 2.0}
+
+fuselage_quick_release:
+  rule_id: RMN-FQR-001
+  version: 1
+  description: Tool-free ball-lock cross pin lying in the joint plane between two fuselage sections, through both joint bulkheads (placeholder).
+  pin_fastener: qr_pin_3
+  pins_per_joint_count: 1
+  hole_clearance_mm: 0.2
+  min_feature_gap_mm: 2.0
+  tool_free: true
+
+mesh_guard:
+  rule_id: RMN-MSH-001
+  version: 1
+  description: Mesh sliver guard - smallest triangle height, shortest edge and local wall thickness of an uploaded mesh wing (placeholder).
+  min_triangle_height_mm: 0.05
+  min_edge_length_mm: 0.001
+  min_thickness_mm: 0.3
+  thickness_sample_count: 1500
+  warn_flagged_pct: 0.5
+  fail_flagged_pct: 20.0
+  max_listed_locations_count: 10
+
+snapshot:
+  rule_id: RMN-SNP-001
+  version: 1
+  description: Snapshot parity - the rule snapshot stored for a design must exist, load and hash to the design's ruleset_id (placeholder).
+  require_snapshot: true
+  report_active_diff: true
+  max_listed_files_count: 50

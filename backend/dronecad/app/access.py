@@ -89,6 +89,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("PUT", "/api/designs/{did}/recovery"): "edit_point_masses",
     ("DELETE", "/api/designs/{did}/recovery"): "edit_point_masses",
     ("GET", "/api/designs/{did}/recovery/export"): "export",
+    ("POST", "/api/remaining/linkage/check"): "view",             # read-only what-if calculators of the remaining-scope tools (nothing is stored)
+    ("POST", "/api/remaining/living-hinge/check"): "view",
+    ("POST", "/api/uploads/{uid}/mesh-guard/repair-preview"): "view",   # preview only: nothing is changed or stored
+    ("GET", "/api/remaining/living-hinge/coupon"): "export",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
     ("GET", "/api/designs/{did}/bom"): "view",

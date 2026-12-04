@@ -1,0 +1,31 @@
+# Remaining scope: linkage, living hinge, fuselage, mesh guard, snapshot parity
+
+Rules: `config/rules/remaining.yaml` (optional, ALL PLACEHOLDER, 5 rules: RMN-LNK-001, RMN-LHG-001, RMN-FQR-001, RMN-MSH-001, RMN-SNP-001). Code: `backend/dronecad/remaining/`, `generate/fuselage_qr.py`, `generate/fuselage_ext.py`. UI: Checks page (`/remaining`). Every output is rule-checked screening: **not structural analysis, not fatigue assessment, not airworthiness.** Nothing here changes user geometry, a design or a rule.
+
+## 1. Servo linkage and control horn (item a)
+Before: printed pin hinge (JNT-HNG-001), printed horn (JNT-HRN-001) and a pushrod only when a servo sits in the wing; no check of servo arm length, throw or pushrod angle.
+Built (`remaining/linkage.py`, RMN-LNK-001): a closed-form 3D kinematic solve of the servo angle for each control-surface deflection in steps (`sweep_step_deg`), from servo pivot, shaft axis, arm length, horn hole and hinge line. Reports rod length, lever ratio, servo angle needed, pushrod angle at the arm tip and at the horn, the deflection that is actually reachable, and where the linkage binds. Flags: SERVO_ROTATION_EXCEEDED / SERVO_RESERVE_LOW, PUSHROD_ANGLE_EXCEEDED, BIND, horn radius too small, arm-to-horn ratio, rod too short, horn hole edge distance (JNT edge-distance rule). `arm_options` compares the standard arm lengths (8-20 mm). API `POST /api/remaining/linkage/check` (what-if, nothing stored). In generated control surfaces the same check adds `control_surface.linkage_*` findings; there they are advisory (FAIL is reported as WARN) because the real arm position and servo orientation are assumed.
+Limits: the linkage is checked, not generated (no printed arm or clevis part); the pushrod is a straight rod; no friction, slop or servo torque.
+
+## 2. Snapshot parity (item b) - INTERPRETATION, please confirm or redirect
+No document, test or commit defines "snapshot parity". Interpretation taken: **the rule snapshot stored for a design must exist, load, hash to the recorded `ruleset_id`, and is compared with the active rule set** (so you can see what changed since the design was generated). Codes: SNAPSHOT_MISSING, SNAPSHOT_INVALID, SNAPSHOT_HASH_MISMATCH (stored copy tampered or hash scheme changed), SNAPSHOT_DIFFERS_FROM_ACTIVE (WARN with change list), SNAPSHOT_EQUALS_ACTIVE. API `GET /api/designs/{id}/snapshot-parity`, `GET /api/snapshot-parity` (every rule set any design recorded). To redirect (for example "the 3D snapshot / saved view matches the design" or "design JSON snapshot matches the exported package"), change `remaining/snapshot_parity.py` only; routes and UI are the same.
+
+## 3. Living hinge (item a)
+RMN-LHG-001: thin web hinge, surface strain = t x theta / (2 L), allowable strain per material and process (PETG, PA12 printed; EPP foam), minimum web thickness, print-flat requirement (layer lines along the hinge axis). `POST /api/remaining/living-hinge/check` gives strain, utilisation, max deflection and minimum flex length; unknown materials fail with LIVING_HINGE_MATERIAL_NOT_RULED (the app never guesses an allowable). `GET /api/remaining/living-hinge/coupon?format=step|stl` gives a printable bend-test coupon from the rule values, so the placeholders can be replaced by measured numbers.
+Limits: the hinge is NOT yet built into generated printed or EPP control surfaces (EPP_LIVING_HINGE_NOT_SUPPORTED stays); fatigue life is not assessed.
+
+## 4. Fuselage-joined components and quick-release (items c, d)
+Before: components and the ball-lock quick-release existed for wings only; fuselage designs refused them.
+Built: `generate/fuselage_ext.py` runs the existing component framework (pocket, hatch, cable channel, access checks) on printed fuselage sections (section "fuselage", components list `installable_in_sections`; the micro servo now lists fuselage). `generate/fuselage_qr.py` (RMN-FQR-001): a tool-free pin (`qr_pin_3`) drilled blind from the top skin in the joint plane through both solid joint bulkheads, placed clear of tongue, dowels, cable channels and section sides; hole = pin + 2 x clearance; edge distance from the joints.yaml rule must fit in the bulkhead (else QR_BULKHEAD_TOO_THIN, never thickened silently); FQR_NO_ROOM / FQR_NO_HOSTS otherwise. Adds the purchased pin to the parts list / BOM.
+Verified on `samples/cad/fuselage_section_rough.step` (battery pocket + pin; hand-checked hole 3.4 mm, bulkhead 8.4 mm >= 7.5 mm).
+Limits: control surfaces on fuselage parts are not built (use the wing-fuselage joined design; COS_WING_ONLY now says so). A servo in the stock fuselage section does not fit the hatch opening of the sample (hole outside the opening), so servo-in-fuselage was not verified end to end; battery pocket was.
+
+## 5. Composite / foam components (item e) - NOT built
+Printed pockets exist; composite layup and foam-core designs still refuse components (COMPONENT_* codes). Needs a pocket-in-laminate / hot-wire-core design (keep-out, local doubler plies, foam plug) with real rules; not started. EPP fuselage pockets (lower surface only) are also not built.
+
+## 6. Mesh sliver guard (item f, open item X1)
+RMN-MSH-001 (placeholder): runs at upload of STL / OBJ (ingest stores `ingest.mesh_guard`, coded warnings appear in the ingest warnings). Detects zero-area triangles (FAIL, MESH_ZERO_AREA_TRIANGLES), sliver triangles (triangle height over the longest edge below `min_triangle_height_mm`; long loft triangles with real height are not slivers), tiny edges, and near-zero wall thickness by sampled inward rays (MESH_THIN_WALL, e.g. a knife-edge trailing edge). WARN / FAIL by percentage of flagged triangles; each finding has CODE, rule id and a location hint (station along the longest axis, triangle ids). `GET /api/uploads/{id}/mesh-guard`, `POST .../repair-preview` (works on a copy; only zero-area / tiny-edge triangles would be removed; `applied` is always false). Nothing is repaired automatically. On `samples/cad/wing_rough.stl` it reports 37 of 348 triangles as slivers and 6 thin-wall samples (WARN).
+Limits: sampled thickness (not every face); no applied repair; the guard does not block analysis, it warns.
+
+## Not verified / remaining
+See the final report: not run on real customer meshes, servo-in-fuselage, EPP/printed living-hinge generators, composite/foam components, fuselage control surfaces.

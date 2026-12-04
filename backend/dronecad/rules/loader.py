@@ -128,6 +128,11 @@ _MODEL_BY_KIND["recovery"] = RecoveryFile
 OPTIONAL_FILES["mounts.yaml"] = "the motor, propeller and landing-gear mount generator and prop-clearance check (MNT-* rules) cannot run until it is added"
 OPTIONAL_FILES["recovery.yaml"] = "the parachute recovery bay, hatch and deployment-path check (RCV-* rules) cannot run until it is added"
 
+# Remaining-scope rules (remaining.yaml, docs/REMAINING_SCOPE.md): linkage kinematics, living hinge, fuselage quick-release, mesh guard, snapshot parity
+from .remaining_model import RemainingFile, run_remaining_crossrefs
+_MODEL_BY_KIND["remaining"] = RemainingFile
+OPTIONAL_FILES["remaining.yaml"] = "servo linkage checks, the living-hinge option, fuselage quick-release, the mesh sliver guard and snapshot parity (RMN-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -269,6 +274,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_mounts_crossrefs(models.get("mounts.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("roles.yaml"))
     issues += run_recovery_crossrefs(models.get("recovery.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("joints.yaml"),
                                      models.get("roles.yaml"), models.get("canopy.yaml"))
+    issues += run_remaining_crossrefs(models.get("remaining.yaml"), models.get("materials.yaml"), models.get("joints.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -329,6 +335,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         keepout=models.get("keepout.yaml"),
         mounts=models.get("mounts.yaml"),
         recovery=models.get("recovery.yaml"),
+        remaining=models.get("remaining.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

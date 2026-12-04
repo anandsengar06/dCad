@@ -118,6 +118,14 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
         if envelope is not None:
             geom.check_parts_inside(parts, envelope, stage, allowance=_proud_features)
 
+    if kind == "fuselage" and (components or quick_release):
+        # components and tool-free section quick-release on a printed fuselage (generator frame, see fuselage_ext.py)
+        from .fuselage_ext import integrate_fuselage
+        ff, fx, fnotes = integrate_fuselage(parts, solid, mesh, rs, info, base_no, components=components, quick_release=quick_release)
+        extra += ff
+        info.setdefault("summary_extra", {}).update(fx)
+        notes = list(notes) + fnotes
+        components = None                                          # done; the wing path below must not run again
     if kind == "wing" and info.get("axis") and quick_release:
         from .quick_release import integrate_quick_release
         qf, qsum = integrate_quick_release(parts, solid, mesh, rs, info["rules"], info, base_no)
@@ -138,7 +146,8 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
     if control_surfaces:
         from .control_surface import CSSpec, integrate_control_surfaces
         if kind != "wing":
-            raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on wing designs only for now.", "Use a wing upload.")
+            raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on lifting-surface designs (wings, tails) only; a fuselage section has no hinge line to cut.",
+                                  "Put the control surface on the wing or tail upload; when that surface is joined to a fuselage (wing-fuselage design) its control surfaces and components are generated there.")
         placed_c = info.get("summary_extra", {}).get("components", [])
         cf, cs_sum = integrate_control_surfaces(parts, solid, mesh, rs, info["rules"], info, CSSpec.parse(control_surfaces, mesh), base_no, opts, placed_c)
         guard("adding the control surfaces")

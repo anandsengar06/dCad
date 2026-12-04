@@ -66,6 +66,7 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
                 up.status = "AWAITING_CONFIRMATION"
                 s.commit()
                 return
+            mg = _mesh_guard(L, rules_getter())          # sliver / thin-wall guard of uploaded meshes, BEFORE the analysis; never changes the mesh (docs/REMAINING_SCOPE.md)
             progress.stage("Analysing the geometry")
             a = analyse(L.mesh, None if up.part_hint == "auto" else up.part_hint)
             up.ingest = {
@@ -74,6 +75,8 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
                 "changes": [c.to_dict() for c in L.changes], "warnings": L.warnings,
                 "analysis": a.to_dict(),
             }
+            if mg is not None:
+                up.ingest["mesh_guard"] = mg
             try:                                     # preview in the file's own axes (scaled to the proposed mm) so the orientation can be checked before confirming
                 export_glb([PartGeo("PREVIEW", apply_to_mesh(L.mesh, a.unit_scale, np.eye(3), np.zeros(3)), None, {"preview": True})],
                            upload_dir(state_dir, upload_id) / "preview.glb")
@@ -90,6 +93,28 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
             up.status, up.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while reading the file: {e}",
                                              "hint": "This is a bug; please report the file."}
         s.commit()
+
+
+def _mesh_guard(L, rs) -> dict | None:
+    """Run the mesh sliver guard (rule RMN-MSH-001) on an uploaded mesh; adds one loud, coded warning per WARN / FAIL finding to L.warnings.
+    Returns the report, or None for B-rep uploads / rule sets without remaining.yaml. The mesh is never changed and a failure of the guard
+    itself is reported, never swallowed."""
+    if L.source_kind != "mesh" or getattr(rs, "remaining", None) is None:
+        return None
+    from dronecad.geometry.analysis import propose_units
+    from dronecad.remaining import mesh_guard
+    R = rs.remaining.mesh_guard
+    try:
+        scale = propose_units(L.mesh)[0]
+        rep = mesh_guard.analyse(L.mesh, R, scale)
+    except Exception as e:  # noqa: BLE001
+        L.warnings.append(f"MESH_GUARD_FAILED: the mesh sliver guard ({R.rule_id}) could not run: {e}. Hint: check the mesh by hand before confirming.")
+        return {"rule_id": R.rule_id, "verdict": "WARN", "error": str(e), "findings": [], "locations": [], "changed_geometry": False}
+    for f in rep["findings"]:
+        if f["status"] != "PASS":
+            where = next((l["hint"] for l in rep["locations"] if (f["code"].startswith("MESH_THIN") and l["category"] == "thin_wall") or (not f["code"].startswith("MESH_THIN") and l["category"] != "thin_wall")), "")
+            L.warnings.append(f"{f['code']} [{f['status']}, {f['rule_id']}]: {f['message']}" + (f" Where: {where}." if where else "") + (f" Hint: {f['hint']}" if f["hint"] else ""))
+    return rep
 
 
 def _transform_shape(shape: cq.Shape, scale: float, R, t) -> cq.Shape:

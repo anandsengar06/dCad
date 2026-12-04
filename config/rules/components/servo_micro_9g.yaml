@@ -20,5 +20,5 @@ component:
     margin_mm: 1.0
     zones:
       - {name: servo_arm_sweep, min_mm: [-12.0, -14.0, 11.0], max_mm: [12.0, 14.0, 20.0]}
-  installable_in_sections: [wing, horizontal_tail, vertical_tail, control_surface]
+  installable_in_sections: [wing, fuselage, horizontal_tail, vertical_tail, control_surface]
   requires_access_hatch: true
