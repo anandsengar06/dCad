@@ -21,13 +21,14 @@ properties:
   defaults:
     type: object
     additionalProperties: false
-    required: [rule_id, version, description, material_id, max_items_count]
+    required: [rule_id, version, description, material_id, max_items_count, thread_protrusion_mm]
     properties:
       rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
       description: {$ref: 'common.schema.json#/$defs/description'}
       material_id: {description: A printable material of materials.yaml that the default printer supports., $ref: 'common.schema.json#/$defs/ident'}
       max_items_count: {$ref: '#/$defs/count'}
+      thread_protrusion_mm: {description: Thread that must show past a nut when a screw length is chosen., $ref: 'common.schema.json#/$defs/nonneg_mm'}
   fasteners:
     description: One rule per screw size (ISO 4762 screw with ISO 4032 nut). Nominal standard dimensions; masses are placeholders.
     type: array

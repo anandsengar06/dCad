@@ -28,6 +28,7 @@ class MntDefaults(Rule):
     """MNT-DEF-001: default printed material and the most mounts kept on one design."""
     material_id: Ident
     max_items_count: Count
+    thread_protrusion_mm: NonNegMm
 
 
 class MntFastener(Rule):

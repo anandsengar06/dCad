@@ -16,9 +16,10 @@ meta:
 defaults:
   rule_id: MNT-DEF-001
   version: 1
-  description: Default printed material for mounts (must be on the printer) and the most mounts kept on one design (placeholder).
+  description: Default printed material for mounts (must be on the printer), the most mounts kept on one design and the thread that must show past a nut (placeholder).
   material_id: petg
   max_items_count: 32
+  thread_protrusion_mm: 1.5
 
 fasteners:
   - {rule_id: MNT-FST-001, version: 1, description: "ISO 4762 M2 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m2, standard: ISO 4762, thread_diameter_mm: 2.0, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, reference_length_mm: 8, lengths_mm: [4, 5, 6, 8, 10, 12, 16, 20], nut_across_flats_mm: 4.0, nut_height_mm: 1.6, nut_mass_g: 0.1}
