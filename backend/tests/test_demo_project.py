@@ -214,7 +214,7 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
     # bay-set: same parts and printed mass; the STL bytes carry the part number in their header, so hashes differ with the serial
     assert norm(fc["bayset"][:2]) == norm(fb["bayset"][:2]) and len(fc["bayset"][2]) == len(fb["bayset"][2])
     # purge needs the exact name; afterwards the trash is empty and the new demo and the other project remain
-    assert b.delete(f"/api/trash/{tr[0]['batch']}", json={"confirm_name": "wrong"}).status_code == 422
+    assert b.request("DELETE", f"/api/trash/{tr[0]['batch']}", json={"confirm_name": "wrong"}).status_code == 422
     assert b.request("DELETE", f"/api/trash/{tr[0]['batch']}", json={"confirm_name": DEMO_NAME}).status_code == 200
     assert b.get("/api/trash").json()["batches"] == []
     # delete the demo like any project, then create it again: no name clash, same fixed name
