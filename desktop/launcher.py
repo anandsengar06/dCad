@@ -323,6 +323,7 @@ def start_server(root: Path, data: Path, port: int):
     os.environ.setdefault("DRONECAD_STATE_DIR", str(state))
     os.environ.setdefault("DRONECAD_CONFIG_DIR", str(prepare_config(root / "config", data)))
     os.environ.setdefault("DRONECAD_STATIC_DIR", str(root / "frontend" / "dist"))
+    os.environ.setdefault("DRONECAD_SAMPLES_DIR", str(root / "samples" / "demo"))      # demo project inputs (docs/DEMO_PROJECT.md)
     os.environ.setdefault("JOB_BACKEND", "thread")
     # Desktop: single-user "local" mode. The owner works without a password (only this computer's DroneCAD window is trusted);
     # the name recorded on designs/audit entries is DRONECAD_LOCAL_USER or the Windows user name. Release sign-off still needs

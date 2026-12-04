@@ -11,7 +11,7 @@ for pkg in ("cadquery", "OCP", "trimesh", "shapely", "ezdxf", "openpyxl", "pyglt
     except Exception:
         pass
 hidden += collect_submodules("dronecad") + collect_submodules("uvicorn") + ["sqlalchemy.dialects.sqlite"]
-datas += [(str(root / "samples" / "cad" / "wing_rough.step"), "samples/cad"), (str(root / "config"), "config"), (str(root / "frontend" / "dist"), "frontend/dist")]
+datas += [(str(root / "samples" / "cad" / "wing_rough.step"), "samples/cad"), (str(root / "samples" / "demo"), "samples/demo"), (str(root / "config"), "config"), (str(root / "frontend" / "dist"), "frontend/dist")]
 
 a = Analysis([str(root / "desktop" / "launcher.py")], pathex=[str(root / "backend")], binaries=binaries, datas=datas, hiddenimports=hidden, noarchive=False)
 pyz = PYZ(a.pure)

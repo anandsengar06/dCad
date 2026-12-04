@@ -104,3 +104,7 @@ No database table. `Design.options['mounts']` and `Design.options['recovery']` (
 ## Remaining-scope rules (docs/REMAINING_SCOPE.md)
 
 No database table. `config/rules/remaining.yaml` (optional, PLACEHOLDER) holds linkage limits (RMN-LNK-001), living-hinge strain allowables per material and process (RMN-LHG-001), the fuselage quick-release pin rule (RMN-FQR-001), mesh-guard thresholds (RMN-MSH-001) and snapshot parity policy (RMN-SNP-001). The mesh guard result is stored in `Upload.ingest["mesh_guard"]` (JSON, no new column). Fuselage pins appear as `fastener` parts / `summary.quick_release` in the design.
+
+## Demo project (docs/DEMO_PROJECT.md)
+
+Two nullable columns on `projects` (added by the idempotent `_migrate`): `demo_key` (VARCHAR 40, indexed; `mini-uav-v1` for the demo, NULL for every real project) and `demo_state` (JSON `{ids, complete, ruleset_id, built_at}`: the ids of everything the build created, so a failed build resumes). No API field writes them. No other table.
