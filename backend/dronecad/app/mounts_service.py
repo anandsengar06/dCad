@@ -214,7 +214,7 @@ def presets(rs) -> dict:
     printer = rs.printer()
     return {"ruleset_id": rs.ruleset_id, "placeholder_rules": "mounts.yaml" in rs.placeholder_files, "disclaimer": DISCLAIMER, "default_printer": printer.id,
             "fasteners": [{"id": f.id, "rule_id": f.rule_id, "thread_diameter_mm": f.thread_diameter_mm, "head_diameter_mm": f.head_diameter_mm, "lengths_mm": list(f.lengths_mm)} for f in mf.fasteners],
-            "materials": [{"id": m, "name": next((x.display_name for x in rs.materials.materials if x.id == m), m)} for m in printer.supported_materials],
+            "materials": [{"id": m, "name": next((x.id for x in rs.materials.materials if x.id == m), m)} for m in printer.supported_materials],
             "default_material_id": mf.defaults.material_id, "max_items_count": mf.defaults.max_items_count,
             "obstacle_kinds": ["fuselage", "wing", "canopy", "tail", "antenna", "payload", "other"],
             "attach_types": ["tube_clamp", "flange"], "flags": [{"rule_id": f.rule_id, "topic": f.topic, "text": f.text} for f in mf.flags],

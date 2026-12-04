@@ -38,7 +38,7 @@ def presets(rs) -> dict:
     latches = rs.canopy.enabled_latch_types() if (rf.hatch.use_canopy_rules and rs.canopy is not None) else list(rf.hatch.allowed_latch_types)
     return {"ruleset_id": rs.ruleset_id, "placeholder_rules": "recovery.yaml" in rs.placeholder_files, "disclaimer": DISCLAIMER, "default_printer": printer.id,
             "directions": list(rf.defaults.directions_allowed), "latch_types": [l for l in rf.hatch.allowed_latch_types if l in latches], "default_latch_type": rf.hatch.default_latch_type,
-            "materials": [{"id": m, "name": next((x.display_name for x in rs.materials.materials if x.id == m), m)} for m in printer.supported_materials], "default_material_id": rf.defaults.material_id,
+            "materials": [{"id": m, "name": next((x.id for x in rs.materials.materials if x.id == m), m)} for m in printer.supported_materials], "default_material_id": rf.defaults.material_id,
             "obstacle_kinds": ["fuselage", "wing", "canopy", "tail", "antenna", "payload", "other"], "flags": [{"rule_id": f.rule_id, "topic": f.topic, "text": f.text} for f in rf.flags],
             "deployment": {"rule_id": rf.deployment.rule_id, "cone_half_angle_deg": rf.deployment.cone_half_angle_deg, "min_path_to_prop_mm": rf.deployment.min_path_to_prop_mm,
                            "min_path_to_antenna_mm": rf.deployment.min_path_to_antenna_mm, "min_path_to_structure_mm": rf.deployment.min_path_to_structure_mm},
