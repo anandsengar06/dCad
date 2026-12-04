@@ -1,0 +1,93 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Antenna / GPS keep-out zone rules (docs/KEEPOUT.md).
+# Every distance below is an example until the company's engineers release real ones. The keep-out check is GEOMETRY ONLY: it
+# builds an axis-aligned box around each antenna or GPS item and flags carbon parts, metal parts, batteries, motors and speed
+# controllers (ESCs) that overlap it. There is NO RF analysis: no propagation, gain, pattern, detuning, ground plane, shielding,
+# interference or link budget. Flags (KOZ-FLG-*) are WARN or INFO and are never PASS.
+meta:
+  schema_version: 1
+  file: keepout
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Antenna and GPS keep-out distances per source kind, source classification and checklist flags (placeholder values, geometry only, no RF analysis).
+  owner: engineering@example.com
+
+antennas:
+  rule_id: KOZ-ANT-001
+  version: 1
+  description: Antenna kinds a person can enter, and the kind given to an installed antenna component until a person sets it (placeholder).
+  kinds:
+    - {id: gps, label: GPS / GNSS antenna}
+    - {id: rf_link, label: Control or telemetry radio antenna}
+    - {id: video, label: Video link antenna}
+    - {id: other, label: Other antenna}
+  component_default_kind: other
+
+distances:
+  rule_id: KOZ-DST-001
+  version: 1
+  description: Keep-out distance around the antenna box per antenna kind and source kind; a zone is the antenna box grown by this distance on every axis (placeholder, no RF analysis).
+  per_antenna_kind:
+    - {antenna_kind: gps, carbon_mm: 40.0, metal_mm: 40.0, battery_mm: 60.0, motor_mm: 80.0, esc_mm: 60.0}
+    - {antenna_kind: rf_link, carbon_mm: 30.0, metal_mm: 30.0, battery_mm: 40.0, motor_mm: 50.0, esc_mm: 40.0}
+    - {antenna_kind: video, carbon_mm: 30.0, metal_mm: 30.0, battery_mm: 40.0, motor_mm: 50.0, esc_mm: 40.0}
+    - {antenna_kind: other, carbon_mm: 25.0, metal_mm: 25.0, battery_mm: 30.0, motor_mm: 40.0, esc_mm: 30.0}
+
+sources:
+  rule_id: KOZ-SRC-001
+  version: 1
+  description: "Which design items count as which source kind (carbon by material id, metal by material family, batteries by component type); name keywords only PROPOSE a kind for a point mass (placeholder)."
+  carbon_material_ids: [cfrp_ud_prepreg, cf_tube_pultruded, cf_nylon]
+  metal_material_families: [metal]
+  component_type_map:
+    - {component_type: battery, source_kind: battery}
+  proposal_keywords:
+    - {source_kind: battery, keywords: [batt, lipo, pack, cell]}
+    - {source_kind: motor, keywords: [motor, engine]}
+    - {source_kind: esc, keywords: [esc, speed controller, controller]}
+    - {source_kind: carbon, keywords: [carbon, cfrp, spar]}
+    - {source_kind: metal, keywords: [metal, alumin, steel, bracket]}
+
+check:
+  rule_id: KOZ-CHK-001
+  version: 1
+  description: How an overlap is decided and reported. Boxes closer than the distance overlap the zone; an intrusion below the tolerance is ignored (placeholder).
+  overlap_tolerance_mm: 0.1
+  overlap_status: WARN
+  mirror_wing_panel: true
+
+separation:
+  rule_id: KOZ-SEP-001
+  version: 1
+  description: Minimum gap between the boxes of two different antennas, flagged when closer (placeholder, no RF analysis).
+  enabled: true
+  min_antenna_gap_mm: 50.0
+
+flags:
+  - rule_id: KOZ-FLG-001
+    version: 1
+    description: Checklist item, RF propagation, pattern, gain and ground plane (never PASS).
+    topic: rf_propagation
+    status_emitted: WARN
+    text: "Radio propagation, antenna pattern, gain, ground plane and detuning by nearby conductors are not analysed by this software. A zone without an overlap is NOT a statement that the link works. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: KOZ-FLG-002
+    version: 1
+    description: Checklist item, interference and EMI from motors, ESCs, batteries and wiring (never PASS).
+    topic: interference_emi
+    status_emitted: WARN
+    text: "Interference and EMI from motors, ESCs, batteries and power wiring (including GPS and compass interference) are not analysed. The distances are placeholders. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: KOZ-FLG-003
+    version: 1
+    description: Checklist item, sky view, shadowing and orientation of the antenna in flight (never PASS).
+    topic: sky_view_orientation
+    status_emitted: WARN
+    text: "Sky view, shadowing by the airframe, polarisation and antenna orientation in flight are not analysed; the zone is a plain box. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: KOZ-FLG-004
+    version: 1
+    description: Checklist item, geometry that the check cannot see (never PASS).
+    topic: unmodelled_geometry
+    status_emitted: INFO
+    text: "Only the parts and boxes DroneCAD knows are checked: the wiring, screws, payloads and structure that are not modelled or not entered are not. A source needs a position and a box to be checked."
+    required_signoff_role: approver

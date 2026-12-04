@@ -1,0 +1,129 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/keepout.schema.json
+title: keepout.yaml
+description: >-
+  Antenna and GPS keep-out zone rules (KOZ-* rules): antenna kinds, keep-out distance per antenna kind and source kind (carbon,
+  metal, battery, motor, ESC), how design items are classified as sources, how an overlap is decided, the minimum gap between two
+  antennas and the always-emitted checklist flags (never PASS). Geometry only: there is NO RF analysis. All values PLACEHOLDER.
+  Optional file: without it the keep-out features answer KEEPOUT_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, antennas, distances, sources, check, separation, flags]
+$defs:
+  source_kind: {enum: [carbon, metal, battery, motor, esc]}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  antennas:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, kinds, component_default_kind]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      kinds:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, label]
+          properties:
+            id: {$ref: 'common.schema.json#/$defs/ident'}
+            label: {type: string, minLength: 1, maxLength: 80}
+      component_default_kind: {$ref: 'common.schema.json#/$defs/ident'}
+  distances:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, per_antenna_kind]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      per_antenna_kind:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [antenna_kind, carbon_mm, metal_mm, battery_mm, motor_mm, esc_mm]
+          properties:
+            antenna_kind: {$ref: 'common.schema.json#/$defs/ident'}
+            carbon_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+            metal_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+            battery_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+            motor_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+            esc_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  sources:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, carbon_material_ids, metal_material_families, component_type_map, proposal_keywords]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      carbon_material_ids:
+        type: array
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+      metal_material_families:
+        type: array
+        uniqueItems: true
+        items: {enum: [composite, foam, polymer, metal, wood]}
+      component_type_map:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [component_type, source_kind]
+          properties:
+            component_type: {enum: [servo, strobe_light, antenna, battery, flight_controller, payload, other]}
+            source_kind: {$ref: '#/$defs/source_kind'}
+      proposal_keywords:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [source_kind, keywords]
+          properties:
+            source_kind: {$ref: '#/$defs/source_kind'}
+            keywords:
+              type: array
+              minItems: 1
+              items: {type: string, minLength: 2, maxLength: 40}
+  check:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, overlap_tolerance_mm, overlap_status, mirror_wing_panel]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      overlap_tolerance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      overlap_status: {description: Status of an overlap finding; flag only, so never FAIL., enum: [WARN, INFO]}
+      mirror_wing_panel: {description: Also check the mirrored copy of the modelled wing panel (about y = 0)., type: boolean}
+  separation:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, enabled, min_antenna_gap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      enabled: {type: boolean}
+      min_antenna_gap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [rf_propagation, interference_emi, sky_view_orientation, unmodelled_geometry]}
+        status_emitted: {description: Never PASS., enum: [WARN, INFO]}
+        text: {type: string, minLength: 1, maxLength: 500}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}

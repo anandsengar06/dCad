@@ -38,6 +38,8 @@ KIND_BY_FILE = {
     "fitcheck.yaml": "fitcheck",        # optional: print-first fit-check rules (FIT-*)
     "sourcing.yaml": "sourcing",        # optional: supplier directory policy and BOM sourcing findings (SRC-*)
     "material_import.yaml": "material_import",   # optional: material library import / release / assignment rules (MAT-IMP-*)
+    "harness.yaml": "harness",          # optional: wiring harness planning rules (HAR-*)
+    "keepout.yaml": "keepout",          # optional: antenna / GPS keep-out zone rules (KOZ-*)
 }
 COMPONENT_KIND = "component"
 

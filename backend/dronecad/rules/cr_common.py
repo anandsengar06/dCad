@@ -46,6 +46,8 @@ _FILES = {
     "fitcheck": ("FITCHECK_RULES_MISSING", "fitcheck.yaml", "the print-first fit-check rules (FIT-* rules)"),
     "sourcing": ("SOURCING_RULES_MISSING", "sourcing.yaml", "the supplier directory policy and BOM sourcing findings (SRC-* rules)"),
     "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
+    "harness": ("HARNESS_RULES_MISSING", "harness.yaml", "the wiring harness planning rules (HAR-* rules)"),
+    "keepout": ("KEEPOUT_RULES_MISSING", "keepout.yaml", "the antenna / GPS keep-out zone rules (KOZ-* rules)"),
 }
 
 

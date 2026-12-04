@@ -1,0 +1,124 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Wiring harness planning rules (docs/HARNESS.md).
+# The wire table is a set of generic classes with round example numbers. It is NOT a wire standard (no AWG / mm2 / insulation
+# data), NOT a supplier datasheet and NOT derated for temperature, bundling or altitude: the company's engineers replace the whole
+# table (and every threshold below) with their released wire standard before any harness drawing is used. Nothing here is analysed:
+# DroneCAD selects a class from a current and a length, estimates a routed length and a resistive voltage drop, and lists the
+# bill of materials. Heat, EMI, vibration, protection and connector mating are engineer-owned (HAR-FLG-* flags, never PASS).
+meta:
+  schema_version: 1
+  file: harness
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Wiring harness wire classes, selection, voltage drop, routing allowances, connector rating, pinout and BOM policy (placeholder values).
+  owner: engineering@example.com
+
+wire:
+  rule_id: HAR-WIRE-001
+  version: 1
+  description: Wire class table, smallest to largest. Round example numbers, not a wire standard and not a datasheet (placeholder).
+  classes:
+    - {id: class_1, label: Wire class 1 (placeholder), max_current_a: 3.0, resistance_per_m_mohm: 170.0, mass_g_per_m: 0.8, outer_diameter_mm: 1.2}
+    - {id: class_2, label: Wire class 2 (placeholder), max_current_a: 6.0, resistance_per_m_mohm: 85.0, mass_g_per_m: 1.5, outer_diameter_mm: 1.6}
+    - {id: class_3, label: Wire class 3 (placeholder), max_current_a: 12.0, resistance_per_m_mohm: 43.0, mass_g_per_m: 3.0, outer_diameter_mm: 2.2}
+    - {id: class_4, label: Wire class 4 (placeholder), max_current_a: 20.0, resistance_per_m_mohm: 26.0, mass_g_per_m: 5.0, outer_diameter_mm: 2.8}
+    - {id: class_5, label: Wire class 5 (placeholder), max_current_a: 35.0, resistance_per_m_mohm: 14.0, mass_g_per_m: 9.0, outer_diameter_mm: 3.6}
+    - {id: class_6, label: Wire class 6 (placeholder), max_current_a: 55.0, resistance_per_m_mohm: 8.5, mass_g_per_m: 14.0, outer_diameter_mm: 4.6}
+    - {id: class_7, label: Wire class 7 (placeholder), max_current_a: 80.0, resistance_per_m_mohm: 5.4, mass_g_per_m: 22.0, outer_diameter_mm: 5.8}
+    - {id: class_8, label: Wire class 8 (placeholder), max_current_a: 120.0, resistance_per_m_mohm: 3.4, mass_g_per_m: 35.0, outer_diameter_mm: 7.2}
+
+selection:
+  rule_id: HAR-SEL-001
+  version: 1
+  description: Wire class selection. The smallest class whose current limit covers the link current times the margin and whose voltage drop is within the warning limit (placeholder).
+  current_margin_factor: 1.25
+  default_power_conductors_count: 2
+  default_signal_conductors_count: 3
+  default_data_conductors_count: 2
+
+voltage_drop:
+  rule_id: HAR-VDR-001
+  version: 1
+  description: Resistive voltage drop of the cable (and the known contact resistance) as a share of the link voltage; WARN above the warning limit, FAIL above the limit (placeholder).
+  applies_to_kinds: [power]
+  warn_drop_pct: 3.0
+  limit_drop_pct: 5.0
+  round_trip: true
+  include_connector_resistance: true
+
+routing:
+  rule_id: HAR-RTE-001
+  version: 1
+  description: Routed length estimate. Axis-aligned path through the waypoints and channels, plus bend allowance, slack and termination allowance (placeholder).
+  slack_pct: 10.0
+  bend_allowance_mm: 15.0
+  termination_allowance_mm: 30.0
+  max_run_mm: 2500.0
+
+connector_rating:
+  rule_id: HAR-CON-001
+  version: 1
+  description: Link current times the margin against the catalogue current rating of each connector on the link; unknown, conflicting or unverified ratings are flagged (placeholder).
+  current_margin_factor: 1.25
+  warn_rating_unknown: true
+  warn_rating_conflict: true
+  warn_unverified: true
+
+pinout:
+  rule_id: HAR-PIN-001
+  version: 1
+  description: Pinouts are entered or imported by people, never invented. A used connector without a pinout is a WARN; a pin table that disagrees with the catalogue contact count is a WARN (placeholder).
+  require_pinout: true
+  require_pin_count_match: true
+  max_pins_per_connector_count: 64
+
+bom:
+  rule_id: HAR-BOM-001
+  version: 1
+  description: Harness BOM policy. Wire is bought by the metre with a cut waste share, one terminal per conductor end, sleeving over the routed length; the harness itself is a make row (placeholder).
+  cut_waste_pct: 5.0
+  sleeving_coverage_pct: 100.0
+  terminals_per_conductor_end_count: 1
+
+flags:
+  - rule_id: HAR-FLG-001
+    version: 1
+    description: Checklist item, conductor and insulation temperature, bundling and derating (never PASS).
+    topic: thermal_insulation
+    status_emitted: WARN
+    text: "Conductor and insulation temperature, bundling derating, altitude and ambient are not analysed by this software. The wire table is a placeholder. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: HAR-FLG-002
+    version: 1
+    description: Checklist item, fusing and short-circuit protection (never PASS).
+    topic: fusing_short_circuit
+    status_emitted: WARN
+    text: "Fuses, circuit protection, short-circuit current and reverse polarity are not analysed. No protection device is selected by DroneCAD. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: HAR-FLG-003
+    version: 1
+    description: Checklist item, EMI and crosstalk between power, motor, signal and antenna wiring (never PASS).
+    topic: emi_crosstalk
+    status_emitted: WARN
+    text: "EMI, crosstalk, twisting, shielding and separation of power and signal wiring are not analysed. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: HAR-FLG-004
+    version: 1
+    description: Checklist item, vibration, chafing and strain relief along the routed path (never PASS).
+    topic: vibration_strain_relief
+    status_emitted: WARN
+    text: "Vibration, chafing, clamping, strain relief and the real cable path through the structure are not analysed; the routed length is an estimate. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: HAR-FLG-005
+    version: 1
+    description: Checklist item, connector mating, polarity keying and hot swap (never PASS).
+    topic: mating_polarity
+    status_emitted: WARN
+    text: "Mating cycles, polarity keying, hot-swap arcing and inrush are not analysed. Connector ratings are catalogue metadata and unverified until an engineer compares them with the datasheet. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: HAR-FLG-006
+    version: 1
+    description: Checklist item, conformity of the wire class table to a wire standard (never PASS).
+    topic: wire_standard
+    status_emitted: INFO
+    text: "The wire classes of HAR-WIRE-001 are placeholder examples, not a wire standard or a supplier datasheet. Replace the table before the harness data is used for purchasing or build."
+    required_signoff_role: approver

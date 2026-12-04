@@ -107,6 +107,14 @@ from .material_import_model import MaterialImportFile, run_material_import_cross
 _MODEL_BY_KIND["material_import"] = MaterialImportFile
 OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
 
+# Wiring harness planning (harness.yaml, docs/HARNESS.md) and antenna / GPS keep-out zones (keepout.yaml, docs/KEEPOUT.md): optional; the features
+# answer HARNESS_RULES_MISSING / KEEPOUT_RULES_MISSING without them.
+from .harness_model import HarnessFile, run_harness_crossrefs
+from .keepout_model import KeepoutFile, run_keepout_crossrefs
+_MODEL_BY_KIND.update({"harness": HarnessFile, "keepout": KeepoutFile})
+OPTIONAL_FILES["harness.yaml"] = "wiring harness planning (HAR-* rules: wire classes, voltage drop, routing, pinouts, harness BOM) cannot run until it is added"
+OPTIONAL_FILES["keepout.yaml"] = "antenna / GPS keep-out zones and their overlap check (KOZ-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -242,6 +250,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
                                      models.get("roles.yaml"))
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+    issues += run_harness_crossrefs(models.get("harness.yaml"), models.get("roles.yaml"), models.get("connectors.yaml"))
+    issues += run_keepout_crossrefs(models.get("keepout.yaml"), models.get("materials.yaml"), models.get("roles.yaml"), comps, models.get("payload_bays.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -297,6 +307,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         fitcheck=models.get("fitcheck.yaml"),
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
+        harness=models.get("harness.yaml"),
+        keepout=models.get("keepout.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),
