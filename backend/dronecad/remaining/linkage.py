@@ -119,10 +119,10 @@ def analyse(*, servo_pivot, shaft_axis, arm_length_mm: float, horn_hole, hinge_p
     # sweep outward from neutral on each side so the root stays continuous
     order = [d for d in deltas if d >= 0] + [d for d in reversed(deltas) if d < 0]
     by: dict[float, dict] = {}
-    p_neg = 0.0
+    first_neg = next((x for x in order if x < 0), None)
     for d in order:
-        if d < 0 and p_neg is not None and d == [x for x in order if x < 0][0]:
-            prev = 0.0
+        if d == first_neg:
+            prev = 0.0      # restart the negative branch from neutral
         H = rotate_about(H0, Pa, a, d)
         th = _solve_theta(S, n, La, e1, e2, H, Lr, prev)
         if th is None:

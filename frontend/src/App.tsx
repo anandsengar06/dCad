@@ -18,6 +18,7 @@ import DesignResult from "./pages/DesignResult";
 import DesignViewer from "./pages/DesignViewer";
 import VariantSetPage from "./pages/Variants";
 import Techniques from "./pages/Techniques";
+import Remaining from "./pages/Remaining";
 import Materials from "./pages/Materials";
 import { Mark } from "./components/Art";
 import Login from "./pages/Login";
@@ -87,7 +88,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
           <span className="spacer" />
           <ThemeToggle />
           <RuleChip />
@@ -117,6 +118,7 @@ export default function App() {
           <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />
+          <Route path="/remaining" element={<Remaining />} />
           <Route path="/sourcing" element={<Sourcing />} />
           <Route path="/materials" element={<Materials />} />
           <Route path="/change-requests" element={<ChangeRequests />} />

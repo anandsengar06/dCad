@@ -9,6 +9,7 @@ from dronecad.rules import payload_bays_model as PBY
 from dronecad.rules import payload_interfaces_model as PIF
 from dronecad.rules import sourcing_model as SRC
 from dronecad.rules import material_import_model as MIM
+from dronecad.rules import remaining_model as RMN
 from dronecad.rules.loader import schema_set
 
 
@@ -133,6 +134,13 @@ def test_field_names_match(schema_dir):
         (set(s["material_import"]["properties"]["auto_assign"]["properties"]), MIM.AutoAssign),
         (set(s["material_import"]["properties"]["auto_unmatched"]["properties"]), MIM.AutoUnmatched),
         (set(s["material_import"]["properties"]["auto_assign"]["properties"]["mappings"]["items"]["properties"]), MIM.AutoMapping),
+        # remaining.yaml (linkage, living hinge, fuselage quick-release, mesh guard, snapshot parity)
+        (set(s["remaining"]["properties"]["linkage"]["properties"]), RMN.RmnLinkage),
+        (set(s["remaining"]["properties"]["living_hinge"]["properties"]), RMN.RmnLivingHinge),
+        (set(s["remaining"]["properties"]["living_hinge"]["properties"]["materials"]["items"]["properties"]), RMN.HingeMaterial),
+        (set(s["remaining"]["properties"]["fuselage_quick_release"]["properties"]), RMN.RmnFuselageQr),
+        (set(s["remaining"]["properties"]["mesh_guard"]["properties"]), RMN.RmnMeshGuard),
+        (set(s["remaining"]["properties"]["snapshot"]["properties"]), RMN.RmnSnapshot),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -143,7 +151,8 @@ def test_field_names_match(schema_dir):
            "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
-           "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile}
+           "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
+           "remaining": RMN.RemainingFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
