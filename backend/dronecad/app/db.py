@@ -38,6 +38,9 @@ class Project(SoftDelete, Base):
     description: Mapped[str] = mapped_column(String(1000), default="")
     # Optional design CG target {mode: x_mm|pct_mac, value, tolerance, source}; NULL = skipped (balance behaves as without the feature).
     cg_target: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Built-in demo project (docs/DEMO_PROJECT.md): demo_key is set ONLY by dronecad.demo (no API field can set or clear it).
+    demo_key: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    demo_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)       # ids created so far (resume), completion flag
     uploads: Mapped[list["Upload"]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
@@ -180,7 +183,7 @@ def _migrate(engine) -> None:
     if cols is None:
         return
     adds = {"parent_id": "INTEGER", "kind": "VARCHAR(10) DEFAULT 'project'", "code": "VARCHAR(20) DEFAULT ''", "description": "VARCHAR(1000) DEFAULT ''",
-            "cg_target": "JSON"}
+            "cg_target": "JSON", "demo_key": "VARCHAR(40)", "demo_state": "JSON"}
     with engine.begin() as c:
         for name, ddl in adds.items():
             if name not in cols:

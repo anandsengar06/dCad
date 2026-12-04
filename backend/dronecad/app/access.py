@@ -47,6 +47,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/trash/{batch}/restore"): "trash",
     ("DELETE", "/api/trash/{batch}"): "purge",                    # delete forever (only items that were never released)
     ("DELETE", "/api/trash"): "purge",
+    ("POST", "/api/demo-project"): "generate_design",             # build the demo project (also needs upload + edit_point_masses: checked by the handler)
+    ("POST", "/api/demo-project/reset"): "generate_design",       # trash the demo + rebuild (the trash step needs 'trash': checked by the real DELETE route)
     ("POST", "/api/projects"): "upload",
     ("PATCH", "/api/projects/{pid}"): "upload",
     ("POST", "/api/projects/{pid}/uploads"): "upload",

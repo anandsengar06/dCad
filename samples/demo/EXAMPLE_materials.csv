@@ -1,0 +1,6 @@
+id,name,family,density_kg_m3,processes
+epp_x1,EXAMPLE foam (illustrative - not datasheet data),EPP,40,foam
+abs_x1,EXAMPLE polymer (illustrative - not datasheet data),ABS,1040,print;sheet
+cf_x1,EXAMPLE carbon laminate (illustrative - not datasheet data),CFRP,1500,composite
+ply_x1,EXAMPLE plywood (illustrative - not datasheet data),plywood,680,sheet
+al_x1,EXAMPLE aluminium (illustrative - not datasheet data),aluminium,2700,metal

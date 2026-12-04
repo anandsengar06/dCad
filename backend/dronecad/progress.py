@@ -31,8 +31,8 @@ import time
 from contextlib import contextmanager
 from typing import Callable, Iterable, Iterator, Optional
 
-KINDS = ("upload", "design")
-ANALYSES = ("ingest", "production", "moulding", "cnc", "quality", "workinst")
+KINDS = ("upload", "design", "project")
+ANALYSES = ("ingest", "production", "moulding", "cnc", "quality", "workinst", "demo")
 MAX_RECORDS = 512
 STATUSES = ("idle", "running", "done", "failed")
 

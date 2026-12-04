@@ -180,6 +180,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
     install_remaining(app, st, sm, rules)
     from .changereq_service import install_changereq; install_changereq(app, st, sm, rules, runner)   # change requests, version comparison (docs/CHANGE_REQUESTS.md)
+    from dronecad.demo.api import install_demo; install_demo(app, st, sm, rules)                       # built-in demo project (docs/DEMO_PROJECT.md)
 
     def db():
         with sm() as s:
@@ -239,16 +240,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ups.append({"id": u.id, "filename": u.filename, "status": u.status,
                             "part_class": (u.confirm or {}).get("part_class") or a.get("part_class"),
                             "plan": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")} if "semispan_mm" in prm else None})
-                parts_n += len(u.parts)
+                parts_n += 0 if p.demo_key else len(u.parts)
             ds = s.query(Design).filter(Design.project_id == p.id).order_by(Design.id.desc()).all()
             latest = next((d for d in ds if d.status == "READY"), None) or (ds[0] if ds else None)
-            row = {"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "uploads": ups, "designs": len(ds), "latest_design": None}
+            row = {"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "uploads": ups, "designs": len(ds), "latest_design": None,
+                   "demo": bool(p.demo_key)}
             if latest:
                 f = [x for x in (latest.findings or []) if x["check"] != "analysis.structural"]
                 row["latest_design"] = {"id": latest.id, "number": latest.number, "status": latest.status, "state": latest.state,
                                         "method": latest.method, "summary": latest.summary, "error": latest.error,
                                         "warn": sum(1 for x in f if x["status"] == "WARN"), "fail": sum(1 for x in f if x["status"] == "FAIL")}
-                if latest.status == "READY":
+                if latest.status == "READY" and not p.demo_key:          # the demo project is never counted in real statistics
                     tot_designs += 1
                     tot_mass += (latest.summary or {}).get("panel_mass_kg", 0.0)
                     open_warn += row["latest_design"]["warn"]
@@ -271,7 +273,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         events.sort(key=lambda e: e[0], reverse=True)
         activity = [{"ts": t.isoformat(), "text": txt, "kind": k} for t, txt, k in events[:14]]
         featured = None
-        best = s.query(Design).filter(Design.status == "READY").order_by(Design.id.desc()).first()
+        demo_pids = [x for (x,) in s.query(Project.id).filter(Project.demo_key.isnot(None))]
+        best = s.query(Design).filter(Design.status == "READY", Design.project_id.notin_(demo_pids)).order_by(Design.id.desc()).first()
         if best:
             bp = s.get(Project, best.project_id)
             up0 = s.get(Upload, best.upload_id)
@@ -281,7 +284,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         "params": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg", "dihedral_deg", "length_mm", "max_width_mm", "max_height_mm")},
                         "plan": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")} if "semispan_mm" in prm else None}
         return {"activity": activity, "featured": featured,
-                "stats": {"uploads": sum(len(pr["uploads"]) for pr in projects), "projects": len(projects), "designs": tot_designs, "parts": parts_n, "panel_mass_g": round(tot_mass * 1000, 1),
+                "stats": {"uploads": sum(len(pr["uploads"]) for pr in projects if not pr["demo"]), "projects": sum(1 for pr in projects if not pr["demo"]), "designs": tot_designs, "parts": parts_n, "panel_mass_g": round(tot_mass * 1000, 1),
                           "open_warnings": open_warn, "open_failures": open_fail},
                 "ruleset": {"id": rs.ruleset_id, "placeholder_files": len(rs.placeholder_files), "rule_count": len(rs.rule_index)},
                 "printers": [{"id": x.id, "model": f"{x.vendor} {x.model}", "build_volume_mm": x.build_volume_mm, "enclosed": x.enclosed,
@@ -298,7 +301,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_projects(s=Depends(db)):
         out = []
         for p in s.query(Project).order_by(Project.id.desc()):
-            out.append({"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(),
+            out.append({"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "demo": bool(p.demo_key),
                         "uploads": [{"id": u.id, "filename": u.filename, "status": u.status} for u in p.uploads]})
         return out
 
@@ -436,7 +439,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not p:
             raise HTTPException(404, "project not found")
         return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "description": p.description,
-                "cg_target": p.cg_target or None, "uploads": [upload_dict(u) for u in p.uploads]}
+                "cg_target": p.cg_target or None, "demo": bool(p.demo_key), "uploads": [upload_dict(u) for u in p.uploads]}
 
     @app.post("/api/projects/{pid}/uploads", status_code=201)
     async def upload(pid: int, file: UploadFile = File(...), part_hint: str = Form("auto"), s=Depends(db)):
@@ -812,7 +815,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sourcing_package(s, d, src)                     # supplier columns in bom.csv / bom.xlsx + sourcing_findings.csv when a directory exists (sourcing_service.py)
         app.state.harness_package(s, d, src)                      # harness table / BOM section when a harness was entered (harness_service.py, docs/HARNESS.md)
         app.state.keepout_package(s, d, src)                      # antenna keep-out section when antennas exist (keepout_service.py, docs/KEEPOUT.md)
-        z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
+        from dronecad.demo.guard import is_demo_design, mark_package
+        demo = is_demo_design(s, d)
+        if demo:                                                  # DEMO notice + line in every readable file, DEMO in the file name
+            mark_package(src, f"design v{d.number} of the demo project")
+        z = design_dir(did) / f"manufacturing-package-design-{did}-{'DEMO' if demo else 'DRAFT'}.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
 

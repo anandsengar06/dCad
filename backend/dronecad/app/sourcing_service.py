@@ -571,12 +571,18 @@ def install_sourcing(app, st, sm, rules) -> None:
         s.expire_all()
         d = design_or_404(s, did)
         v = compute_bom(s, d, volume_per_month)
+        from dronecad.demo.guard import is_demo_design
+        if is_demo_design(s, d):
+            v = {**v, "demo": True, "demo_notice": "DEMO - sample data, NOT a production file."}
         if format == "json":
             return v
         if v.get("error"):
             raise _err(409, v["error"]["code"], v["error"]["message"], v["error"]["hint"])
+        from dronecad.demo.guard import demo_csv, is_demo_design
+        if is_demo_design(s, d):
+            v = {**v, "demo": True}
         if format == "csv":
-            return Response(bom_csv(v), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="bom-design-{did}.csv"'})
+            return Response(demo_csv(bom_csv(v)) if v.get("demo") else bom_csv(v), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="bom-design-{did}.csv"'})
         return Response(bom_xlsx_bytes(v, f"BOM design {did}"), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="bom-design-{did}.xlsx"'})
 

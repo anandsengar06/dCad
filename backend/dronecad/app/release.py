@@ -246,6 +246,11 @@ class ReleaseService:
             "frozen": state in ("APPROVED",) + RELEASED_LIKE,
         }
         out["actions"] = self.actions(s, d, p, state, evs, rnd, blk)
+        from dronecad.demo.guard import demo_reason, is_demo_design
+        if is_demo_design(s, d):                                    # demo: every release action disabled with the reason
+            out["demo"] = True
+            for k in ("submit", "review", "waive", "approve", "release"):
+                out["actions"][k] = {"allowed": False, "reason": demo_reason()}
         return out
 
     def _submitter(self, evs, rnd):
@@ -377,6 +382,10 @@ class ReleaseService:
                      detail={"design_number": d.number, "round": rnd, "comment": comment, **(data or {})}, commit=False)
         return e
 
+    def _demo_block(self, s, d) -> None:
+        from dronecad.demo.guard import refuse_if_demo
+        refuse_if_demo(s, d)                                        # DEMO_PROJECT_NOT_RELEASABLE (409), docs/DEMO_PROJECT.md
+
     def _load(self, s, did) -> Design:
         d = s.get(Design, did)
         if d is None:
@@ -390,6 +399,7 @@ class ReleaseService:
 
     def submit(self, s, did, p, body: SubmitIn):
         d = self._load(s, did)
+        self._demo_block(s, d)
         state = effective_state(d)
         self._can_submit(p, d, state)
         rnd = self.round_of(self.events(s, did)) + 1
@@ -408,6 +418,7 @@ class ReleaseService:
 
     def review(self, s, did, p, body: ReviewIn):
         d = self._load(s, did)
+        self._demo_block(s, d)
         evs, state = self.events(s, did), effective_state(d)
         rnd = self.round_of(evs)
         self._can_review(p, d, state, evs, rnd)
@@ -419,6 +430,7 @@ class ReleaseService:
 
     def waive(self, s, did, p, body: WaiverIn):
         d = self._load(s, did)
+        self._demo_block(s, d)
         evs, state = self.events(s, did), effective_state(d)
         rnd = self.round_of(evs)
         blk, _ = self.blockers(s, d, evs, rnd)
@@ -429,6 +441,7 @@ class ReleaseService:
 
     def approve(self, s, did, p, body: ApproveIn):
         d = self._load(s, did)
+        self._demo_block(s, d)
         evs, state = self.events(s, did), effective_state(d)
         rnd = self.round_of(evs)
         blk, _ = self.blockers(s, d, evs, rnd)
@@ -452,6 +465,7 @@ class ReleaseService:
     def release(self, s, did, p):
         from .storage import get_store
         d = self._load(s, did)
+        self._demo_block(s, d)
         evs, state = self.events(s, did), effective_state(d)
         rnd = self.round_of(evs)
         blk, notes = self.blockers(s, d, evs, rnd)
