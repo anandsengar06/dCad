@@ -32,6 +32,30 @@ export interface BalanceOverlay {
 export interface SceneProps {
   url: string; classes: Record<string, string>; cgM?: number[] | null; onReady?: (partNos: string[]) => void; hero?: boolean;
   balance?: BalanceOverlay | null;
+  keepout?: KeepoutOverlay | null;
+}
+
+/** Antenna keep-out overlay in metres (aircraft frame): antenna boxes, their zones (one box per source kind) and the checked sources.
+ *  Display only (geometry check, no RF pattern); nothing here moves geometry. */
+export interface KeepoutBox { min: [number, number, number]; max: [number, number, number]; color: string; role: "antenna" | "zone" | "source"; hit?: boolean }
+export interface KeepoutOverlay { boxes: KeepoutBox[] }
+
+function KeepoutMarks({ o }: { o: KeepoutOverlay }) {
+  const group = useMemo(() => {
+    const g = new THREE.Group();
+    g.name = "keepout-zones";
+    for (const b of o.boxes) {
+      const size = new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+      const c = new THREE.Vector3((b.max[0] + b.min[0]) / 2, (b.max[1] + b.min[1]) / 2, (b.max[2] + b.min[2]) / 2);
+      const geo = new THREE.BoxGeometry(Math.max(size.x, 1e-4), Math.max(size.y, 1e-4), Math.max(size.z, 1e-4));
+      const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: b.hit ? "#ff3b30" : b.color, transparent: true, opacity: b.role === "zone" ? 0.07 : b.role === "antenna" ? 0.7 : 0.45, depthWrite: false, depthTest: false }));
+      fill.position.copy(c); fill.renderOrder = 9; g.add(fill);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: b.hit ? "#ff3b30" : b.color, transparent: true, opacity: b.role === "zone" ? 0.55 : 1, depthTest: false }));
+      edges.position.copy(c); edges.renderOrder = 10; g.add(edges);
+    }
+    return g;
+  }, [o]);
+  return <primitive object={group} />;
 }
 
 function BalanceMarks({ o, r }: { o: BalanceOverlay; r: number }) {
@@ -292,7 +316,7 @@ function ZoomRig({ radius }: { radius: number }) {
   return null;
 }
 
-export default function Scene({ url, classes, cgM, onReady, hero, balance }: SceneProps) {
+export default function Scene({ url, classes, cgM, onReady, hero, balance, keepout }: SceneProps) {
   const theme = useTheme((t) => t.theme);
   const ortho = useViewer((s) => s.ortho);
   const showCg = useViewer((s) => s.showCg);
@@ -325,6 +349,7 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance }: Sce
           </mesh>
         )}
         {balance && <BalanceMarks o={balance} r={radius.current} />}
+        {keepout && <KeepoutMarks o={keepout} />}
       </group>
       {!hero && <gridHelper args={[2, 40, theme === "dark" ? "#2d3037" : "#c4c8cf", theme === "dark" ? "#16181c" : "#e3e5e9"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.0005]} />}
       <OrbitControls makeDefault enableDamping={false} autoRotate={spin} autoRotateSpeed={0.8} enableZoom={focus} enablePan={!hero}
