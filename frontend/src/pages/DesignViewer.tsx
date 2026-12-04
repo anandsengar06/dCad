@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api, DesignPart } from "../api";
 import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
-import Scene, { BalanceOverlay, CLASS_COLOR } from "../components/Scene";
+import Scene, { BalanceOverlay, CLASS_COLOR, KeepoutOverlay } from "../components/Scene";
+import { keepoutApi } from "../keepoutApi";
 import { RenderMode, useViewer, ViewName } from "../store";
 import OrientationPanel from "../components/OrientationPanel";
 
@@ -53,6 +54,21 @@ export default function DesignViewer() {
       mac: m ? { x0: m.le_x_mm * k, x1: m.te_x_mm * k, y: m.station_y_mm * k, z: m.z_mm * k } : null,
     };
   }, [bal]);
+  const [showKo, setShowKo] = useState(sp.get("keepout") === "1");
+  const { data: ko, error: koErr } = useQuery({ queryKey: ["keepout", did], queryFn: () => keepoutApi.get(did), enabled: showKo && d?.status === "READY", retry: false });
+  const koOverlay = useMemo<KeepoutOverlay | null>(() => {
+    const r = ko?.report;
+    if (!r) return null;
+    const col: Record<string, string> = { carbon: "#8b5cf6", metal: "#94a3b8", battery: "#f59e0b", motor: "#ef4444", esc: "#ec4899" };
+    const m = (v: number[]) => [v[0] / 1000, v[1] / 1000, v[2] / 1000] as [number, number, number];
+    const hit = new Set(r.overlaps.map((o) => o.source));
+    const seen = new Set<string>();
+    const boxes: KeepoutOverlay["boxes"] = [];
+    for (const z of r.zones) for (const [k, b] of Object.entries(z.boxes)) { const key = `${b.min}|${b.max}`; if (!seen.has(key)) { seen.add(key); boxes.push({ min: m(b.min), max: m(b.max), color: col[k], role: "zone" }); } }
+    for (const s of r.sources) boxes.push({ min: m(s.box.min), max: m(s.box.max), color: col[s.kind], role: "source", hit: hit.has(s.id) });
+    for (const a of r.antennas) boxes.push({ min: m(a.box.min), max: m(a.box.max), color: "#22d3ee", role: "antenna" });
+    return { boxes };
+  }, [ko]);
   useEffect(() => { reset(); const p = sp.get("part"); if (p) select(p); }, [did]); // eslint-disable-line
   const parts = d?.parts ?? [];
   const classes = useMemo(() => Object.fromEntries(parts.map((p) => [p.part_no, p.kind])), [parts]);
@@ -93,11 +109,14 @@ export default function DesignViewer() {
           <div className="grp"><button className={showBal ? "on" : ""} aria-pressed={showBal} title="Centre of gravity marker and the allowed CG band (% MAC) on the wing" onClick={() => setShowBal(!showBal)}>CG / MAC</button></div>
           {showBal && bal && <div className="grp" data-testid="balance-readout"><span className="mono" style={{ padding: "5px 10px", fontSize: 12 }}>
             CG {bal.cg_pct_mac == null ? `x ${bal.cg_mm[0].toFixed(0)} mm (no MAC)` : `${bal.cg_pct_mac.toFixed(1)}% MAC`} · allowed {bal.envelope.forward_limit_pct_mac}–{bal.envelope.aft_limit_pct_mac}%</span></div>}
+          <div className="grp"><button className={showKo ? "on" : ""} aria-pressed={showKo} data-testid="keepout-toggle" title="Antenna / GPS keep-out zones (geometry only, no RF analysis)" onClick={() => setShowKo(!showKo)}>Keep-out</button></div>
+          {showKo && ko?.report && <div className="grp" data-testid="keepout-readout"><span className="mono" style={{ padding: "5px 10px", fontSize: 12 }}>{ko.report.totals.antennas_count} antennas · {ko.report.totals.overlaps_count} overlaps · zones are boxes, no RF analysis</span></div>}
+          {showKo && koErr && <div className="grp"><span style={{ padding: "5px 10px", fontSize: 12, color: "var(--bad)" }}>{(koErr as Error).message}</span></div>}
           {showBal && balErr && <div className="grp"><span style={{ padding: "5px 10px", fontSize: 12, color: "var(--bad)" }}>{(balErr as Error).message}</span></div>}
         </div>
         <div className="vc-float"><ViewControls showView={false} explodable={true} /></div>
         <Suspense fallback={<p style={{ padding: 24 }}>Loading model...</p>}>
-          <Scene url={api.designGlbUrl(did) + `?v=${d.ruleset_id}`} classes={classes} balance={showBal ? overlay : null} />
+          <Scene url={api.designGlbUrl(did) + `?v=${d.ruleset_id}`} classes={classes} balance={showBal ? overlay : null} keepout={showKo ? koOverlay : null} />
         </Suspense>
       </div>
       <aside className="right" aria-label="Part details"><Info part={parts.find((p) => p.part_no === selected)} findings={d.findings ?? []} /></aside>

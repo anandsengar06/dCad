@@ -47,6 +47,8 @@ _FILES = {
     "sourcing": ("SOURCING_RULES_MISSING", "sourcing.yaml", "the supplier directory policy and BOM sourcing findings (SRC-* rules)"),
     "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
     "bay_generator": ("BAY_GENERATOR_RULES_MISSING", "bay_generator.yaml", "the printable bay, canopy and fit-check generator rules (BGN-* rules)"),
+    "harness": ("HARNESS_RULES_MISSING", "harness.yaml", "the wiring harness planning rules (HAR-* rules)"),
+    "keepout": ("KEEPOUT_RULES_MISSING", "keepout.yaml", "the antenna / GPS keep-out zone rules (KOZ-* rules)"),
 }
 
 

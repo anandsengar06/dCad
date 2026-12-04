@@ -1,0 +1,7 @@
+/* Harness and keep-out tabs (tokens from styles.css; light and dark follow the theme) */
+.hx-id { width: 92px; }
+.hx-xyz { width: 70px; }
+.hx-num { width: 78px; }
+.sr-bom input, .sr-bom select { font-size: 13px; padding: 4px 6px; min-width: 0; }
+.ko-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.ko-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }

@@ -39,6 +39,8 @@ KIND_BY_FILE = {
     "sourcing.yaml": "sourcing",        # optional: supplier directory policy and BOM sourcing findings (SRC-*)
     "material_import.yaml": "material_import",   # optional: material library import / release / assignment rules (MAT-IMP-*)
     "bay_generator.yaml": "bay_generator",   # optional: printable bay / canopy / fit-check generator rules (BGN-*)
+    "harness.yaml": "harness",          # optional: wiring harness planning rules (HAR-*)
+    "keepout.yaml": "keepout",          # optional: antenna / GPS keep-out zone rules (KOZ-*)
 }
 COMPONENT_KIND = "component"
 

@@ -10,6 +10,8 @@ from dronecad.rules import payload_interfaces_model as PIF
 from dronecad.rules import sourcing_model as SRC
 from dronecad.rules import material_import_model as MIM
 from dronecad.rules import bay_generator_model as BGN
+from dronecad.rules import harness_model as HAR
+from dronecad.rules import keepout_model as KOZ
 from dronecad.rules.loader import schema_set
 
 
@@ -137,6 +139,27 @@ def test_field_names_match(schema_dir):
         (set(s["bay_generator"]["properties"]["fitcheck"]["properties"]), BGN.BgnFit),
         (set(s["bay_generator"]["properties"]["numbering"]["properties"]), BGN.BgnNumbering),
         (item_props(s["bay_generator"], "flags"), BGN.BgnFlag),
+        # harness.yaml (wiring harness planning)
+        (set(s["harness"]["properties"]["wire"]["properties"]), HAR.HarWire),
+        (item_props(s["harness"]["properties"]["wire"], "classes"), HAR.WireClass),
+        (set(s["harness"]["properties"]["selection"]["properties"]), HAR.HarSelection),
+        (set(s["harness"]["properties"]["voltage_drop"]["properties"]), HAR.HarVoltageDrop),
+        (set(s["harness"]["properties"]["routing"]["properties"]), HAR.HarRouting),
+        (set(s["harness"]["properties"]["connector_rating"]["properties"]), HAR.HarConnectorRating),
+        (set(s["harness"]["properties"]["pinout"]["properties"]), HAR.HarPinout),
+        (set(s["harness"]["properties"]["bom"]["properties"]), HAR.HarBom),
+        (item_props(s["harness"], "flags"), HAR.HarFlag),
+        # keepout.yaml (antenna / GPS keep-out zones)
+        (set(s["keepout"]["properties"]["antennas"]["properties"]), KOZ.KozAntennas),
+        (item_props(s["keepout"]["properties"]["antennas"], "kinds"), KOZ.AntennaKind),
+        (set(s["keepout"]["properties"]["distances"]["properties"]), KOZ.KozDistances),
+        (item_props(s["keepout"]["properties"]["distances"], "per_antenna_kind"), KOZ.DistanceRow),
+        (set(s["keepout"]["properties"]["sources"]["properties"]), KOZ.KozSources),
+        (item_props(s["keepout"]["properties"]["sources"], "component_type_map"), KOZ.ComponentTypeMap),
+        (item_props(s["keepout"]["properties"]["sources"], "proposal_keywords"), KOZ.ProposalKeywords),
+        (set(s["keepout"]["properties"]["check"]["properties"]), KOZ.KozCheck),
+        (set(s["keepout"]["properties"]["separation"]["properties"]), KOZ.KozSeparation),
+        (item_props(s["keepout"], "flags"), KOZ.KozFlag),
         # material_import.yaml (material library import / release / assignment)
         (set(s["material_import"]["properties"]["import_limits"]["properties"]), MIM.ImportLimits),
         (set(s["material_import"]["properties"]["release_policy"]["properties"]), MIM.ReleasePolicy),
@@ -157,7 +180,7 @@ def test_field_names_match(schema_dir):
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
-           "bay_generator": BGN.BayGeneratorFile}
+           "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
@@ -181,6 +204,12 @@ def test_enums_match(schema_dir):
     assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)
     assert set(S["sourcing"]["properties"]["directory"]["properties"]["default_status"]["enum"]) == set(SRC.STATUSES)
     assert set(S["bay_generator"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(BGN.FLAG_TOPICS)
+    # harness / keep-out enums (link kinds, flag topics, source kinds, status)
+    assert set(S["harness"]["properties"]["voltage_drop"]["properties"]["applies_to_kinds"]["items"]["enum"]) == set(HAR.LINK_KINDS)
+    assert set(S["harness"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(HAR.FLAG_TOPICS)
+    assert set(S["keepout"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(KOZ.FLAG_TOPICS)
+    assert set(S["keepout"]["$defs"]["source_kind"]["enum"]) == set(KOZ.SOURCE_KINDS)
+    assert set(S["keepout"]["properties"]["sources"]["properties"]["component_type_map"]["items"]["properties"]["component_type"]["enum"]) == set(typing.get_args(M.ComponentType))
     # material auto-assign mapping: roles / process families / library families are the same sets the code uses
     from dronecad.geometry.assembly import PROCESS_FAMILIES, ROLES
     from dronecad.materials.library import FAMILIES

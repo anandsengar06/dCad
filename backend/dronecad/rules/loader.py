@@ -111,6 +111,14 @@ from .bay_generator_model import BayGeneratorFile, run_bay_generator_crossrefs
 _MODEL_BY_KIND["bay_generator"] = BayGeneratorFile
 OPTIONAL_FILES["bay_generator.yaml"] = "the printable bay, canopy and fit-check generator (BGN-* rules) cannot run until it is added"
 
+# Wiring harness planning (harness.yaml, docs/HARNESS.md) and antenna / GPS keep-out zones (keepout.yaml, docs/KEEPOUT.md): optional; the features
+# answer HARNESS_RULES_MISSING / KEEPOUT_RULES_MISSING without them.
+from .harness_model import HarnessFile, run_harness_crossrefs
+from .keepout_model import KeepoutFile, run_keepout_crossrefs
+_MODEL_BY_KIND.update({"harness": HarnessFile, "keepout": KeepoutFile})
+OPTIONAL_FILES["harness.yaml"] = "wiring harness planning (HAR-* rules: wire classes, voltage drop, routing, pinouts, harness BOM) cannot run until it is added"
+OPTIONAL_FILES["keepout.yaml"] = "antenna / GPS keep-out zones and their overlap check (KOZ-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -247,6 +255,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
     issues += run_bay_generator_crossrefs(models.get("bay_generator.yaml"), models.get("joints.yaml"), models.get("processes.yaml"), models.get("roles.yaml"))
+    issues += run_harness_crossrefs(models.get("harness.yaml"), models.get("roles.yaml"), models.get("connectors.yaml"))
+    issues += run_keepout_crossrefs(models.get("keepout.yaml"), models.get("materials.yaml"), models.get("roles.yaml"), comps, models.get("payload_bays.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -303,6 +313,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
         bay_generator=models.get("bay_generator.yaml"),
+        harness=models.get("harness.yaml"),
+        keepout=models.get("keepout.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

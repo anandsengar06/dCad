@@ -61,6 +61,11 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/control-surfaces"): "generate_design",
     ("POST", "/api/designs/{did}/new-version"): "generate_design",
     ("PUT", "/api/designs/{did}/point-masses"): "edit_point_masses",
+    ("PUT", "/api/designs/{did}/harness"): "edit_point_masses",                  # harness / keep-out inputs are design inputs like point masses (no new permission)
+    ("POST", "/api/designs/{did}/harness/pinouts/import"): "edit_point_masses",
+    ("PUT", "/api/designs/{did}/keepout"): "edit_point_masses",
+    ("GET", "/api/designs/{did}/harness/export"): "export",
+    ("GET", "/api/designs/{did}/keepout/export"): "export",
     ("POST", "/api/designs/{did}/release/submit"): "generate_design",
     ("POST", "/api/designs/{did}/release/recall"): "generate_design",
     ("POST", "/api/designs/{did}/release/review"): "review",
@@ -107,6 +112,9 @@ SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/bay-sets"), ("POST", "/api/bay-
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/harness"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("POST", "/api/designs/{did}/harness/pinouts/import"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/keepout"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/components"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/control-surfaces"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
 }
