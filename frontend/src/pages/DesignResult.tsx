@@ -14,6 +14,8 @@ import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
 import HelpLink from "../components/HelpLink";
 import BomTab from "../components/BomTab";
+import HarnessTab from "../components/HarnessTab";
+import KeepoutTab from "../components/KeepoutTab";
 import DeleteDialog from "../components/DeleteDialog";
 import { can, useMe } from "../auth";
 
@@ -254,7 +256,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} />}
@@ -264,6 +266,8 @@ export default function DesignResult() {
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}
+          {tab === "harness" && <HarnessTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}
+          {tab === "keepout" && <KeepoutTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}
           {tab === "production" && <ProductionTab t="design" id={d.id} />}
           {tab === "assembly" && <AssemblyTab t="design" id={d.id} />}
           {tab === "moulding" && <MouldingTab t="design" id={d.id} />}
