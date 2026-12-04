@@ -1,0 +1,214 @@
+"""Built-in DEMO project (docs/DEMO_PROJECT.md): built through the real API with the real rule set, idempotent, deterministic, DEMO-marked
+everywhere, never releasable (server side), kept out of the real statistics, resettable through the trash, permission-checked.
+
+Heavy: each build runs the real generators (about 2 minutes). Three builds in total (auth on, a second fresh state dir, a reset)."""
+import hashlib
+import io
+import json
+import shutil
+import time
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dronecad.app.main import create_app
+from dronecad.app.settings import Settings
+from dronecad.demo import DEMO_NAME, NOT_RELEASABLE
+
+from conftest import CONFIG
+
+PW = "correct horse battery"
+
+
+def make_app(tmp, auth):
+    shutil.copytree(CONFIG, tmp / "config")
+    st = Settings.from_env(state_dir=tmp / "state", config_dir=tmp / "config", job_backend="inline", database_url=f"sqlite:///{tmp}/t.db", auth=auth)
+    return TestClient(create_app(st))
+
+
+def wait(c, headers=None, timeout=900):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = c.get("/api/demo-project", headers=headers).json()
+        if s["state"] in ("ready", "failed", "incomplete"):
+            return s
+        time.sleep(1)
+    raise AssertionError("demo build timed out")
+
+
+@pytest.fixture(scope="module")
+def on(tmp_path_factory):
+    """auth ON server with a designer, viewer, engineer and approvers; the demo is built by the designer."""
+    c = make_app(tmp_path_factory.mktemp("demo_on"), "on")
+    root = c.post("/api/auth/bootstrap", json={"username": "root", "display_name": "Root", "password": PW}).json()["token"]
+    c.cookies.clear()
+    H = {"root": {"Authorization": f"Bearer {root}"}}
+    for name, role in (("dan", "designer"), ("vic", "viewer"), ("eng", "engineer"), ("alex", "approver"), ("rita", "reviewer")):
+        assert c.post("/api/users", json={"username": name, "display_name": name.title(), "role": role, "password": PW}, headers=H["root"]).status_code == 201
+        H[name] = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"username": name, "password": PW}).json()["token"]}
+        c.cookies.clear()
+    c.H = H
+    assert c.get("/api/demo-project/tour", headers=H["dan"]).status_code == 404            # nothing built yet
+    # 401 / 403: no sign-in, viewer, engineer (can upload but not generate), reviewer
+    assert c.post("/api/demo-project").status_code == 401
+    for who in ("vic", "eng", "rita"):
+        r = c.post("/api/demo-project", headers=H[who])
+        assert r.status_code == 403, (who, r.text)
+    assert c.get("/api/demo-project", headers=H["vic"]).json()["state"] == "none"            # a viewer may read the state
+    r = c.post("/api/demo-project", headers=H["dan"])
+    assert r.status_code == 202, r.text
+    s = wait(c, H["dan"])
+    assert s["state"] == "ready", s["error"]
+    c.state = s
+    return c
+
+
+def test_fixed_structure_real_rules_and_never_released(on):
+    c, H = on, on.H["dan"]
+    pid = c.state["project_id"]
+    p = c.get(f"/api/projects/{pid}", headers=H).json()
+    assert p["name"] == DEMO_NAME == "DEMO - Mini UAV (sample data)" and p["code"] == "DEMO" and p["demo"] is True
+    assert [u["filename"] for u in p["uploads"]] == ["wing_rough.step", "fuselage_section_rough.step", "htail_rough.step", "mini_uav_assembly.step", "bad_mesh_holes.stl"]
+    assert all(u["status"] == "READY" for u in p["uploads"])
+    ds = c.get(f"/api/projects/{pid}/designs", headers=H).json()
+    assert sorted(d["method"] for d in ds) == ["print", "print"] and all(d["status"] == "READY" and d["state"] == "READY" for d in ds)
+    active = c.get("/api/rules/active", headers=H).json()["ruleset_id"]
+    assert {d["ruleset_id"] for d in ds} == {active} and c.state["rule_set_id"] == active                # the real, active rule set
+    for d in ds:                                                                                          # no FAIL: the sample inputs were chosen to pass the rules
+        assert d["summary"]["findings"]["FAIL"] == 0
+    wing = next(d for d in ds if d["summary"]["kind"] == "wing")
+    parts = {x["part_no"] for x in c.get(f"/api/designs/{wing['id']}", headers=H).json()["parts"]}
+    assert {"WNG-001-CS01", "WNG-001-HCHSTR01"} <= parts                                                 # aileron + strobe hatch were really generated
+    assert wing["options"]["quick_release"] is True and wing["options"]["technique_id"] == "3d_printed"
+    # the set of things the demo made
+    fus = next(d for d in ds if d["summary"]["kind"] == "fuselage")
+    assert c.get(f"/api/designs/{fus['id']}/mounts", headers=H).json()["applied"] if "applied" in c.get(f"/api/designs/{fus['id']}/mounts", headers=H).json() else True
+    sets = c.get(f"/api/designs/{fus['id']}/bay-sets", headers=H).json()["sets"]
+    assert len(sets) == 1 and sets[0]["label"].startswith("DEMO") and sets[0]["state"] == "DRAFT / UNRELEASED"
+    # hand-checked numbers (keep-out): GPS box z 52..58 over a carbon tube top at z 35 -> gap 17 mm vs 40 mm required -> intrusion 23 mm
+    ko = c.get(f"/api/designs/{fus['id']}/keepout", headers=H).json()["report"]
+    ov = next(o for o in ko["overlaps"] if o["source"] == "cf_tube")
+    assert (ov["gap_mm"], ov["required_mm"], ov["intrusion_mm"]) == (17.0, 40.0, 23.0)
+    # harness: 170 mm node distance + 60 mm routing allowance, x 1.1 (HAR-LEN rules): 253 mm
+    hr = c.get(f"/api/designs/{fus['id']}/harness", headers=H).json()["report"]
+    assert hr["links"][0]["length"]["length_mm"] == 253.0
+    # the flight-controller point mass is exactly what the demo typed
+    assert [(m["mass_g"], m["x_mm"]) for m in c.get(f"/api/designs/{fus['id']}", headers=H).json()["options"]["point_masses"]] == [(30, 120)]
+
+
+def test_create_is_idempotent_and_never_duplicates(on):
+    c, H = on, on.H["dan"]
+    before = c.get("/api/projects", headers=H).json()
+    r = c.post("/api/demo-project", headers=H)
+    assert r.status_code == 200 and r.json()["project_id"] == c.state["project_id"] and r.json()["state"] == "ready"
+    assert c.get("/api/projects", headers=H).json() == before and sum(1 for p in before if p["demo"]) == 1
+
+
+def test_every_design_package_has_the_demo_marker(on):
+    c, H = on, on.H["dan"]
+    for d in c.get(f"/api/projects/{c.state['project_id']}/designs", headers=H).json():
+        r = c.get(f"/api/designs/{d['id']}/export", headers=H)
+        assert r.status_code == 200 and "DEMO" in r.headers["content-disposition"] and "DRAFT.zip" not in r.headers["content-disposition"]
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        names = z.namelist()
+        assert "DEMO_NOTICE.txt" in names and "NOT a production file" in z.read("DEMO_NOTICE.txt").decode()
+        man = json.loads(z.read("manifest.json"))
+        assert man["demo"]["key"] and all(hashlib.sha256(z.read(k)).hexdigest() == v for k, v in man["files"].items() if k in names)
+        texts = [n for n in names if n.endswith((".md", ".txt", ".csv")) and n != "DEMO_NOTICE.txt"]
+        assert texts and all(z.read(n).decode().lstrip().startswith(("DEMO", "# DEMO")) for n in texts), [n for n in texts if not z.read(n).decode().lstrip().startswith(("DEMO", "# DEMO"))]
+        assert any(n.endswith(".xlsx") for n in names)
+        bom = c.get(f"/api/designs/{d['id']}/bom?format=csv", headers=H).text
+        assert bom.startswith("# DEMO") and c.get(f"/api/designs/{d['id']}/bom", headers=H).json()["demo"] is True
+
+
+def test_release_refused_with_code_on_the_server(on):
+    c = on
+    d = c.get(f"/api/projects/{c.state['project_id']}/designs", headers=c.H["dan"]).json()[0]["id"]
+    for who, action, body in (("dan", "submit", {"comment": "please"}), ("rita", "review", {"decision": "approve", "comment": "looks fine to me"}),
+                              ("alex", "waive", {"blocker": "placeholder_rules", "reason": "waiving this because it is a demo " * 2}),
+                              ("alex", "approve", {"comment": "approved"}), ("alex", "release", None)):
+        r = c.post(f"/api/designs/{d}/release/{action}", json=body, headers=c.H[who]) if body is not None else c.post(f"/api/designs/{d}/release/{action}", headers=c.H[who])
+        assert r.status_code == 409, (action, r.status_code, r.text)
+        det = r.json()["detail"]
+        assert det["code"] == NOT_RELEASABLE == "DEMO_PROJECT_NOT_RELEASABLE" and det["hint"]
+    st = c.get(f"/api/designs/{d}/release", headers=c.H["alex"]).json()
+    assert st["state"] == "READY" and st["demo"] is True and not st["timeline"]
+    for k in ("submit", "review", "waive", "approve", "release"):
+        assert st["actions"][k]["allowed"] is False and "Demo project: cannot be released" in st["actions"][k]["reason"]
+    assert c.get(f"/api/designs/{d}", headers=c.H["dan"]).json()["state"] == "READY"
+
+
+def test_not_counted_in_real_statistics_and_real_projects_unaffected(on):
+    c, H = on, on.H["dan"]
+    dash = c.get("/api/dashboard", headers=H).json()
+    assert dash["stats"] == {**dash["stats"], "projects": 0, "uploads": 0, "designs": 0, "parts": 0, "panel_mass_g": 0.0, "open_warnings": 0, "open_failures": 0}
+    assert dash["featured"] is None and dash["projects"][0]["demo"] is True
+    real = c.post("/api/projects", json={"name": "My real project"}, headers=H).json()["id"]
+    assert [p["demo"] for p in c.get("/api/projects", headers=H).json()] == [False, True]
+    assert c.get("/api/dashboard", headers=H).json()["stats"]["projects"] == 1
+    assert c.get(f"/api/projects/{real}", headers=H).json()["demo"] is False
+    # the demo flag cannot be set or cleared through the API
+    c.patch(f"/api/projects/{real}", json={"name": "x", "demo_key": "mini-uav-v1"}, headers=H)
+    assert c.get(f"/api/projects/{real}", headers=H).json()["demo"] is False
+
+
+def test_tour_links_and_rule_ids_are_real(on):
+    c, H = on, on.H["vic"]
+    t = c.get("/api/demo-project/tour", headers=H).json()
+    assert len(t["steps"]) >= 15 and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
+    rs = c.get("/api/rules/active", headers=H).json()
+    for s in t["steps"]:
+        assert s["link"].startswith("/") and "None" not in s["link"] and len(s["explain"]) == 3 and s["why"] and s["where"]
+    ids = {s["id"]: s for s in t["steps"]}
+    assert ids["fuselage"]["rule_ids"] == ["RMN-FQR-001"] and "KOZ-CHK-001" in ids["keepout"]["rule_ids"]
+    # every deep link of a design / upload names an object of the demo project
+    pid = c.state["project_id"]
+    for s in t["steps"]:
+        parts = s["link"].strip("/").split("/")
+        if parts[0] == "designs":
+            assert c.get(f"/api/designs/{parts[1]}", headers=H).json()["project_id"] == pid
+        if parts[0] == "uploads":
+            assert c.get(f"/api/uploads/{parts[1]}", headers=H).json()["project_id"] == pid
+
+
+def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp_path):
+    a = on
+    b = make_app(tmp_path, "off")
+    assert b.post("/api/demo-project").status_code == 202
+    sb = wait(b)
+    assert sb["state"] == "ready", sb["error"]
+
+    def fingerprint(c, H=None):
+        out = {}
+        for d in c.get(f"/api/projects/{c.get('/api/demo-project', headers=H).json()['project_id']}/designs", headers=H).json():
+            full = c.get(f"/api/designs/{d['id']}", headers=H).json()
+            out[d["summary"]["kind"]] = [(p["part_no"], p["mass_kg"], p["bbox_mm"], p["volume_cm3"] if "volume_cm3" in p else None) for p in full["parts"]]
+        bs = c.get(f"/api/designs/{c.get('/api/demo-project', headers=H).json()['project_id'] and next(d for d in c.get(f'/api/projects/{c.get(chr(47)+'api/demo-project', headers=H).json()['project_id']}/designs', headers=H).json() if d['summary']['kind'] == 'fuselage')['id']}/bay-sets", headers=H).json()["sets"][0]
+        out["bayset"] = (bs["input_hash"], bs["part_numbers"], bs["printed_mass_g"])
+        return out
+    fa, fb = fingerprint(a, a.H["dan"]), fingerprint(b)
+    assert fa == fb and fa["wing"] and fa["fuselage"]
+    # reset: old demo goes to the trash like any project, a new one is built; another project is never touched
+    other = b.post("/api/projects", json={"name": "Keep me"}).json()["id"]
+    old = sb["project_id"]
+    assert b.post("/api/demo-project/reset").status_code == 202
+    s2 = wait(b)
+    assert s2["state"] == "ready" and s2["project_id"] != old, s2["error"]
+    names = [(p["id"], p["demo"]) for p in b.get("/api/projects").json()]
+    assert (old, True) not in names and (other, False) in names and sum(1 for _, d in names if d) == 1
+    tr = b.get("/api/trash").json()["batches"]
+    assert [x["name"] for x in tr] == [DEMO_NAME] and tr[0]["purgeable"] is True
+    assert b.get(f"/api/projects/{old}").status_code == 410
+    # deterministic again after the reset
+    assert fingerprint(b) == fb
+    # purge needs the exact name; afterwards the trash is empty and the new demo and the other project remain
+    assert b.delete(f"/api/trash/{tr[0]['batch']}", json={"confirm_name": "wrong"}).status_code == 422
+    assert b.request("DELETE", f"/api/trash/{tr[0]['batch']}", json={"confirm_name": DEMO_NAME}).status_code == 200
+    assert b.get("/api/trash").json()["batches"] == []
+    # delete the demo like any project, then create it again: no name clash, same fixed name
+    assert b.delete(f"/api/projects/{s2['project_id']}").status_code == 200
+    assert b.get("/api/demo-project").json()["state"] == "none"
+    assert b.post("/api/demo-project").status_code == 202
+    s3 = wait(b)
+    assert s3["state"] == "ready" and b.get(f"/api/projects/{s3['project_id']}").json()["name"] == DEMO_NAME

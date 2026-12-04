@@ -81,10 +81,11 @@ export default function ReleasePanel({ did, exportUrl }: { did: number; exportUr
   return (
     <div className="card release" id="release" aria-label="Release panel">
       <HelpLink to="release" label="Release sign-off" />
+      {(st as any).demo && <div className="alert warn" role="status" data-testid="demo-release-disabled"><b>Demo project: cannot be released.</b> Every release action is disabled and the server refuses it (DEMO_PROJECT_NOT_RELEASABLE).</div>}
       <div className="row between">
         <div><div className="eyebrow">Release sign-off</div>
           <h2 style={{ margin: "2px 0 0" }}>Design v{st.number} <span className={"chip " + (STATE_CHIP[st.state] ?? "")}>{st.state.replace("_", " ")}</span>
-            {st.round > 0 && <span className="chip" style={{ marginLeft: 6 }}>round {st.round}</span>}</h2></div>
+            {st.round > 0 && <span className="chip" style={{ marginLeft: 6 }}>round {st.round}</span>}{(st as any).demo && <span className="chip warn demo-badge" style={{ marginLeft: 6 }}>DEMO</span>}</h2></div>
         <div className="muted" style={{ fontSize: 12, textAlign: "right" }}>Policy <code>{pol.rule_id}</code>: {pol.required_reviews_count} review, {pol.required_approvals_count} approval;
           author {pol.author_may_approve ? "may" : "may not"} approve, submitter {pol.submitter_may_approve ? "may" : "may not"} approve.</div>
       </div>

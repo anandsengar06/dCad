@@ -62,7 +62,7 @@ export default function Project() {
   if (error) return <div className="alert bad">{(error as any).message}</div>;
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">{data?.kind === "master" ? "Master project" : "Project"}{data?.parent_id ? <> · <Link to={`/projects/${data.parent_id}`}>parent</Link></> : null} · <Link to={`/projects/${pid}/organise`}>Organise / sub-projects / vault</Link></div><h1>{data?.name ?? "Project"}</h1></div>
+      <div className="pagehead"><div><div className="eyebrow">{data?.kind === "master" ? "Master project" : "Project"}{data?.parent_id ? <> · <Link to={`/projects/${data.parent_id}`}>parent</Link></> : null} · <Link to={`/projects/${pid}/organise`}>Organise / sub-projects / vault</Link></div><h1>{data?.name ?? "Project"} {(data as any)?.demo && <span className="chip warn demo-badge" data-testid="demo-badge">DEMO</span>}</h1>{(data as any)?.demo && <p className="muted">Sample data from illustrative inputs. It can never be released. <Link to="/demo">Demo tour</Link></p>}</div>
         <div className="row"><Link className="btn" to={`/projects/${pid}/mass`}>Mass and CG</Link>
           {can(me, "trash") && data && <button onClick={() => setDelProject(true)}>Delete project</button>}</div></div>
       {delProject && data && <DeleteDialog kind="project" id={pid} name={data.name} onClose={() => setDelProject(false)} onDone={() => nav("/")} />}

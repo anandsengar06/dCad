@@ -366,3 +366,8 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .orient-pop button:disabled { opacity: .5; cursor: not-allowed; }
 .orient-pop button.primary:disabled { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
 .orient-pop button.primary:not(:disabled) { background: var(--ink); color: var(--bg); border: 1px solid var(--ink); }
+
+/* built-in demo project (docs/DEMO_PROJECT.md) */
+.demo-badge { font-weight: 700; letter-spacing: .08em; vertical-align: middle; }
+.demo-banner { border-left: 4px solid var(--warn); margin: 16px 0; }
+.tour .card h3 { font-size: 18px; }

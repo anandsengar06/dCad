@@ -197,11 +197,13 @@ export default function DesignResult() {
   const nav = useNavigate();
   const { data: me } = useMe();
   const [delOpen, setDelOpen] = useState(false);
-  const [tab, setTab] = useState("parts");
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "parts");   // deep link ?tab=balance
   const { data: d, error } = useQuery({ queryKey: ["design", did], queryFn: () => api.design(did),
     refetchInterval: (q) => (ACTIVE.has(q.state.data?.status ?? "") ? 1500 : false) });
+  const { data: proj } = useQuery({ queryKey: ["project", d?.project_id], queryFn: () => api.project(d!.project_id), enabled: !!d });
   if (error) return <div className="alert bad">{(error as any).message}</div>;
   if (!d) return <p className="muted">Loading...</p>;
+  const isDemo = !!(proj as any)?.demo;
   const sum = d.summary;
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
@@ -215,7 +217,9 @@ export default function DesignResult() {
           <h1>{d.status === "READY" ? "Manufacturing design" : d.status === "FAILED" ? "Design could not be generated" : "Generating design..."}</h1>
           <p><span className={"badge " + d.status} title="Generation status">{d.status}</span>{" "}
             <span className={"chip relstate " + (d.state === "READY" ? "" : STATE_CHIP[d.state] ?? "")} data-testid="release-state" title="Release state (Release sign-off panel below)">Release: {RELEASE_LABEL[d.state] ?? d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
+            {isDemo && <span className="chip warn demo-badge" data-testid="demo-badge" style={{ marginLeft: 8 }}>DEMO</span>}
             {d.rules_stale && <span className="chip warn" style={{ marginLeft: 8 }}>rules changed since</span>}</p>
+          {isDemo && <div className="alert warn" data-testid="demo-notice"><b>DEMO</b> - sample data from illustrative inputs. It cannot be released.</div>}
         </div>
         <div className="row">
           {d.status === "READY" && <>

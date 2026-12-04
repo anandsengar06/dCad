@@ -10,6 +10,7 @@ import StageHero from "../components/StageHero";
 import HelpLink from "../components/HelpLink";
 import DeleteDialog from "../components/DeleteDialog";
 import { can, useMe } from "../auth";
+import { DemoBadge, DemoBanner, DemoButton, DemoProgress } from "../components/DemoBuilder";
 
 const METHOD: Record<string, string> = { print: "3D printed", composite: "Composite", foam_plastic: "Foam + plywood", hybrid: "Hybrid" };
 const g = (kg: number) => (kg >= 1 ? `${kg.toFixed(2)} KG` : `${Math.round(kg * 1000)} G`);
@@ -239,7 +240,7 @@ function ProjectCard({ p }: { p: DashProject }) {
     <div className="card pcard">
       <div className="art"><PlanWire plan={up?.plan ?? null} labels kind={up?.part_class} /></div>
       <div className="body">
-        <div className="row between"><h3><Link to={`/projects/${p.id}`} className="stretch">{p.name}</Link></h3><span className={`chip ${tone}`}><span className="dotl" />{label}</span></div>
+        <div className="row between"><h3><Link to={`/projects/${p.id}`} className="stretch">{p.name}</Link> {p.demo && <DemoBadge />}</h3><span className={`chip ${tone}`}><span className="dotl" />{label}</span></div>
         <div className="meta">{d && <span className="chip accent">{METHOD[d.method] ?? d.method}</span>}{p.uploads.slice(0, 2).map((u) => <span key={u.id} className="chip">{u.filename}</span>)}</div>
         <dl className="spec tight" style={{ margin: 0 }}>
           <div><dt>Files</dt><dd>{p.uploads.length}</dd></div>
@@ -303,6 +304,7 @@ export default function Dashboard() {
     <>
       <Hud />
       <StartPanel />
+      {data && <DemoBanner hasRealProjects={data.projects.some((p) => !p.demo)} />}
       {isLoading && <p className="muted section">Loading...</p>}
       {error && <div className="alert bad section">Could not load the dashboard: {(error as any).message}</div>}
       {data && (
@@ -334,6 +336,9 @@ export default function Dashboard() {
                   <div><i>4</i><b>Export</b><span className="muted">3MF, DXF, hot-wire, BOM</span></div>
                 </div>
                 <p><button className="accent" onClick={() => setAdding(true)}>+ New project</button></p>
+                <p className="muted">Or look around first:</p>
+                <p><span data-testid="empty-demo"><DemoButton label="Create the demo project" testid="empty-create-demo" /></span></p>
+                <DemoProgress />
               </div>
             ) : <div className="grid3">{data.projects.map((p) => <ProjectCard key={p.id} p={p} />)}</div>}
           </div>

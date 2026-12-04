@@ -127,7 +127,7 @@ export interface DesignTargetBlock {
   within_tolerance?: boolean; verdict?: "PASS" | "WARN" | "FAIL"; envelope_check?: string; disclaimer?: string;
   zone_mass_budget?: ZoneBudget[]; point_mass_travel?: PointMassTravel[];
 }
-export interface DashProject { id: number; name: string; created_at: string; designs: number;
+export interface DashProject { id: number; name: string; created_at: string; designs: number; demo?: boolean;
   uploads: { id: number; filename: string; status: string; part_class: string | null; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }[];
   latest_design: { id: number; number: number; status: string; state: string; method: string; summary: Design["summary"]; error: Design["error"]; warn: number; fail: number } | null }
 export interface Featured { project_id: number; project_name: string; design_id: number; number: number; method: string; summary: Design["summary"]; ruleset_id: string; part_class: string | null;

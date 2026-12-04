@@ -194,7 +194,7 @@ def s_bay(x: Ctx):
     x.ok(x.c.post(f"/api/designs/{did}/bay/check", json=chk), "bay check")
     if "bayset" not in x.ids:
         body = {"check": {**chk, "swappable": True, "retention": "latch"}, "bay": {"mount": "flange"},
-                "canopy": {"swap_direction": "top", "opening_length_mm": 90, "opening_width_mm": 50, "latch_type": "magnet_pin", "opening_style": "hinged", "sealing": "drip_lip"},
+                "canopy": {"swap_direction": "top", "opening_length_mm": 110, "opening_width_mm": 80, "latch_type": "magnet_pin", "opening_style": "hinged", "sealing": "drip_lip"},
                 "fitcheck": True, "label": f"DEMO bay set ({ILLUSTRATIVE})"}
         x.rec("bayset", x.ok(x.c.post(f"/api/designs/{did}/bay-sets", json=body), "bay + canopy + fit-check set")["id"])
 
@@ -216,7 +216,7 @@ def s_payload(x: Ctx):
              "connector_slots": [{"slot_id": "pwr", "connector_id": "molex_microfit_3", "role": "power", "current_a": 3}],
              "aircraft_connector_slots": [{"slot_id": "ac", "connector_id": "molex_microfit_3", "role": "power"}], "mass_range_kg": [0.05, 0.25]}
     x.ok(x.c.put(f"/api/projects/{pid}/payload-interface", json=iface), "payload interface")
-    x.ok(x.c.put(f"/api/projects/{pid}/payload-options", json={"options": [{"name": f"Light camera ({TAG})", "mass_kg": 0.08}, {"name": f"Heavy camera ({TAG})", "mass_kg": 0.22}]}), "payload options")
+    x.ok(x.c.put(f"/api/projects/{pid}/payload-options", json={"options": [{"name": "Light camera (example)", "mass_kg": 0.08}, {"name": "Heavy camera (example)", "mass_kg": 0.22}]}), "payload options")
     x.ok(x.c.post(f"/api/designs/{did}/payload/swap-check", json={}), "payload swap check")
 
 
