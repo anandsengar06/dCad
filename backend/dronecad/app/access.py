@@ -69,6 +69,10 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/release"): "approve_release",
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
+    ("POST", "/api/designs/{did}/bay-sets"): "generate_design",    # printable bay / canopy / fit-check set (baygen_service.py); a NEW part set, the design is not changed
+    ("POST", "/api/bay-sets/{sid}/point-masses"): "edit_point_masses",   # adds the set's masses to the design on an explicit action only
+    ("POST", "/api/bay-sets/{sid}/fitcheck/waivers"): "approve_release",   # waiver of a missing fit-check PASS (also needs a role in FIT-REC-001 waiver_roles)
+    ("GET", "/api/bay-sets/{sid}/download"): "export",
     ("POST", "/api/uploads/{uid}/bay/check"): "view",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
@@ -84,6 +88,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/users", "manage_users"),
     ("*", "/api/change-requests", "generate_design"),       # change requests, comparison, carry-over confirmation (changereq_service.py)
     ("*", "/api/sourcing", "generate_design"),             # supplier directory writes (no separate purchasing permission yet)
+    ("*", "/api/bay-sets", "generate_design"),             # fit-check record events, print record, attachments (baygen_service.py)
     ("*", "/api/designs/", "generate_design"),
     ("*", "/api/uploads/", "upload"),
     ("*", "/api/projects", "upload"),
@@ -97,6 +102,8 @@ SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/
 # Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
 SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}
+SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/bay-sets"), ("POST", "/api/bay-sets/{sid}/point-masses"), ("POST", "/api/bay-sets/{sid}/fitcheck/print"),
+                    ("POST", "/api/bay-sets/{sid}/fitcheck/events"), ("POST", "/api/bay-sets/{sid}/fitcheck/waivers"), ("POST", "/api/bay-sets/{sid}/fitcheck/attachments")}
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),

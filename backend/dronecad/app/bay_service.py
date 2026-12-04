@@ -323,3 +323,4 @@ def install_bay(app, st, sm, rules) -> None:
     @app.get("/api/uploads/{uid}/bay/check/{h}")
     def upload_bay_cached(uid: int, h: str):
         return cached("assembly", uid, h)
+    app.state.bay_design_context = design_context           # read by baygen_service.py (the printable bay generator builds the same host / balance context)
