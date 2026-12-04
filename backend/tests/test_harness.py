@@ -166,7 +166,7 @@ def test_every_finding_has_a_rule_id_flags_never_pass_and_output_is_deterministi
     assert hx.xlsx_bytes(rep) == hx.xlsx_bytes(rep2) and hx.csv_text(rep) == hx.csv_text(rep2) and hx.svg_text(rep) == hx.svg_text(rep2)
     assert "<script" not in hx.svg_text(rep) and hx.svg_text(rep).startswith("<svg")
     md = "\n".join(hx.markdown(rep))
-    assert md.startswith(hx.BEGIN) and md.rstrip().endswith(hx.END) and "Wire class" not in md or True
+    assert md.startswith(hx.BEGIN) and md.rstrip().endswith(hx.END)
 
 
 # ------------------------------------------------------------------ API, package, release record, freeze

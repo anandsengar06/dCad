@@ -144,14 +144,15 @@ def build(inp: dict, rs, *, parts: list[dict], point_masses: list[dict], mirrore
                     findings.append(_f(kf.separation.rule_id, "WARN", "ANTENNA_TOO_CLOSE", f"{a['id']} / {b['id']}", f"Antennas '{a['name']}' and '{b['name']}' are {g:.1f} mm apart; the minimum is {kf.separation.min_antenna_gap_mm:g} mm ({kf.separation.rule_id}).",
                                        "Move them apart. No RF analysis was done."))
     flags = [{"rule_id": f.rule_id, "rule_version": f.version, "topic": f.topic, "status": f.status_emitted, "text": f.text, "required_signoff_role": f.required_signoff_role} for f in kf.flags]
-    status = max((f["status"] for f in findings), key=lambda s: ORDER[s], default="PASS")
-    return {"rule_ids": {"antennas": kf.antennas.rule_id, "distances": kf.distances.rule_id, "sources": kf.sources.rule_id, "check": kf.check.rule_id, "separation": kf.separation.rule_id},
+    checks_status = max((f["status"] for f in findings), key=lambda s: ORDER[s], default="PASS")
+    status = max([checks_status] + [f["status"] for f in flags], key=lambda s: ORDER[s])          # the flags are WARN: the overall result is never PASS
+    return {"checks_status": checks_status, **{"rule_ids": {"antennas": kf.antennas.rule_id, "distances": kf.distances.rule_id, "sources": kf.sources.rule_id, "check": kf.check.rule_id, "separation": kf.separation.rule_id},
             "placeholder_rules": True, "disclaimer": DISCLAIMER, "rf_analysis": False, "status": status, "signoff_required": True,
             "totals": {"antennas_count": len(antennas), "sources_count": len(sources), "overlaps_count": len(overlaps)},
             "antennas": antennas, "sources": sources, "zones": zones, "overlaps": overlaps, "separations": seps, "findings": findings, "flags": flags,
             "unclassified_point_masses": unclassified,
             "formulas": {"zone": "antenna box grown by d on every axis, d = KOZ-DST-001 per (antenna kind, source kind)", "gap": "max over axes of the axis gap between the two boxes (0 if they touch)",
-                         "flag": f"intrusion = d - gap > {tol:g} mm"}}
+                         "flag": f"intrusion = d - gap > {tol:g} mm"}}}
 
 
 def propose_kinds(names: list[str], rs) -> list[dict]:

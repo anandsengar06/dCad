@@ -279,12 +279,13 @@ def build(inp: dict, rs, *, node_positions: Optional[dict] = None) -> dict:
     # ---- flags (never PASS)
     flags = [{"rule_id": f.rule_id, "rule_version": f.version, "topic": f.topic, "status": f.status_emitted, "text": f.text, "required_signoff_role": f.required_signoff_role} for f in har.flags]
     all_f = findings + [x for r in links_out for x in r["findings"]] + [x for p in pin_rows for x in p["findings"]]
-    status = max((f["status"] for f in all_f), key=lambda s: STATUS_ORDER[s], default="PASS")
+    checks_status = max((f["status"] for f in all_f), key=lambda s: STATUS_ORDER[s], default="PASS")
+    status = max([checks_status] + [f["status"] for f in flags], key=lambda s: STATUS_ORDER[s])      # the flags are WARN: the overall result is never PASS
     total_len = sum(r["length"]["length_mm"] or 0.0 for r in links_out if r["length"]["length_mm"] is not None)
     return {
         "rule_ids": {"wire": har.wire.rule_id, "selection": sel.rule_id, "voltage_drop": vdr.rule_id, "routing": rte.rule_id, "connector_rating": crt.rule_id, "pinout": pin.rule_id, "bom": bom.rule_id},
         "placeholder_rules": True, "disclaimer": DISCLAIMER, "no_analysis": ["heat", "EMI", "vibration", "fusing", "polarity", "mating"],
-        "status": status, "signoff_required": True, "settings": inp["settings"],
+        "status": status, "checks_status": checks_status, "signoff_required": True, "settings": inp["settings"],
         "totals": {"links_count": len(links_out), "nodes_count": len(inp["nodes"]), "wire_length_mm": _r(total_len, 1),
                    "wire_mass_g": _r(sum(r["mass_g"] or 0.0 for r in links_out), 2), "pinouts_missing": sum(1 for p in pin_rows if any(f["code"] == "PINOUT_EMPTY" for f in p["findings"]))},
         "nodes": [{"id": n["id"], "name": n["name"], "kind": n["kind"], "position_mm": n["position_mm"], "connectors": n["connectors"]} for n in sorted(inp["nodes"], key=lambda x: x["id"])],
