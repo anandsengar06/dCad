@@ -140,7 +140,16 @@ def s_mesh(x: Ctx):
 
 
 def s_wing_design(x: Ctx):
-    x.design("des_wing", x.ids["up_wing"], method="print", technique_id="3d_printed", components=[STROBE], control_surfaces=[AILERON], quick_release=True)
+    x.design("des_wing_v1", x.ids["up_wing"], method="print", technique_id="3d_printed", components=[STROBE], quick_release=True)
+
+
+def s_aileron(x: Ctx):
+    """A printed control surface is added the way a person does it: a NEW design version (the strobe version stays for comparison)."""
+    if "des_wing" in x.ids:
+        return
+    d = x.ok(x.c.post(f"/api/designs/{x.ids['des_wing_v1']}/control-surfaces", json={"control_surfaces": [AILERON], "created_by": ACTOR}), "add the aileron (new design version)")
+    x.rec("des_wing", d["id"])
+    x.wait_design(d["id"])
 
 
 def s_fus_design(x: Ctx):
@@ -234,7 +243,8 @@ STEPS: list[tuple[str, Callable]] = [
     ("Uploading and confirming the horizontal tail", s_tail),
     ("Importing the mini assembly and confirming its bodies", s_assembly),
     ("Checking the sample mesh (mesh guard)", s_mesh),
-    ("Generating the printed wing (strobe, aileron, quick-release)", s_wing_design),
+    ("Generating the printed wing (strobe hatch, quick-release)", s_wing_design),
+    ("Adding the aileron with hinge and horn (new design version)", s_aileron),
     ("Generating the printed fuselage (battery, quick-release)", s_fus_design),
     ("Adding the flight controller point mass (balance)", s_balance),
     ("Applying motor and landing-gear mounts", s_mounts),

@@ -6,7 +6,7 @@ Everything in the demo is **sample data**. All sizes are illustrative ("illustra
 
 ## Create it
 
-On the **Projects** page press **Create the demo project** (in the first-run banner, in the empty state, or from **Demo project** in the top bar). A progress bar shows "Step n/17: ..." while the app builds it with the real generators and the real rule set. It takes about two minutes and keeps going if you leave the page. Pressing the button again opens the existing demo; it never makes a second one. If a step fails, the message names the code and what to do; press the button again to resume.
+On the **Projects** page press **Create the demo project** (in the first-run banner, in the empty state, or from **Demo project** in the top bar). A progress bar shows "Step n/18: ..." while the app builds it with the real generators and the real rule set. It takes about two minutes and keeps going if you leave the page. Pressing the button again opens the existing demo; it never makes a second one. If a step fails, the message names the code and what to do; press the button again to resume.
 
 You need a role that can upload, generate designs and edit point masses (for example designer). A viewer can look but not create it.
 

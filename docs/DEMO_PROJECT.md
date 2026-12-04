@@ -3,7 +3,7 @@
 A complete sample project that new users create with one click to see what every feature produces. It is made through the real API with the real active rule set; nothing is hand-faked.
 
 ## How it is built
-`backend/dronecad/demo/`: `asgi_client.py` calls the app's own routes in-process with the caller's credentials (so permissions, audit and rule checks are the normal ones); `steps.py` is the ordered list of 17 steps; `api.py` the routes; `tour.py` the tour text; `guard.py` the server-side rules.
+`backend/dronecad/demo/`: `asgi_client.py` calls the app's own routes in-process with the caller's credentials (so permissions, audit and rule checks are the normal ones); `steps.py` is the ordered list of 18 steps; `api.py` the routes; `tour.py` the tour text; `guard.py` the server-side rules.
 Routes: `GET /api/demo-project`, `POST /api/demo-project` (202 build, 200 when it already exists), `POST /api/demo-project/reset`, `GET /api/demo-project/tour`. Permission for the POSTs is `generate_design`; the handler also requires `upload` and `edit_point_masses` (reset also `trash`, enforced by the real DELETE route). No new permission and no change to `roles.yaml`.
 Progress uses the existing registry (`progress.py`, kind `project`, analysis `demo`, "Step n/m: ..."). The build is a background thread, idempotent (fixed project name `DEMO - Mini UAV (sample data)`, code `DEMO`, key `mini-uav-v1`), resumable (created ids are saved in `Project.demo_state` after each call) and deterministic.
 

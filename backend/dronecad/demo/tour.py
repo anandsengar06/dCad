@@ -20,7 +20,7 @@ def build_tour(pid: int, ids: dict, rs) -> dict:
         ("materials", "Library materials (your choice)", "The demo does NOT touch the company materials library.", "Demo materials must never be picked by real designs.",
          "Materials page. To try auto-assign, import samples/demo/EXAMPLE_materials.csv yourself and release it.", "/materials", ["MAT-AUTO-001"],
          ["Only RELEASED library materials are ever suggested.", f"The example file is labelled EXAMPLE ({ILLUSTRATIVE}).", "Importing it is your own decision."]),
-        ("wing", "Printed wing design", "A 3D-printed wing with a strobe hatch, an aileron with hinge and horn, and quick-release joints.", "Shows geometry, parts, mass and rule findings from one click.",
+        ("wing", "Printed wing design", "A 3D-printed wing (version 2) with a strobe hatch, an aileron with hinge and horn, and quick-release joints. Version 1 has no aileron.", "Shows geometry, parts, mass and rule findings from one click.",
          "Design page: Parts, Components and Control surfaces tabs.", f"/designs/{W}", ["TEC-SEL-001", "CMP-SRV-001", "STR-SPR-001"],
          ["The technique picker chose '3D printed' (rule TEC-SEL-001).", "Every part and finding names its rule id.", "Rule-checked is not structural analysis."]),
         ("viewer", "3D viewer", "The wing in 3D, with the part tree.", "Look at what the rules produced before printing.",

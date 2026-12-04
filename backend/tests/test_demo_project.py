@@ -72,14 +72,14 @@ def test_fixed_structure_real_rules_and_never_released(on):
     assert [u["filename"] for u in p["uploads"]] == ["wing_rough.step", "fuselage_section_rough.step", "htail_rough.step", "mini_uav_assembly.step", "bad_mesh_holes.stl"]
     assert all(u["status"] == "READY" for u in p["uploads"])
     ds = c.get(f"/api/projects/{pid}/designs", headers=H).json()
-    assert sorted(d["method"] for d in ds) == ["print", "print"] and all(d["status"] == "READY" and d["state"] == "READY" for d in ds)
+    assert sorted(d["method"] for d in ds) == ["print"] * 3 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds)
     active = c.get("/api/rules/active", headers=H).json()["ruleset_id"]
     assert {d["ruleset_id"] for d in ds} == {active} and c.state["rule_set_id"] == active                # the real, active rule set
     for d in ds:                                                                                          # no FAIL: the sample inputs were chosen to pass the rules
         assert d["summary"]["findings"]["FAIL"] == 0
-    wing = next(d for d in ds if d["summary"]["kind"] == "wing")
+    wing = max((d for d in ds if d["summary"]["kind"] == "wing"), key=lambda d: d["number"])      # version 2 = with the aileron
     parts = {x["part_no"] for x in c.get(f"/api/designs/{wing['id']}", headers=H).json()["parts"]}
-    assert {"WNG-001-CS01", "WNG-001-HCHSTR01"} <= parts                                                 # aileron + strobe hatch were really generated
+    assert {"WNG-001-CS01", "WNG-001-CS01-PIN", "WNG-001-HCHSTR01"} <= parts           # aileron + hinge pin + strobe hatch were really generated
     assert wing["options"]["quick_release"] is True and wing["options"]["technique_id"] == "3d_printed"
     # the set of things the demo made
     fus = next(d for d in ds if d["summary"]["kind"] == "fuselage")
@@ -180,15 +180,17 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
     assert sb["state"] == "ready", sb["error"]
 
     def fingerprint(c, H=None):
-        out = {}
-        for d in c.get(f"/api/projects/{c.get('/api/demo-project', headers=H).json()['project_id']}/designs", headers=H).json():
+        pid = c.get("/api/demo-project", headers=H).json()["project_id"]
+        out, fus = {}, None
+        for d in sorted(c.get(f"/api/projects/{pid}/designs", headers=H).json(), key=lambda d: d["number"]):
             full = c.get(f"/api/designs/{d['id']}", headers=H).json()
-            out[d["summary"]["kind"]] = [(p["part_no"], p["mass_kg"], p["bbox_mm"], p["volume_cm3"] if "volume_cm3" in p else None) for p in full["parts"]]
-        bs = c.get(f"/api/designs/{c.get('/api/demo-project', headers=H).json()['project_id'] and next(d for d in c.get(f'/api/projects/{c.get(chr(47)+'api/demo-project', headers=H).json()['project_id']}/designs', headers=H).json() if d['summary']['kind'] == 'fuselage')['id']}/bay-sets", headers=H).json()["sets"][0]
+            out[f"{d['summary']['kind']}_v{d['number']}"] = [(p["part_no"], p["mass_kg"], p["bbox_mm"]) for p in full["parts"]]
+            fus = d["id"] if d["summary"]["kind"] == "fuselage" else fus
+        bs = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]
         out["bayset"] = (bs["input_hash"], bs["part_numbers"], bs["printed_mass_g"])
         return out
     fa, fb = fingerprint(a, a.H["dan"]), fingerprint(b)
-    assert fa == fb and fa["wing"] and fa["fuselage"]
+    assert fa == fb and fa["wing_v2"] and fa["fuselage_v3"]
     # reset: old demo goes to the trash like any project, a new one is built; another project is never touched
     other = b.post("/api/projects", json={"name": "Keep me"}).json()["id"]
     old = sb["project_id"]

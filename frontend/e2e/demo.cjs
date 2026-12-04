@@ -41,7 +41,7 @@ const fs = require("fs");
   await dark.getByTestId("demo-progress").first().waitFor({ timeout: 30000 });
   await dark.waitForTimeout(8000);
   const progText = await dark.getByTestId("demo-progress").first().innerText();
-  assert(/Step \d+\/17/.test(progText), progText);
+  assert(/Step \d+\/18/.test(progText), progText);
   await dark.getByTestId("demo-progress").first().scrollIntoViewIfNeeded();
   await shot(dark, "02-progress", "dark");
   await light.reload(); await light.getByTestId("demo-progress").first().waitFor({ timeout: 30000 });
