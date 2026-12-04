@@ -45,10 +45,15 @@ def run(built_items: list, obstacles: list[dict], ground_z_mm, rs) -> dict:
     gears = [b for b in built_items if b.item["kind"] == "gear"]
     for b in motors:
         d, c, R = prop_disc(b, clr)
-        props.append({"item": b.item["id"], "disc": d, "centre_mm": rl(c), "radius_mm": r1(R), "axis": rl(b.frame[2], 4)})
+        props.append({"item": b.item["id"], "origin": np.asarray(b.frame[3], float), "disc": d, "centre_mm": rl(c), "radius_mm": r1(R), "axis": rl(b.frame[2], 4)})
     # ---- structure / antenna
+    hosts = []
     for p in props:
         for ob in obstacles:
+            lo_, hi_ = ob["box_mm"]["min"], ob["box_mm"]["max"]
+            if ob.get("source", "user") != "user" and all(lo_[k] - 2 <= p["origin"][k] <= hi_[k] + 2 for k in range(3)):
+                hosts.append(f"{ob['name']} (host of {p['item']})")
+                continue
             need = clr.min_tip_to_antenna_mm if ob["kind"] == "antenna" else clr.min_tip_to_structure_mm
             dist, pa, pb = distance(p["disc"], Box(tuple(ob["box_mm"]["min"]), tuple(ob["box_mm"]["max"])))
             st = _grade(dist, need, clr.warn_margin_pct)
@@ -102,7 +107,7 @@ def run(built_items: list, obstacles: list[dict], ground_z_mm, rs) -> dict:
                                       {"item": p["item"], "height_mm": r1(worst[0]), "case": worst[1], "required_mm": clr.min_tip_to_ground_mm, "compression_mm": comp}), "item": p["item"], "other": "ground"})
                 rows.append({"item": p["item"], "height_mm": r1(worst[0]), "case": worst[1]})
             ground = {"z_mm": r1(z0), "source": src, "compression_mm": r1(comp), "raised_z_mm": r1(zg), "pivot_xy_mm": [r1(cx), r1(cy)], "cases": [c[0] for c in cases], "rows": rows}
-    return {"checks": checks, "props": [{k: v for k, v in p.items() if k != "disc"} for p in props], "ground": ground, "rule_id": clr.rule_id}
+    return {"checks": checks, "props": [{k: v for k, v in p.items() if k not in ("disc", "origin")} for p in props], "ground": ground, "rule_id": clr.rule_id, "hosts": sorted(set(hosts))}
 
 
 def keepouts(built_items: list, rs) -> list[dict]:

@@ -127,10 +127,10 @@ def _cg_findings(rep: dict, which: str) -> list[dict]:
              "suggested_fix": f.get("suggested_fix", ""), "details": {"source_check": f["check"], "cg_mm": rep["cg_mm"], "total_mass_g": rep["total_mass_g"]}} for f in keep]
 
 
-def double_count(ctx: Context, builts) -> list[dict]:
+def double_count(ctx: Context, own_names) -> list[dict]:
     mf = ctx.rs.mounts
     words = ("motor", "prop", "wheel", "gear", "leg", "mount")
-    hits = [p.name for p in ctx.point_masses if any(w in p.name.lower() for w in words) and not p.name.startswith(("Mount ", "Motor ", "Prop ", "Leg ", "Wheel "))]
+    hits = [p.name for p in ctx.point_masses if any(w in p.name.lower() for w in words) and p.name not in own_names]
     if not hits:
         return []
     return [{"check": "mount.double_count", "status": "WARN", "rule_id": mf.defaults.rule_id, "rule_version": mf.defaults.version,
@@ -170,7 +170,9 @@ def run_check(ctx: Context, raw: dict) -> dict:
     ko = clr_mod.keepouts(builts, rs)
     pts, pnotes = mass_points(builts, mf)
     notes = list(ctx.notes) + pnotes
-    findings += double_count(ctx, builts)
+    if cl.get("hosts"):
+        notes.append("Design part(s) that contain a mount are treated as its host, not as a propeller obstacle: " + ", ".join(cl["hosts"]) + ".")
+    findings += double_count(ctx, {p["name"] for p in pts})
     bal = {"before": None, "after": None, "error": None}
     new_pms = [PointMass(p["name"], p["mass_g"] * 1e-3, tuple(v * 1e-3 for v in p["pos_mm"])) for p in pts]
     if ctx.balance is not None:

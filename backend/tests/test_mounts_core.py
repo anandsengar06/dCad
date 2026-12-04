@@ -193,10 +193,10 @@ def test_ground_clearance_at_gear_compression_by_hand(rs):
     # ground = lowest contact z = 0 - 60 = -60; compression 0; roll right worst: 27 cos5 - 153 sin5 - (200 sin5 - 60 cos5) = 55.903
     assert g["details"]["case"] == "roll right" and g["details"]["height_mm"] == pytest.approx(55.9, abs=0.01) and g["status"] == "WARN"      # need 50, warn below 60
     assert res["clearance"]["ground"]["z_mm"] == -60.0
-    # compression 20 mm lifts the ground by 20 -> 35.9: FAIL
+    # compression 20 mm lifts the ground by 20 along Z: 20 cos5 off the tilted-plane height -> 35.98: FAIL
     r2 = run_check(Context(rs), R([motor(), gear(comp=20.0)]))
     g2 = by(r2, "prop.ground")[0]
-    assert g2["status"] == "FAIL" and g2["details"]["height_mm"] == pytest.approx(35.9, abs=0.01) and g2["details"]["compression_mm"] == 20.0
+    assert g2["status"] == "FAIL" and g2["details"]["height_mm"] == pytest.approx(55.903 - 20 * math.cos(math.radians(5)), abs=0.01) and g2["details"]["compression_mm"] == 20.0
     # no gear and no ground_z: a loud WARN, not silence
     r3 = run_check(Context(rs), R([motor()]))
     assert by(r3, "prop.ground")[0]["status"] == "WARN" and "ground reference" in by(r3, "prop.ground")[0]["message"]
