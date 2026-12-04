@@ -51,10 +51,10 @@ def bom_rows(rep: dict) -> list[list]:
 def csv_text(rep: dict) -> str:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(["# " + DISCLAIMER])
+    out.write("# " + DISCLAIMER + "\n")
     for title, cols, rows in (("LINKS", LINK_COLS, link_rows(rep)), ("PINOUTS", PIN_COLS, pin_rows(rep)), ("BOM", BOM_COLS, bom_rows(rep)), ("FINDINGS", FIND_COLS, find_rows(rep))):
         w.writerow([])
-        w.writerow(["# " + title])
+        out.write("# " + title + "\n")
         w.writerow(list(cols))
         w.writerows(rows)
     return out.getvalue()

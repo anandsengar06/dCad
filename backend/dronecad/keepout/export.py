@@ -28,10 +28,10 @@ def find_rows(rep):
 def csv_text(rep: dict) -> str:
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(["# " + DISCLAIMER])
+    out.write("# " + DISCLAIMER + "\n")
     for title, cols, rows in (("ANTENNAS", ANT_COLS, ant_rows(rep)), ("OVERLAPS", OVL_COLS, [_row(o, OVL_COLS) for o in rep["overlaps"]]), ("FINDINGS", FIND_COLS, find_rows(rep))):
         w.writerow([])
-        w.writerow(["# " + title])
+        out.write("# " + title + "\n")
         w.writerow(list(cols))
         w.writerows(rows)
     return out.getvalue()

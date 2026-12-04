@@ -798,6 +798,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.quality_package(s, d, src)                      # inspection / quality plan, control plan, FAI form (quality_service.py)
         app.state.cnc_package(s, d, src)                          # cnc/ machining briefs, nested sheets, stock blanks, cnc_plan.csv (cnc_service.py)
         app.state.sourcing_package(s, d, src)                     # supplier columns in bom.csv / bom.xlsx + sourcing_findings.csv when a directory exists (sourcing_service.py)
+        app.state.harness_package(s, d, src)                      # harness table / BOM section when a harness was entered (harness_service.py, docs/HARNESS.md)
+        app.state.keepout_package(s, d, src)                      # antenna keep-out section when antennas exist (keepout_service.py, docs/KEEPOUT.md)
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
         return FileResponse(z, media_type="application/zip", filename=z.name)
@@ -1030,6 +1032,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
     from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
     from .bay_service import install_bay; install_bay(app, st, sm, rules)             # WP-B1 battery / payload bay sizing and fit check (docs/BAY_CHECK.md)
+    from .harness_service import install_harness; install_harness(app, st, sm, rules, get_design)    # wiring harness planning (docs/HARNESS.md)
+    from .keepout_service import install_keepout; install_keepout(app, st, sm, rules, get_design, get_upload)    # antenna / GPS keep-out zones (docs/KEEPOUT.md)
+    app.state.release.record_hooks += [("harness", app.state.harness_record), ("keepout", app.state.keepout_record)]   # release record sections
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
 

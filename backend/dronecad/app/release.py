@@ -108,6 +108,7 @@ class ReleaseService:
     def __init__(self, settings, sm, rules, runner=None):
         self.st, self.sm, self.rules, self.runner = settings, sm, rules, runner
         self.refresh = None        # (session, design) -> None: brings the package up to date exactly as the export does
+        self.record_hooks: list = []    # [(record key, (session, design) -> dict | None)]: extra sections of the release record (harness, keep-out); None = omitted
 
     # ------------------------------------------------------------------ data
     @property
@@ -511,6 +512,10 @@ class ReleaseService:
                         "manifest_verified": True},
             "notes": notes,
         }
+        for key, fn in self.record_hooks:                       # harness / keep-out summaries; absent when the design has none, so old records are unchanged
+            extra = fn(s, d)
+            if extra is not None:
+                record[key] = extra
         record_json = json.dumps(record, indent=1, sort_keys=True)
         record_sha = hashlib.sha256(record_json.encode()).hexdigest()
         rdir = self.release_dir(d.id)
@@ -583,6 +588,17 @@ def record_markdown(r: dict, record_sha: str) -> str:
         L.append(f"- Release approval by {who(x['by'])} at {x['at']}" + (f": {x['comment']}" if x["comment"] else ""))
     L += ["", "## Waivers", ""]
     L += [f"- **{w['blocker']}** waived by {who(w['by'])} at {w['at']}: {w['reason']}" for w in r["waivers"]] or ["- none"]
+    for key, title in (("harness", "Wiring harness (planning, rule checks and estimates only)"), ("keepout", "Antenna / GPS keep-out (geometry only, no RF analysis)")):
+        x = r.get(key)
+        if x is not None:
+            L += ["", f"## {title}", ""]
+            if x.get("error"):
+                L.append(f"- Not computed: {x['error'].get('code')}: {x['error'].get('message')}")
+            else:
+                L += [f"- {k}: {v}" for k, v in sorted(x.items()) if k not in ("error", "updated", "note")]
+                if x.get("updated"):
+                    L.append(f"- last entered by {x['updated'].get('by')} at {x['updated'].get('at')}")
+                L.append(f"- {x.get('note', '')}")
     if r["fail_findings"]:
         L += ["", "## FAIL findings (released under waiver)", ""] + [f"- {x['check']} {x['rule_id'] or ''} {x['part_no'] or ''}: {x['message']}" for x in r["fail_findings"]]
     L += ["", "## Package files (sha256)", "",
