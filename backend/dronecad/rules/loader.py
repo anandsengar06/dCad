@@ -106,6 +106,10 @@ OPTIONAL_FILES["sourcing.yaml"] = "the supplier directory policy and BOM sourcin
 from .material_import_model import MaterialImportFile, run_material_import_crossrefs
 _MODEL_BY_KIND["material_import"] = MaterialImportFile
 OPTIONAL_FILES["material_import.yaml"] = "importing, releasing and assigning library materials (MAT-IMP-* rules) cannot run until it is added"
+# Printable bay / canopy / fit-check generator (wave 3, docs/BAY_GENERATOR.md): optional; the generator answers BAY_GENERATOR_RULES_MISSING without it.
+from .bay_generator_model import BayGeneratorFile, run_bay_generator_crossrefs
+_MODEL_BY_KIND["bay_generator"] = BayGeneratorFile
+OPTIONAL_FILES["bay_generator.yaml"] = "the printable bay, canopy and fit-check generator (BGN-* rules) cannot run until it is added"
 
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
@@ -242,6 +246,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
                                      models.get("roles.yaml"))
 
     issues += run_material_import_crossrefs(models.get("material_import.yaml"), models.get("materials.yaml"))
+    issues += run_bay_generator_crossrefs(models.get("bay_generator.yaml"), models.get("joints.yaml"), models.get("processes.yaml"), models.get("roles.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -297,6 +302,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         fitcheck=models.get("fitcheck.yaml"),
         sourcing=models.get("sourcing.yaml"),
         material_import=models.get("material_import.yaml"),
+        bay_generator=models.get("bay_generator.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

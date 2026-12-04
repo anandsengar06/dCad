@@ -46,6 +46,7 @@ _FILES = {
     "fitcheck": ("FITCHECK_RULES_MISSING", "fitcheck.yaml", "the print-first fit-check rules (FIT-* rules)"),
     "sourcing": ("SOURCING_RULES_MISSING", "sourcing.yaml", "the supplier directory policy and BOM sourcing findings (SRC-* rules)"),
     "material_import": ("MATERIAL_IMPORT_RULES_MISSING", "material_import.yaml", "the material library import and assignment rules (MAT-IMP-* rules)"),
+    "bay_generator": ("BAY_GENERATOR_RULES_MISSING", "bay_generator.yaml", "the printable bay, canopy and fit-check generator rules (BGN-* rules)"),
 }
 
 
@@ -81,6 +82,10 @@ def require_canopy(rs):
 
 def require_fitcheck(rs):
     return require_rules(rs, "fitcheck")
+
+
+def require_bay_generator(rs):
+    return require_rules(rs, "bay_generator")
 
 
 def require_sourcing(rs):

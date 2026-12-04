@@ -9,6 +9,7 @@ from dronecad.rules import payload_bays_model as PBY
 from dronecad.rules import payload_interfaces_model as PIF
 from dronecad.rules import sourcing_model as SRC
 from dronecad.rules import material_import_model as MIM
+from dronecad.rules import bay_generator_model as BGN
 from dronecad.rules.loader import schema_set
 
 
@@ -124,6 +125,18 @@ def test_field_names_match(schema_dir):
         (set(s["sourcing"]["properties"]["lead_time"]["properties"]), SRC.SrcLeadTime),
         (set(s["sourcing"]["properties"]["moq"]["properties"]), SRC.SrcMoq),
         (set(s["sourcing"]["properties"]["pricing"]["properties"]), SRC.SrcPricing),
+        # bay_generator.yaml (printable bay / canopy / fit-check generator)
+        (set(s["bay_generator"]["properties"]["shell"]["properties"]), BGN.BgnShell),
+        (set(s["bay_generator"]["properties"]["tray"]["properties"]), BGN.BgnTray),
+        (set(s["bay_generator"]["properties"]["latch"]["properties"]), BGN.BgnLatch),
+        (set(s["bay_generator"]["properties"]["window"]["properties"]), BGN.BgnWindow),
+        (set(s["bay_generator"]["properties"]["cable"]["properties"]), BGN.BgnCable),
+        (set(s["bay_generator"]["properties"]["mount"]["properties"]), BGN.BgnMount),
+        (set(s["bay_generator"]["properties"]["retention"]["properties"]), BGN.BgnRetention),
+        (set(s["bay_generator"]["properties"]["canopy"]["properties"]), BGN.BgnCanopy),
+        (set(s["bay_generator"]["properties"]["fitcheck"]["properties"]), BGN.BgnFit),
+        (set(s["bay_generator"]["properties"]["numbering"]["properties"]), BGN.BgnNumbering),
+        (item_props(s["bay_generator"], "flags"), BGN.BgnFlag),
         # material_import.yaml (material library import / release / assignment)
         (set(s["material_import"]["properties"]["import_limits"]["properties"]), MIM.ImportLimits),
         (set(s["material_import"]["properties"]["release_policy"]["properties"]), MIM.ReleasePolicy),
@@ -143,7 +156,8 @@ def test_field_names_match(schema_dir):
            "balance": M.BalanceFile, "ingest_classification": M.IngestClassificationFile,
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
-           "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile}
+           "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
+           "bay_generator": BGN.BayGeneratorFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
@@ -166,6 +180,7 @@ def test_enums_match(schema_dir):
     assert set(S["changereq"]["properties"]["documents"]["properties"]["documents"]["items"]["properties"]["id"]["enum"]) == set(CHG.DOCUMENT_IDS)
     assert set(S["fitcheck"]["$defs"]["fit_item"]["enum"]) == set(FIT.FIT_ITEMS)
     assert set(S["sourcing"]["properties"]["directory"]["properties"]["default_status"]["enum"]) == set(SRC.STATUSES)
+    assert set(S["bay_generator"]["properties"]["flags"]["items"]["properties"]["topic"]["enum"]) == set(BGN.FLAG_TOPICS)
     # material auto-assign mapping: roles / process families / library families are the same sets the code uses
     from dronecad.geometry.assembly import PROCESS_FAMILIES, ROLES
     from dronecad.materials.library import FAMILIES
