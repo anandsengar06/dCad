@@ -4,7 +4,7 @@ import { MResult, errText, mountsApi } from "../mountsApi";
 import { Field, ResultView, Vec, f } from "./MountsCommon";
 
 type D = any;
-const NUMKEY = /(_mm|_g|_in|_deg|_count|_month|count)$/;
+const NUMKEY = /(_mm|_g|_in|_deg|_dir|_count|_month|count)$/;
 /** Draft values are strings while typing; numbers are made from keys with a unit suffix only (ids and labels stay text). */
 function toRequest(v: any, key = ""): any {
   if (Array.isArray(v)) return v.map((x) => toRequest(x, key));
@@ -35,7 +35,9 @@ function clean(it: D): D {   // drop the unused alternatives before sending
     if (c.attach.type === "tube_clamp") c.attach = { type: "tube_clamp", tube_od_mm: c.attach.tube_od_mm };
     else c.attach = { type: "flange", host_pattern: pat(c.attach.host_pattern), host_screw: c.attach.host_screw, host_thickness_mm: c.attach.host_thickness_mm };
     if (!c.arm_dir?.every((x: string) => x !== "")) delete c.arm_dir;
-  } else { c.host_pattern = pat(c.host_pattern); if (!c.wheel.radius_mm) delete c.wheel; }
+    for (const k of ["leg", "wheel", "leg_dir", "contact_below_pad_mm", "compression_mm", "host_pattern", "host_screw", "host_thickness_mm"]) delete c[k];
+  } else {
+    for (const k of ["motor", "prop", "attach", "arm_dir", "thrust_dir"]) delete c[k]; c.host_pattern = pat(c.host_pattern); if (!c.wheel.radius_mm) delete c.wheel; }
   if (!c.material_id) delete c.material_id;
   return c;
 }
