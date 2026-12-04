@@ -194,3 +194,27 @@ def test_material_import_columns_match_the_materials_rule_model():
     for f in NUMERIC:
         assert has_valid_unit_name(f), f
     assert set(NUMERIC) <= set(FIELDS)
+
+
+def test_mounts_and_recovery_schemas_match_models(schema_dir):
+    """mounts.yaml / recovery.yaml (w3/mounts): every schema object has exactly the fields of its Pydantic model, and the enums agree."""
+    import typing
+    from dronecad.rules import mounts_model as MNT
+    from dronecad.rules import recovery_model as RCV
+    S = schema_set(schema_dir).schemas
+    m, r = S["mounts"]["properties"], S["recovery"]["properties"]
+    pairs = [(set(S["mounts"]["properties"]), MNT.MountsFile), (set(S["recovery"]["properties"]), RCV.RecoveryFile),
+             (set(m["defaults"]["properties"]), MNT.MntDefaults), (set(m["fasteners"]["items"]["properties"]), MNT.MntFastener),
+             (set(m["motor_mount"]["properties"]), MNT.MntMotor), (set(m["tube_clamp"]["properties"]), MNT.MntTubeClamp),
+             (set(m["flange"]["properties"]), MNT.MntFlange), (set(m["gear_mount"]["properties"]), MNT.MntGear),
+             (set(m["prop_clearance"]["properties"]), MNT.MntClearance), (set(m["keep_out"]["properties"]), MNT.MntKeepOut),
+             (set(m["flags"]["items"]["properties"]), MNT.MntFlag),
+             (set(r["defaults"]["properties"]), RCV.RcvDefaults), (set(r["bay"]["properties"]), RCV.RcvBay), (set(r["hatch"]["properties"]), RCV.RcvHatch),
+             (set(r["deployment"]["properties"]), RCV.RcvDeployment), (set(r["integration"]["properties"]), RCV.RcvIntegration),
+             (set(r["flags"]["items"]["properties"]), RCV.RcvFlag)]
+    for fields, model in pairs:
+        assert fields == set(model.model_fields), model.__name__
+    assert set(m["flags"]["items"]["properties"]["topic"]["enum"]) == set(MNT.FLAG_TOPICS)
+    assert set(r["flags"]["items"]["properties"]["topic"]["enum"]) == set(RCV.FLAG_TOPICS)
+    assert set(r["defaults"]["properties"]["directions_allowed"]["items"]["enum"]) == set(RCV.DIRECTIONS)
+    assert set(r["hatch"]["properties"]["default_latch_type"]["enum"]) == set(CNP.LATCH_TYPES)
