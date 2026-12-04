@@ -207,7 +207,12 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
     # (the bay-set serial BAY-001 -> BAY-002 is a global counter that keeps counting after a reset; all else is identical)
     import re
     norm = lambda f: json.loads(re.sub(r"-00\d-", "-N-", json.dumps(f, sort_keys=True, default=str)))
-    assert norm(fingerprint(b)) == norm(fb)
+    fc = fingerprint(b)
+    for k in fb:
+        if k != "bayset":
+            assert fc[k] == fb[k], k
+    # bay-set: same parts and printed mass; the STL bytes carry the part number in their header, so hashes differ with the serial
+    assert norm(fc["bayset"][:2]) == norm(fb["bayset"][:2]) and len(fc["bayset"][2]) == len(fb["bayset"][2])
     # purge needs the exact name; afterwards the trash is empty and the new demo and the other project remain
     assert b.delete(f"/api/trash/{tr[0]['batch']}", json={"confirm_name": "wrong"}).status_code == 422
     assert b.request("DELETE", f"/api/trash/{tr[0]['batch']}", json={"confirm_name": DEMO_NAME}).status_code == 200
