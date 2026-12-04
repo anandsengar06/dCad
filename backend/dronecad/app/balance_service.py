@@ -75,6 +75,17 @@ def project_design_target(d) -> dict | None:
     return (p.cg_target or None) if p is not None else None
 
 
+def derived_point_masses(d) -> list:
+    """Point masses DERIVED from the design's stored mounts and recovery requests (options['mounts'|'recovery'].applied.mass_points), kept apart from the
+    user's own point masses; the same names must not appear twice (the check warns about a possible double count)."""
+    out = []
+    for key in ("mounts", "recovery"):
+        pts = (((d.options or {}).get(key) or {}).get("applied") or {}).get("mass_points") or []
+        if pts:
+            out += parse_point_masses([{"name": p["name"], "mass_g": p["mass_g"], "x_mm": p["pos_mm"][0], "y_mm": p["pos_mm"][1], "z_mm": p["pos_mm"][2]} for p in pts])
+    return out
+
+
 def design_balance(d, upload, parts, rs, *, notes=(), movable=None, target=None, ballast_x_mm=None, design_target=None) -> dict:
     """Balance report for a stored design. Raises BalanceError (actionable) when it cannot be computed.
     design_target (the project's optional CG target, or None = skipped) is passed explicitly: the release gate and variants do not
@@ -82,7 +93,7 @@ def design_balance(d, upload, parts, rs, *, notes=(), movable=None, target=None,
     if rs.balance is None:
         raise BalanceError("BALANCE_RULES_MISSING", f"Rule set {rs.ruleset_id} has no balance.yaml, so the CG envelope (BAL-CG-001) is not defined.",
                            "Add config/rules/balance.yaml (shipped with DroneCAD) through the rule approval flow.")
-    pms = parse_point_masses((d.options or {}).get("point_masses") or [])
+    pms = parse_point_masses((d.options or {}).get("point_masses") or []) + derived_point_masses(d)
     plan, why, plan_notes = wing_plan(upload, d.summary)
     wing_no = upload.parts[0].part_no if upload.parts else None
     inp = BalanceInput(parts=list(parts), mirrored=mirrored_fn(d.summary, wing_no), point_masses=pms, plan=plan,

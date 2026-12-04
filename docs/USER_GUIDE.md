@@ -43,6 +43,8 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 31. [Change requests and version comparison](#31-change-requests-and-version-comparison)
 32. [Delete and the Trash](#32-delete-and-the-trash)
 33. [Orientation of the model](#33-orientation-of-the-model)
+34. [Motor, propeller and landing-gear mounts](#34-motor-propeller-and-landing-gear-mounts)
+35. [Parachute recovery bay and hatch](#35-parachute-recovery-bay-and-hatch)
 
 ---
 
@@ -2293,3 +2295,78 @@ If designs or variant sets were already made from the upload, saving a different
 - Only proper rotations are offered. A mirror would change the handedness of a part, so it is not allowed; if a part is mirrored, fix it in CAD.
 - Saving needs the same permission as confirming geometry; viewing needs none. Every save, reset and refusal is in the audit log (**Audit**).
 - A generated design cannot be re-oriented; its Orientation panel is view only.
+
+---
+
+## 34. Motor, propeller and landing-gear mounts
+
+You will: type the dimensions of your motor, propeller and landing gear, and get printed mounts sized by the rules, a propeller clearance check, keep-out volumes, mass and balance, BOM rows, and print orientation and DFM.
+
+### Why this exists
+
+A motor mount is the plate, the screw pockets and the clamp that hold a motor on an arm, a wing or a fuselage. DroneCAD holds no motor, propeller or gear data: you type the dimensions from your own data. The wall, plate, pocket, clamp and socket sizes then come from `mounts.yaml` (MNT-*), the edge distances from `joints.yaml`, and the printed minimums from `processes.yaml`. Every size, feature and finding shows the rule it came from.
+
+> **Important:** This is a rule check, not a structural, vibration, thermal or airworthiness analysis. Thrust and crash loads, motor heat, screw torque and propeller strike are NOT analysed: five checklist items (MNT-FLG-001 to 005) are always WARN, so the overall result is never PASS. The rule values shipped today are PLACEHOLDER values until your engineers release real ones. Your uploaded geometry is never changed.
+
+### 1. Open it
+
+Open a READY design and click the **Mounts** tab. **Load illustrative example** fills in made-up numbers so you can see the screen; replace every value with your own.
+
+### 2. Add the mounts
+
+- **Motor mount**: position of the mount's host face (centre), thrust direction (host toward the propeller), arm direction (motor toward the body), the motor can, shaft, bolt pattern (circle or rectangle), screw size and thread depth, the propeller diameter and mass, and how it attaches: **arm / boom tube** (a split clamp) or **wing / fuselage** (a flat flange with your host bolt pattern).
+- **Landing-gear mount**: position of the pad, leg direction, leg tube diameter and mass, wheel radius and mass, the contact point below the pad, the compression at touchdown and the host bolt pattern.
+- **Add the mirrored copy** makes the port or starboard twin (id with an R).
+- **Obstacles** are boxes you type (fuselage, wing, canopy, tail, antenna) and, if ticked, the bounding boxes of the design's parts. A part box that contains the mount is treated as its host.
+
+### 3. Read the result
+
+- **Findings** with the rule id of each: screw length against the motor thread depth (a screw that would bottom out is a FAIL), host bolts against the motor pockets, and the propeller clearance.
+- **Propeller clearance** (MNT-CLR-001): the swept disc of each propeller (tip radius plus the flex allowance) against the structure, antennas, other propellers and the ground. The ground check lowers the aircraft by the gear compression and tilts it by the pitch and roll angles of the rule. Distances are exact, not sampled.
+- **Sizing, rule by rule**: every wall, plate thickness, pocket and clamp dimension and the rule behind it.
+- **Keep-out volumes**: the propeller disc, the motor, the mount and the wheel sweep, as boxes other items must stay out of.
+- **Centre of gravity before and after**, and the **mass points** that will be added.
+- **Bill of materials**: printed mounts are *make*, screws and nuts are *buy* from the rule table, motors, propellers, legs and wheels are *buy* with your mass. No supplier or datasheet data is invented: the supplier column stays empty.
+- **Print**: build direction, supports, bed fit, and the process ranking from the existing DFM path.
+
+### 4. Apply it
+
+**Check mounts** stores nothing. **Apply to the balance** (needs your name; same permission and freeze rule as point masses) stores the request on this design version and adds the mass points to the balance and the bay check. Applying with FAIL findings needs a tick. After approval the mounts are locked with the design: make a new version to change them. The **package** download gives STEP and STL files, `bom.csv`, `keepouts.json` and a report, and the same folder is added to the design export.
+
+### Limits
+
+Propellers are rigid discs. Boxes taken from design parts are conservative. The clamp assumes the arm tube ends at the motor. The gear contact point is the one you type, and compression is applied straight down. Uploaded models can only be checked through the API, never changed.
+
+---
+
+## 35. Parachute recovery bay and hatch
+
+You will: type the size of your parachute and get a printed recovery bay and hatch, the deployment-path keep-out cone, a check of that cone against propellers, tail, antennas and structure, and the effect on the balance.
+
+### Why this exists
+
+A recovery system needs a bay for the packed parachute, a hatch that opens, and a clear path for the canopy to leave. DroneCAD holds no parachute data: you type the canopy diameter, the packed bag diameter and length, the mass and the line length from the parachute's own data. The bay and hatch are sized by `recovery.yaml` (RCV-*), and the hatch uses the canopy rim, fit and latch rules of `canopy.yaml` (CNP-RIM-001, CNP-CAN-001, CNP-LAT-*) so a future canopy generator can take it over: the result contains a `canopy_variant` interface for that.
+
+> **Important:** This is a rule check. Descent rate, deployment reliability, attachment and opening-shock loads, hatch retention and regulatory acceptance are NOT analysed: five checklist items (RCV-FLG-001 to 005) are always WARN, so the overall result is never PASS. The rule values are PLACEHOLDER values until your engineers release real ones. Deployment tests are required.
+
+### 1. Open it
+
+Open a READY design and click the **Recovery** tab. **Load illustrative example** fills in made-up numbers.
+
+### 2. Fill in the form
+
+- **Hatch centre and direction**: where the hatch plane is and which way the parachute leaves (up, down, forward, aft, port, starboard).
+- **Parachute**: canopy diameter, packed diameter, packed length, mass, and line length (it lengthens the cone).
+- **Latch**: screws or magnet and pin generate the latch holes or pockets; the other types list hardware only.
+- **Obstacles and propellers**: tail, antennas and structure as boxes, extra propeller discs, and the design's part boxes. Propellers from the **Mounts** tab are used automatically once the mounts are applied. A part that contains the hatch is its host, not an obstacle.
+
+### 3. Read the result
+
+- **Bay and hatch, rule by rule**: opening, bore, length, flange and hatch thickness with the rule of each.
+- **Deployment cone** (RCV-DEP-001): its length is the canopy diameter times the rule factor plus the line length; the check measures the exact distance to each obstacle and propeller disc against the minimum paths of the rule.
+- **CG before and after**, with a warning when the shift is larger than the rule allows, the mass points and the BOM (hatch and bay are *make*, the parachute is *buy* with your mass and no supplier data).
+- Print orientation and DFM for the hatch and the bay.
+
+### 4. Apply it
+
+Same as the Mounts tab: **Apply to the balance** stores the request on this design version and adds the hatch, bay and parachute masses to the balance. The package contains STEP and STL files, `bom.csv`, `keepouts.json` and `canopy_variant.json`.

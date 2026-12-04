@@ -148,7 +148,8 @@ def install_bay(app, st, sm, rules) -> None:
         confirm = up.confirm or {}
         cls = confirm.get("part_class") or ((up.ingest or {}).get("analysis") or {}).get("part_class")
         host_kind = "fuselage" if cls == "fuselage" else "wing"
-        pms = parse_point_masses((d.options or {}).get("point_masses") or [])
+        from .balance_service import derived_point_masses
+        pms = parse_point_masses((d.options or {}).get("point_masses") or []) + derived_point_masses(d)      # incl. the applied mounts / recovery masses
         plan, why, plan_notes = wing_plan(up, summary)
         wing_no = up.parts[0].part_no if up.parts else None
         target = project_design_target(d)
@@ -183,7 +184,7 @@ def install_bay(app, st, sm, rules) -> None:
                     raise _err(422, "HOST_TOO_SMALL", "The design's outer box is smaller than twice the wall.", "Give a smaller wall_mm or type the available interior box (available_mm).")
         skip = {req["replace_point_mass"]} if req.get("replace_point_mass") else set()
         others = [OtherItem(p.name, "component", _box_of(p.bbox_mm), p.part_no) for p in d.parts if p.kind == "component" and _box_of(p.bbox_mm)] + _pm_boxes(pms, skip)
-        fp = {"design": d.id, "parts": [[p.part_no, p.mass_kg, p.centroid_m, p.bbox_mm] for p in d.parts], "options": {k: (d.options or {}).get(k) for k in ("point_masses", "components")},
+        fp = {"design": d.id, "parts": [[p.part_no, p.mass_kg, p.centroid_m, p.bbox_mm] for p in d.parts], "options": {k: (d.options or {}).get(k) for k in ("point_masses", "components", "mounts", "recovery")},
               "cg_target": target, "method": d.method, "wall": req["wall_mm"], "plan": None if plan is None else [plan.semispan_m, plan.root_chord_m, plan.tip_chord_m, plan.le_sweep_deg]}
         return Context(rs, host_kind, host, others, pms, bal, _installed(rs, d.options), d.method, False, notes, fp)
 

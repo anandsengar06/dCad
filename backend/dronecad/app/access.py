@@ -70,6 +70,16 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
     ("POST", "/api/uploads/{uid}/bay/check"): "view",
+    ("POST", "/api/designs/{did}/mounts/check"): "view",           # read-only rule check (nothing is stored)
+    ("POST", "/api/uploads/{uid}/mounts/check"): "view",
+    ("PUT", "/api/designs/{did}/mounts"): "edit_point_masses",      # applies derived mass points: same permission and freeze rule as point masses
+    ("DELETE", "/api/designs/{did}/mounts"): "edit_point_masses",
+    ("GET", "/api/designs/{did}/mounts/export"): "export",
+    ("POST", "/api/designs/{did}/recovery/check"): "view",
+    ("POST", "/api/uploads/{uid}/recovery/check"): "view",
+    ("PUT", "/api/designs/{did}/recovery"): "edit_point_masses",
+    ("DELETE", "/api/designs/{did}/recovery"): "edit_point_masses",
+    ("GET", "/api/designs/{did}/recovery/export"): "export",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
     ("GET", "/api/designs/{did}/bom"): "view",
@@ -100,6 +110,10 @@ SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/mounts"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("DELETE", "/api/designs/{did}/mounts"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/recovery"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("DELETE", "/api/designs/{did}/recovery"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/components"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/control-surfaces"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
 }

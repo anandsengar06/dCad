@@ -75,6 +75,8 @@ export const TASKS: { label: string; to: string }[] = [
   { label: "add an aileron or flap", to: "/guide/control-surfaces" },
   { label: "check the centre of gravity", to: "/guide/balance" },
   { label: "check that a battery or payload fits its bay", to: "/guide/bay-check" },
+  { label: "size a motor, propeller or landing-gear mount and check propeller clearance", to: "/guide/mounts" },
+  { label: "add a parachute recovery bay and hatch", to: "/guide/recovery" },
   { label: "compare foam, composite and printed variants", to: "/guide/variants" },
   { label: "plan production for 1,000-5,000 aircraft a month", to: "/guide/production-plan" },
   { label: "check a part for moulding", to: "/guide/moulding" },

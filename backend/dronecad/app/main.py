@@ -797,6 +797,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.workinst_package(s, d, src)                     # assembly/ work instructions + fixtures (workinst_service.py)
         app.state.quality_package(s, d, src)                      # inspection / quality plan, control plan, FAI form (quality_service.py)
         app.state.cnc_package(s, d, src)                          # cnc/ machining briefs, nested sheets, stock blanks, cnc_plan.csv (cnc_service.py)
+        app.state.mounts_package(s, d, src)                       # mounts/ STEP, STL, bom, keep-outs when mounts are applied (mounts_service.py)
+        app.state.recovery_package(s, d, src)                     # recovery/ hatch + bay, cone, canopy variant when applied (recovery_service.py)
         app.state.sourcing_package(s, d, src)                     # supplier columns in bom.csv / bom.xlsx + sourcing_findings.csv when a directory exists (sourcing_service.py)
         z = design_dir(did) / f"manufacturing-package-design-{did}-DRAFT.zip"
         zip_package(src, z)
@@ -1030,6 +1032,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cnc_service.install(app, st, sm, rules, get_upload, get_design, design_dir)        # CNC machining analysis, nesting (docs/CNC.md)
     from .payload_service import install_payload; install_payload(app, st, sm, rules, db, get_design, get_upload, balance_or_http)   # WP-C swappable payload mode (docs/PAYLOAD_SWAP.md)
     from .bay_service import install_bay; install_bay(app, st, sm, rules)             # WP-B1 battery / payload bay sizing and fit check (docs/BAY_CHECK.md)
+    from .mounts_service import install_mounts; install_mounts(app, st, sm, rules)    # motor / prop / landing-gear mounts, prop clearance (docs/MOUNTS.md)
+    from .recovery_service import install_recovery; install_recovery(app, st, sm, rules)   # parachute recovery bay + hatch, deployment keep-out (docs/RECOVERY.md)
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
 
