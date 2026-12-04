@@ -1,0 +1,134 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING DATA. Motor / propeller / landing-gear mount rules (docs/MOUNTS.md).
+# The mounts are generated from DIMENSIONS THE USER ENTERS (bolt pattern, can, shaft, propeller, arm tube, leg tube, host bolt
+# pattern): the app holds no motor, propeller, gear or supplier data. These rules only size the printed mount around those
+# dimensions (plate, head pockets, clamp wall, socket depth, edge distances) and set the clearance the propeller disc must keep.
+# ISO 4762 screw / ISO 4032 nut dimensions below are the standard's nominal sizes; the masses and the list of stocked lengths
+# are examples until engineers release them. The five MNT-FLG items are always emitted as WARN, never PASS: thrust load path,
+# vibration, motor heat, fastener retention and propeller strike are NOT analysed by this software.
+meta:
+  schema_version: 1
+  file: mounts
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Motor, propeller and landing-gear mount sizing, propeller clearance and keep-out rules (placeholder example values).
+  owner: engineering@example.com
+
+defaults:
+  rule_id: MNT-DEF-001
+  version: 1
+  description: Default printed material for mounts (must be on the printer), the most mounts kept on one design and the thread that must show past a nut (placeholder).
+  material_id: petg
+  max_items_count: 32
+  thread_protrusion_mm: 1.5
+
+fasteners:
+  - {rule_id: MNT-FST-001, version: 1, description: "ISO 4762 M2 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m2, standard: ISO 4762, thread_diameter_mm: 2.0, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, reference_length_mm: 8, lengths_mm: [4, 5, 6, 8, 10, 12, 16, 20], nut_across_flats_mm: 4.0, nut_height_mm: 1.6, nut_mass_g: 0.1}
+  - {rule_id: MNT-FST-002, version: 1, description: "ISO 4762 M2.5 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m2_5, standard: ISO 4762, thread_diameter_mm: 2.5, head_diameter_mm: 4.5, head_height_mm: 2.5, mass_g: 0.5, reference_length_mm: 10, lengths_mm: [5, 6, 8, 10, 12, 16, 20, 25], nut_across_flats_mm: 5.0, nut_height_mm: 2.0, nut_mass_g: 0.2}
+  - {rule_id: MNT-FST-003, version: 1, description: "ISO 4762 M3 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m3, standard: ISO 4762, thread_diameter_mm: 3.0, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 0.8, reference_length_mm: 12, lengths_mm: [4, 5, 6, 8, 10, 12, 16, 20, 25, 30], nut_across_flats_mm: 5.5, nut_height_mm: 2.4, nut_mass_g: 0.3}
+  - {rule_id: MNT-FST-004, version: 1, description: "ISO 4762 M4 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m4, standard: ISO 4762, thread_diameter_mm: 4.0, head_diameter_mm: 7.0, head_height_mm: 4.0, mass_g: 1.8, reference_length_mm: 16, lengths_mm: [6, 8, 10, 12, 16, 20, 25, 30, 40], nut_across_flats_mm: 7.0, nut_height_mm: 3.2, nut_mass_g: 0.7}
+  - {rule_id: MNT-FST-005, version: 1, description: "ISO 4762 M5 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m5, standard: ISO 4762, thread_diameter_mm: 5.0, head_diameter_mm: 8.5, head_height_mm: 5.0, mass_g: 3.4, reference_length_mm: 20, lengths_mm: [8, 10, 12, 16, 20, 25, 30, 40, 50], nut_across_flats_mm: 8.0, nut_height_mm: 4.7, nut_mass_g: 1.3}
+  - {rule_id: MNT-FST-006, version: 1, description: "ISO 4762 M6 socket head screw and ISO 4032 nut, nominal sizes, placeholder masses", id: m6, standard: ISO 4762, thread_diameter_mm: 6.0, head_diameter_mm: 10.0, head_height_mm: 6.0, mass_g: 5.5, reference_length_mm: 25, lengths_mm: [10, 12, 16, 20, 25, 30, 40, 50, 60], nut_across_flats_mm: 10.0, nut_height_mm: 5.2, nut_mass_g: 2.4}
+
+motor_mount:
+  rule_id: MNT-MOT-001
+  version: 1
+  description: Motor plate sizing from the entered can and bolt pattern - thickness, screw head pockets, centre bore, edge distance (placeholder).
+  plate_thickness_min_mm: 3.0
+  plate_thickness_per_can_diameter_ratio: 0.08
+  head_pocket_clearance_mm: 0.3
+  head_pocket_floor_mm: 1.2
+  center_bore_clearance_mm: 1.0
+  edge_distance_fallback_diameters: 2.5
+  min_thread_engagement_diameters: 1.0
+  thread_bottom_margin_mm: 0.5
+  corner_radius_mm: 3.0
+  default_prop_plane_gap_mm: 3.0
+
+tube_clamp:
+  rule_id: MNT-ARM-001
+  version: 1
+  description: Split clamp saddle under the motor plate for a round arm / boom tube - wall, bore clearance, slit, pinch bolts (placeholder).
+  clamp_wall_mm: 3.0
+  bore_clearance_mm: 0.2
+  slit_width_mm: 1.0
+  saddle_length_diameters: 1.5
+  pinch_fastener_id: m3
+  pinch_bolt_count: 2
+  tool_access_clearance_mm: 3.0
+
+flange:
+  rule_id: MNT-FLN-001
+  version: 1
+  description: Flat flange to a wing, fuselage or firewall bolt pattern - thickness and the gap kept between host bolts and motor screw pockets (placeholder).
+  flange_thickness_min_mm: 3.0
+  host_bolt_min_gap_mm: 1.5
+
+gear_mount:
+  rule_id: MNT-GER-001
+  version: 1
+  description: Landing-gear leg socket on a flat pad - pad thickness, socket wall, depth in leg diameters, retention screw (placeholder).
+  pad_thickness_min_mm: 3.0
+  socket_wall_mm: 3.0
+  socket_depth_diameters: 2.0
+  socket_bore_clearance_mm: 0.2
+  retention_fastener_id: m3
+  retention_screw_count: 1
+
+prop_clearance:
+  rule_id: MNT-CLR-001
+  version: 1
+  description: Minimum gap between the propeller swept volume and structure, antennas, other propellers and the ground at full gear compression (placeholder).
+  min_tip_to_structure_mm: 10.0
+  min_tip_to_antenna_mm: 25.0
+  min_tip_to_prop_mm: 10.0
+  min_tip_to_ground_mm: 50.0
+  prop_band_thickness_mm: 6.0
+  tip_flex_allowance_pct: 2.0
+  ground_pitch_deg: 5.0
+  ground_roll_deg: 5.0
+  warn_margin_pct: 20.0
+
+keep_out:
+  rule_id: MNT-KOT-001
+  version: 1
+  description: Margins added around the motor, the mount and the wheel sweep to form the keep-out volumes other items must stay out of (placeholder).
+  motor_margin_mm: 3.0
+  mount_margin_mm: 2.0
+  wheel_sweep_margin_mm: 5.0
+
+flags:
+  - rule_id: MNT-FLG-001
+    version: 1
+    description: Checklist item, thrust and torque load path through the printed mount (always WARN).
+    topic: thrust_load_path
+    status_emitted: WARN
+    text: "Thrust, torque and crash loads through the printed mount, the arm clamp and the host structure are not analysed. Engineer sign-off required."
+    required_signoff_role: approver
+  - rule_id: MNT-FLG-002
+    version: 1
+    description: Checklist item, vibration and resonance of motor, mount and arm (always WARN).
+    topic: vibration
+    status_emitted: WARN
+    text: "Vibration, resonance and fatigue of the mount and arm are not analysed. Engineer sign-off required."
+    required_signoff_role: reviewer
+  - rule_id: MNT-FLG-003
+    version: 1
+    description: Checklist item, motor heat into the printed material (always WARN).
+    topic: motor_heat
+    status_emitted: WARN
+    text: "Motor and ESC heat against the glass transition of the printed material is not analysed. Check the material limit against the motor data."
+    required_signoff_role: reviewer
+  - rule_id: MNT-FLG-004
+    version: 1
+    description: Checklist item, fastener preload and loosening (always WARN).
+    topic: fastener_retention
+    status_emitted: WARN
+    text: "Screw torque, thread locking and loosening under vibration are not analysed. Define torque and locking in the work instruction."
+    required_signoff_role: reviewer
+  - rule_id: MNT-FLG-005
+    version: 1
+    description: Checklist item, propeller strike, blade flex and ground effect (always WARN).
+    topic: prop_strike
+    status_emitted: WARN
+    text: "Blade flex under load, propeller strike energy and ground effect are not analysed; the clearance check uses a rigid disc plus the allowance of MNT-CLR-001."
+    required_signoff_role: approver

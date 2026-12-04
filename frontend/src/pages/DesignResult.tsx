@@ -1,3 +1,5 @@
+import MountsTab from "../components/MountsTab";
+import RecoveryTab from "../components/RecoveryTab";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -258,7 +260,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...((d.method === "print" || (eppM && (sum as any)?.section !== "fuselage")) && !sum?.assembly ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} did={d.id} />}
@@ -270,6 +272,8 @@ export default function DesignResult() {
           {tab === "balance" && <BalanceTab d={d} />}
           {tab === "harness" && <HarnessTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}
           {tab === "keepout" && <KeepoutTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}
+          {tab === "mounts" && <MountsTab did={d.id} />}
+          {tab === "recovery" && <RecoveryTab did={d.id} />}
           {tab === "production" && <ProductionTab t="design" id={d.id} />}
           {tab === "assembly" && <AssemblyTab t="design" id={d.id} />}
           {tab === "moulding" && <MouldingTab t="design" id={d.id} />}

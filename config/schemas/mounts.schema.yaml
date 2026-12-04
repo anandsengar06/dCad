@@ -1,0 +1,165 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/mounts.schema.json
+title: mounts.yaml
+description: >-
+  Motor, propeller and landing-gear mount rules (MNT-* rules, 19 rules): default printed material, the screw / nut size table
+  (m2 ... m6), motor plate sizing (MNT-MOT-001), the arm-tube clamp saddle (MNT-ARM-001), the flat flange to a host bolt pattern
+  (MNT-FLN-001), the landing-gear leg socket (MNT-GER-001), the propeller clearance limits (MNT-CLR-001), keep-out margins
+  (MNT-KOT-001) and five always-WARN flags (thrust load path, vibration, motor heat, fastener retention, propeller strike).
+  The mounts are generated from dimensions the user enters; the file holds no motor, propeller, gear or supplier data.
+  All values PLACEHOLDER. Optional file: without it the mount features answer MOUNTS_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, defaults, fasteners, motor_mount, tube_clamp, flange, gear_mount, prop_clearance, keep_out, flags]
+$defs:
+  count: {type: integer, minimum: 1, maximum: 1000}
+  pos: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+  nonneg: {type: number, minimum: 0, maximum: 1000000}
+  text: {type: string, minLength: 1, maxLength: 500}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  defaults:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, material_id, max_items_count, thread_protrusion_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      material_id: {description: A printable material of materials.yaml that the default printer supports., $ref: 'common.schema.json#/$defs/ident'}
+      max_items_count: {$ref: '#/$defs/count'}
+      thread_protrusion_mm: {description: Thread that must show past a nut when a screw length is chosen., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+  fasteners:
+    description: One rule per screw size (ISO 4762 screw with ISO 4032 nut). Nominal standard dimensions; masses are placeholders.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, standard, thread_diameter_mm, head_diameter_mm, head_height_mm, mass_g, reference_length_mm,
+                 lengths_mm, nut_across_flats_mm, nut_height_mm, nut_mass_g]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        standard: {type: string, minLength: 1, maxLength: 40}
+        thread_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        head_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        head_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+        reference_length_mm: {description: The screw length mass_g is given for; other lengths scale linearly., $ref: 'common.schema.json#/$defs/positive_mm'}
+        lengths_mm:
+          description: Stocked screw lengths (ascending, unique).
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        nut_across_flats_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        nut_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        nut_mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
+  motor_mount:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, plate_thickness_min_mm, plate_thickness_per_can_diameter_ratio, head_pocket_clearance_mm,
+               head_pocket_floor_mm, center_bore_clearance_mm, edge_distance_fallback_diameters, min_thread_engagement_diameters,
+               thread_bottom_margin_mm, corner_radius_mm, default_prop_plane_gap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      plate_thickness_min_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      plate_thickness_per_can_diameter_ratio: {description: Plate thickness = max(min, ratio x can diameter)., $ref: '#/$defs/nonneg'}
+      head_pocket_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      head_pocket_floor_mm: {description: Material kept between the screw head pocket and the motor side of the plate., $ref: 'common.schema.json#/$defs/positive_mm'}
+      center_bore_clearance_mm: {description: Radial clearance of the centre bore over the shaft (a larger bore diameter can be entered)., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+      edge_distance_fallback_diameters: {description: Used only when joints.yaml has no edge-distance rule for the material., $ref: '#/$defs/pos'}
+      min_thread_engagement_diameters: {$ref: '#/$defs/pos'}
+      thread_bottom_margin_mm: {description: A motor screw must stay this much short of the motor's thread depth., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+      corner_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      default_prop_plane_gap_mm: {description: Used when the propeller plane height above the can is not entered., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+  tube_clamp:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, clamp_wall_mm, bore_clearance_mm, slit_width_mm, saddle_length_diameters, pinch_fastener_id,
+               pinch_bolt_count, tool_access_clearance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      clamp_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      bore_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      slit_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      saddle_length_diameters: {$ref: '#/$defs/pos'}
+      pinch_fastener_id: {description: A screw size id of the fasteners table., $ref: 'common.schema.json#/$defs/ident'}
+      pinch_bolt_count: {$ref: '#/$defs/count'}
+      tool_access_clearance_mm: {description: A motor screw head pocket must stay this far from the saddle for a hex key., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+  flange:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, flange_thickness_min_mm, host_bolt_min_gap_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      flange_thickness_min_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      host_bolt_min_gap_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  gear_mount:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, pad_thickness_min_mm, socket_wall_mm, socket_depth_diameters, socket_bore_clearance_mm,
+               retention_fastener_id, retention_screw_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      pad_thickness_min_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      socket_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      socket_depth_diameters: {$ref: '#/$defs/pos'}
+      socket_bore_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      retention_fastener_id: {$ref: 'common.schema.json#/$defs/ident'}
+      retention_screw_count: {$ref: '#/$defs/count'}
+  prop_clearance:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_tip_to_structure_mm, min_tip_to_antenna_mm, min_tip_to_prop_mm, min_tip_to_ground_mm,
+               prop_band_thickness_mm, tip_flex_allowance_pct, ground_pitch_deg, ground_roll_deg, warn_margin_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_tip_to_structure_mm: {description: Fuselage, wing, canopy, tail, payload and any other obstacle., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_tip_to_antenna_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_tip_to_prop_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_tip_to_ground_mm: {description: Measured at full gear compression and at the attitudes below., $ref: 'common.schema.json#/$defs/nonneg_mm'}
+      prop_band_thickness_mm: {description: Thickness of the swept volume along the thrust axis (centred on the propeller plane)., $ref: 'common.schema.json#/$defs/positive_mm'}
+      tip_flex_allowance_pct: {description: Added to the propeller radius for blade flex., $ref: 'common.schema.json#/$defs/pct'}
+      ground_pitch_deg: {description: Touch-down attitude about the lateral axis, both directions., type: number, minimum: 0, maximum: 45}
+      ground_roll_deg: {description: Touch-down attitude about the longitudinal axis, both directions., type: number, minimum: 0, maximum: 45}
+      warn_margin_pct: {description: A clearance within this percentage above its minimum is a WARN., $ref: 'common.schema.json#/$defs/pct'}
+  keep_out:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, motor_margin_mm, mount_margin_mm, wheel_sweep_margin_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      motor_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      mount_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      wheel_sweep_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  flags:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, topic, status_emitted, text, required_signoff_role]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        topic: {enum: [thrust_load_path, vibration, motor_heat, fastener_retention, prop_strike]}
+        status_emitted: {description: Always WARN, never PASS., const: WARN}
+        text: {$ref: '#/$defs/text'}
+        required_signoff_role: {$ref: 'common.schema.json#/$defs/ident'}

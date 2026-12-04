@@ -119,6 +119,15 @@ _MODEL_BY_KIND.update({"harness": HarnessFile, "keepout": KeepoutFile})
 OPTIONAL_FILES["harness.yaml"] = "wiring harness planning (HAR-* rules: wire classes, voltage drop, routing, pinouts, harness BOM) cannot run until it is added"
 OPTIONAL_FILES["keepout.yaml"] = "antenna / GPS keep-out zones and their overlap check (KOZ-* rules) cannot run until it is added"
 
+# Motor / propeller / landing-gear mounts (mounts.yaml, docs/MOUNTS.md) and the parachute recovery bay + hatch (recovery.yaml, docs/RECOVERY.md):
+# optional; the features answer MOUNTS_RULES_MISSING / RECOVERY_RULES_MISSING without them.
+from .mounts_model import MountsFile, run_mounts_crossrefs
+from .recovery_model import RecoveryFile, run_recovery_crossrefs
+_MODEL_BY_KIND["mounts"] = MountsFile
+_MODEL_BY_KIND["recovery"] = RecoveryFile
+OPTIONAL_FILES["mounts.yaml"] = "the motor, propeller and landing-gear mount generator and prop-clearance check (MNT-* rules) cannot run until it is added"
+OPTIONAL_FILES["recovery.yaml"] = "the parachute recovery bay, hatch and deployment-path check (RCV-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -257,6 +266,9 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_bay_generator_crossrefs(models.get("bay_generator.yaml"), models.get("joints.yaml"), models.get("processes.yaml"), models.get("roles.yaml"))
     issues += run_harness_crossrefs(models.get("harness.yaml"), models.get("roles.yaml"), models.get("connectors.yaml"))
     issues += run_keepout_crossrefs(models.get("keepout.yaml"), models.get("materials.yaml"), models.get("roles.yaml"), comps, models.get("payload_bays.yaml"))
+    issues += run_mounts_crossrefs(models.get("mounts.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("roles.yaml"))
+    issues += run_recovery_crossrefs(models.get("recovery.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("joints.yaml"),
+                                     models.get("roles.yaml"), models.get("canopy.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -315,6 +327,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         bay_generator=models.get("bay_generator.yaml"),
         harness=models.get("harness.yaml"),
         keepout=models.get("keepout.yaml"),
+        mounts=models.get("mounts.yaml"),
+        recovery=models.get("recovery.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

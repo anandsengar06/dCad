@@ -79,6 +79,16 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/bay-sets/{sid}/fitcheck/waivers"): "approve_release",   # waiver of a missing fit-check PASS (also needs a role in FIT-REC-001 waiver_roles)
     ("GET", "/api/bay-sets/{sid}/download"): "export",
     ("POST", "/api/uploads/{uid}/bay/check"): "view",
+    ("POST", "/api/designs/{did}/mounts/check"): "view",           # read-only rule check (nothing is stored)
+    ("POST", "/api/uploads/{uid}/mounts/check"): "view",
+    ("PUT", "/api/designs/{did}/mounts"): "edit_point_masses",      # applies derived mass points: same permission and freeze rule as point masses
+    ("DELETE", "/api/designs/{did}/mounts"): "edit_point_masses",
+    ("GET", "/api/designs/{did}/mounts/export"): "export",
+    ("POST", "/api/designs/{did}/recovery/check"): "view",
+    ("POST", "/api/uploads/{uid}/recovery/check"): "view",
+    ("PUT", "/api/designs/{did}/recovery"): "edit_point_masses",
+    ("DELETE", "/api/designs/{did}/recovery"): "edit_point_masses",
+    ("GET", "/api/designs/{did}/recovery/export"): "export",
     ("GET", "/api/designs/{did}/export"): "export",
     ("GET", "/api/sourcing/export"): "export",
     ("GET", "/api/designs/{did}/bom"): "view",
@@ -115,6 +125,10 @@ FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/harness"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/harness/pinouts/import"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("PUT", "/api/designs/{did}/keepout"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/mounts"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("DELETE", "/api/designs/{did}/mounts"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("PUT", "/api/designs/{did}/recovery"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
+    ("DELETE", "/api/designs/{did}/recovery"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/components"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
     ("POST", "/api/designs/{did}/control-surfaces"): ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
 }

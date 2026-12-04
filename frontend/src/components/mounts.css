@@ -1,0 +1,22 @@
+/* Mounts and Recovery tabs (tokens from styles.css; light and dark follow the theme) */
+.mn-grid { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .mn-grid { grid-template-columns: 1fr; } }
+.mn-form { display: grid; gap: 12px; }
+.mn-item { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px 12px; display: grid; gap: 10px; }
+.mn-item h4 { margin: 0; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mn-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; }
+.mn-fields .wide { grid-column: 1 / -1; }
+.mn-fields input[type=checkbox] { width: auto; }
+.mn-sec { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); grid-column: 1 / -1; margin-top: 4px; }
+.mn-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.mn-verdict .big { font: 600 18px var(--sans, inherit); }
+.mn-scroll { overflow-x: auto; }
+.mn-t td, .mn-t th { padding: 7px 10px; font-size: 13px; text-align: left; vertical-align: top; }
+.mn-t td.num, .mn-t th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mn-find { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line2); font-size: 13px; }
+.mn-find:last-child { border-bottom: 0; }
+.mn-find .rid { font: 500 11px var(--mono); color: var(--muted); }
+.mn-contrib { font-size: 13px; margin: 4px 0; display: grid; gap: 2px; }
+.mn-contrib .rid { font: 500 11px var(--mono); color: var(--muted); }
+.mn-flag { border-left: 3px solid var(--warn); padding-left: 10px; margin: 6px 0; font-size: 13px; }
+.mn-store { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }

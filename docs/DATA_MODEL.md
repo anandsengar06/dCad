@@ -97,3 +97,7 @@ No table. Per design version, inside `designs.options` (JSON, like the point mas
 ## Bay check cache (docs/BAY_CHECK.md)
 
 No database table. Results are cached in memory and as `<state_dir>/bay_cache/<sha256>.json`, keyed by the hash of the normalised request, the ruleset id and a fingerprint of the design or assembly context. Nothing in a design or upload is changed by a check.
+
+## Mounts and recovery (docs/MOUNTS.md, docs/RECOVERY.md)
+
+No database table. `Design.options['mounts']` and `Design.options['recovery']` (JSON, per design version) hold `{request, applied: {input_hash, mass_points, bom, keepouts, overall, counts, ...}, updated: {by, at}, log: [...]}`; `applied.mass_points` ([{name, mass_g, pos_mm, source, rule_id}], aircraft frame, mm / g) reach the balance and the bay check through `balance_service.derived_point_masses` and are never mixed into the user's own `options['point_masses']`. Both blocks are copied to new versions with the other options and are locked with the design (FROZEN_EDITS, permission `edit_point_masses`). Check results are cached in memory and as `<state_dir>/mounts_cache/<sha256>.json` / `recovery_cache/` keyed by request, rule set, obstacles and mass / CG basis. Rule files: `config/rules/mounts.yaml` (MNT-*, 18 rules), `config/rules/recovery.yaml` (RCV-*, 10 rules), both optional (`MOUNTS_RULES_MISSING`, `RECOVERY_RULES_MISSING`, HTTP 409) and PLACEHOLDER.

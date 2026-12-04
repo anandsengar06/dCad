@@ -41,6 +41,8 @@ KIND_BY_FILE = {
     "bay_generator.yaml": "bay_generator",   # optional: printable bay / canopy / fit-check generator rules (BGN-*)
     "harness.yaml": "harness",          # optional: wiring harness planning rules (HAR-*)
     "keepout.yaml": "keepout",          # optional: antenna / GPS keep-out zone rules (KOZ-*)
+    "mounts.yaml": "mounts",             # optional: motor / propeller / landing-gear mount rules (MNT-*)
+    "recovery.yaml": "recovery",         # optional: parachute recovery bay + hatch rules (RCV-*)
 }
 COMPONENT_KIND = "component"
 

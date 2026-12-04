@@ -62,6 +62,8 @@ class RuleSet:
     bay_generator: Any = None                # optional BayGeneratorFile (bay_generator.yaml); None = BAY_GENERATOR_RULES_MISSING
     harness: Any = None                      # optional HarnessFile (harness.yaml); None = HARNESS_RULES_MISSING
     keepout: Any = None                      # optional KeepoutFile (keepout.yaml); None = KEEPOUT_RULES_MISSING
+    mounts: Any = None                       # optional MountsFile (mounts.yaml); None = MOUNTS_RULES_MISSING
+    recovery: Any = None                     # optional RecoveryFile (recovery.yaml); None = RECOVERY_RULES_MISSING
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):
