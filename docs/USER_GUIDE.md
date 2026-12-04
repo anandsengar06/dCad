@@ -43,6 +43,8 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 31. [Change requests and version comparison](#31-change-requests-and-version-comparison)
 32. [Delete and the Trash](#32-delete-and-the-trash)
 33. [Orientation of the model](#33-orientation-of-the-model)
+34. [Wiring harness planning](#34-wiring-harness-planning)
+35. [Antenna and GPS keep-out zones](#35-antenna-and-gps-keep-out-zones)
 
 ---
 
@@ -2293,3 +2295,72 @@ If designs or variant sets were already made from the upload, saving a different
 - Only proper rotations are offered. A mirror would change the handedness of a part, so it is not allowed; if a part is mirrored, fix it in CAD.
 - Saving needs the same permission as confirming geometry; viewing needs none. Every save, reset and refusal is in the audit log (**Audit**).
 - A generated design cannot be re-oriented; its Orientation panel is view only.
+
+---
+
+## 34. Wiring harness planning
+
+You will: describe the wiring of a design (battery, ESC, flight controller, payload), let the rules pick a wire class from the current and the length, and read the estimated length, voltage drop, pinout gaps and the harness bill of materials. This is planning with estimates, not a wiring drawing and not an electrical analysis.
+
+### What it does and does not do
+
+DroneCAD adds up a routed length, selects a **wire class** from the current, estimates the **voltage drop**, compares the current with the catalogue **rating** of each connector and lists what to buy. All numbers come from placeholder rules (`harness.yaml`) until your engineers release real ones. Heat, EMI, vibration, fusing, polarity and connector mating are **not** analysed; the checklist at the bottom of the tab always asks for an engineer's sign-off, so the result is never PASS.
+
+### Enter the harness
+
+Open a design, then the **Harness** tab.
+
+1. **Nodes**: add the parts that are wired (battery, ESC, flight controller, payload). Give each a position in millimetres (X aft, Y starboard, Z up), or pick a source (an installed component's part number or a point mass name) to take the position from. List its connectors as `main=xt60, aux`: the name of the connector on the node, then optionally the catalogue connector.
+2. **Links**: add a link between two node connectors, set the **current per conductor** and, for power, the voltage (or set the nominal voltage once above). Leave the wire class on **auto** to let the rules select one, or choose one yourself.
+3. **Cable channels** (optional): type points along a channel through a bay, the fuselage or the wing, then put `ch:channel_id` in the link's **Via** column. A link enters the channel at its nearer end. Plain waypoints are `x/y/z`.
+4. **Pinouts**: pick a connector and type its pins and signals, or **import a CSV or XLSX** with the columns node, connector, pin, signal, link, note. The file is checked first; one bad row stops the whole import and the message names the row and column. DroneCAD never invents a pinout: a connector without one is a warning.
+5. **Save harness**. The page then shows the report for what you saved.
+
+The harness belongs to the design version. It is locked once the version is in review, approved or released; create a new version to change it (the harness is carried over).
+
+### Read the report
+
+- **Links**: length, wire class, drop in per cent and volts, mass, status.
+- **Findings**: each names its rule (`HAR-...`) and what to do. A FAIL (for example a voltage drop above the limit) must be fixed or waived by a person who may.
+- **Harness bill of materials**: wire in metres per class (with the cut waste), connectors, terminals, sleeving and the harness assembly as a make row. No supplier, part number or price is invented; match the rows on the Sourcing page.
+- **CSV, XLSX, SVG table** buttons export the same tables.
+
+### In the package and the release record
+
+When a harness was entered, the downloaded package contains the harness tables and a "Wiring harness" section in the design document, and the release record lists a summary with who entered it and a fingerprint of the input. Without a harness nothing changes in the package.
+
+### Limits to remember
+
+The path is an axis-aligned estimate through the points you give; the wire table is a placeholder example; the voltage drop is a DC estimate. Treat everything as a first plan for engineers to review.
+
+---
+
+## 35. Antenna and GPS keep-out zones
+
+You will: mark where the GPS and radio antennas are, see which carbon parts, metal parts, batteries, motors and ESCs come too close, and see the zones in the 3D viewer. This is a geometry check. **There is no RF analysis.**
+
+### What it does and does not do
+
+An antenna gets a box. A **zone** is that box grown by a distance for each kind of neighbour (carbon, metal, battery, motor, ESC). Anything whose box comes inside the zone is flagged with the rule that set the distance (`KOZ-...`). The distances are placeholders until your engineers release real ones. DroneCAD does **not** compute propagation, antenna pattern, gain, ground plane, detuning or interference, so a design with no flag is not proven to have a good link or a clean GPS. The checklist always asks for engineer sign-off and the result is never PASS.
+
+### Enter the items
+
+Open a design, then the **Keep-out** tab.
+
+1. **Antenna and GPS items**: add each antenna with its **kind** (GPS, radio link, video, other), the **centre** and the **size** of its box in millimetres (X aft, Y starboard, Z up). An antenna component you installed on the design appears automatically; set its kind in the list below the table.
+2. **Extra sources**: add motors, ESCs or anything else that is not in the design geometry, with a centre and a size.
+3. **Point masses as sources**: a point mass from the Balance tab is only checked when you choose a kind for it. DroneCAD shows a proposal from keywords in its name (for example "LiPo pack" suggests battery) but never applies it for you.
+4. **Save keep-out items**.
+
+Carbon parts and metal parts of the design are found by their material, and batteries by their component type. A wing modelled as one panel is mirrored to the other side and checked there too.
+
+### Read the result
+
+- **Top view**: antennas (cyan), dashed zones and the sources; a red outline marks an overlap. X aft is drawn to the left, Y starboard downwards.
+- **Overlaps**: the antenna, the source, the distance the rule asks for, the actual gap and the intrusion in millimetres.
+- **Findings** also include two antennas that are closer than the minimum gap and a warning when no antenna is entered at all.
+- **Show zones in 3D** opens the viewer with the **Keep-out** button on; the boxes are drawn over the model.
+
+### In the package and the release record
+
+With antennas present, the package gets `keepout_report.csv` and a keep-out section in the design document, and the release record gets a summary. The design version locks like the rest of the design inputs once it is in review, approved or released.
