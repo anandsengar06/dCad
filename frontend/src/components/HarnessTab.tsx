@@ -141,7 +141,7 @@ export default function HarnessTab({ did, locked }: { did: number; locked: boole
       {rep && <>
         <div className="kpis">
           <div className="kpi"><div className="eyebrow">Result</div><div className="v"><span className={"chip " + CHIP[rep.status]} data-testid="harness-status">{rep.status}</span></div><div className="muted">flags need sign-off</div></div>
-          <div className="kpi"><div className="eyebrow">Wire length</div><div className="v">{(rep.totals.wire_length_mm / 1000).toFixed(2)} m</div><div className="muted">estimate, per link x1</div></div>
+          <div className="kpi"><div className="eyebrow">Wire length</div><div className="v">{(rep.totals.wire_length_mm / 1000).toFixed(2)} m</div><div className="muted">estimate, all links</div></div>
           <div className="kpi"><div className="eyebrow">Wire mass</div><div className="v">{rep.totals.wire_mass_g.toFixed(1)} g</div><div className="muted">estimate</div></div>
           <div className="kpi"><div className="eyebrow">Pinouts missing</div><div className="v">{rep.totals.pinouts_missing}</div><div className="muted">connectors</div></div>
         </div>
@@ -154,7 +154,7 @@ export default function HarnessTab({ did, locked }: { did: number; locked: boole
             <td><span className={"chip " + CHIP[l.status]}>{l.status}</span></td></tr>)}</tbody></table></div></div>
         <div className="grid2">
           <div className="card flat"><h2>Findings ({rep.findings.length})</h2><div data-testid="harness-findings">
-            <FindingList items={rep.findings} />{rep.pinouts.flatMap((p) => p.findings).length > 0 && <FindingList items={rep.pinouts.flatMap((p) => p.findings)} />}</div></div>
+            <FindingList items={rep.findings} /></div></div>
           <div className="card flat"><h2>Checklist (never PASS)</h2>{rep.flags.map((f) => <div className="sr-finding" key={f.rule_id}><span className={"chip " + CHIP[f.status]}>{f.status}</span><div>{f.text}<div className="muted"><code>{f.rule_id}</code> sign-off: {f.required_signoff_role}</div></div></div>)}</div>
         </div>
         <div className="card flat"><h2>Harness bill of materials</h2><div className="sr-scroll"><table className="sr-bom"><thead><tr><th>Item</th><th>Description</th><th className="num">Qty</th><th>Unit</th><th>Make / buy</th><th>Basis</th></tr></thead><tbody>
