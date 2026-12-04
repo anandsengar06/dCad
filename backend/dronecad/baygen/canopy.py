@@ -67,10 +67,10 @@ def parse_options(rs, raw: dict | None) -> dict:
     for k in ("opening_length_mm", "opening_width_mm"):
         v = raw.get(k)
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0 or v > 5000):
-            raise BayError("CANOPY_INPUT_INVALID", f"{k} must be a number > 0 and <= 5000 (mm).", "", 422)
+            raise BayError("CANOPY_INPUT_INVALID", f"{k} must be a number > 0 and <= 5000 (mm).", "Type the opening size in millimetres, e.g. 150.", 422)
         out[k] = None if v is None else float(v)
     if (out["opening_length_mm"] is None) != (out["opening_width_mm"] is None):
-        raise BayError("CANOPY_INPUT_INVALID", "Give both opening_length_mm and opening_width_mm, or neither (then the required opening is used).", "", 422)
+        raise BayError("CANOPY_INPUT_INVALID", "Give both opening_length_mm and opening_width_mm, or neither (then the required opening is used).", "Fill in both fields or clear both.", 422)
     return out
 
 

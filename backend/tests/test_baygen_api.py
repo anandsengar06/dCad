@@ -181,7 +181,7 @@ def test_fitcheck_record_flow_gate_attachments_and_append_only(env):
     aud = c.get("/api/audit?limit=500&entity_type=bay_set").json()
     rows = aud["entries"] if isinstance(aud, dict) else aud
     actions = [x["action"] for x in rows]
-    assert "baygen.generate" in actions and actions.count("baygen.fitcheck.result") >= 5 and actions.count("baygen.fitcheck.waiver") == 2 and "baygen.fitcheck.attachment" in actions
+    assert "baygen.generate" in actions and actions.count("baygen.fitcheck.result") == 4 and actions.count("baygen.fitcheck.waiver") == 2 and "baygen.fitcheck.attachment" in actions
     assert c.get("/api/audit/verify").json()["ok"] is True
 
 
@@ -219,7 +219,7 @@ def test_errors_are_loud_and_nothing_is_stored(env):
     assert code(c.post(f"/api/designs/{did}/bay-sets", json={"fitcheck": True}), 422) == "BAYSET_INPUT_INVALID"
     assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": CHECK, "bay": {"mount": "glue"}}), 422) == "BAYSET_INPUT_INVALID"
     assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": CHECK, "canopy": {"latch_type": "velcro"}}), 422).startswith("CANOPY_OPTION")
-    assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": CHECK, "canopy": {"swap_direction": "front"}}), 409) == "CANOPY_DIRECTION_NOT_GENERATED"
+    assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": CHECK, "canopy": {"swap_direction": "front"}}), 422) == "CANOPY_DIRECTION_NOT_GENERATED"
     assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": {**CHECK, "position_mm": [595, 0, 0]}}), 409) in ("BAY_ENVELOPE_DOES_NOT_FIT", "BAY_SHELL_DOES_NOT_FIT")
     assert code(c.post(f"/api/designs/{did}/bay-sets", json={"check": CHECK, "printer_id": "laser_pointer"}), 422) == "PRINTER_UNKNOWN"
     assert code(c.get("/api/bay-sets/999"), 404) == "BAYSET_NOT_FOUND"

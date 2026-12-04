@@ -112,7 +112,7 @@ def test_swappable_bay_has_tray_rails_key_and_detents(rs):
     # the latch beam must flex by the hook height minus the slide clearance: y = 1.2 - 0.4 = 0.8 mm; eps = 1.5 t y / L^2 = 1.5*1.4*0.8/16^2 = 0.656 %
     sn = [f for f in sr.findings if f.check == "bay.snap_strain"]
     assert sn and "0.66 %" in sn[0].message and "y 0.8" in sn[0].message and sn[0].rule_id == "BGN-LAT-001"
-    assert any(f.rule_id for f in sr.findings if f.check == "bay.tray_fit")
+    assert any(f.rule_id and f.status == "PASS" for f in sr.findings if f.check == "bay.tray_interference")
     assert tray.mass_kg > 0
 
 

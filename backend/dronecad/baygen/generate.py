@@ -38,7 +38,7 @@ class SetResult:
 
 def parse_request(raw: dict, rs) -> dict:
     if not isinstance(raw, dict):
-        raise BayError("BAYSET_INPUT_INVALID", "The request body must be an object.", "", 422)
+        raise BayError("BAYSET_INPUT_INVALID", "The request body must be an object.", "Send a JSON object {check: {...}, bay?, canopy?, fitcheck?}.", 422)
     extra = sorted(set(raw) - ALLOWED - {"check"})
     if extra:
         raise BayError("BAYSET_INPUT_INVALID", f"Unknown field(s): {', '.join(extra)}.", f"Allowed: check (the bay-check request) and {', '.join(sorted(ALLOWED))}.", 422)
@@ -50,15 +50,15 @@ def parse_request(raw: dict, rs) -> dict:
     if bad:
         raise BayError("BAYSET_INPUT_INVALID", f"Unknown bay option(s): {', '.join(bad)}.", f"Allowed: {', '.join(sorted(BAY_OPTS))}.", 422)
     if bay.get("mount", "flange") not in ("flange", "none"):
-        raise BayError("BAYSET_INPUT_INVALID", "bay.mount must be 'flange' or 'none'.", "", 422)
+        raise BayError("BAYSET_INPUT_INVALID", "bay.mount must be 'flange' or 'none'.", "Use mount: 'flange' or mount: 'none'.", 422)
     for k in ("ribs", "cable_channel"):
         if k in bay and not isinstance(bay[k], bool):
-            raise BayError("BAYSET_INPUT_INVALID", f"bay.{k} must be true or false.", "", 422)
+            raise BayError("BAYSET_INPUT_INVALID", f"bay.{k} must be true or false.", "Send a JSON boolean.", 422)
     fc = raw.get("fitcheck", True)
     if fc is not None and not isinstance(fc, (bool, dict)):
-        raise BayError("BAYSET_INPUT_INVALID", "fitcheck must be true, false or {gauges: [...]}.", "", 422)
+        raise BayError("BAYSET_INPUT_INVALID", "fitcheck must be true, false or {gauges: [...]}.", "Use fitcheck: true, false or {gauges: [battery, payload, connector_footprint, keep_out]}.", 422)
     if isinstance(fc, dict) and set(fc) - {"gauges"}:
-        raise BayError("BAYSET_INPUT_INVALID", "fitcheck accepts only {gauges: [...]}.", "", 422)
+        raise BayError("BAYSET_INPUT_INVALID", "fitcheck accepts only {gauges: [...]}.", "Use fitcheck: true, false or {gauges: [battery, payload, connector_footprint, keep_out]}.", 422)
     out = {"check": raw["check"], "bay": bay, "fitcheck": fc if fc else None, "printer_id": raw.get("printer_id"), "material_id": raw.get("material_id"),
            "payload_interface_id": raw.get("payload_interface_id")}
     out["canopy"] = canopy_mod.parse_options(rs, raw["canopy"]) if raw.get("canopy") is not None else None
