@@ -86,3 +86,7 @@ Two tables, created with the other tables by `create_all` (new tables: no ALTER 
 ## Bay check cache (docs/BAY_CHECK.md)
 
 No database table. Results are cached in memory and as `<state_dir>/bay_cache/<sha256>.json`, keyed by the hash of the normalised request, the ruleset id and a fingerprint of the design or assembly context. Nothing in a design or upload is changed by a check.
+
+## Remaining-scope rules (docs/REMAINING_SCOPE.md)
+
+No database table. `config/rules/remaining.yaml` (optional, PLACEHOLDER) holds linkage limits (RMN-LNK-001), living-hinge strain allowables per material and process (RMN-LHG-001), the fuselage quick-release pin rule (RMN-FQR-001), mesh-guard thresholds (RMN-MSH-001) and snapshot parity policy (RMN-SNP-001). The mesh guard result is stored in `Upload.ingest["mesh_guard"]` (JSON, no new column). Fuselage pins appear as `fastener` parts / `summary.quick_release` in the design.
