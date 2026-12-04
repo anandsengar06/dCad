@@ -32,7 +32,7 @@ Open **Fit-check** in the top bar and pick the set.
 
 1. **Record the print**: who printed it, on which printer and material. The hashes of the printed parts are stored.
 2. **Record each item**: pick the item, PASS or FAIL, the measured value, a note (required for FAIL) and optionally a photo or PDF (10 MB). A PASS outside the expected band is refused.
-3. **Waiver**: a reviewer or approver may waive an item with a reason of at least 20 characters. The gate then shows WAIVED, never PASSED.
+3. **Waiver**: only a person with the approver role (FIT-REC-001) may waive an item with a reason of at least 20 characters. The gate then shows WAIVED, never PASSED.
 
 Entries are append-only: the latest entry of an item counts, the earlier ones stay in the history, and the database refuses to change or delete them.
 

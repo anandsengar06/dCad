@@ -92,6 +92,8 @@ def validate_result(raw: dict, item: dict, rec_rule, attach_ok) -> dict:
     if extra:
         raise BayError("FITCHECK_INPUT_INVALID", f"Unknown field(s): {', '.join(extra)}.", "Allowed: item, status, measured_value, unit, note, attachment_id.", 422)
     st = raw.get("status")
+    if isinstance(st, str) and st.upper() in ("PASS", "FAIL"):
+        st = rec_rule.pass_status if st.upper() == "PASS" else rec_rule.fail_status        # PASS / FAIL are accepted spellings of the rule's statuses
     if st not in (rec_rule.pass_status, rec_rule.fail_status):
         raise BayError("FITCHECK_INPUT_INVALID", f"status must be '{rec_rule.pass_status}' or '{rec_rule.fail_status}' (a waiver has its own route).", f"Use {rec_rule.pass_status} or {rec_rule.fail_status}.", 422)
     mv = raw.get("measured_value")

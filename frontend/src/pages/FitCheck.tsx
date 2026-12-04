@@ -97,7 +97,7 @@ function Detail({ sid }: { sid: number }) {
           </div>
           <button className="primary" onClick={() => result.mutate()} disabled={result.isPending || !item || !who.trim()} data-testid="fit-save">Record {status}</button>
           <h3>3. Waiver (approver)</h3>
-          <p className="muted" style={{ fontSize: 12 }}>Waives the selected item without a PASS. Needs a role listed in the rule (reviewer / approver) and a reason of at least 20 characters. It is recorded, never hidden: the gate shows WAIVED.</p>
+          <p className="muted" style={{ fontSize: 12 }}>Waives the selected item without a PASS. Needs the approver role (FIT-REC-001; with authentication off every user may) and a reason of at least 20 characters. It is recorded, never hidden: the gate shows WAIVED.</p>
           <label className="field wide">Reason<input value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Waiver reason" /></label>
           <button className="btn" onClick={() => waive.mutate()} disabled={!mayWaive || waive.isPending || !item || !who.trim()} title={mayWaive ? "" : "Your role may not waive"}>Record waiver</button>
         </div>

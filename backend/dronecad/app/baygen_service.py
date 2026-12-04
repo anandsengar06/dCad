@@ -440,8 +440,13 @@ def install_baygen(app, st, sm, rules) -> None:
         atts = {a["id"] for a in attachments_of(s, sid)}
         if body.get("attachment_id") is not None and body["attachment_id"] not in atts:
             raise _err(422, "FITCHECK_ATTACHMENT_UNKNOWN", f"Attachment {body['attachment_id']} does not exist for this set.", "Upload the file first.")
+        p = current(request)
+        eff = role
+        if p is not None and p.anonymous and role not in rr.waiver_roles and rr.waiver_roles:
+            eff = rr.waiver_roles[0]                  # authentication is OFF: the anonymous principal acts as admin and may waive; the event still records who / role as given
+            role = "anonymous"
         try:
-            v = rec_mod.validate_waiver(body, item, rr, role)
+            v = rec_mod.validate_waiver(body, item, rr, eff)
         except BayError as e:
             raise _http(e)
         e = add_event(s, b, actor, role, "waiver", v, "baygen.fitcheck.waiver")
