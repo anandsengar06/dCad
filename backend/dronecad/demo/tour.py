@@ -50,7 +50,7 @@ def build_tour(pid: int, ids: dict, rs) -> dict:
          ["Layers and materials come from the rule set (placeholder).", "Not a structural analysis: no laminate calculation.", f"Inputs are illustrative ({ILLUSTRATIVE})."]),
         ("change_request", "Change request and version comparison", "A change request 'larger battery' on the fuselage, a new version with the extra mass, and the comparison of both versions.", "Shows what a change did to mass, balance and documents, with a hash that proves what was compared.",
          "Change requests page.", f"/change-requests?project={pid}&cr={ids['cr']}", ["CHG-REC-001", "CHG-TOL-001", "CHG-DOC-001"],
-         ["The request is a record; its patch is a description, never applied automatically.", "The change was made with the normal route (a point mass).", "The comparison lists what is out of date."]),
+         ["The request is a record; its patch is a description, never applied automatically.", "The change itself was made with the normal point-mass route (+120 g); the comparison lists what is out of date.", "The request is closed at the end (an open one would block deleting the demo)."]),
         ("viewer", "3D viewer", "The wing in 3D, with the part tree.", "Look at what the rules produced before printing.",
          "Design page > Open in 3D.", f"/designs/{W}/view", [], ["Orbit, pan and zoom.", "Click a part to see its material, mass and rule.", "Hide or isolate parts from the tree."]),
         ("fuselage", "Printed fuselage with battery", "A fuselage section with a battery pocket, hatch and a quick-release pin.", "Quick-release means tool-free segment joints.",

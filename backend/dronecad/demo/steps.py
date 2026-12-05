@@ -302,6 +302,10 @@ def s_change_request(x: Ctx):
     if "cr_compared" not in x.ids:
         x.ok(x.c.post(f"/api/change-requests/{x.ids['cr']}/compare", json={"updated_by": ACTOR}), "compare the versions")
         x.rec("cr_compared", True)
+    if "cr_closed" not in x.ids:      # an OPEN change request blocks deleting a project (DELETE_BLOCKED_CHANGE_REQUEST); the closed record and its comparison stay
+        x.ok(x.c.patch(f"/api/change-requests/{x.ids['cr']}", json={"status": "closed", "updated_by": ACTOR,
+                                                                      "note": "DEMO: closed by the demo builder so that the demo project can be deleted or reset. Nothing was approved."}), "close the change request")
+        x.rec("cr_closed", True)
 
 
 STEPS: list[tuple[str, Callable]] = [
