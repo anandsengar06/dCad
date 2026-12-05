@@ -79,8 +79,8 @@ def test_fixed_structure_real_rules_and_never_released(on):
                                                            "wing_servo_rough.step", "htail_thick_rough.step"]
     assert all(u["status"] == "READY" for u in p["uploads"])
     ds = c.get(f"/api/projects/{pid}/designs", headers=H).json()
-    # wing v1 + v2 (aileron), fuselage, servo wing, thick tail, the change request's new version = 6 printed; foam and composite variants of the wing
-    assert sorted(d["method"] for d in ds) == ["composite", "foam_plastic"] + ["print"] * 6 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds if d["id"] != did_of(c, "servo_wing", H))
+    # wing v1 + v2 (aileron), fuselage, servo wing, thick tail = 5 printed; foam and composite variants of the wing
+    assert sorted(d["method"] for d in ds) == ["composite", "foam_plastic"] + ["print"] * 5 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds if d["id"] != did_of(c, "servo_wing", H))
     active = c.get("/api/rules/active", headers=H).json()["ruleset_id"]
     assert {d["ruleset_id"] for d in ds} == {active} and c.state["rule_set_id"] == active                # the real, active rule set
     assert next(d for d in ds if d["id"] == did_of(c, "servo_wing", H))["status"] == "FAILED"            # the one refusal the demo keeps visible
@@ -166,7 +166,7 @@ def test_not_counted_in_real_statistics_and_real_projects_unaffected(on):
 def test_tour_links_and_rule_ids_are_real(on):
     c, H = on, on.H["vic"]
     t = c.get("/api/demo-project/tour", headers=H).json()
-    assert len(t["steps"]) == 24 and {"servo_wing", "tail", "variants", "foam_wing", "composite_wing", "change_request"} <= {x["id"] for x in t["steps"]} and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
+    assert len(t["steps"]) == 24 and {"servo_wing", "tail", "variants", "foam_wing", "composite_wing", "compare"} <= {x["id"] for x in t["steps"]} and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
     rs = c.get("/api/rules/active", headers=H).json()
     for s in t["steps"]:
         assert s["link"].startswith("/") and "None" not in s["link"] and len(s["explain"]) == 3 and s["why"] and s["where"]
@@ -182,7 +182,7 @@ def test_tour_links_and_rule_ids_are_real(on):
             assert c.get(f"/api/uploads/{parts[1]}", headers=H).json()["project_id"] == pid
 
 
-def test_servo_wing_tail_variants_and_change_request_are_real_results(on):
+def test_servo_wing_tail_variants_and_version_comparison_are_real_results(on):
     """Items added later: a servo pocket and a printed tail from the honest 'thick' samples, foam + composite variants of the wing, a change request."""
     c, H = on, on.H["dan"]
     pid = c.state["project_id"]
@@ -200,13 +200,13 @@ def test_servo_wing_tail_variants_and_change_request_are_real_results(on):
     assert [v["status"] for v in cmp["variants"]] == ["READY", "READY"] and all(v["mass_g"] > 250 for v in cmp["variants"])
     foam, comp = c.get(f"/api/designs/{did_of(c, 'foam_wing', H)}", headers=H).json(), c.get(f"/api/designs/{did_of(c, 'composite_wing', H)}", headers=H).json()
     assert foam["method"] == "foam_plastic" and comp["method"] == "composite" and foam["parts"] and comp["parts"]
-    crs = c.get(f"/api/projects/{pid}/change-requests", headers=H).json()
-    assert len(crs) == 1
-    cr = c.get(f"/api/change-requests/{crs[0]['id']}/comparison", headers=H).json()
-    assert cr["matches_stored_sha"] is True and cr["comparison"]["parts"]["counts"] is not None
-    # the requested change was +120 g at x=60 mm: the comparison shows exactly that mass delta (hand-checked: 120 g)
-    mass = cr["comparison"]["mass_cg"]
-    assert mass["available"] and abs(mass["total_mass_g"]["delta"] - 120.0) < 0.01, mass
+    # version comparison wing v1 -> v2: the aileron parts are the difference; no change-request record exists (it would block purging the demo)
+    assert c.get(f"/api/projects/{pid}/change-requests", headers=H).json() == []
+    link = next(x["link"] for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == "compare")
+    a_, b_ = (int(v.split("=")[1]) for v in link.split("?")[1].split("&")[1:])
+    md = c.get(f"/api/designs/{a_}/compare/{b_}?format=md", headers=H).text
+    assert "WNG-001-CS01" in md and md.lstrip().startswith("DEMO")
+    assert c.get(f"/api/designs/{a_}/compare/{b_}", headers=H).json()["comparison_sha"]
 
 
 def test_every_file_leaving_the_demo_carries_the_demo_line(on):
@@ -215,13 +215,11 @@ def test_every_file_leaving_the_demo_carries_the_demo_line(on):
     fus, wing = did_of(c, "fuselage", H), did_of(c, "wing", H)
     sid = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]["id"]
     vs = c.get(f"/api/projects/{pid}/variant-sets", headers=H).json()[0]["id"]
-    cr = c.get(f"/api/projects/{pid}/change-requests", headers=H).json()[0]["id"]
     urls = [f"/api/bay-sets/{sid}/download", f"/api/bay-sets/{sid}/bom.csv", f"/api/designs/{wing}/export", f"/api/designs/{wing}/bom?format=csv", f"/api/designs/{wing}/bom?format=xlsx",
             f"/api/designs/{wing}/production?format=csv", f"/api/designs/{wing}/production?format=md", f"/api/designs/{fus}/keepout/export?format=csv", f"/api/designs/{fus}/harness/export?format=csv",
             f"/api/designs/{fus}/harness/export?format=xlsx", f"/api/designs/{fus}/mounts/export", f"/api/designs/{fus}/recovery/export",
             f"/api/designs/{wing}/cnc/export", f"/api/designs/{wing}/moulding/export", f"/api/variant-sets/{vs}?format=csv", f"/api/variant-sets/{vs}?format=md",
-            f"/api/variant-sets/{vs}/bom.csv", f"/api/variant-sets/{vs}/package", f"/api/change-requests/{cr}/report?format=md", f"/api/change-requests/{cr}/report?format=csv",
-            f"/api/change-requests/{cr}/report?format=xlsx", f"/api/designs/{wing}/compare/{did_of(c, 'tail', H)}?format=csv"]
+            f"/api/variant-sets/{vs}/bom.csv", f"/api/variant-sets/{vs}/package", f"/api/designs/{did_of(c, 'wing', H) - 1}/compare/{wing}?format=md", f"/api/designs/{did_of(c, 'wing', H) - 1}/compare/{wing}?format=xlsx", f"/api/designs/{wing}/compare/{did_of(c, 'tail', H)}?format=csv"]
     seen = 0
     for u in urls:
         r = c.get(u, headers=H)

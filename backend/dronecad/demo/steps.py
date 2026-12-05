@@ -283,29 +283,12 @@ def s_variants(x: Ctx):
     x.ok(x.c.get(f"/api/variant-sets/{x.ids['varset']}", query={"dfm": "false"}), "variant comparison")
 
 
-def s_change_request(x: Ctx):
-    """A change request on the fuselage: new version, the requested change made with the usual route, then the version comparison."""
-    if "cr" not in x.ids:
-        body = {"title": f"Larger battery ({ILLUSTRATIVE})", "requested_by": ACTOR,
-                "reason": "DEMO change request: a longer flight time needs a heavier battery. Illustrative request made by the demo builder; no real aircraft is changed.",
-                "patch": {"battery": "4S1500 -> 4S2200 (illustrative)", "extra_mass_g": 120}}
-        x.rec("cr", x.ok(x.c.post(f"/api/designs/{x.ids['des_fus']}/change-requests", json=body), "create the change request")["id"])
-    if "cr_design" not in x.ids:
-        r = x.ok(x.c.post(f"/api/change-requests/{x.ids['cr']}/new-version", json={"created_by": ACTOR}), "new version for the change request")
-        x.rec("cr_design", r["design"]["id"])
-    x.wait_design(x.ids["cr_design"])
-    if "cr_change" not in x.ids:
-        pm = [{"name": f"Flight controller ({TAG})", "mass_g": 30, "x_mm": 120, "y_mm": 0, "z_mm": 10, "box_mm": [36, 36, 8]},
-              {"name": f"Larger battery, extra mass ({TAG})", "mass_g": 120, "x_mm": 60, "y_mm": 0, "z_mm": 0}]
-        x.ok(x.c.put(f"/api/designs/{x.ids['cr_design']}/point-masses", json={"point_masses": pm, "updated_by": ACTOR}), "make the requested change")
-        x.rec("cr_change", True)
-    if "cr_compared" not in x.ids:
-        x.ok(x.c.post(f"/api/change-requests/{x.ids['cr']}/compare", json={"updated_by": ACTOR}), "compare the versions")
-        x.rec("cr_compared", True)
-    if "cr_closed" not in x.ids:      # an OPEN change request blocks deleting a project (DELETE_BLOCKED_CHANGE_REQUEST); the closed record and its comparison stay
-        x.ok(x.c.patch(f"/api/change-requests/{x.ids['cr']}", json={"status": "closed", "updated_by": ACTOR,
-                                                                      "note": "DEMO: closed by the demo builder so that the demo project can be deleted or reset. Nothing was approved."}), "close the change request")
-        x.rec("cr_closed", True)
+def s_compare(x: Ctx):
+    """Version comparison of wing v1 (strobe hatch only) with wing v2 (aileron added): two real, READY versions of the demo, read only.
+    No change-request RECORD is created: the app keeps change-request history forever (a project with one can never be deleted forever),
+    which would stop the demo from being purged. The Changes page can still open any change request you make in your own projects."""
+    c = x.ok(x.c.get(f"/api/designs/{x.ids['des_wing_v1']}/compare/{x.ids['des_wing']}"), "compare wing v1 with wing v2")
+    x.rec("compare", {"a": x.ids["des_wing_v1"], "b": x.ids["des_wing"], "sha": c["comparison_sha"]})
 
 
 STEPS: list[tuple[str, Callable]] = [
@@ -330,5 +313,5 @@ STEPS: list[tuple[str, Callable]] = [
     ("Printed wing with an aileron servo pocket (thicker sample wing)", s_servo_wing),
     ("Printed tail with a spar (thicker sample tail)", s_tail_design),
     ("Foam (EPP) and composite variants of the wing, compared", s_variants),
-    ("Change request: larger battery, new version, comparison", s_change_request),
+    ("Version comparison: wing v1 with wing v2 (the aileron)", s_compare),
 ]

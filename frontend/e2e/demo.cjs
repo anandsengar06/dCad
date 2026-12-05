@@ -85,7 +85,7 @@ const fs = require("fs");
 
   // every tour step deep link renders demo data without console errors
   const tour = await (await dark.request.get(base + "/api/demo-project/tour")).json();
-  const SHOTS = new Set(["wing", "fuselage", "balance", "bay", "fitcheck", "keepout", "checks", "release", "assembly", "servo_wing", "tail", "variants", "foam_wing", "composite_wing", "change_request"]);
+  const SHOTS = new Set(["wing", "fuselage", "balance", "bay", "fitcheck", "keepout", "checks", "release", "assembly", "servo_wing", "tail", "variants", "foam_wing", "composite_wing", "compare"]);
   const TAB = { balance: "Balance", keepout: "Keep-out" };
   for (const s of tour.steps) {
     for (const [page, theme] of (SHOTS.has(s.id) ? [[dark, "dark"], [light, "light"]] : [[dark, "dark"]])) {

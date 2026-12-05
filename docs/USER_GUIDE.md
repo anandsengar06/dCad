@@ -2651,7 +2651,7 @@ You need a role that can upload, generate designs and edit point masses (for exa
 - A printed fuselage with a battery pocket and quick-release pin, a flight-controller point mass, motor and landing-gear mounts, a recovery hatch, a harness plan and an antenna keep-out where a GPS antenna sits too close to a carbon tube (the overlap is flagged).
 - A bay check, a swappable bay with canopy and a fit-check set. Its record has entries that say DEMO: nothing was printed or tried, and they never approve a real design.
 - A thicker sample wing where the generator **refuses** the servo pocket (the sample servo's screw holes lie outside its own opening: the demo shows the refusal and what to fix), and a printed tail with a spar.
-- Foam (EPP) and composite variants of the wing, side by side, and a change request with a new fuselage version and the comparison of both versions.
+- Foam (EPP) and composite variants of the wing, side by side, and a version comparison of the wing without and with the aileron. (No change-request record is made: the app keeps those forever, which would stop you from deleting the demo for good.)
 - A payload swap what-if, the Checks tools (mesh guard on a sample mesh, servo linkage), and the production, moulding, CNC and quality plans.
 
 The materials library is **not** touched. To try auto-assign you can import `samples/demo/EXAMPLE_materials.csv` yourself and release it; that is your own decision.
