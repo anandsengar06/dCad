@@ -1,6 +1,9 @@
 ; Inno Setup script: wraps the PyInstaller output (dist\DroneCAD) into DroneCAD-Setup.exe.  Build with:  iscc desktop\installer.iss
 ; Per-user install (no administrator rights needed). User data lives in %LOCALAPPDATA%\DroneCAD and is kept on uninstall.
-#define AppVer "0.3.0"
+; Keep AppVer equal to APP_VERSION in desktop/launcher.py (scripts/release_tag.sh checks this); /DAppVer=x.y.z on the command line overrides it.
+#ifndef AppVer
+  #define AppVer "0.3.0"
+#endif
 [Setup]
 AppId={{6F0B3C52-5C0E-4C57-9B6E-D2A4C1E7A1F3}
 AppName=DroneCAD

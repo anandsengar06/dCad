@@ -284,3 +284,10 @@ def test_start_failure_shows_coded_box_and_removes_instance_file(tmp_path, monke
     assert launcher.main([]) == 1
     assert "DC-LAUNCH-01" in shown[0] and "kaputt" in shown[0]
     assert not (tmp_path / "dronecad" / "instance.json").exists()
+
+
+def test_version_flag_prints_version_and_touches_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path)); monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert launcher.main(["--version"]) == 0
+    assert capsys.readouterr().out.strip() == launcher.APP_VERSION
+    assert not (tmp_path / "dronecad").exists()                                 # no data dir created
