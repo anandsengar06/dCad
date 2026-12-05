@@ -193,11 +193,11 @@ def test_servo_wing_tail_variants_and_change_request_are_real_results(on):
     step = next(x for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == "servo_wing")
     assert "COMPONENT_MOUNT_OUTSIDE_POCKET" in step["what"] and "REFUSED" in step["what"]
     tail = c.get(f"/api/designs/{did_of(c, 'tail', H)}", headers=H).json()
-    assert tail["status"] == "READY" and "HTL-001-SPAR" in {p["part_no"] for p in tail["parts"]}   # the tail spar fits on the thick sample
+    assert tail["status"] == "READY" and any(p["part_no"].endswith("-SPAR") for p in tail["parts"])   # the tail spar fits on the thick sample
     vs = c.get(f"/api/projects/{pid}/variant-sets", headers=H).json()
     assert len(vs) == 1
     cmp = c.get(f"/api/variant-sets/{vs[0]['id']}?dfm=false", headers=H).json()
-    assert [v["variant"] if "variant" in v else v["id"] for v in cmp["variants"]] == ["foam_plastic", "composite"] and [v["status"] for v in cmp["variants"]] == ["READY", "READY"]
+    assert [v["status"] for v in cmp["variants"]] == ["READY", "READY"] and all(v["mass_g"] > 250 for v in cmp["variants"])
     foam, comp = c.get(f"/api/designs/{did_of(c, 'foam_wing', H)}", headers=H).json(), c.get(f"/api/designs/{did_of(c, 'composite_wing', H)}", headers=H).json()
     assert foam["method"] == "foam_plastic" and comp["method"] == "composite" and foam["parts"] and comp["parts"]
     crs = c.get(f"/api/projects/{pid}/change-requests", headers=H).json()

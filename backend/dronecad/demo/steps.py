@@ -280,7 +280,7 @@ def s_variants(x: Ctx):
         x.rec("var_designs", {d["variant"]: d["design_id"] for d in r["designs"]})
     for did in x.ids["var_designs"].values():
         x.wait_design(did)
-    x.ok(x.c.get(f"/api/variant-sets/{x.ids['varset']}?dfm=false"), "variant comparison")
+    x.ok(x.c.get(f"/api/variant-sets/{x.ids['varset']}", query={"dfm": "false"}), "variant comparison")
 
 
 def s_change_request(x: Ctx):
