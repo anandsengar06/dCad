@@ -9,7 +9,7 @@ export interface Section { slug: string; order: number; title: string; summary: 
   headings: { id: string; text: string; level: number }[] }
 
 // Table-of-contents groups, by section number.
-const GROUPS: [number, string][] = [[1, "Getting started"], [4, "Design step by step"], [14, "Manufacturing"], [19, "Sign-off and admin"], [22, "Reference"]];
+const GROUPS: [number, string][] = [[1, "Getting started"], [4, "Design step by step"], [14, "Manufacturing"], [19, "Sign-off and admin"], [22, "Reference"], [43, "Tutorial"]];
 
 export const SECTIONS: Section[] = Object.entries(files).map(([path, md]) => {
   const m = /\.\/(\d+)-([\w-]+)\.md$/.exec(path)!;
@@ -59,12 +59,15 @@ function blockText(b: Block): string {
     case "quote": return b.blocks.map(blockText).join(" ");
     case "code": return b.text;
     case "img": return b.alt;
+    case "video": return b.title;
     default: return "";
   }
 }
 
 /** "I want to..." shortcuts on the guide start page. */
 export const TASKS: { label: string; to: string }[] = [
+  { label: "learn the whole path with a step-by-step tutorial (start here if you are new)", to: "/guide/tutorial" },
+  { label: "watch the product trailer", to: "/guide#trailer" },
   { label: "turn a SolidWorks part into a file DroneCAD can read", to: "/guide/prepare-cad#export-from-solidworks" },
   { label: "upload a wing and confirm its geometry", to: "/guide/upload-and-confirm" },
   { label: "import a whole multi-body assembly", to: "/guide/assembly-import" },

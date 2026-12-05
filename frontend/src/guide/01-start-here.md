@@ -2,6 +2,8 @@
 
 You will: learn what DroneCAD does and does not do, what "rules" and "placeholder" mean, and the path every part takes from your CAD file to a released manufacturing package.
 
+> **Tip:** New to DroneCAD? Follow the step-by-step [Tutorial, part 1](/guide/tutorial) and [part 2](/guide/tutorial-part-2), and watch the short [trailer on the guide home page](/guide#trailer). Both use real screens of the app and the demo project.
+
 ## What DroneCAD does
 
 DroneCAD takes rough CAD of a drone part (a wing, a tail, a fuselage section, or a whole multi-body assembly) and turns it into manufacturing data that has been checked against your company's rules:

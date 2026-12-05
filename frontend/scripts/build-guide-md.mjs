@@ -32,8 +32,9 @@ const body = sections.map((s, i) => {
     const h = /^(#{1,4})\s+(.*)$/.exec(line);
     if (h) return h[1].length === 1 ? `## ${i + 1}. ${h[2]}` : `${"#".repeat(Math.min(h[1].length + 1, 6))} ${h[2]}`;
     return line
+      .replace(/^!video\[([^\]]*)\]\(\/trailer\/([\w-]+)\.mp4\)\s*$/, "[Watch the video: $1](../frontend/public/trailer/$2.mp4)")
       .replace(/\]\(\/guide\/([\w-]+)(#[\w-]+)?\)/g, (m, slug, hash) => (anchor.has(slug) ? `](#${hash ? hash.slice(1) : anchor.get(slug)})` : m))
-      .replace(/\]\(\/guide\)/g, "](#contents)")
+      .replace(/\]\(\/guide(#[\w-]+)?\)/g, "](#contents)")
       .replace(/!\[([^\]]*)\]\(\/guide\/([\w.-]+)\)/g, "![$1](../frontend/public/guide/$2)");
   }).join("\n").trim();
 }).join("\n\n---\n\n");

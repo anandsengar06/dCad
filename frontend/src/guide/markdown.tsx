@@ -1,6 +1,7 @@
 // A tiny, safe Markdown renderer for the user guide. It builds React elements only (no innerHTML), so nothing in the
 // guide text can inject markup or script. Supported: # headings, paragraphs, - and 1. lists (one nested level),
-// | tables |, ``` code ```, > callouts (**Note:** / **Tip:** / **Warning:**), ![images](/guide/x.png), ---, and inline
+// | tables |, ``` code ```, > callouts (**Note:** / **Tip:** / **Warning:**), ![images](/guide/x.png), a video line
+// !video[Title](/trailer/name.mp4) (a native <video> with poster name-poster.jpg and captions name.vtt, bundled files only), ---, and inline
 // `code`, **bold**, *italic*, [links](/guide/section#anchor | https://...).
 import { Fragment, ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -14,6 +15,7 @@ export type Block =
   | { t: "code"; text: string }
   | { t: "quote"; kind: "note" | "tip" | "warn" | "plain"; blocks: Block[] }
   | { t: "img"; alt: string; src: string }
+  | { t: "video"; title: string; base: string }
   | { t: "hr" };
 
 export function slugify(s: string): string {
@@ -53,6 +55,8 @@ export function parse(md: string): Block[] {
     }
     if (/^\s*$/.test(line)) { flush(); continue; }
     if (/^---+\s*$/.test(line)) { flush(); out.push({ t: "hr" }); continue; }
+    const vid = /^!video\[([^\]]*)\]\(\/trailer\/([\w-]+)\.mp4\)\s*$/.exec(line);
+    if (vid) { flush(); out.push({ t: "video", title: vid[1], base: vid[2] }); continue; }
     const img = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line);
     if (img) { flush(); out.push({ t: "img", alt: img[1], src: img[2] }); continue; }
     if (/^>/.test(line)) {
@@ -161,6 +165,24 @@ function BlockEl({ b, hl }: { b: Block; hl?: RegExp | null }) {
     case "img": return SAFE_IMG.test(b.src)
       ? <figure className="gd-fig"><img src={b.src} alt={b.alt} loading="lazy" /><figcaption>{b.alt}</figcaption></figure>
       : <p className="muted">[image not shown: {b.alt}]</p>;
+    case "video": return <TrailerVideo title={b.title} base={b.base} />;
     case "hr": return <hr />;
   }
+}
+
+/** The product trailer: a native video with controls, a poster and a captions track. Only files in /trailer/ are ever referenced
+ *  (the parser accepts nothing else), so the text of the guide cannot point the player at another address. */
+export function TrailerVideo({ title, base }: { title: string; base: string }) {
+  const dir = "/trailer/" + base;
+  return (
+    <figure className="gd-fig gd-video" data-testid="guide-video">
+      <video controls preload="metadata" poster={`${dir}-poster.jpg`} aria-label={title} playsInline>
+        <source src={`${dir}.mp4`} type="video/mp4" />
+        <source src={`${dir}.webm`} type="video/webm" />
+        <track kind="captions" src={`${dir}.vtt`} srcLang="en" label="English captions" default />
+        Your browser cannot play this video. The same captions are in the file {base}.vtt.
+      </video>
+      <figcaption>{title}</figcaption>
+    </figure>
+  );
 }
