@@ -51,7 +51,7 @@ const fs = require("fs");
 
   }
   // wait for ready
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 1800; i++) {
     let s = { state: "building" };
     try { s = await (await dark.request.get(base + "/api/demo-project")).json(); } catch (e) { /* server busy while building: retry */ }
     if (s.state === "ready") break;

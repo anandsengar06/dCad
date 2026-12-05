@@ -270,7 +270,7 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
         fus = int(next(x["link"] for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == "fuselage").split("?")[0].split("/")[2])
         for d in sorted(c.get(f"/api/projects/{pid}/designs", headers=H).json(), key=lambda d: d["number"]):
             full = c.get(f"/api/designs/{d['id']}", headers=H).json()
-            out[f"{d['summary']['kind']}_v{d['number']}"] = [(p["part_no"], p["mass_kg"], p["bbox_mm"]) for p in full["parts"]]
+            out[f"{(d['summary'] or {}).get('kind') or d['method']}_v{d['number']}"] = [(p["part_no"], p["mass_kg"], p["bbox_mm"]) for p in full["parts"]]
         bs = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]
         man = json.loads(zipfile.ZipFile(io.BytesIO(c.get(f"/api/bay-sets/{bs['id']}/download", headers=H).content)).read("manifest.json"))
         out["bayset"] = (bs["part_numbers"], bs["printed_mass_g"], man["part_hashes"])           # sha256 of every generated STL (the set's input_hash holds timestamps of the applied mounts, so it is not compared)
