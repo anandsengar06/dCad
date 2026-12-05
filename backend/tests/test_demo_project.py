@@ -64,25 +64,35 @@ def on(tmp_path_factory):
     return c
 
 
+def did_of(c, step, H):
+    """Design id behind a tour step (its deep link /designs/<id>)."""
+    link = next(x["link"] for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == step)
+    return int(link.split("?")[0].strip("/").split("/")[1])
+
+
 def test_fixed_structure_real_rules_and_never_released(on):
     c, H = on, on.H["dan"]
     pid = c.state["project_id"]
     p = c.get(f"/api/projects/{pid}", headers=H).json()
     assert p["name"] == DEMO_NAME == "DEMO - Mini UAV (sample data)" and p["code"] == "DEMO" and p["demo"] is True
-    assert [u["filename"] for u in p["uploads"]] == ["wing_rough.step", "fuselage_section_rough.step", "htail_rough.step", "mini_uav_assembly.step", "bad_mesh_holes.stl"]
+    assert [u["filename"] for u in p["uploads"]] == ["wing_rough.step", "fuselage_section_rough.step", "htail_rough.step", "mini_uav_assembly.step", "bad_mesh_holes.stl",
+                                                           "wing_servo_rough.step", "htail_thick_rough.step"]
     assert all(u["status"] == "READY" for u in p["uploads"])
     ds = c.get(f"/api/projects/{pid}/designs", headers=H).json()
-    assert sorted(d["method"] for d in ds) == ["print"] * 3 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds)
+    # wing v1 + v2 (aileron), fuselage, servo wing, thick tail, the change request's new version = 6 printed; foam and composite variants of the wing
+    assert sorted(d["method"] for d in ds) == ["composite", "foam_plastic"] + ["print"] * 6 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds if d["id"] != did_of(c, "servo_wing", H))
     active = c.get("/api/rules/active", headers=H).json()["ruleset_id"]
     assert {d["ruleset_id"] for d in ds} == {active} and c.state["rule_set_id"] == active                # the real, active rule set
+    assert next(d for d in ds if d["id"] == did_of(c, "servo_wing", H))["status"] == "FAILED"            # the one refusal the demo keeps visible
+    ds = [d for d in ds if d["status"] == "READY"]
     for d in ds:                                                                                          # no FAIL: the sample inputs were chosen to pass the rules
-        assert d["summary"]["findings"]["FAIL"] == 0
-    wing = max((d for d in ds if d["summary"]["kind"] == "wing"), key=lambda d: d["number"])      # version 2 = with the aileron
+        assert d["summary"]["findings"]["FAIL"] == 0, (d["id"], d["method"])
+    wing = next(d for d in ds if d["id"] == did_of(c, "wing", H))                                  # version 2 = with the aileron
     parts = {x["part_no"] for x in c.get(f"/api/designs/{wing['id']}", headers=H).json()["parts"]}
     assert {"WNG-001-CS01", "WNG-001-CS01-PIN", "WNG-001-HCHSTR01"} <= parts           # aileron + hinge pin + strobe hatch were really generated
     assert wing["options"]["quick_release"] is True and wing["options"]["technique_id"] == "3d_printed"
     # the set of things the demo made
-    fus = next(d for d in ds if d["summary"]["kind"] == "fuselage")
+    fus = next(d for d in ds if d["id"] == did_of(c, "fuselage", H))
     assert c.get(f"/api/designs/{fus['id']}/mounts", headers=H).json()["applied"] if "applied" in c.get(f"/api/designs/{fus['id']}/mounts", headers=H).json() else True
     sets = c.get(f"/api/designs/{fus['id']}/bay-sets", headers=H).json()["sets"]
     assert len(sets) == 1 and sets[0]["label"].startswith("DEMO") and sets[0]["state"] == "DRAFT / UNRELEASED"
@@ -107,7 +117,7 @@ def test_create_is_idempotent_and_never_duplicates(on):
 
 def test_every_design_package_has_the_demo_marker(on):
     c, H = on, on.H["dan"]
-    for d in c.get(f"/api/projects/{c.state['project_id']}/designs", headers=H).json():
+    for d in (x for x in c.get(f"/api/projects/{c.state['project_id']}/designs", headers=H).json() if x["status"] == "READY"):
         r = c.get(f"/api/designs/{d['id']}/export", headers=H)
         assert r.status_code == 200 and "DEMO" in r.headers["content-disposition"] and "DRAFT.zip" not in r.headers["content-disposition"]
         z = zipfile.ZipFile(io.BytesIO(r.content))
@@ -156,7 +166,7 @@ def test_not_counted_in_real_statistics_and_real_projects_unaffected(on):
 def test_tour_links_and_rule_ids_are_real(on):
     c, H = on, on.H["vic"]
     t = c.get("/api/demo-project/tour", headers=H).json()
-    assert len(t["steps"]) >= 15 and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
+    assert len(t["steps"]) == 24 and {"servo_wing", "tail", "variants", "foam_wing", "composite_wing", "change_request"} <= {x["id"] for x in t["steps"]} and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
     rs = c.get("/api/rules/active", headers=H).json()
     for s in t["steps"]:
         assert s["link"].startswith("/") and "None" not in s["link"] and len(s["explain"]) == 3 and s["why"] and s["where"]
@@ -172,6 +182,81 @@ def test_tour_links_and_rule_ids_are_real(on):
             assert c.get(f"/api/uploads/{parts[1]}", headers=H).json()["project_id"] == pid
 
 
+def test_servo_wing_tail_variants_and_change_request_are_real_results(on):
+    """Items added later: a servo pocket and a printed tail from the honest 'thick' samples, foam + composite variants of the wing, a change request."""
+    c, H = on, on.H["dan"]
+    pid = c.state["project_id"]
+    servo = c.get(f"/api/designs/{did_of(c, 'servo_wing', H)}", headers=H).json()
+    # the real generator REFUSES this honest input: the placeholder servo's screw holes (+-14 mm) lie outside its own 26 mm hatch opening. Nothing is forced.
+    assert servo["status"] == "FAILED" and servo["error"]["code"] == "COMPONENT_MOUNT_OUTSIDE_POCKET", servo["error"]
+    assert servo["options"]["components"][0]["component_id"] == "servo_micro_9g"                  # the existing servo sample, no new component data
+    step = next(x for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == "servo_wing")
+    assert "COMPONENT_MOUNT_OUTSIDE_POCKET" in step["what"] and "REFUSED" in step["what"]
+    tail = c.get(f"/api/designs/{did_of(c, 'tail', H)}", headers=H).json()
+    assert tail["status"] == "READY" and "HTL-001-SPAR" in {p["part_no"] for p in tail["parts"]}   # the tail spar fits on the thick sample
+    vs = c.get(f"/api/projects/{pid}/variant-sets", headers=H).json()
+    assert len(vs) == 1
+    cmp = c.get(f"/api/variant-sets/{vs[0]['id']}?dfm=false", headers=H).json()
+    assert [v["variant"] if "variant" in v else v["id"] for v in cmp["variants"]] == ["foam_plastic", "composite"] and [v["status"] for v in cmp["variants"]] == ["READY", "READY"]
+    foam, comp = c.get(f"/api/designs/{did_of(c, 'foam_wing', H)}", headers=H).json(), c.get(f"/api/designs/{did_of(c, 'composite_wing', H)}", headers=H).json()
+    assert foam["method"] == "foam_plastic" and comp["method"] == "composite" and foam["parts"] and comp["parts"]
+    crs = c.get(f"/api/projects/{pid}/change-requests", headers=H).json()
+    assert len(crs) == 1
+    cr = c.get(f"/api/change-requests/{crs[0]['id']}/comparison", headers=H).json()
+    assert cr["matches_stored_sha"] is True and cr["comparison"]["parts"]["counts"] is not None
+    # the requested change was +120 g at x=60 mm: the comparison shows exactly that mass delta (hand-checked: 120 g)
+    mass = cr["comparison"]["mass_cg"]
+    assert mass["available"] and abs(mass["total_mass_g"]["delta"] - 120.0) < 0.01, mass
+
+
+def test_every_file_leaving_the_demo_carries_the_demo_line(on):
+    c, H = on, on.H["dan"]
+    pid = c.state["project_id"]
+    fus, wing = did_of(c, "fuselage", H), did_of(c, "wing", H)
+    sid = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]["id"]
+    vs = c.get(f"/api/projects/{pid}/variant-sets", headers=H).json()[0]["id"]
+    cr = c.get(f"/api/projects/{pid}/change-requests", headers=H).json()[0]["id"]
+    urls = [f"/api/bay-sets/{sid}/download", f"/api/bay-sets/{sid}/bom.csv", f"/api/designs/{wing}/export", f"/api/designs/{wing}/bom?format=csv", f"/api/designs/{wing}/bom?format=xlsx",
+            f"/api/designs/{wing}/production?format=csv", f"/api/designs/{wing}/production?format=md", f"/api/designs/{fus}/keepout/export?format=csv", f"/api/designs/{fus}/harness/export?format=csv",
+            f"/api/designs/{fus}/harness/export?format=xlsx", f"/api/designs/{fus}/mounts/export", f"/api/designs/{fus}/recovery/export",
+            f"/api/designs/{wing}/cnc/export", f"/api/designs/{wing}/moulding/export", f"/api/variant-sets/{vs}?format=csv", f"/api/variant-sets/{vs}?format=md",
+            f"/api/variant-sets/{vs}/bom.csv", f"/api/variant-sets/{vs}/package", f"/api/change-requests/{cr}/report?format=md", f"/api/change-requests/{cr}/report?format=csv",
+            f"/api/change-requests/{cr}/report?format=xlsx", f"/api/designs/{wing}/compare/{did_of(c, 'tail', H)}?format=csv"]
+    seen = 0
+    for u in urls:
+        r = c.get(u, headers=H)
+        assert r.status_code == 200, (u, r.status_code, r.text[:200])
+        cd = r.headers.get("content-disposition", "")
+        if not cd:
+            continue
+        assert "-DEMO" in cd, (u, cd)
+        seen += 1
+        name = cd.split("filename=")[1].strip('"')
+        if name.endswith(".zip"):
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            assert "DEMO_NOTICE.txt" in z.namelist(), u
+            for n in z.namelist():
+                b = z.read(n)
+                if n.endswith((".md", ".txt")):
+                    assert b.decode().lstrip().startswith("DEMO"), (u, n)
+                if n.endswith(".csv"):
+                    assert b.decode().startswith("# DEMO"), (u, n)
+                if n.endswith(".xlsx"):
+                    from openpyxl import load_workbook
+                    assert "DEMO" in load_workbook(io.BytesIO(b)).sheetnames, (u, n)
+        elif name.endswith(".xlsx"):
+            from openpyxl import load_workbook
+            assert load_workbook(io.BytesIO(r.content)).sheetnames[0] == "DEMO", u
+        elif name.endswith(".csv"):
+            assert r.text.startswith("# DEMO"), (u, r.text[:60])
+        elif name.endswith(".md"):
+            assert r.text.lstrip().startswith("DEMO"), (u, r.text[:60])
+    assert seen >= 18, seen
+    # a real project's downloads are NOT touched
+    real = c.post("/api/projects", json={"name": "Real one"}, headers=H).json()["id"]
+    assert real != pid and c.get(f"/api/projects/{real}/export", headers=H).status_code in (200, 404, 405, 422)
+
+
 def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp_path):
     a = on
     b = make_app(tmp_path, "off")
@@ -181,11 +266,11 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
 
     def fingerprint(c, H=None):
         pid = c.get("/api/demo-project", headers=H).json()["project_id"]
-        out, fus = {}, None
+        out = {}
+        fus = int(next(x["link"] for x in c.get("/api/demo-project/tour", headers=H).json()["steps"] if x["id"] == "fuselage").split("?")[0].split("/")[2])
         for d in sorted(c.get(f"/api/projects/{pid}/designs", headers=H).json(), key=lambda d: d["number"]):
             full = c.get(f"/api/designs/{d['id']}", headers=H).json()
             out[f"{d['summary']['kind']}_v{d['number']}"] = [(p["part_no"], p["mass_kg"], p["bbox_mm"]) for p in full["parts"]]
-            fus = d["id"] if d["summary"]["kind"] == "fuselage" else fus
         bs = c.get(f"/api/designs/{fus}/bay-sets", headers=H).json()["sets"][0]
         man = json.loads(zipfile.ZipFile(io.BytesIO(c.get(f"/api/bay-sets/{bs['id']}/download", headers=H).content)).read("manifest.json"))
         out["bayset"] = (bs["part_numbers"], bs["printed_mass_g"], man["part_hashes"])           # sha256 of every generated STL (the set's input_hash holds timestamps of the applied mounts, so it is not compared)

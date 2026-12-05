@@ -41,7 +41,7 @@ const fs = require("fs");
   await dark.getByTestId("demo-progress").first().waitFor({ timeout: 30000 });
   await dark.waitForTimeout(8000);
   const progText = await dark.getByTestId("demo-progress").first().innerText();
-  assert(/Step \d+\/18/.test(progText), progText);
+  assert(/Step \d+\/22/.test(progText), progText);
   await dark.getByTestId("demo-progress").first().scrollIntoViewIfNeeded();
   await shot(dark, "02-progress", "dark");
   await light.reload(); await light.getByTestId("demo-progress").first().waitFor({ timeout: 30000 });
@@ -51,7 +51,7 @@ const fs = require("fs");
 
   }
   // wait for ready
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 600; i++) {
     let s = { state: "building" };
     try { s = await (await dark.request.get(base + "/api/demo-project")).json(); } catch (e) { /* server busy while building: retry */ }
     if (s.state === "ready") break;
@@ -85,7 +85,7 @@ const fs = require("fs");
 
   // every tour step deep link renders demo data without console errors
   const tour = await (await dark.request.get(base + "/api/demo-project/tour")).json();
-  const SHOTS = new Set(["wing", "fuselage", "balance", "bay", "fitcheck", "keepout", "checks", "release", "assembly"]);
+  const SHOTS = new Set(["wing", "fuselage", "balance", "bay", "fitcheck", "keepout", "checks", "release", "assembly", "servo_wing", "tail", "variants", "foam_wing", "composite_wing", "change_request"]);
   const TAB = { balance: "Balance", keepout: "Keep-out" };
   for (const s of tour.steps) {
     for (const [page, theme] of (SHOTS.has(s.id) ? [[dark, "dark"], [light, "light"]] : [[dark, "dark"]])) {
@@ -96,7 +96,8 @@ const fs = require("fs");
       const body = await page.locator("main").innerText();
       assert(!/Page not found/.test(body), `${s.id}: not found`);
       const bad = await page.locator(".alert.bad").allInnerTexts();
-      assert(!bad.length, `${s.id}: error alert: ${bad.join(" | ")}`);
+      if (s.id === "servo_wing") assert(bad.length === 1 && /COMPONENT_MOUNT_OUTSIDE_POCKET/.test(bad[0]), `servo_wing: the generator refusal must be shown: ${bad.join(" | ")}`);   // the one refusal the demo keeps visible
+      else assert(!bad.length, `${s.id}: error alert: ${bad.join(" | ")}`);
       assert(body.length > 80, `${s.id}: page is empty`);
       if (/^\/designs\/\d+$/.test(s.link) && s.id !== "wing" && s.id !== "plans" && s.id !== "release") { /* design page */ }
       if (s.id === "balance" || s.id === "keepout") {
@@ -112,6 +113,10 @@ const fs = require("fs");
     }
     console.log("ok step", s.n, s.id, s.link);
   }
+  // downloads from the demo carry the DEMO line (the server marks every file that leaves a demo project)
+  const sid = tour.steps.find((x) => x.id === "fitcheck").link.split("/")[2];
+  const dl = await dark.request.get(`${base}/api/bay-sets/${sid}/bom.csv`);
+  assert((await dl.text()).startsWith("# DEMO") && /-DEMO\.csv/.test(dl.headers()["content-disposition"]), "bay-set bom.csv must carry DEMO");
   // release panel: every action is disabled, with the reason
   await dark.goto(`${base}/designs/${st.project_id ? tour.steps.find((s) => s.id === "wing").link.split("/")[2] : ""}`);
   await dark.getByTestId("demo-release-disabled").waitFor();

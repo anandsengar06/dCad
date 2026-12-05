@@ -24,6 +24,8 @@ SENT = 'DEMO - sample project built from illustrative inputs ("illustrative, not
 
 
 def install_demo(app, st, sm, rules) -> None:
+    from .stamp import install_stamp
+    install_stamp(app, sm)                            # DEMO line on every file that leaves the demo project
     lock = threading.Lock()
     job = {"running": False, "error": None, "started": None, "reset": False}
 

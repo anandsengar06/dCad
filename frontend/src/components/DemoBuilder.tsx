@@ -34,7 +34,7 @@ export function DemoProgress() {
     <div className="progress-banner" role="status" aria-live="polite" data-testid="demo-progress">
       <div className="pb-line"><span className="pb-spin" aria-hidden="true" /><span className="pb-text">{p.stage ?? "Starting..."} - elapsed {Math.round(p.elapsed_s)} s</span></div>
       <div className="pb-bar" aria-hidden="true"><div className="pb-fill" style={{ width: `${Math.min(100, (100 * p.step) / Math.max(1, total))}%` }} /></div>
-      <div className="pb-note">Made with the real generators and the real rule set. It takes about two minutes. You can leave this page; it keeps going.</div>
+      <div className="pb-note">Made with the real generators and the real rule set. It takes about five minutes. You can leave this page; it keeps going.</div>
     </div>
   );
 }
