@@ -17,6 +17,7 @@ TAG = f"DEMO ({ILLUSTRATIVE})"
 # Illustrative inputs. NONE of these is datasheet or measured data.
 PACK = {"kind": "battery", "name": f"Illustrative pack ({ILLUSTRATIVE})", "length_mm": 70, "width_mm": 40, "height_mm": 30, "mass_g": 200, "cell_format": "pouch"}
 STROBE = {"component_id": "strobe_light_led", "label": "Strobe", "span_frac": 0.22, "chord_frac": 0.55, "retention": "screws"}
+SERVO_CHORD_FRAC = 0.37
 AILERON = {"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.95, "hinge_chord_frac": 0.72}
 BATTERY = {"component_id": "battery_4s_1500", "label": "Battery", "span_frac": 0.2, "chord_frac": 0.5}
 
@@ -236,6 +237,60 @@ def s_plans(x: Ctx):
     x.ok(x.c.post("/api/remaining/linkage/check", json={"horn_radius_mm": 12, "servo_distance_mm": 60, "arm_length_mm": 12, "deflection_deg": 20}), "servo linkage check")
 
 
+# ---------------------------------------------------------------------------------- steps added later: servo wing, tail, variants, change request
+SERVO = {"component_id": "servo_micro_9g", "label": f"Aileron servo ({TAG})", "span_frac": 0.10, "chord_frac": SERVO_CHORD_FRAC}
+
+
+def s_servo_wing(x: Ctx):
+    """A thicker, rougher wing sample (samples/demo/make_fit_samples.py): the pocket and the spar clearance now pass the real generator, but it still
+    REFUSES with COMPONENT_MOUNT_OUTSIDE_POCKET, because the placeholder servo file puts its mounting holes (+-14 mm) outside its own 26 mm hatch
+    opening. Nothing is forced or edited: the refusal is kept as a FAILED design with its code and text, and the tour explains it."""
+    import time
+    uid = x.upload("up_wing_servo", "wing_servo_rough.step", "wing")
+    x.confirm(uid, "wing")
+    if "des_wing_servo" not in x.ids:
+        d = x.ok(x.c.post(f"/api/uploads/{uid}/designs", json={"created_by": ACTOR, "method": "print", "technique_id": "3d_printed", "components": [SERVO]}), "servo wing design")
+        x.rec("des_wing_servo", d["id"])
+    t0 = time.time()
+    while True:
+        d = x.ok(x.c.get(f"/api/designs/{x.ids['des_wing_servo']}"), "read servo wing design")
+        if d["status"] in ("READY", "FAILED"):
+            break
+        if time.time() - t0 > 1800:
+            raise DemoError("DEMO_TIMEOUT", "the servo wing design did not finish.", "Try again.", 504)
+        time.sleep(0.5)
+    e = d.get("error") or {}
+    x.rec("servo_result", {"status": d["status"], "code": e.get("code"), "message": e.get("message"), "hint": e.get("hint")})
+
+
+def s_tail_design(x: Ctx):
+    """The tail sample of the first steps is too thin for a spar; this one is thick enough, so the printed tail is a real result."""
+    uid = x.upload("up_tail_thick", "htail_thick_rough.step", "horizontal_tail")
+    x.confirm(uid, "horizontal_tail")
+    x.design("des_tail", uid, method="print", technique_id="3d_printed")
+
+
+def s_variants(x: Ctx):
+    """Foam + plastic (EPP) and composite variants of the SAME confirmed wing, made by the variants service with the existing generators."""
+    if "varset" not in x.ids:
+        body = {"variants": ["foam_plastic", "composite"], "created_by": ACTOR, "name": f"DEMO wing variants ({ILLUSTRATIVE})",
+                "shared_inputs": {"point_masses": [{"name": f"Battery ({TAG})", "mass_g": 250, "x_mm": 60, "y_mm": 0, "z_mm": 0}]}}
+        r = x.ok(x.c.post(f"/api/uploads/{x.ids['up_wing']}/variants", json=body), "foam and composite variants of the wing")
+        x.rec("varset", r["id"])
+        x.rec("var_designs", {d["variant"]: d["design_id"] for d in r["designs"]})
+    for did in x.ids["var_designs"].values():
+        x.wait_design(did)
+    x.ok(x.c.get(f"/api/variant-sets/{x.ids['varset']}", query={"dfm": "false"}), "variant comparison")
+
+
+def s_compare(x: Ctx):
+    """Version comparison of wing v1 (strobe hatch only) with wing v2 (aileron added): two real, READY versions of the demo, read only.
+    No change-request RECORD is created: the app keeps change-request history forever (a project with one can never be deleted forever),
+    which would stop the demo from being purged. The Changes page can still open any change request you make in your own projects."""
+    c = x.ok(x.c.get(f"/api/designs/{x.ids['des_wing_v1']}/compare/{x.ids['des_wing']}"), "compare wing v1 with wing v2")
+    x.rec("compare", {"a": x.ids["des_wing_v1"], "b": x.ids["des_wing"], "sha": c["comparison_sha"]})
+
+
 STEPS: list[tuple[str, Callable]] = [
     ("Creating the demo project", s_project),
     ("Uploading and confirming the rough wing", s_wing),
@@ -255,4 +310,8 @@ STEPS: list[tuple[str, Callable]] = [
     ("Recording the DEMO fit-check entries", s_fitcheck),
     ("Payload swap what-if", s_payload),
     ("Production, moulding, CNC, quality plans and linkage check", s_plans),
+    ("Printed wing with an aileron servo pocket (thicker sample wing)", s_servo_wing),
+    ("Printed tail with a spar (thicker sample tail)", s_tail_design),
+    ("Foam (EPP) and composite variants of the wing, compared", s_variants),
+    ("Version comparison: wing v1 with wing v2 (the aileron)", s_compare),
 ]

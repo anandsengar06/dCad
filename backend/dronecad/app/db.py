@@ -172,7 +172,7 @@ class ChangeRequestEvent(Base):
 
 
 def make_engine(url: str):
-    kw = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
+    kw = {"connect_args": {"check_same_thread": False, "timeout": 30}} if url.startswith("sqlite") else {}
     return create_engine(url, **kw)
 
 

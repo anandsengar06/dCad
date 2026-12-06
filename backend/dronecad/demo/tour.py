@@ -7,6 +7,16 @@ from . import ILLUSTRATIVE
 def build_tour(pid: int, ids: dict, rs) -> dict:
     W, F, A = ids["des_wing"], ids["des_fus"], ids["up_asm"]
     S = ids.get("bayset")
+    V = ids.get("var_designs", {})
+    sr = ids.get("servo_result") or {}
+    if sr.get("status") == "READY":
+        servo_title, servo_what = "Printed wing with an aileron servo pocket", "A thicker sample wing with the micro servo from the component library in a pocket under a hatch."
+        servo_third = "The pocket, hatch and screw holes all passed the generator."
+    else:
+        servo_title = "Servo pocket: refused, on purpose left visible"
+        servo_what = (f"A thicker sample wing with the micro servo: the generator REFUSED it ({sr.get('code')}). {sr.get('message') or ''} "
+                      "Nothing is forced or edited. To get a pocket, an engineer fixes the component file (mounting holes inside the keep-out opening) and releases it.")
+        servo_third = "A refusal is a result, not a crash: the design is kept as FAILED with the code and the fix."
     steps = [
         ("project", "The project page", "All the files, designs and checks of one aircraft in one place.", "You see everything that was made and how far it got.",
          "Projects page, then open 'DEMO - Mini UAV'.", f"/projects/{pid}", [],
@@ -23,11 +33,29 @@ def build_tour(pid: int, ids: dict, rs) -> dict:
         ("wing", "Printed wing design", "A 3D-printed wing (version 2) with a strobe hatch, an aileron with hinge and horn, and quick-release joints. Version 1 has no aileron.", "Shows geometry, parts, mass and rule findings from one click.",
          "Design page: Parts, Components and Control surfaces tabs.", f"/designs/{W}", ["TEC-SEL-001", "CMP-SRV-001", "STR-SPR-001"],
          ["The technique picker chose '3D printed' (rule TEC-SEL-001).", "Every part and finding names its rule id.", "Rule-checked is not structural analysis."]),
+        ("servo_wing", servo_title, servo_what, "Shows what the generator checks before it makes a pocket: space between the skins, clearance to the spar, and the screws.",
+         "Design page of the servo wing: the refusal text with its code.", f"/designs/{ids['des_wing_servo']}", ["CMP-SRV-001", "STR-SPR-001"],
+         ["The first (thin) wing sample was refused with COMPONENT_DOES_NOT_FIT: no room between the skins.", "This thicker sample passes that and the spar clearance.", servo_third]),
+        ("tail", "Printed tail with a spar", "A thicker sample tail with a spar channel: the printed tail comes out as real parts.", "The thin first tail sample was refused (SPAR_DOES_NOT_FIT); this one fits honestly.",
+         "Design page of the tail.", f"/designs/{ids['des_tail']}", ["STR-SPR-001"],
+         ["Same generator, same rules as the wing.", "The spar tube diameter is a rule value (placeholder).", "A refusal on thin geometry is a feature, not a bug."]),
+        ("variants", "Product variants: foam, composite", "One confirmed wing, built twice with the existing generators: foam + plastic (EPP) and composite, with a side-by-side comparison.", "Lets you compare mass, cost range and parts of two ways to build one wing.",
+         "Variant set page.", f"/variant-sets/{ids['varset']}", ["VAR-DEF-FOAM", "VAR-DEF-COMP", "VAR-IFC-001", "VAR-IFC-002", "VAR-IFC-003"],
+         ["Interfaces (root joint, spar) must stay identical across variants (VAR-IFC-*).", "Costs are ranges from placeholder rule data.", "The source upload is never changed."]),
+        ("foam_wing", "EPP foam wing", "The foam + plastic variant: a foam core wing from the foam_plastic generator (EPP, material from the rule files).", "Foam wings are the volume way to build.",
+         "Design page of the foam variant.", f"/designs/{V.get('foam_plastic')}", ["EPP-SHL-001", "EPP-SPR-001", "VAR-DEF-FOAM"],
+         ["Material and density come from the rule set (placeholder).", "Spar channel and skin come from EPP rules.", f"Inputs are illustrative ({ILLUSTRATIVE})."]),
+        ("composite_wing", "Composite wing", "The composite variant: skins and ribs from the composite generator over the same outer shape.", "Composite is the premium way to build.",
+         "Design page of the composite variant.", f"/designs/{V.get('composite')}", ["VAR-DEF-COMP", "STR-SPR-001"],
+         ["Layers and materials come from the rule set (placeholder).", "Not a structural analysis: no laminate calculation.", f"Inputs are illustrative ({ILLUSTRATIVE})."]),
+        ("compare", "Version comparison", "Wing version 1 (strobe hatch) next to version 2 (aileron, hinge pin and horn added): added parts, mass and balance changes, which documents are now out of date, with a hash of what was compared.", "Shows what a change did, before anyone signs it off.",
+         "Changes page: the comparison opens straight away.", f"/change-requests?project={pid}&a={ids['compare']['a']}&b={ids['compare']['b']}", ["CHG-TOL-001", "CHG-DOC-001"],
+         ["Parts are matched by part number; new parts are listed as added.", "Mass and CG deltas and the out-of-date documents come from the changereq rules (placeholder).", "A real change request is the same page with a record (why, who, status); the demo makes none because change history is kept forever and would stop the demo from being deleted for good."]),
         ("viewer", "3D viewer", "The wing in 3D, with the part tree.", "Look at what the rules produced before printing.",
          "Design page > Open in 3D.", f"/designs/{W}/view", [], ["Orbit, pan and zoom.", "Click a part to see its material, mass and rule.", "Hide or isolate parts from the tree."]),
         ("fuselage", "Printed fuselage with battery", "A fuselage section with a battery pocket, hatch and a quick-release pin.", "Quick-release means tool-free segment joints.",
          "Design page of the fuselage.", f"/designs/{F}", ["RMN-FQR-001"],
-         ["The pin hole and bulkhead edge distance are checked (RMN-FQR-001).", "A battery hatch cover is generated.", "A servo pocket is not shown here: it was refused by the generator on this sample."]),
+         ["The pin hole and bulkhead edge distance are checked (RMN-FQR-001).", "A battery hatch cover is generated.", "The first wing sample is too thin for a servo; a thicker sample wing has one (next steps)."]),
         ("balance", "Balance and point masses", "Centre of gravity from parts, mounts, recovery hatch and a flight-controller point mass.", "Balance drives where heavy things may go.",
          "Design page > Balance tab.", f"/designs/{F}?tab=balance", ["BAL-TGT-001"],
          ["Point masses are your inputs (illustrative).", "Mounts and the recovery hatch add their masses.", "Applying them never moves geometry."]),
@@ -53,7 +81,7 @@ def build_tour(pid: int, ids: dict, rs) -> dict:
         ("plans", "Production, moulding, CNC and quality plans", "The plans are computed from the designs automatically.", "A plan shows what you would need to make many aircraft.",
          "Design page > Production, Moulding, CNC, Quality tabs.", f"/designs/{W}", [], ["Assumptions (volume, process) are editable.", "Plans carry placeholder rule values.", "They are not a quote."]),
         ("release", "Release is disabled", "Every release button is off, with the reason.", "Real designs need a second person to review and approve.",
-         "Release panel on any demo design.", f"/designs/{W}", ["REL-SOD-001"], ["The server refuses with DEMO_PROJECT_NOT_RELEASABLE.", "Demo files carry a DEMO notice.", "Demo numbers are left out of the real statistics."]),
+         "Release panel on any demo design.", f"/designs/{W}", ["REL-SOD-001"], ["The server refuses with DEMO_PROJECT_NOT_RELEASABLE.", "Every file downloaded from the demo carries a DEMO notice.", "Demo numbers are left out of the real statistics."]),
         ("trash", "Delete or reset", "Delete the demo like any project, or reset it to rebuild.", "It never touches your other projects.",
          "Trash page, or the Reset button on the tour.", "/trash", [], ["Delete moves it to the Trash.", "Reset = Trash + rebuild.", "Delete forever is possible from the Trash."]),
     ]

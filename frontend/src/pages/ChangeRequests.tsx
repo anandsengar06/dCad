@@ -47,6 +47,9 @@ export default function ChangeRequests() {
   useEffect(() => { setCmp(null); setStored(null); }, [cid, pid]);
   const run = useMutation({ mutationFn: () => changeApi.compareCr(cid, who), onSuccess: (r) => { setCmp(r.comparison); setStored(true); setMsg("Comparison stored on the request."); qc.invalidateQueries({ queryKey: ["chg-one", cid] }); qc.invalidateQueries({ queryKey: ["chg"] }); }, onError: fail });
   const view = useMutation({ mutationFn: () => changeApi.comparison(cid), onSuccess: (r) => { setCmp(r.comparison); setStored(r.matches_stored_sha); }, onError: fail });
+  // deep link ?a=<design>&b=<design>: show that comparison straight away (the demo tour uses it)
+  const [ab] = useState({ a: sp.get("a") || "", b: sp.get("b") || "" });
+  useEffect(() => { if (ab.a && ab.b) { setAdHoc(ab); changeApi.compareDesigns(Number(ab.a), Number(ab.b)).then((r) => { setCmp(r); setStored(null); }).catch(fail); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const adhoc = useMutation({ mutationFn: () => changeApi.compareDesigns(Number(adHoc.a), Number(adHoc.b)), onSuccess: (r) => { setCmp(r); setStored(null); select({ cr: "" }); }, onError: fail });
   const setStatus = useMutation({ mutationFn: (status: string) => changeApi.patch(cid, { status, updated_by: who }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["chg-one", cid] }); qc.invalidateQueries({ queryKey: ["chg"] }); }, onError: fail });
   const link = useMutation({ mutationFn: (id: number) => changeApi.patch(cid, { new_design_id: id, updated_by: who }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["chg-one", cid] }); setCmp(null); }, onError: fail });
