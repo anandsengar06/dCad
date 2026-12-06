@@ -41,8 +41,10 @@ const fs = require("fs");
     // guide home: tutorial is the first shortcut, the trailer is there and a shortcut points at it
     await page.goto(base + "/guide"); await page.getByTestId("guide-home").waitFor(); await realTheme();
     const firstLink = page.locator(".gd-tasks li a").first();
-    assert(/tutorial/i.test(await firstLink.innerText()), "first I-want-to shortcut is the tutorial");
-    assert.strictEqual(await firstLink.getAttribute("href"), "/guide/tutorial");
+    assert.strictEqual(await firstLink.getAttribute("href"), "/guide/quick-start", "first shortcut is the Simple mode quick start");
+    const tutLink = page.locator(".gd-tasks li a").nth(1);
+    assert(/tutorial/i.test(await tutLink.innerText()), "second I-want-to shortcut is the tutorial");
+    assert.strictEqual(await tutLink.getAttribute("href"), "/guide/tutorial");
     const trailerLink = page.locator(".gd-tasks li a", { hasText: /trailer/i });
     assert.strictEqual(await trailerLink.count(), 1, "one Watch-the-trailer shortcut");
     await checkVideo("#trailer", "guide home trailer");
