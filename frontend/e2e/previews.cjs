@@ -59,7 +59,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
   for (const theme of ["dark", "light"]) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(INIT(theme));
-    const page = await ctx.newPage(); watch(page);
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }); watch(page);
     await page.goto(`${base}/uploads/${a1.id}/assembly`);
     const table = page.locator('[data-testid="mat-table"]');
     await table.waitFor();
@@ -126,7 +126,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(INIT("dark"));
-    const page = await ctx.newPage(); watch(page);
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }); watch(page);
     await page.goto(`${base}/uploads/${a2.id}/view`);
     await page.locator('[data-testid^="tree-"]').first().waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll(".tree-item .pt")].filter((e) => e.dataset.state === "ok").length >= 10, null, { timeout: 30000 });
@@ -143,7 +143,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
     await ctx.close();
     const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await c2.addInitScript(INIT("light"));
-    const p2 = await c2.newPage(); watch(p2);
+    const p2 = await c2.newPage(); await p2.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }); watch(p2);
     await p2.goto(`${base}/uploads/${a2.id}/view`);
     await p2.waitForFunction(() => [...document.querySelectorAll(".tree-item .pt")].filter((e) => e.dataset.state === "ok").length >= 10, null, { timeout: 30000 });
     await sleep(800); await p2.screenshot({ path: path.join(out, "viewer-tree-light.png") });
@@ -154,7 +154,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(INIT("dark"));
-    const page = await ctx.newPage(); watch(page);
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }); watch(page);
     await page.goto(`${base}/designs/${did}`);
     await page.getByRole("tab", { name: "Parts" }).waitFor();
     await page.waitForFunction(() => document.querySelectorAll("table .pt").length >= 3 && [...document.querySelectorAll("table .pt")].every((e) => e.dataset.state !== "loading"), null, { timeout: 30000 });
@@ -171,7 +171,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
   {
     const ctx = await browser.newContext({ viewport: { width: 420, height: 800 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(INIT("dark"));
-    const page = await ctx.newPage(); watch(page);
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }); watch(page);
     await page.goto(`${base}/designs/${did}`);
     await page.waitForFunction(() => [...document.querySelectorAll("table .pt")].some((e) => e.dataset.state === "ok"), null, { timeout: 30000 });
     await page.evaluate(() => document.querySelector("table .pt").scrollIntoView({ block: "center" }));
@@ -188,7 +188,7 @@ const states = (page, sel) => page.$$eval(sel, (els) => els.reduce((a, e) => ((a
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript(`const gc = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : gc.call(this, t, ...a); };`);
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} });
     const errs = []; page.on("pageerror", (e) => errs.push(e.message));
     await page.goto(`${base}/uploads/${a1.id}/assembly`);
     await page.locator('[data-testid="mat-table"]').waitFor();

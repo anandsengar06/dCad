@@ -11,7 +11,7 @@ const fs = require("fs");
   async function newPage(theme) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await ctx.addInitScript((t) => { try { if (!localStorage.getItem("theme")) localStorage.setItem("theme", t); } catch (e) {} }, theme);
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} });
     page.on("pageerror", (e) => errors.push(`[${theme}] pageerror ${e}`));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`[${theme}] ${page.url()} ${m.text()}`); });
     return page;

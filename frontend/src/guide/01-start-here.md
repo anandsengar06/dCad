@@ -4,6 +4,10 @@ You will: learn what DroneCAD does and does not do, what "rules" and "placeholde
 
 > **Tip:** New to DroneCAD? Follow the step-by-step [Tutorial, part 1](/guide/tutorial) and [part 2](/guide/tutorial-part-2), and watch the short [trailer on the guide home page](/guide#trailer). Both use real screens of the app and the demo project.
 
+## Simple mode and Advanced mode
+
+DroneCAD opens in **Simple mode**: drop a file, press Looks right, press Make, download the production pack (see the [quick start](/guide/quick-start)). The **Advanced** switch in the header shows every page and tab described in the rest of this guide. Nothing is removed in Simple mode; the checks, the rules and the release sign-off are the same in both.
+
 ## What DroneCAD does
 
 DroneCAD takes rough CAD of a drone part (a wing, a tail, a fuselage section, or a whole multi-body assembly) and turns it into manufacturing data that has been checked against your company's rules:

@@ -37,7 +37,7 @@ const includedChip = async (page) => (await mat(page).locator(".mat-count .chip"
     const uid = await confirmed(pid);
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     await ctx.addInitScript(INIT(theme));
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} });
     page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) problems.push("console: " + m.text()); });
     await page.goto(`${base}/uploads/${uid}/assembly`);

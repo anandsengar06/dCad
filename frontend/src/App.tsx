@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import Dashboard from "./pages/Dashboard";
@@ -38,6 +38,22 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, can, useMe } from "./auth";
 import { useTheme } from "./store";
+import { useMode } from "./simple/mode";
+import { AdvancedSwitch, SimpleNav, ToolsMenu } from "./simple/Header";
+import SimpleHome from "./simple/SimpleHome";
+import SimpleConfirm from "./simple/SimpleConfirm";
+import SimpleAssembly from "./simple/SimpleAssembly";
+import SimpleMake from "./simple/SimpleMake";
+import SimpleResult from "./simple/SimpleResult";
+
+/** Simple mode shows the one-screen versions; ?full=1 (or Advanced mode) shows the existing full page for the same address, so every deep link keeps working. */
+function Pick({ simple, full }: { simple: JSX.Element; full: JSX.Element }) {
+  const adv = useMode((m) => m.advanced);
+  const [sp] = useSearchParams(); const loc = useLocation();
+  if (adv) return full;
+  if (sp.get("full") === "1") return <><div className="fullbar" data-testid="fullbar"><span>Full page view with every option.</span><Link className="btn sm" to={loc.pathname} data-testid="back-simple">Back to the simple view</Link></div>{full}</>;
+  return simple;
+}
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -65,6 +81,7 @@ function InboxLink() {
 
 export default function App() {
   const { data: me, error: meError } = useMe();
+  const adv = useMode((m) => m.advanced);
   const [signInOther, setSignInOther] = useState(false);
   const qc = useQueryClient();
   const dropped = useRef(false);
@@ -90,9 +107,12 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+            : <SimpleNav inbox={<InboxLink />} />}
           <span className="spacer" />
           <ThemeToggle />
+          <AdvancedSwitch />
+          {!adv && <ToolsMenu me={me} />}
           <RuleChip />
           <UserMenu me={me} onSignInOther={() => setSignInOther(true)} />
         </div>
@@ -100,20 +120,20 @@ export default function App() {
       <div className="disclaimer">Checks run against the configured rule set only. They are not a structural analysis or an airworthiness certification.</div>
       <main>
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={adv ? <Dashboard /> : <SimpleHome />} />
           <Route path="/projects/:pid" element={<Project />} />
           <Route path="/projects/:pid/organise" element={<Organise />} />
           <Route path="/projects/:pid/mass" element={<MassPage />} />
-          <Route path="/uploads/:uid/confirm" element={<Confirm />} />
-          <Route path="/uploads/:uid/assembly" element={<Assembly />} />
+          <Route path="/uploads/:uid/confirm" element={<Pick simple={<SimpleConfirm />} full={<Confirm />} />} />
+          <Route path="/uploads/:uid/assembly" element={<Pick simple={<SimpleAssembly />} full={<Assembly />} />} />
           <Route path="/uploads/:uid/view" element={<Viewer />} />
           <Route path="/uploads/:uid/production" element={<UploadProduction />} />
           <Route path="/uploads/:uid/work-instructions" element={<UploadWorkInstructions />} />
           <Route path="/uploads/:uid/moulding" element={<UploadMoulding />} />
           <Route path="/uploads/:uid/quality" element={<UploadQuality />} />
           <Route path="/uploads/:uid/cnc" element={<UploadCnc />} />
-          <Route path="/uploads/:uid/design" element={<DesignWorkspace />} />
-          <Route path="/designs/:did" element={<DesignResult />} />
+          <Route path="/uploads/:uid/design" element={<Pick simple={<SimpleMake />} full={<DesignWorkspace />} />} />
+          <Route path="/designs/:did" element={<Pick simple={<SimpleResult />} full={<DesignResult />} />} />
           <Route path="/bay" element={<Bay />} />
           <Route path="/bay/:kind/:id" element={<Bay />} />
           <Route path="/fit-check" element={<FitCheck />} />
