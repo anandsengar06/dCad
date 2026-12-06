@@ -66,7 +66,7 @@ function blockText(b: Block): string {
 
 /** "I want to..." shortcuts on the guide start page. */
 export const TASKS: { label: string; to: string }[] = [
-  { label: "get production files in four clicks (Simple mode quick start)", to: "/guide/quick-start" },
+  { label: "get production files in three clicks (Simple mode quick start)", to: "/guide/quick-start" },
   { label: "learn the whole path with a step-by-step tutorial (start here if you are new)", to: "/guide/tutorial" },
   { label: "watch the product trailer", to: "/guide#trailer" },
   { label: "turn a SolidWorks part into a file DroneCAD can read", to: "/guide/prepare-cad#export-from-solidworks" },

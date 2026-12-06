@@ -1,0 +1,442 @@
+{
+ "findings": [
+  {
+   "check": "mould.parting",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Stepped (3-D) parting line: levels vary by 35.558 mm along Z; the tool needs a stepped parting surface with shut-offs.",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": null,
+   "suggested_fix": "Prefer a flat parting plane (move features), or accept a stepped tool; no core / cavity solids are exported."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Undercut UC-01 (348.9 mm2) needs a slide moving +x (50% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    86.2,
+    339.4,
+    20.6
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Undercut UC-02 (5.2 mm2) needs a slide moving -y (100% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    50.5,
+    20.5,
+    4.8
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Undercut UC-03 (2 mm2) needs a slide moving -y (100% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    59.0,
+    85.2,
+    7.6
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHU: ... and 1 more 'mould.undercut' items of the same kind (full list in the Moulding tab and moulding report).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": null,
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.shut_off",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Stepped parting line (35.558 mm): shut-off faces along the steps.",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": null,
+   "suggested_fix": "Give shut-off faces >= 3 deg."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHU: DR-01: 1889.2 mm2 on the cavity side (polished) has -0.03 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    92.9,
+    0.1,
+    8.6
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHU: DR-02: 814 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    143.0,
+    600.0,
+    37.5
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHU: DR-03: 15.4 mm2 on the cavity side (polished) has 0.08 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    57.4,
+    70.4,
+    7.0
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.foam_wall",
+   "status": "FAIL",
+   "message": "WNG-001-SHU: Wall 1.805 mm (10th percentile) is below the bead-foam minimum 6 mm (2 bead layers x 3 mm, MLD-FOAM-001).",
+   "rule_id": "MLD-FOAM-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    222.4,
+    374.9,
+    22.0
+   ],
+   "suggested_fix": "Thicken to >= 6 mm or use smaller beads (supplier data)."
+  },
+  {
+   "check": "mould.foam_uniformity",
+   "status": "WARN",
+   "message": "WNG-001-SHU: Wall varies 5.93:1 (90th/10th percentile), above 3:1: uneven density and shrink.",
+   "rule_id": "MLD-FOAM-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": null,
+   "suggested_fix": "Make the wall more uniform."
+  },
+  {
+   "check": "mould.parting",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Stepped (3-D) parting line: levels vary by 44.33 mm along Z; the tool needs a stepped parting surface with shut-offs.",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": null,
+   "suggested_fix": "Prefer a flat parting plane (move features), or accept a stepped tool; no core / cavity solids are exported."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Undercut UC-01 (199.1 mm2) needs a lifter moving -y (28.9% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    104.6,
+    423.6,
+    24.4
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Undercut UC-02 (38.5 mm2) needs a slide moving -y (60% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    60.0,
+    32.3,
+    2.4
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Undercut UC-03 (4.7 mm2) needs a slide moving -x (100% of it is free that way).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    62.8,
+    9.8,
+    4.0
+   ],
+   "suggested_fix": "Remove the undercut (cheaper, faster tool) or accept the side action."
+  },
+  {
+   "check": "mould.shut_off",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Internal parting loop (stepped shut-off) PL-02: walls have -0.3 deg draft, below the 3 deg shut-off minimum (steel-on-steel wear, flash).",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    87.8,
+    298.3,
+    16.0
+   ],
+   "suggested_fix": "Give shut-off faces >= 3 deg."
+  },
+  {
+   "check": "mould.shut_off",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Stepped parting line (44.33 mm): shut-off faces along the steps.",
+   "rule_id": "MLD-PL-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": null,
+   "suggested_fix": "Give shut-off faces >= 3 deg."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHL: DR-01: 1926.2 mm2 on the cavity side (polished) has -0.3 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    93.4,
+    0.1,
+    -2.1
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHL: DR-02: 784.2 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    142.5,
+    600.0,
+    30.8
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHL: DR-03: 8.4 mm2 on the core side (polished) has 0.42 deg draft, below 1 deg.",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    116.1,
+    522.0,
+    29.8
+   ],
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHL: ... and 1 more 'mould.draft' items of the same kind (full list in the Moulding tab and moulding report).",
+   "rule_id": "MLD-DFT-FOAM",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": null,
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.foam_wall",
+   "status": "FAIL",
+   "message": "WNG-001-SHL: Wall 2.475 mm (10th percentile) is below the bead-foam minimum 6 mm (2 bead layers x 3 mm, MLD-FOAM-001).",
+   "rule_id": "MLD-FOAM-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    224.0,
+    574.4,
+    33.3
+   ],
+   "suggested_fix": "Thicken to >= 6 mm or use smaller beads (supplier data)."
+  },
+  {
+   "check": "mould.foam_uniformity",
+   "status": "WARN",
+   "message": "WNG-001-SHL: Wall varies 4.48:1 (90th/10th percentile), above 3:1: uneven density and shrink.",
+   "rule_id": "MLD-FOAM-001",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": null,
+   "suggested_fix": "Make the wall more uniform."
+  },
+  {
+   "check": "dfm.wall",
+   "status": "FAIL",
+   "message": "WNG-001-SHU (epp_foam_moulding): Thin wall 1.805 mm (10th percentile) is below the epp_foam_moulding minimum 4 mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": null,
+   "suggested_fix": "Thicken to >= 4 mm or choose a process with thinner walls."
+  },
+  {
+   "check": "dfm.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHU (epp_foam_moulding): 2855 mm2 of faces have less than 1 deg draft along the pull axis Z (minimum 0 deg); largest region at [92.9, 0.1, 8.6] mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    92.9,
+    0.1,
+    8.6
+   ],
+   "suggested_fix": "Add >= 1 deg draft to walls parallel to Z, or pick another pull axis."
+  },
+  {
+   "check": "dfm.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHU (epp_foam_moulding): 321 mm2 of undercut along Z needs side actions (slides/lifters); tooling + 5000 EUR per tool is added to the estimate.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    86.2,
+    339.4,
+    20.6
+   ],
+   "suggested_fix": "Redesign to remove the undercut (cheaper tool), or accept the side action."
+  },
+  {
+   "check": "dfm.sharp_corner",
+   "status": "WARN",
+   "message": "WNG-001-SHU (epp_foam_moulding): 127 sharp inside edges (37.4 mm total) without a fillet; epp_foam_moulding needs inside radii >= 2 mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHU",
+   "location_mm": [
+    64.0,
+    29.3,
+    8.3
+   ],
+   "suggested_fix": "Fillet inside corners (>= 2 mm)."
+  },
+  {
+   "check": "dfm.wall",
+   "status": "FAIL",
+   "message": "WNG-001-SHL (epp_foam_moulding): Thin wall 2.475 mm (10th percentile) is below the epp_foam_moulding minimum 4 mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": null,
+   "suggested_fix": "Thicken to >= 4 mm or choose a process with thinner walls."
+  },
+  {
+   "check": "dfm.draft",
+   "status": "WARN",
+   "message": "WNG-001-SHL (epp_foam_moulding): 2775.2 mm2 of faces have less than 1 deg draft along the pull axis Z (minimum 0 deg); largest region at [93.4, 0.1, -2.1] mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    93.4,
+    0.1,
+    -2.1
+   ],
+   "suggested_fix": "Add >= 1 deg draft to walls parallel to Z, or pick another pull axis."
+  },
+  {
+   "check": "dfm.undercut",
+   "status": "WARN",
+   "message": "WNG-001-SHL (epp_foam_moulding): 242.2 mm2 of undercut along Z needs side actions (slides/lifters); tooling + 5000 EUR per tool is added to the estimate.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    104.6,
+    423.6,
+    24.4
+   ],
+   "suggested_fix": "Redesign to remove the undercut (cheaper tool), or accept the side action."
+  },
+  {
+   "check": "dfm.sharp_corner",
+   "status": "WARN",
+   "message": "WNG-001-SHL (epp_foam_moulding): 131 sharp inside edges (37 mm total) without a fillet; epp_foam_moulding needs inside radii >= 2 mm.",
+   "rule_id": "DFM-PRC-EPP",
+   "rule_version": 1,
+   "part_no": "WNG-001-SHL",
+   "location_mm": [
+    55.8,
+    30.6,
+    -1.1
+   ],
+   "suggested_fix": "Fillet inside corners (>= 2 mm)."
+  },
+  {
+   "check": "dfm.draft",
+   "status": "WARN",
+   "message": "WNG-001-RFT (injection_moulding): 213.3 mm2 of faces have less than 1 deg draft along the pull axis Y (minimum 0.1 deg); largest region at [53.9, 15.0, 10.4] mm.",
+   "rule_id": "DFM-PRC-IM",
+   "rule_version": 1,
+   "part_no": "WNG-001-RFT",
+   "location_mm": [
+    53.9,
+    15.0,
+    10.4
+   ],
+   "suggested_fix": "Add >= 1 deg draft to walls parallel to Y, or pick another pull axis."
+  },
+  {
+   "check": "dfm.undercut",
+   "status": "WARN",
+   "message": "WNG-001-RFT (injection_moulding): 65.6 mm2 of undercut along Y needs side actions (slides/lifters); tooling + 8000 EUR per tool is added to the estimate.",
+   "rule_id": "DFM-PRC-IM",
+   "rule_version": 1,
+   "part_no": "WNG-001-RFT",
+   "location_mm": [
+    58.5,
+    16.7,
+    -0.4
+   ],
+   "suggested_fix": "Redesign to remove the undercut (cheaper tool), or accept the side action."
+  },
+  {
+   "check": "analysis.structural",
+   "status": "WARN",
+   "message": "Structural strength and deflection are NOT analysed. These are rule checks only; connect an FEA provider for structural verification. Bead fusion quality, steam-chest design and real tooling are not modelled.",
+   "rule_id": null,
+   "rule_version": null,
+   "part_no": null,
+   "location_mm": null,
+   "suggested_fix": "Do not treat PASS results as airworthiness, structural or tool-design approval."
+  }
+ ],
+ "names": {
+  "WNG-001-SHU": "Upper foam shell",
+  "WNG-001-SHL": "Lower foam shell",
+  "WNG-001-SPAR": "Spar tube",
+  "WNG-001-RFT": "Root fitting"
+ }
+}

@@ -21,7 +21,7 @@
 
 .sm-section { margin-top: 36px; }
 .sm-section h2 { font-size: 22px; }
-.sm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.sm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .sm-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); min-width: 0; }
 .sm-card:hover { border-color: var(--line-strong); background: var(--soft); text-decoration: none; }
 .sm-card:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }

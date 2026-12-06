@@ -18,6 +18,8 @@ export interface PartData { items: Item[]; box: Box; sizeM: THREE.Vector3; cente
 type Box = THREE.Box3;
 
 const EDGE = /__edges$/;
+/** Pseudo part number that draws every mesh of the model together (used by the project cards and the one-part preview). */
+export const ALL = "*";
 
 export class ModelEntry {
   readonly root: THREE.Group;
@@ -43,6 +45,9 @@ export class ModelEntry {
   part(partNo: string): PartData | null {
     if (this.data.has(partNo)) return this.data.get(partNo)!;
     let objs = this.index.get(partNo);
+    if (!objs && partNo === ALL) {                     // the whole model as one picture (project cards, single-part preview)
+      objs = []; this.root.traverse((o) => { const d = o as THREE.Mesh & THREE.Line; if (d.isMesh || d.isLine) objs!.push(o); });
+    }
     if (!objs) {                                       // a group named like the part holding its meshes
       const g = this.root.getObjectByName(partNo);
       if (g) { objs = []; g.traverse((o) => { const d = o as THREE.Mesh & THREE.Line; if (d.isMesh || d.isLine) objs!.push(o); }); }

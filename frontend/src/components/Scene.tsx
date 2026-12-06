@@ -33,6 +33,10 @@ export interface SceneProps {
   url: string; classes: Record<string, string>; cgM?: number[] | null; onReady?: (partNos: string[]) => void; hero?: boolean;
   balance?: BalanceOverlay | null;
   keepout?: KeepoutOverlay | null;
+  /** Colour override per part number (status tint of the Simple workspace: fail / review / pass). The selected part stays gold. */
+  tint?: Record<string, string>;
+  /** One measured spot in metres (aircraft frame), e.g. where a finding was measured. Display only. */
+  spot?: number[] | null;
 }
 
 /** Antenna keep-out overlay in metres (aircraft frame): antenna boxes, their zones (one box per source kind) and the checked sources.
@@ -112,7 +116,7 @@ function localBox(o: THREE.Object3D, root: THREE.Object3D): THREE.Box3 {
   return box;
 }
 
-function Model({ url, classes, onBounds, onReady }: { url: string; classes: Record<string, string>;
+function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes: Record<string, string>; tint?: Record<string, string>;
   onBounds: (c: THREE.Vector3, r: number) => void; onReady?: (p: string[]) => void }) {
   const gltf = useGLTF(url);
   const scene = useMemo(() => {
@@ -243,7 +247,7 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
         const sel = part === selected;
         const op = partOpacity[part] ?? (xray ? xrayOpacity : 1);          // SolidWorks-style transparency: per part, or the whole assembly (X-ray)
         m.material = new THREE.MeshStandardMaterial({
-          color: sel ? GOLD : CLASS_COLOR[base] ?? CLASS_COLOR.unknown, side: THREE.DoubleSide, metalness: 0.1, roughness: 0.6,
+          color: sel ? GOLD : tint?.[part] ?? CLASS_COLOR[base] ?? CLASS_COLOR.unknown, side: THREE.DoubleSide, metalness: 0.1, roughness: 0.6,
           wireframe: mode === "wireframe", emissive: sel ? new THREE.Color(GOLD) : new THREE.Color("#000000"),
           emissiveIntensity: sel ? 0.35 : 0, transparent: sel || op < 1, opacity: Math.min(op, sel ? 0.38 : 1), depthWrite: !(sel || op < 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
         });
@@ -253,7 +257,7 @@ function Model({ url, classes, onBounds, onReady }: { url: string; classes: Reco
         (o as THREE.Line).material = new THREE.LineBasicMaterial({ color: part === selected ? GOLD : edgeCol, transparent: true, opacity: part === selected ? 1 : 0.4 });
       }
     });
-  }, [scene, mode, selected, hidden, isolated, classes, known, edgeCol, xray, xrayOpacity, partOpacity]);
+  }, [scene, mode, selected, hidden, isolated, classes, tint, known, edgeCol, xray, xrayOpacity, partOpacity]);
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -316,7 +320,7 @@ function ZoomRig({ radius }: { radius: number }) {
   return null;
 }
 
-export default function Scene({ url, classes, cgM, onReady, hero, balance, keepout }: SceneProps) {
+export default function Scene({ url, classes, cgM, onReady, hero, balance, keepout, tint, spot }: SceneProps) {
   const theme = useTheme((t) => t.theme);
   const ortho = useViewer((s) => s.ortho);
   const showCg = useViewer((s) => s.showCg);
@@ -341,11 +345,16 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance, keepo
       {/* Orientation panel: the whole model (parts, drag handle, explode lines, CG and balance marks) turns about its own centre as ONE group;
           the camera, ground grid and axis gizmo stay fixed in the world. Everything inside is computed in the model's frame. */}
       <group position={pivot} quaternion={turn}>
-        <Model url={url} classes={classes} onReady={onReady}
+        <Model url={url} classes={classes} tint={tint} onReady={onReady}
           onBounds={(c, r) => { center.current.copy(c); radius.current = r; force(); }} />
         {showCg && cgM && (
           <mesh position={cgM as [number, number, number]}>
             <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />
+          </mesh>
+        )}
+        {spot && spot.length >= 3 && (
+          <mesh position={spot as [number, number, number]} renderOrder={12}>
+            <sphereGeometry args={[Math.max(radius.current * 0.03, 0.002), 20, 14]} /><meshBasicMaterial color="#ff2d55" depthTest={false} transparent opacity={0.9} />
           </mesh>
         )}
         {balance && <BalanceMarks o={balance} r={radius.current} />}
