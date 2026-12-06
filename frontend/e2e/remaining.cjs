@@ -9,7 +9,7 @@ const assert = require("assert");
   const errors = [];
   for (const scheme of ["dark", "light"]) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, colorScheme: scheme });
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     await page.addInitScript((s) => { try { localStorage.setItem("theme", s); } catch (e) {} }, scheme);

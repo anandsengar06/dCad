@@ -68,11 +68,11 @@ t("every internal link in every section resolves to a section, anchor or app rou
   for (const s of sections) for (const h of linksOf(s.text)) if (!/^\/(guide|trailer)\/[\w.-]+\.(png|jpe?g|webp|svg|mp4)$/.test(h) || /^\/guide\/\w+$/.test(h)) checkLink(h, s.f);
 });
 
-t("every shortcut on the guide home (TASKS) resolves, and the tutorial is first", () => {
+t("every shortcut on the guide home (TASKS) resolves, the Simple mode quick start is first and the tutorial second", () => {
   const tasks = [...sectionsTs.matchAll(/\{ label: "([^"]+)", to: "([^"]+)" \}/g)];
   assert(tasks.length > 20);
   for (const [, , to] of tasks) checkLink(to, "TASKS");
-  assert.equal(tasks[0][2], "/guide/tutorial", "the tutorial is the first shortcut");
+  assert.equal(tasks[0][2], "/guide/quick-start", "the quick start is the first shortcut"); assert.equal(tasks[1][2], "/guide/tutorial", "the tutorial is the second shortcut");
   assert(tasks.some(([, label, to]) => /trailer/i.test(label) && to === "/guide#trailer"), "a Watch-the-trailer shortcut exists");
 });
 

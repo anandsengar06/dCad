@@ -1,5 +1,7 @@
 # Tutorial, part 1: from CAD file to a rule-checked design
 
+> This tutorial covers **Advanced mode** in depth (switch it on with the Advanced switch in the header). For the short Simple mode path, see the [quick start](/guide/quick-start).
+
 You will: follow the whole path once, with real screens and the real button names: start the app, make a project, upload rough CAD and confirm it, skip bodies you do not want, assign materials, generate a design, read the rule check, and balance it. [Part 2](/guide/tutorial-part-2) continues with the bay, harness, mounts, checks, export and release.
 
 !video[DroneCAD trailer: real captures of the app and its demo project, with captions (no sound). Rule-checked, not structural analysis, not airworthiness certification.](/trailer/dronecad-trailer.mp4)

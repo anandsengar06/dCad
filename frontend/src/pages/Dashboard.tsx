@@ -102,7 +102,7 @@ const NATIVE_CAD: Record<string, string> = {
   ".x_b": "Parasolid files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
   ".sat": "ACIS files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
 };
-function nativeFormatHelp(filename: string): string {
+export function nativeFormatHelp(filename: string): string {
   const ext = filename.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
   return NATIVE_CAD[ext] ?? "";
 }

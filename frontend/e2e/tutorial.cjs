@@ -12,7 +12,7 @@ const fs = require("fs");
   for (const theme of ["dark", "light"]) {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
     await ctx.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch (e) {} }, theme);
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); await page.addInitScript(() => { try { localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} });
     page.on("pageerror", (e) => errors.push(`[${theme}] pageerror ${e}`));
     page.on("console", (m) => { if (m.type() === "error") errors.push(`[${theme}] ${page.url()} ${m.text()}`); });
     page.on("requestfailed", (r) => { if (/\/trailer\/|\/guide\//.test(r.url()) && !/ERR_ABORTED/.test(r.failure()?.errorText || "")) errors.push(`[${theme}] request failed ${r.url()}`); });
