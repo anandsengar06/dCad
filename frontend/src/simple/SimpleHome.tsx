@@ -5,6 +5,9 @@ import { api, DashProject } from "../api";
 import ProgressBanner from "../components/ProgressBanner";
 import { DemoButton, DemoProgress } from "../components/DemoBuilder";
 import { nativeFormatHelp } from "../pages/Dashboard";
+import PartThumb from "../previews/PartThumb";
+import { ALL } from "../previews/service";
+import "./workspace.css";
 import { parseError, projectStatus, projectTarget, STATUS_TEXT, STATUS_TONE, fromUpload, type PlainError } from "./plain";
 import { PlainErrorBox } from "./shared";
 import "./simple.css";
@@ -13,13 +16,22 @@ const ACCEPT = ".step,.stp,.iges,.igs,.stl,.obj,.png,.jpg,.jpeg,.webp,.pdf,.svg,
 const HINTS = ["auto", "wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component"];
 const NEXT: Record<string, string> = { needs_ok: "Next: check what we found", making: "Working on it", ready: "Open the production pack", attention: "Open to see what to fix", released: "Released design" };
 
+const dateText = (iso: string) => { try { return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
+
+/** One project card: a picture of the part (the shared part-preview renderer, drawn in the background; a placeholder shows until it is ready and
+ *  the page never waits for it), the project name, a status chip, what to do next, and the date. */
 function Card({ p }: { p: DashProject }) {
   const st = projectStatus(p);
   const files = p.uploads.map((u) => u.filename);
+  const shot = p.uploads.find((u) => u.status === "READY" || u.status === "AWAITING_CONFIRMATION");
   return (
     <div className="sm-card" data-testid="recent-card">
+      <div className="sm-thumb" data-testid="card-thumb" {...({ inert: "" } as object)}>
+        {shot ? <PartThumb glbUrl={api.glbUrl(shot.id, shot.status === "READY" ? "card" : "preview")} partNo={ALL} size={160} partClass={shot.part_class ?? "unknown"} name={p.name} propagate />
+          : <span className="ph"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 22V12M3 7l9 5 9-5" /></svg>No 3D yet</span>}
+      </div>
       <h3><Link to={projectTarget(p)}>{p.name}</Link></h3>
-      <div><span className={"chip " + STATUS_TONE[st]} data-testid="status-chip"><span className="dotl" />{STATUS_TEXT[st]}</span></div>
+      <div><span className={"chip " + STATUS_TONE[st]} data-testid="status-chip"><span className="dotl" />{STATUS_TEXT[st]}</span> <span className="date" data-testid="card-date">{dateText(p.created_at)}</span></div>
       <div className="next">{NEXT[st]}</div>
       <div className="meta">{files.length ? files.slice(0, 2).join(", ") + (files.length > 2 ? ` + ${files.length - 2} more` : "") : "No file yet"}</div>
     </div>

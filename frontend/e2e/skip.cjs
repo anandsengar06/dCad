@@ -1,4 +1,5 @@
-// Skip / delete of unwanted bodies, end to end. Usage: NODE_PATH=/opt/node-tools/node_modules node e2e/skip.cjs <baseUrl> <assembly.step> <outDir>
+// Skip / delete of unwanted bodies, end to end. Usage: NODE_PATH=/opt/node-tools/node_modules node e2e/skip.cjs <baseUrl> <assembly.step | -> <outDir>
+// The assembly must have EXACTLY 8 different bodies. Pass '-' for the committed one: samples/demo/skip_assembly_8.step (made by samples/demo/make_skip_assembly.py).
 // Per theme (dark, light): a confirmed 8-body assembly; Skip toggle in the Material table, undo toast, bulk skip / include, quick filters,
 // hover-card and modal buttons, delete with the before / after confirm dialog, Deleted bodies list with Restore / Restore all, bulk delete,
 // then the viewer tree (skipped hidden until 'Show skipped'). Screenshots go to <outDir>.
@@ -7,7 +8,8 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
 
-const [base, asmFile, out] = process.argv.slice(2);
+const [base, asmArg, out] = process.argv.slice(2);
+const asmFile = !asmArg || asmArg === "-" ? path.join(__dirname, "..", "..", "samples", "demo", "skip_assembly_8.step") : asmArg;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const j = async (m, u, b) => { const r = await fetch(base + u, { method: m, headers: { "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
   const t = await r.text(); if (!r.ok) throw new Error(m + " " + u + " " + r.status + " " + t.slice(0, 300)); return JSON.parse(t); };

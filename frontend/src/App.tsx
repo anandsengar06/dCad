@@ -41,10 +41,8 @@ import { useTheme } from "./store";
 import { useMode } from "./simple/mode";
 import { AdvancedSwitch, SimpleNav, ToolsMenu } from "./simple/Header";
 import SimpleHome from "./simple/SimpleHome";
-import SimpleConfirm from "./simple/SimpleConfirm";
+import Workspace from "./simple/Workspace";
 import SimpleAssembly from "./simple/SimpleAssembly";
-import SimpleMake from "./simple/SimpleMake";
-import SimpleResult from "./simple/SimpleResult";
 
 /** Simple mode shows the one-screen versions; ?full=1 (or Advanced mode) shows the existing full page for the same address, so every deep link keeps working. */
 function Pick({ simple, full }: { simple: JSX.Element; full: JSX.Element }) {
@@ -124,7 +122,7 @@ export default function App() {
           <Route path="/projects/:pid" element={<Project />} />
           <Route path="/projects/:pid/organise" element={<Organise />} />
           <Route path="/projects/:pid/mass" element={<MassPage />} />
-          <Route path="/uploads/:uid/confirm" element={<Pick simple={<SimpleConfirm />} full={<Confirm />} />} />
+          <Route path="/uploads/:uid/confirm" element={<Pick simple={<Workspace />} full={<Confirm />} />} />
           <Route path="/uploads/:uid/assembly" element={<Pick simple={<SimpleAssembly />} full={<Assembly />} />} />
           <Route path="/uploads/:uid/view" element={<Viewer />} />
           <Route path="/uploads/:uid/production" element={<UploadProduction />} />
@@ -132,8 +130,8 @@ export default function App() {
           <Route path="/uploads/:uid/moulding" element={<UploadMoulding />} />
           <Route path="/uploads/:uid/quality" element={<UploadQuality />} />
           <Route path="/uploads/:uid/cnc" element={<UploadCnc />} />
-          <Route path="/uploads/:uid/design" element={<Pick simple={<SimpleMake />} full={<DesignWorkspace />} />} />
-          <Route path="/designs/:did" element={<Pick simple={<SimpleResult />} full={<DesignResult />} />} />
+          <Route path="/uploads/:uid/design" element={<Pick simple={<Workspace />} full={<DesignWorkspace />} />} />
+          <Route path="/designs/:did" element={<Pick simple={<Workspace />} full={<DesignResult />} />} />
           <Route path="/bay" element={<Bay />} />
           <Route path="/bay/:kind/:id" element={<Bay />} />
           <Route path="/fit-check" element={<FitCheck />} />

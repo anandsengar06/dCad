@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, AsmBody, AsmBodyIn, AssemblyView } from "../api";
+import { api, AsmBody, AsmBodyIn } from "../api";
 import ProgressBanner from "../components/ProgressBanner";
 import { matApi, AutoPreview } from "../materialsApi";
-import { productionApi } from "../productionApi";
-import { workinstApi } from "../workinstApi";
-import DownloadPackage from "../components/DownloadPackage";
 import { fromUpload, parseError } from "./plain";
 import { BackHome, PlainErrorBox, RuleNote, Steps } from "./shared";
 import { useWho } from "./who";
+import Workspace from "./Workspace";
 import "./simple.css";
 
-const g = (v: number | null | undefined) => (v == null ? "-" : v >= 1000 ? `${(v / 1000).toFixed(2)} kg` : `${v.toFixed(1)} g`);
 const STATE_WORDS: Record<string, string> = { OK: "", REPAIRED: "orientation repaired", OPEN_SURFACE: "open surface: left out of the mass", INVALID: "invalid shape: left out of the mass" };
 
 /** Multi-body file: a plain list (tick the bodies you want), the material suggestion as a visible preview with one 'Use suggested materials'
@@ -60,7 +57,7 @@ export default function SimpleAssembly() {
   if (error) return <PlainErrorBox err={parseError(error, "The bodies of this file could not be loaded.")}><Link className="btn primary" to="/">Back to Projects</Link></PlainErrorBox>;
   if (!v) return <p className="muted" role="status">Loading the bodies...</p>;
 
-  if (v.status === "READY" && !submit.isPending) return <Summary v={v} uid={uid} projectId={up.project_id} />;
+  if (v.status === "READY" && !submit.isPending) return <Workspace />;
 
   const s = v.summary;
   const warn = v.findings.filter((f) => f.status !== "PASS");
@@ -119,39 +116,6 @@ export default function SimpleAssembly() {
       </div>
       <p className="muted" style={{ fontSize: 13 }}>DroneCAD builds production files for a single wing, tail or fuselage part. For a whole assembly it gives you the parts list, masses, production plan and work instructions.</p>
       <RuleNote />
-    </div>
-  );
-}
-
-function Summary({ v, uid, projectId }: { v: AssemblyView; uid: number; projectId: number }) {
-  const used = v.bodies.filter((b) => b.part_no);
-  const [all, setAll] = useState(false);
-  const shown = all ? used : used.slice(0, 20);
-  return (
-    <div className="sm-wrap" data-testid="simple-assembly-summary">
-      <BackHome /><Steps now={3} />
-      <div className="sm-status ok"><span className="word">Ready</span><span className="why">{used.length} parts were made from {v.bodies.length} bodies. Confirmed by {v.confirm?.confirmed_by}. Total mass about {g(v.mass?.mass_g)}{v.mass && !v.mass.complete ? " (some parts have no material yet, so this is a minimum)" : ""}.</span></div>
-      <RuleNote />
-      <section className="sm-panel"><div className="sm-step">Build</div><h2>Parts and materials</h2>
-        <div style={{ overflowX: "auto" }}><table className="sm-parts" aria-label="Parts"><thead><tr><th>Part</th><th>Material</th><th className="num">Mass</th></tr></thead><tbody>
-          {shown.map((b) => <tr key={b.index}><td><b>{b.label}</b><div className="muted" style={{ fontSize: 12 }}>{b.part_no}</div></td><td>{(b.mass?.material_id ?? b.confirmed?.material_id ?? "not set").toUpperCase()}</td><td className="num">{g(b.mass?.mass_g)}</td></tr>)}
-        </tbody></table></div>
-        {used.length > 20 && <button className="sm-link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${used.length} parts`}</button>}
-      </section>
-      <section className="sm-panel"><div className="sm-step">Export</div><h2>Plans and files</h2>
-        <div className="sm-links">
-          <Link className="btn" to={`/uploads/${uid}/production`}>Production plan</Link>
-          <Link className="btn" to={`/uploads/${uid}/work-instructions`}>Work instructions</Link>
-          <Link className="btn" to={`/uploads/${uid}/quality`}>Quality plan</Link>
-          <Link className="btn" to={`/uploads/${uid}/view`}>Open in 3D</Link>
-        </div>
-        <div className="sm-links">
-          <DownloadPackage url={productionApi.exportUrl("upload", uid, {}, "md")} label="Production plan (.md)" className="btn sm" />
-          <DownloadPackage url={workinstApi.exportUrl("upload", uid, undefined, "md")} label="Work instructions (.md)" className="btn sm" />
-        </div>
-      </section>
-      <details className="sm-more"><summary>More</summary><div className="sm-links">
-        <Link className="btn" to={`/uploads/${uid}/assembly?full=1`}>Open the full assembly page</Link><Link className="btn" to={`/uploads/${uid}/moulding`}>Moulding</Link><Link className="btn" to={`/uploads/${uid}/cnc`}>CNC</Link><Link className="btn" to={`/projects/${projectId}`}>Project files</Link></div></details>
     </div>
   );
 }
