@@ -3,8 +3,8 @@
 //           submits it for review, imports and releases the EXAMPLE materials, uploads the sample assembly) and takes the shots that
 //           show a before/after state. Writes <workDir>/state.json.
 //   shoot : takes the remaining shots from the state setup left behind (can be re-run).
-// Every shot is a real 1680x788 viewport of the app at device scale 2.5 (4200x1970 PNG, the 2.13:1 shape of the video's picture
-// area; 1680 px keeps the app's two-row header, see docs/TRAILER.md), dark theme (the data-theme attribute is asserted), so the
+// Every shot is a real 1920x900 viewport of the app at device scale 2 (3840x1800 PNG, the 2.13:1 shape of the video's picture
+// area, so the app is filmed at its true 1920 px width with the two-row header, see docs/TRAILER.md), dark theme (the data-theme attribute is asserted), so the
 // render step can zoom and pan without blur. Nothing here draws, edits or fakes UI.
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -28,7 +28,7 @@ const api = async (p, opt) => {
 
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  const ctx = await b.newContext({ viewport: { width: 1680, height: 788 }, deviceScaleFactor: 2.5 });
+  const ctx = await b.newContext({ viewport: { width: 1920, height: 900 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(() => { try { localStorage.setItem("theme", "dark"); } catch (e) {} });
   const p = await ctx.newPage();
   const errs = [];

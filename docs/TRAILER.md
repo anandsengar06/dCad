@@ -5,7 +5,6 @@ burned-in captions. It plays on the guide home page and at the top of the tutori
 music, no mock-ups, no invented numbers or names: every scene is a Playwright screenshot of the real app (dark theme, data-theme
 asserted), and the numbers in the captions are rule ids that appear in those screenshots.
 
-> The trailer was filmed at 1680 px width because of a top-bar overlap at 1920 px; it may be re-filmed after the fix on branch fix/header-width (commit f568865) merges.
 
 What it says at the end, and why it is true: "Rule-checked. Not structural analysis. Not airworthiness certification." and "Rule
 values are placeholders until your engineers release real ones" (every rule file shipped today is PLACEHOLDER; the Rules chip says so).
@@ -52,11 +51,9 @@ filming the wrong thing. After a rebuild, look at frames (below) before committi
 
 ## Notes and limits
 
-- The captures are 1680x788 CSS pixels at scale 2.5 (the shape of the picture area above the 180 px caption bar). 1680 px is
-  deliberate: at 1920 px wide the app's top bar overlaps (the dark / light switch lands on the Trash link; seen when this trailer was
-  first captured), so the trailer is filmed at a width where the top bar is intact. Re-check this when the top bar changes.
+- The captures are 1920x900 CSS pixels at scale 2 (the shape of the picture area above the 180 px caption bar), so the app is filmed at its true 1920 px width with the two-row top bar. Re-check the top bar in the frames when it changes.
 - The caption bar sits below the picture, so no caption ever covers the app.
 - The trailer shows sample data: the demo project (labelled DEMO, illustrative) and the sample files in `samples/`. The materials used
   for the auto-assign preview are the EXAMPLE rows of `samples/demo/EXAMPLE_materials.csv`.
-- Size: the committed files are a few MB (mp4 and webm are tuned with CRF 27 and 36). Keep the total under about 15 MB.
+- Size: the committed files are a few MB (mp4 and webm are tuned with mp4 CRF 33 and a 1280x720 webm at CRF 53). Keep the total under about 15 MB.
 - Not covered: audio description (there is no audio), translated captions, and the light theme (the trailer is dark only).
