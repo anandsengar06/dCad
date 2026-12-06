@@ -2,7 +2,7 @@
 // section, for printing). Content: frontend/src/guide/NN-slug.md, bundled into the app so it works offline.
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Blocks } from "../guide/markdown";
+import { Blocks, TrailerVideo } from "../guide/markdown";
 import { bySlug, search, SECTIONS, Section, TASKS } from "../guide/sections";
 import "../guide/guide.css";
 
@@ -11,6 +11,7 @@ function Toc({ current, onPick }: { current: Section | undefined; onPick: () => 
   return (
     <nav aria-label="Guide contents" data-testid="guide-toc">
       <Link to="/guide" className={"gd-toc-home" + (!current ? " on" : "")} onClick={onPick}>Guide home</Link>
+      <Link to="/guide/tutorial" className="gd-toc-home" onClick={onPick}>New? Start with the tutorial</Link>
       {groups.map((g) => (
         <div key={g} className="gd-toc-group">
           <div className="eyebrow">{g}</div>
@@ -32,6 +33,11 @@ function Toc({ current, onPick }: { current: Section | undefined; onPick: () => 
 function Home() {
   return (
     <div data-testid="guide-home">
+      <section id="trailer" className="card gd-trailer" aria-label="Product trailer">
+        <h2>Watch the trailer</h2>
+        <TrailerVideo title="DroneCAD trailer (about 88 seconds, captions on, no sound). Every scene is a real capture of the app showing the demo project's sample data." base="dronecad-trailer" />
+        <p className="muted">Rule-checked, not structural analysis, not airworthiness certification. Rule values are placeholders until your engineers release real ones. New here? <Link to="/guide/tutorial">Follow the step-by-step tutorial</Link>.</p>
+      </section>
       <div className="card gd-tasks">
         <h2>I want to...</h2>
         <ul>{TASKS.map((t) => <li key={t.to}><Link to={t.to}>{t.label}</Link></li>)}</ul>

@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:04.500 --> 00:00:08.600
+Upload rough CAD: STEP, IGES, STL or OBJ. Your original file is never changed.
+
+2
+00:00:09.000 --> 00:00:14.600
+Confirm what it found: part type, unit scale, axes. Nothing is used until you confirm with your name.
+
+3
+00:00:15.000 --> 00:00:22.600
+Assemblies: skip unwanted bodies and assign released materials. Auto-assign is only a preview until you apply it.
+
+4
+00:00:23.000 --> 00:00:28.100
+Choose a manufacturing technique and generate: 3D printed, composite, foam core or EPP moulded.
+
+5
+00:00:28.500 --> 00:00:32.100
+Look at what the rules produced before anything is printed: every part, its material and mass.
+
+6
+00:00:32.500 --> 00:00:38.600
+Every finding is PASS, WARN or FAIL, with its rule id and a suggested fix.
+
+7
+00:00:39.000 --> 00:00:46.100
+Add a battery and watch the centre of gravity move into the allowed range (rule BAL-CG-001).
+
+8
+00:00:46.500 --> 00:00:53.600
+A printable bay and canopy, with fit-check prints and an append-only record of what was tried.
+
+9
+00:00:54.000 --> 00:01:00.600
+Harness estimates, and antenna keep-out: a GPS antenna too close to a carbon tube is flagged. Geometry only, no RF analysis.
+
+10
+00:01:01.000 --> 00:01:08.100
+Motor, propeller and landing-gear mounts, and a recovery hatch with its deployment cone. A FAIL shows its rule and its fix.
+
+11
+00:01:08.500 --> 00:01:15.600
+Release needs a named second person. The author cannot approve their own design, and the server refuses it (REL-SOD-001).
+
+12
+00:01:16.000 --> 00:01:20.100
+Download the package: STEP and STL parts, 3MF plates, BOM, findings with rule ids, and the documents.

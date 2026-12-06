@@ -2,6 +2,8 @@
 
 You will: follow one complete run with the sample file `samples/cad/wing_rough.step` (a 600 mm half-span wing with a NACA 2412 section), using the real results DroneCAD gave on it, including the two errors met on the way and how they were fixed.
 
+The inputs here (for example a battery at x = 60 mm) differ from the [tutorial](/guide/tutorial), which uses the demo project, so the numbers differ too; both are real runs.
+
 The sample files are in the `samples/cad` folder of the DroneCAD source (ask your administrator for a copy if you use the desktop app). The numbers below come from the shipped PLACEHOLDER rules; your results change when your rules change.
 
 ## 1. Upload
@@ -29,7 +31,7 @@ The planform drawing matches the wing; no repairs were needed; the unit scale is
 ## 3. Choose the technique and generate
 
 1. On the project page click **New design**.
-2. The first time, the picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (the best suitable technique at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card.
+2. The first time, the picker opens at **1000** aircraft per month and pre-selects **EPP moulded** (the best suitable technique at that volume). This wing is a prototype, so type **100** in **Aircraft per month**, or simply click the **3D printed** card. That card may be badged **Not suitable** because the whole wing does not fit one printer build volume; the badge is advice, not a lock, and printed wings are cut into segments to fit (see [Tutorial, part 1](/guide/tutorial), step 6).
 3. **2. Printer**: the default **H2S**; **3. Material**: **PETG**; **4. Options**: segments automatic, quick-release on.
 4. Type your name, **Generate design**.
 
