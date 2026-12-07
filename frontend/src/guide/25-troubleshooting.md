@@ -52,6 +52,7 @@ You will: find what an error code means and what to do about it. Every error in 
 | `SNAP_FIT_PRINT_ONLY` | Snap-fit covers only on printed wings; use Screws or Auto |
 | Other `SNAP_FIT_*` (`BEAM_TOO_LONG`, `BEAMS_CLASH`, `HITS_MOUNT_HOLE`, `PLATE_TOO_THICK`, `NO_MATERIAL_LIMIT`...) | The snap-fit cannot be made here; use Screws or Auto |
 | `QR_NO_ROOM` and other `QR_*` | No room for the quick-release pin; turn quick-release off or change the segment layout |
+| `QR_ROOT_NOT_CAPTURED`, `QR_ROOT_NO_ROOM`, `QR_ROOT_ACCESS_NO_ROOM`, `QR_ROOT_HITS_FRAME`, `QR_ROOT_PIN_TOO_SHORT` | The wing-to-fuselage root pin or its access hatch cannot be made; see [Mount a wing on a fuselage](/guide/generate-and-validate) |
 | `COS_ACROSS_JOINT` | Keep the control surface inside one segment |
 | `COS_HITS_SPAR` | Move the hinge line aft |
 | `COS_HITS_COMPONENT`, `COS_CUTS_CABLE` | Move the surface or the component |

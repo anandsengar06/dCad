@@ -4,7 +4,7 @@ You will: install a servo, ESC or strobe in a wing, choose how its hatch cover i
 
 ## Where
 
-Design page, **Components** tab. It is shown for 3D printed wings and tails and for EPP moulded wings and tails (not for a wing combined with a fuselage, and not for composite or foam-core designs).
+Design page, **Components** tab. It is shown for 3D printed wings and tails and for EPP moulded wings and tails (including a printed wing mounted on a fuselage; not for composite or foam-core designs).
 
 ![The Components tab: installed components, and the Install a component form.](/guide/components.png)
 
