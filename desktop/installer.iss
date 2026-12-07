@@ -2,7 +2,7 @@
 ; Per-user install (no administrator rights needed). User data lives in %LOCALAPPDATA%\DroneCAD and is kept on uninstall.
 ; Keep AppVer equal to APP_VERSION in desktop/launcher.py (scripts/release_tag.sh checks this); /DAppVer=x.y.z on the command line overrides it.
 #ifndef AppVer
-  #define AppVer "0.4.0"
+  #define AppVer "0.5.0"
 #endif
 [Setup]
 AppId={{6F0B3C52-5C0E-4C57-9B6E-D2A4C1E7A1F3}
