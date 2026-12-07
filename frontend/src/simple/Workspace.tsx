@@ -23,7 +23,7 @@ import { usePack } from "./pack";
 import { useRecommend, writeLast } from "./useRecommend";
 import { useWho } from "./who";
 import PartsPanel, { Row } from "./PartsPanel";
-import Issues from "./Issues";
+import Issues from "./IssuesPanel";
 import { PlainErrorBox, RULE_NOTE } from "./shared";
 import "./simple.css";
 import "./workspace.css";
