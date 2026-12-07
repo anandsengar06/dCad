@@ -24,7 +24,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
   const shot = (page, name) => page.screenshot({ path: path.join(out, name + ".png"), fullPage: true });
   const result = {};
 
-  for (const theme of ["dark", "light"]) {
+  for (const theme of (process.env.THEMES || "dark,light").split(",")) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     await ctx.addInitScript((t) => { try { localStorage.setItem("theme", t); } catch (e) {} }, theme);   // real app theme (emulateMedia alone does not switch it)
     await ctx.addInitScript(() => {                                                                       // count the WebGL contexts the page creates
@@ -36,6 +36,8 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     page.on("pageerror", (e) => errors.push(`[${theme}] ${e}`));
     page.on("console", (m) => { if (m.type() === "error") errors.push(`[${theme}] ${m.text()}`); });
     const T = (n) => `${theme}_${n}`;
+    const glbReq = []; page.on("request", (r) => { if (/\/api\/(designs|uploads)\/\d+\/glb/.test(r.url())) glbReq.push(r.url()); });
+    
     let clicks = 0;
     const click = async (loc, what) => { clicks++; await loc.click({ timeout: 600000 }); result[theme + "_log"] = (result[theme + "_log"] || []).concat(what); };
 
@@ -49,7 +51,22 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     assert.deepEqual(navItems, ["Projects", "Library", "Approvals", "Help"], "simple nav is exactly four items: " + navItems);
     assert.equal(await page.getByTestId("adv-switch").getAttribute("aria-checked"), "false");
     assert((await page.getByText("not a structural analysis", { exact: false }).count()) >= 1, "the warning bar is visible in simple mode");
+    // first-run hint on the empty Home: 3 short steps, dismissible and remembered; the demo is a small secondary button
+    await page.locator('[data-testid="no-projects"], [data-testid="recent-card"]').first().waitFor();
+    const firstRun = (await page.getByTestId("recent-card").count()) === 0;        // the light pass runs on the projects the dark pass made
+    if (firstRun) {
+    await page.getByTestId("first-hint").waitFor();
+    assert.match(await page.getByTestId("first-hint").innerText(), /Drop your STEP file[\s\S]*Looks right[\s\S]*Download the production pack/);
+    assert(await page.getByTestId("demo-small").isVisible(), "the demo is offered, small and secondary");
+    } else assert.equal(await page.getByTestId("first-hint").count(), 0, "no first-run hint once projects exist");
     await shot(page, T("01_home_empty"));
+    if (firstRun) {
+    await page.getByTestId("hint-close").click();
+    assert.equal(await page.getByTestId("first-hint").count(), 0, "hint dismissed");
+    await page.reload(); await page.getByTestId("simple-home").waitFor(); await page.waitForTimeout(700);
+    assert.equal(await page.getByTestId("first-hint").count(), 0, "dismissed hint stays dismissed after a reload");
+
+    }
 
     // ---- 1 Drop (a file chosen through the drop zone input = the drop)
     const t0 = Date.now();
@@ -75,7 +92,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     await page.getByLabel("Unit scale").fill("1");
     await page.getByTestId("looks-right").click();
     await page.getByTestId("scale-ask").waitFor();
-    assert.match(await page.getByTestId("scale-ask").innerText(), /You changed the scale to millimetres \(x 1\)\. Is that right\?/);
+    assert.match(await page.getByTestId("scale-ask").innerText(), /You changed the units to millimetres \(x 1 to millimetres\)\. Is that right\?/);
     assert.equal(await page.getByTestId("workspace").getAttribute("data-stage"), "confirm", "nothing started before the second confirmation");
     await shot(page, T("02b_scale_ask"));
     await page.getByTestId("scale-no").click();
@@ -108,19 +125,29 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     for (const r of await page.getByTestId("part-row").all()) assert((await r.innerText()).length > 4, "row has name / kind / mass text");
 
     // issues: grouped, plain headline + fix, rule ids in the small line, no rule id in the headline
+    assert.equal(await page.getByTestId("issue-group").count(), 3, "only the first three problems are shown, the rest are behind Show all");
+    await page.getByRole("button", { name: /^Show all \d+/ }).click();
     const groups = await page.getByTestId("issue-group").count();
     assert(groups >= 3, "issues grouped: " + groups);
     const heads = await page.$$eval('[data-testid="issue-headline"]', (e) => e.map((x) => x.textContent));
     assert(heads.some((h) => /is too thin: [\d.]+ mm, needs at least [\d.]+ mm\./.test(h)), "plain wall sentence: " + heads.join(" | "));
     for (const h of heads) assert(!/[A-Z]{2,4}-[A-Z]{2,5}-\d+/.test(h), "no rule id in a headline: " + h);
     const wall = page.locator('[data-testid="issue-group"][data-level="FAIL"]').first();
-    assert.match(await wall.locator('[data-testid="issue-fix"]').innerText(), /How to fix it: .*(Thicken|thicken)/);
+    assert.match(await wall.locator('[data-testid="issue-fix"]').innerText(), /What to do: .*(Thicken|thicken)/);
     const merged = await page.$$eval('[data-testid="issue-group"]', (g) => g.filter((x) => Number(x.getAttribute("data-count")) >= 2).length);
     assert(merged >= 3, "near-duplicate checks are merged into one line: " + merged);
+    assert.equal(await wall.locator('[data-testid="issue-rule"]').isVisible(), false, "rule ids are under Details, not in the main line");
+    assert(!/[A-Z]{2,4}-[A-Z]{2,5}-\d+/.test(await wall.locator(".ws-ibtn").innerText()), "no rule id in the visible issue text");
+    await wall.locator(".ws-idetail summary").click();
     assert.match(await wall.locator('[data-testid="issue-rule"]').innerText(), /MLD-FOAM-001 v\d+ · DFM-PRC-EPP v\d+ · 2 checks merged/, "both rule ids kept in the small line");
     const nIssueRows = await page.getByTestId("issue-group").count();
     result[theme + "_issueGroups"] = nIssueRows;
     await shot(page, T("04_result"));
+
+    // problem colours only while something is selected (or "Show problems" is on): material colours show otherwise
+    assert.equal(await page.getByTestId("legend").count(), 0, "no red/amber/green tint and no legend before anything is selected");
+    await page.getByTestId("problems-toggle").click(); await page.getByTestId("legend").waitFor(); await shot(page, T("04b_show_problems"));
+    await page.getByTestId("problems-toggle").click(); assert.equal(await page.getByTestId("legend").count(), 0, "Show problems toggles off again");
 
     // clicking a part row highlights it (gold) in 3D
     const gold = [245, 184, 46];
@@ -131,6 +158,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     await page.waitForTimeout(600);
     const after = await page.evaluate(`(${COUNT})(${JSON.stringify(gold)})`);
     assert(after > before + 60, `gold highlight drawn in 3D (${before} -> ${after})`);
+    await page.getByTestId("legend").waitFor();           // selected: the problem colours (and their key) are on
     await shot(page, T("05_selected"));
 
     // an issue with a measured spot: highlights the part and draws the marker
@@ -146,9 +174,9 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     await shot(page, T("06_issue_spot"));
 
     // hide a part with the eye (display only), then show it again
-    await row.getByRole("button", { name: /Hide .* in 3D/ }).click();
+    await row.getByRole("button", { name: /Hide .* in view/ }).click();
     assert((await row.getAttribute("class")).includes("off"));
-    await row.getByRole("button", { name: /Show .* in 3D/ }).click();
+    await row.getByRole("button", { name: /Show .* in view/ }).click();
 
     // Tools toggle: existing explode / move / orientation tools
     await page.getByTestId("tools-toggle").click();
@@ -180,7 +208,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     assert((await page.getByRole("tab").count()) >= 15, "full design page keeps all its tabs");
     await page.getByTestId("back-simple").click();
     await page.getByTestId("simple-result").waitFor();
-    await page.locator('[data-testid="issue-group"] .ws-idet').first().click();       // "Details" lands on the matching advanced tab
+    await page.locator('[data-testid="issue-group"] .ws-idetail summary').first().click(); await page.locator('[data-testid="issue-group"] .ws-idet').first().click();       // "Details" lands on the matching advanced tab
     await page.locator(".tabs button.on").waitFor(); await page.goBack(); await page.getByTestId("simple-result").waitFor();
 
     // ---- 1920 wide and a deep link to the same design
@@ -202,11 +230,13 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     for (const n of ["Bay", "Fit-check", "Checks", "Changes", "Audit", "Trash", "Demo project"]) assert(await page.getByRole("link", { name: n, exact: true }).first().isVisible(), n);
     await page.keyboard.press("Escape");
 
-    // ---- Home gallery: card with a part picture, status chip and date
+    // ---- Home gallery: card with a part picture, status chip and date. Once a design exists the card shows the generated design.
     assert((await page.getByTestId("recent-card").count()) >= 1);
     assert.match(await page.getByTestId("status-chip").first().textContent(), /Ready|Needs attention|Needs your OK|Making|Released/);
     await page.locator('[data-testid="card-thumb"] .pt[data-state="ok"]').first().waitFor({ timeout: 90000 });
     assert.match(await page.getByTestId("card-date").first().textContent(), /\d{4}/, "card shows a date");
+    assert(glbReq.some((u) => /\/api\/designs\/\d+\/glb\?card=/.test(u)), "the home card picture comes from the generated design: " + glbReq.join(" "));
+    for (const th of await page.locator('[data-testid="card-thumb"] .pt').all()) assert((await th.locator("img, svg").count()) >= 1, "a thumbnail is never blank");
     await page.waitForTimeout(600);
     await shot(page, T("08_home_with_project"));
 
@@ -269,6 +299,9 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     assert.equal(m.pad, "16px", "16px gutter (action card)"); assert.equal(m.padL, "16px", "16px gutter (parts)");
     assert(m.stage < m.right && m.right < m.left, `phone order viewport, action, parts: ${JSON.stringify(m)}`);
     assert(m.canvasH > 250, "the 3D view is still big on a phone: " + m.canvasH);
+    await page.locator('[data-testid="part-row"] .ws-pick').first().click(); await page.getByTestId("legend").waitFor();
+    const lg = await page.evaluate(() => { const l = document.querySelector('[data-testid="legend"]').getBoundingClientRect(), c = document.querySelector(".ws-stage canvas").getBoundingClientRect(); return { right: l.right, canvasRight: c.right, bottom: l.bottom, canvasBottom: c.bottom }; });
+    assert(lg.right <= lg.canvasRight - 120, "phone: the colour key stays clear of the axis gizmo " + JSON.stringify(lg));
     await shot(page, T("11_phone_result"));
     await page.goto(base); await page.getByTestId("simple-home").waitFor();
     const h = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, pad: getComputedStyle(document.querySelector("main")).paddingLeft }));

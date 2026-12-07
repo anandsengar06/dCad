@@ -44,10 +44,20 @@ const j = async (base, m, u, b) => { const r = await fetch(base + u, { method: m
   const msg = await p.getByTestId("mat-msg").textContent();
   assert(/assigned|applied|material/i.test(msg), "apply message: " + msg);
   await p.screenshot({ path: path.join(out, "asm_applied.png"), fullPage: true });
+  // the suggestion can be undone with one click, then applied again
+  await p.getByTestId("undo-materials").click();
+  await p.waitForFunction(() => /Undone/.test(document.querySelector('[data-testid="mat-msg"]')?.textContent ?? ""), null, { timeout: 60000 });
+  await p.getByTestId("use-materials").waitFor({ timeout: 60000 });
+  await p.getByTestId("use-materials").click();
+  await p.waitForFunction(() => /Materials set/.test(document.querySelector('[data-testid="mat-msg"]')?.textContent ?? ""), null, { timeout: 60000 });
   await p.getByTestId("looks-right").click();
   await p.getByTestId("simple-assembly-summary").waitFor({ timeout: 300000 });
   assert((await p.getByText("not a structural analysis", { exact: false }).count()) >= 1);
   await p.screenshot({ path: path.join(out, "asm_summary.png"), fullPage: true });
+  // one obvious next action: the production plan; and the plain reason why there is no "make parts" button for an assembly
+  assert.match(await p.getByTestId("asm-why-plan").textContent(), /plan, not new parts/);
+  const [dlPlan] = await Promise.all([p.waitForEvent("download", { timeout: 120000 }), p.getByRole("button", { name: "Download production plan" }).or(p.getByRole("link", { name: "Download production plan" })).click()]);
+  assert(/\.md$/.test(dlPlan.suggestedFilename()), "production plan downloads: " + dlPlan.suggestedFilename());
   const uid = Number(/uploads\/(\d+)/.exec(p.url())[1]);
   // the applied materials are really on the bodies (server state), and the library only offered released ones
   const bodies = await j(base, "GET", `/api/uploads/${uid}/bodies`);
@@ -63,6 +73,8 @@ const j = async (base, m, u, b) => { const r = await fetch(base + u, { method: m
   assert(nRows >= 8, "assembly parts listed: " + nRows);
   await p.waitForFunction(() => document.querySelectorAll('[data-testid="part-row"] .pt[data-state="ok"]').length >= 4, null, { timeout: 120000 });
   assert((await p.locator('[data-testid^="tree-skip-"]').count()) >= 1, "skip button on the rows of an imported assembly");
+  assert.match(await p.locator('[data-testid^="tree-skip-"]').first().textContent(), /Leave out of the build/);
+  assert((await p.getByRole("button", { name: /Hide .* in view/ }).count()) >= 8, "plain 'Hide in view' on every row");
   await p.locator('[data-testid^="tree-skip-"]').first().click();
   await p.getByTestId("skip-toast").waitFor();
   await p.getByTestId("skip-undo").click();

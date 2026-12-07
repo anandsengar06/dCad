@@ -62,6 +62,12 @@ export default function PartThumb(p: PartThumbProps) {
     return () => { live = false; h.cancel(); };
   }, [key, visible, p.eager, p.noMesh, !!res]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(timer.current), []);
+  const [tries, setTries] = useState(0);                                  // a thumbnail that failed for a transient reason is asked for again (3 times, 4 s apart) so it fills in by itself
+  useEffect(() => {
+    if (!res || res.ok || res.kind === "nomesh" || tries >= 3) return;
+    const h = setTimeout(() => { setTries((n) => n + 1); setRes(undefined); }, 4000);
+    return () => clearTimeout(h);
+  }, [res, tries]);
 
   const label = `Preview ${p.partNo}${p.name ? " " + p.name : ""}`;
   const state = p.noMesh ? "none" : !res ? "loading" : res.ok ? "ok" : res.kind === "nomesh" ? "none" : "fail";
@@ -89,7 +95,9 @@ export default function PartThumb(p: PartThumbProps) {
         onClick={(e) => { if (!p.propagate) e.stopPropagation(); closeNow(); setOpen(true); }}
         onKeyDown={(e) => { if (!p.propagate && (e.key === "Enter" || e.key === " ")) e.stopPropagation(); }}>
         {res?.ok ? <img src={res.src} alt="" width={size} height={size} draggable={false} />
-          : <span className="pt-ph" aria-hidden="true" style={{ color: CLASS_COLOR[cls] ?? CLASS_COLOR.unknown, fontSize: Math.max(8, Math.round(size / 4)) }}>{state === "loading" ? "" : size >= 36 ? "no 3D" : "-"}</span>}
+          : <span className="pt-ph" aria-hidden="true" style={{ color: CLASS_COLOR[cls] ?? CLASS_COLOR.unknown }}>
+            <svg width={Math.max(14, Math.round(size * 0.5))} height={Math.max(14, Math.round(size * 0.5))} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z" /><path d="M12 22V12M3 7l9 5 9-5" /></svg>
+          </span>}
         {why && <span className="pt-sr">{why}</span>}
       </button>
       {hover && rect && !open && (

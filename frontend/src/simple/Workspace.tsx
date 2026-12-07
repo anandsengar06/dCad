@@ -70,6 +70,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const { selected, select, mode, setMode, setView, reset } = useViewer();
   const [tools, setTools] = useState(false);
   const [focus, setFocus] = useState<IssueGroup | null>(null);
+  const [showProblems, setShowProblems] = useState(false);      // red / amber / green part colours: only while something is selected, or when this is switched on
   useEffect(() => { reset(); }, [uid, did]); // eslint-disable-line
   useEffect(() => { if (focus && selected !== focus.part_no) setFocus(null); }, [selected]); // eslint-disable-line
 
@@ -137,7 +138,8 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const modelUrl = dReady ? api.designGlbUrl(did!) + `?v=${design!.ruleset_id}`
     : up ? api.glbUrl(up.id, up.status === "READY" ? `${up.ruleset_id}-${(up.confirm as any)?.orientation_applied?.rev ?? 0}` : "preview") : "";   // while the confirmed model is built the file already on screen stays
   const classes = useMemo(() => dReady ? Object.fromEntries(dparts.map((p) => [p.part_no, p.kind])) : Object.fromEntries((partsQ.data?.parts ?? []).map((p) => [p.part_no, p.part_class])), [design, partsQ.data]); // eslint-disable-line
-  const tint = useMemo(() => dReady ? Object.fromEntries(dparts.map((p) => [p.part_no, TINT[levels[p.part_no] ?? "OK"]])) : undefined, [design, levels]); // eslint-disable-line
+  const tintOn = dReady && (showProblems || !!focus || selected !== null);
+  const tint = useMemo(() => tintOn ? Object.fromEntries(dparts.map((p) => [p.part_no, TINT[levels[p.part_no] ?? "OK"]])) : undefined, [design, levels, tintOn]); // eslint-disable-line
   const rows: Row[] = useMemo(() => {
     if (dReady) return [...dparts].sort((x, y) => (x.item ?? "").localeCompare(y.item ?? "", undefined, { numeric: true })).map((p) => ({ partNo: p.part_no, title: p.label ?? p.name, qty: p.qty, cls: p.kind,
       sub: `${KIND[p.kind] ?? p.kind} · ${p.material_id.toUpperCase()}`, massG: p.mass_g, level: levels[p.part_no] ?? "OK", bboxMm: p.bbox_mm }));
@@ -164,9 +166,9 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       const e = fromDesign(design) ?? { lead: "The production files could not be made.", code: "", message: "", hint: "" };
       return (
         <div data-testid="simple-failed">
-          <div className="sm-status bad"><span className="word">Can't be made</span><span className="why">DroneCAD stopped before the files were finished. Nothing was released and your CAD file is unchanged.</span></div>
+          <div className="sm-status bad"><span className="word">Can't be made</span><span className="why">Nothing was released and your CAD file is unchanged.</span></div>
           <PlainErrorBox err={e}>
-            <Link className="btn primary" to={`/uploads/${design.upload_id}/design`} data-testid="fix-btn">Change how it is made and try again</Link>
+            <Link className="btn primary" to={`/uploads/${design.upload_id}/design`} data-testid="fix-btn">Try again another way</Link>
             <Link className="btn" to={`/uploads/${design.upload_id}/confirm`}>Check the part again</Link>
             <Link className="btn" to={full(design.id)}>Technical details</Link>
           </PlainErrorBox>
@@ -188,12 +190,12 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     if (!s) return <p className="muted ws-tech" role="status">Working out the best way to make it...</p>;
     return (
       <div className="ws-tech" data-testid="tech-line">
-        <span data-testid="tech-name"><b>{s.label}</b> for {rec.vpm ? rec.vpm.toLocaleString() : "the default"}/month</span>
-        <button className="sm-link" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)} data-testid="why-link">Why?</button>
-        <button className="sm-link" aria-expanded={showChange} onClick={() => setShowChange(!showChange)} data-testid="change-tech-link">Change</button>
+        <span data-testid="tech-name">Made as: <b>{s.label}</b> for {rec.vpm ? rec.vpm.toLocaleString() : "the default"}/month</span>
+        <button className="sm-link" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)} data-testid="why-link">Why this way?</button>
+        <button className="sm-link" aria-expanded={showChange} onClick={() => setShowChange(!showChange)} data-testid="change-tech-link">Make it another way</button>
         {showWhy && <div className="ws-sub" data-testid="why-panel"><span className={"chip " + (s.verdict === "recommended" ? "ok" : s.verdict === "possible" ? "warn" : "bad")}>{VERDICT_LABEL[s.verdict]}</span>{" "}
           <span className="muted">for {CLASS_LABEL[rec.cat?.part_class ?? ""]?.toLowerCase() ?? rec.cat?.part_class}</span><div className="muted" style={{ fontSize: 13 }}>{s.summary}</div>
-          <Reasons t={s} /><p className="muted" style={{ fontSize: 12 }}>Rule <code>{s.rule_id}</code> v{s.rule_version}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
+          <Reasons t={s} /><p className="muted" style={{ fontSize: 12 }}>From rule <code>{s.rule_id}</code> v{s.rule_version}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
         {showChange && rec.cat && <div className="ws-sub" data-testid="change-tech-panel">
           <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={rec.vol} aria-label="Aircraft per month" style={{ width: 120 }} onChange={(e) => rec.setVol(e.target.value)} /></label>
           <TechniquePicker cat={rec.cat} value={rec.technique} method={rec.method} onPick={(t) => rec.pick(t.id, t.generator_method)} /></div>}
@@ -204,7 +206,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     const k = scale > 0 && detectedScale > 0 ? scale / detectedScale : 1;
     const A = roundMat(a!.rotation);
     const needsTurn = a!.rotation.flat().some((v, i) => Math.round(v) !== (i % 4 === 0 ? 1 : 0));
-    const orientText = !needsTurn ? "Already lined up with the aircraft." : isQuarterTurnMatrix(A) ? `Will be turned to aircraft axes: ${describePermutation(A)}.` : "Will be turned to aircraft axes.";
+    const orientText = !needsTurn ? "Already lined up with the aircraft." : "We will turn it to line up with the aircraft.";
     const unitNotes = a!.notes.filter((n) => /unit|metre|inch|scale/i.test(n));
     const heads = [...up!.ingest!.warnings, ...a!.flags, ...a!.notes.filter((n) => !/unit|metre|inch|scale/i.test(n))];
     const p = a!.params;
@@ -213,49 +215,49 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     return (
       <div data-testid="simple-confirm">
         <h1 className="ws-h">{upReady ? "Check again" : "Does this look right?"}</h1>
-        <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>{up!.filename}. Nothing is used until you press the button. Your original file is kept exactly as it is.</p>
-        {up!.ingest!.changes.some((c) => c.requires_confirmation) && <div className="alert warn">Some automatic repairs are larger than the usual tolerance. They are listed below.</div>}
+        <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>Nothing is used until you press the button. Your file is never changed.</p>
+        {up!.ingest!.changes.some((c) => c.requires_confirmation) && <div className="alert warn">Some automatic repairs are larger than usual. They are listed below.</div>}
         <dl className="sm-facts ws-facts" data-testid="detected">
-          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{cls === a!.part_class ? <small> ({a!.confidence} confidence)</small> : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
+          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{cls === a!.part_class ? (a!.confidence === "high" ? null : <> <span className="chip warn">please check this</span></>) : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
           <dt>Size</dt><dd data-testid="det-size">{sizeBits.length ? sizeBits.join(", ") : sizeText(p.extents_mm, k)}</dd>
-          <dt>Units</dt><dd data-testid="det-units">In <b>{unitWords(scale)}</b> (x {scale} to mm).{a!.unit_needs_confirmation && <> <span className="chip warn">please check</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
-          <dt>Orientation</dt><dd data-testid="det-orient">{orient ? orientText : "Kept exactly as it is in your file."}</dd>
+          <dt>Units</dt><dd data-testid="det-units" title={`x ${scale} to millimetres`}>In <b>{unitWords(scale)}</b>.{a!.unit_needs_confirmation && <> <span className="chip warn">please check this</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
+          <dt>Orientation</dt><dd data-testid="det-orient" title={isQuarterTurnMatrix(A) && needsTurn ? describePermutation(A) : undefined}>{orient ? orientText : "Kept exactly as it is in your file."}</dd>
           {up!.ingest!.changes.length > 0 && <><dt>Repairs</dt><dd><ul style={{ margin: 0, paddingLeft: 18 }}>{up!.ingest!.changes.map((c, i) => <li key={i}>{c.detail}{c.requires_confirmation ? " (larger than the usual tolerance)" : ""}</li>)}</ul></dd></>}
         </dl>
-        {heads.length > 0 && <div data-testid="det-warnings">{heads.map((w, i) => <div key={i} className="alert warn">{w}</div>)}</div>}
+        {heads.length > 0 && <details className="sm-more" data-testid="det-warnings"><summary>Notes from the file ({heads.length})</summary>{heads.map((w, i) => <div key={i} className="alert warn">{w}</div>)}</details>}
         {askScale && <div className="alert warn" role="alertdialog" aria-label="Confirm the unit scale" data-testid="scale-ask">
-          <b>You changed the scale to {unitWords(scale)} (x {scale}). Is that right?</b>
+          <b>You changed the units to {unitWords(scale)} (x {scale} to millimetres). Is that right?</b>
           <div className="actions"><button className="primary" onClick={startConfirm} data-testid="scale-yes">Yes, that is right: make it</button>
             <button onClick={() => setAskScale(false)} data-testid="scale-no">No, go back</button></div></div>}
         {runErr && <PlainErrorBox err={runErr} />}
         <div className="ws-go">
           <button className="primary sm-go huge" disabled={!ready || askScale} onClick={onLooksRight} data-testid="looks-right">Looks right, make it</button>
-          <button className="sm-link" aria-expanded={change} onClick={() => setChange(!change)} data-testid="change-link">{change ? "Hide changes" : "Change..."}</button>
+          <button className="sm-link" aria-expanded={change} onClick={() => setChange(!change)} data-testid="change-link">{change ? "Hide changes" : "Something wrong? Change it"}</button>
         </div>
         {techLine()}
-        <p className="who">{who ? `Recorded as confirmed by ${who}.` : "Open Change... and enter your name first."}</p>
+        <p className="who">{who ? `Recorded as confirmed by ${who}.` : "Open \"Something wrong?\" and enter your name first."}</p>
         {change && <div className="ws-sub ws-change" data-testid="change-panel">
           <label>Part type <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Part type">{CLASSES.map((c) => <option key={c} value={c}>{partWords(c)}</option>)}</select></label>
-          <label>Unit scale to millimetres <input type="number" step="any" min="0" value={scale} onChange={(e) => { setScale(Number(e.target.value)); setAskScale(false); }} aria-label="Unit scale" style={{ width: 110 }} /></label>
-          <label>Material for the mass estimate <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Material">
-            <option value="">none (mass stays unknown)</option>{rules?.materials.map((m) => <option key={m.id} value={m.id}>{m.id} - {m.density_kg_m3} kg/m3</option>)}</select></label>
-          <label className="chk"><input type="checkbox" checked={orient} onChange={(e) => setOrient(e.target.checked)} /> Turn the part to aircraft axes (nose along X, right wing along Y, up along Z)</label>
+          <label>Units: millimetres per file unit <input type="number" step="any" min="0" value={scale} onChange={(e) => { setScale(Number(e.target.value)); setAskScale(false); }} aria-label="Unit scale" style={{ width: 110 }} /></label>
+          <label>Material (for the mass estimate) <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Material">
+            <option value="">none yet (mass stays unknown)</option>{rules?.materials.map((m) => <option key={m.id} value={m.id}>{m.id} - {m.density_kg_m3} kg/m3</option>)}</select></label>
+          <label className="chk"><input type="checkbox" checked={orient} onChange={(e) => setOrient(e.target.checked)} /> Turn the part to line up with the aircraft (nose forward, up is up)</label>
           {!who && <label>Your name <input value={nameTyped} onChange={(e) => setNameTyped(e.target.value)} aria-label="Your name" /></label>}
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>All options, including correcting each detected number: <Link to={`/uploads/${up!.id}/confirm?full=1`}>open the full confirm page</Link>.</p>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>Every detail: <Link to={`/uploads/${up!.id}/confirm?full=1`}>open the full check page</Link>.</p>
         </div>}
       </div>);
   }
   function makeCard() {
     return (
       <div data-testid="simple-make">
-        <h1 className="ws-h">Make the production files</h1>
-        <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>{up!.filename}{up!.confirm ? <>, confirmed as a {String(up!.confirm.part_class).replace(/_/g, " ")}</> : null}. One button makes the parts list, build instructions, checks and export files.</p>
+        <h1 className="ws-h">Ready to make</h1>
+        <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>{up!.filename}{up!.confirm ? <>, confirmed as a {String(up!.confirm.part_class).replace(/_/g, " ")}</> : null}. One button makes everything.</p>
         {runErr && <PlainErrorBox err={runErr} />}
-        <div className="ws-go"><button className="primary sm-go huge" disabled={!rec.ok || !who} onClick={() => startDesign("button")} data-testid="make-btn">Make production files</button>
+        <div className="ws-go"><button className="primary sm-go huge" disabled={!rec.ok || !who} onClick={() => startDesign("button")} data-testid="make-btn">Make the production pack</button>
           <Link className="sm-link" to={`/uploads/${up!.id}/confirm`}>Check the part again</Link></div>
         {techLine()}
         {!who && <p className="who">Nobody is signed in. Sign in first.</p>}
-        {rec.method === "print" && rec.printer && rec.sel && <p className="muted" style={{ fontSize: 12 }}>Printed on the {rec.printer.model} in {rec.material.toUpperCase()}, joined with quick-release pins. Change these in the <Link to={`/uploads/${up!.id}/design?full=1`}>full options</Link>.</p>}
+        {rec.method === "print" && rec.printer && rec.sel && <p className="muted" style={{ fontSize: 12 }}>Printed on the {rec.printer.model} in {rec.material.toUpperCase()}, joined with quick-release pins. Change these in <Link to={`/uploads/${up!.id}/design?full=1`}>all options</Link>.</p>}
       </div>);
   }
 
@@ -265,21 +267,20 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     return (
       <div data-testid="simple-assembly-summary">
         <div className="sm-status ok ws-verdict"><span className="word">Ready</span>
-          <span className="why">{n} parts from {up!.filename}. Confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</span></div>
-        <p className="muted" style={{ fontSize: 13 }}>Click a part to see it in 3D. <b>skip</b> leaves a body out of mass and plans (you can include it again). The eye only hides it on screen.</p>
-        <div className="sm-links">
-          <Link className="btn" to={`/uploads/${up!.id}/production`}>Production plan</Link>
-          <Link className="btn" to={`/uploads/${up!.id}/work-instructions`}>Work instructions</Link>
-          <Link className="btn" to={`/uploads/${up!.id}/quality`}>Quality plan</Link>
-          <Link className="btn" to={`/uploads/${up!.id}/view`}>Open the full 3D viewer</Link>
-        </div>
-        <div className="sm-links">
-          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Production plan (.md)" className="btn sm" />
+          <span className="why">{n} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</span></div>
+        <section className="ws-pack" data-testid="sec-export" aria-label="Production plan">
+          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Download production plan" className="btn primary sm-go huge" />
+          <p className="muted" style={{ fontSize: 13, margin: 0 }} data-testid="asm-why-plan">A whole assembly gets a plan, not new parts: DroneCAD makes a production pack only for one wing, tail or fuselage section.</p>
+        </section>
+        <p className="muted" style={{ fontSize: 13 }}>Click a part to see it in 3D. <b>Leave out of the build</b> removes a body from mass and plans (you can include it again). <b>Hide in view</b> only changes the screen.</p>
+        <details className="sm-more" data-testid="more"><summary>More</summary><div className="sm-links">
           <DownloadPackage url={workinstApi.exportUrl("upload", up!.id, undefined, "md")} label="Work instructions (.md)" className="btn sm" />
-        </div>
-        <details className="sm-more"><summary>More</summary><div className="sm-links">
-          <Link className="btn" to={`/uploads/${up!.id}/assembly?full=1`}>Open the full assembly page</Link><Link className="btn" to={`/uploads/${up!.id}/moulding`}>Moulding</Link>
-          <Link className="btn" to={`/uploads/${up!.id}/cnc`}>CNC</Link><Link className="btn" to={`/projects/${up!.project_id}`}>Project files</Link></div></details>
+          <Link className="btn sm" to={`/uploads/${up!.id}/production`}>Production plan page</Link>
+          <Link className="btn sm" to={`/uploads/${up!.id}/work-instructions`}>Work instructions page</Link>
+          <Link className="btn sm" to={`/uploads/${up!.id}/quality`}>Quality plan</Link>
+          <Link className="btn sm" to={`/uploads/${up!.id}/view`}>Full 3D viewer</Link>
+          <Link className="btn sm" to={`/uploads/${up!.id}/assembly?full=1`}>Full assembly page</Link><Link className="btn sm" to={`/uploads/${up!.id}/moulding`}>Moulding</Link>
+          <Link className="btn sm" to={`/uploads/${up!.id}/cnc`}>CNC</Link><Link className="btn sm" to={`/projects/${up!.project_id}`}>Project files</Link></div></details>
       </div>);
   }
 
@@ -298,11 +299,12 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
         <div className="toolbar" role="toolbar" aria-label="Viewer controls">
           <div className="grp">{VIEWS.map(([v, l]) => <button key={v} onClick={() => setView(v)}>{l}</button>)}</div>
           <div className="grp">{MODES.map(([m, l]) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{l}</button>)}</div>
+          {dReady && groups.length > 0 && <div className="grp"><button className={showProblems ? "on" : ""} aria-pressed={showProblems} onClick={() => setShowProblems(!showProblems)} data-testid="problems-toggle" title="Colour every part red, amber or green by what the checks found">Show problems</button></div>}
           <div className="grp"><button className={tools ? "on" : ""} aria-pressed={tools} onClick={() => setTools(!tools)} data-testid="tools-toggle" title="Explode, move a part along an axis, turn the view">Tools</button></div>
           {tools && <OrientationPanel storageKey={orientKey} uploadId={did === null && up ? up.id : undefined} saveBlocked={did !== null ? "A generated design is built from its upload and is never re-oriented. To change the model's orientation, set it on the upload and create a new version." : undefined} />}
         </div>
         <div className="vc-float"><ViewControls showView={false} explodable={tools} /></div>
-        {dReady && <div className="ws-legend" aria-label="Colour key" data-testid="legend"><span><i style={{ background: TINT.FAIL }} />fix</span><span><i style={{ background: TINT.WARN }} />review</span><span><i style={{ background: TINT.OK }} />nothing found</span><span><i style={{ background: "#f5b82e" }} />selected</span></div>}
+        {tintOn && <div className="ws-legend" aria-label="Colour key" data-testid="legend"><span><i style={{ background: TINT.FAIL }} />fix</span><span><i style={{ background: TINT.WARN }} />review</span><span><i style={{ background: TINT.OK }} />ok</span><span><i style={{ background: "#f5b82e" }} />selected</span></div>}
         {hasModel ? <ModelBoundary key={modelUrl}><Suspense fallback={<p className="ws-load muted" role="status">Loading the 3D model...</p>}><Scene url={modelUrl} classes={classes} tint={tint} spot={spot} /></Suspense></ModelBoundary>
           : <p className="ws-load muted" role="status">The 3D model appears here as soon as the file has been read.</p>}
       </div>
@@ -331,11 +333,11 @@ class ModelBoundary extends Component<{ children: ReactNode }, { err: Error | nu
 }
 
 function RunCard({ step }: { step: "confirm" | "build" | "start" }) {
-  const t = { confirm: "Saving your confirmation...", build: "Building the model from your confirmation...", start: "Starting the production files..." }[step];
+  const t = { confirm: "Saving your OK...", build: "Building the model from your confirmation...", start: "Starting the production files..." }[step];
   return (
-    <div data-testid="make-wait"><h1 className="ws-h">Making your production files</h1>
+    <div data-testid="make-wait"><h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite"><div className="line">{t}</div><div className="bar" aria-hidden="true"><i className="run" /></div>
-        <p className="muted" style={{ marginBottom: 0 }}>This takes a few seconds. This screen moves on by itself.</p></div></div>);
+        <p className="muted" style={{ marginBottom: 0 }}>A few seconds. Nothing to click: this moves on by itself.</p></div></div>);
 }
 
 function MakingCard({ d }: { d: Design }) {
@@ -344,11 +346,11 @@ function MakingCard({ d }: { d: Design }) {
   const s = Math.round((now - t0) / 1000);
   return (
     <div data-testid="simple-making">
-      <h1 className="ws-h">Making your production files</h1>
+      <h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite">
         <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : "Building the parts, joints and checks"}... {s} s</div>
         <div className="bar" aria-hidden="true"><i className="run" /></div>
-        <p className="muted" style={{ marginBottom: 0 }}>This normally takes 30 to 90 seconds. The model stays on the left; this screen moves on by itself and then prepares the pack for download.</p>
+        <p className="muted" style={{ marginBottom: 0 }}>Usually 30 to 90 seconds. Nothing to click: the download button appears when it is done.</p>
       </div>
     </div>);
 }
@@ -359,8 +361,8 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
   const [showRel, setShowRel] = useState(false);
   const v = designVerdict(d); const pk = pack.state;
   const fails = groups.filter((x) => x.level === "FAIL").length, warns = groups.length - fails;
-  const why = v.key === "ready" ? (warns ? `Everything needed is made. ${warns} thing${warns === 1 ? "" : "s"} to review.` : "Everything needed is made and every check passed.")
-    : `${fails} problem${fails === 1 ? "" : "s"} to fix. The files are made, but fix these before you build.`;
+  const why = v.key === "ready" ? (warns ? `The pack is made. ${warns} thing${warns === 1 ? "" : "s"} to review.` : "The pack is made and every check passed.")
+    : `The pack is made, but ${fails} problem${fails === 1 ? "" : "s"} must be fixed before you build.`;
   const placeholder = (rel?.blockers ?? []).some((b) => b.kind === "placeholder_rules");
   const blockers = (rel?.blockers ?? []).filter((b) => !b.kind.startsWith("missing")).map((b) => ({ fail_findings: "failed checks", stale_rules: "rules changed", placeholder_rules: "placeholder rule values", not_generated: "not generated" } as Record<string, string>)[b.kind] ?? b.kind);
   const rl = rel ? releaseLine(rel.state, { blockers }) : releaseLine(d.state, {});
@@ -370,20 +372,20 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
     <div data-testid="simple-result">
       <div className={"sm-status ws-verdict " + v.tone} data-testid="verdict">
         <span className="word" data-testid="verdict-word">{v.text}</span>
-        <span className="why">{why}<br /><span className="muted" style={{ fontSize: 12 }}>Design v{d.number}, {METHOD[d.method] ?? d.method}.{isDemo ? " DEMO data: it can never be released." : ""}</span></span>
+        <span className="why">{why}{isDemo && <><br /><span className="muted" style={{ fontSize: 12 }}>DEMO data: it can never be released.</span></>}</span>
       </div>
       <section className="ws-pack" data-testid="sec-export" aria-label="Production pack">
         {pk.phase === "failed" && pk.error ? <PlainErrorBox err={pk.error}><button className="primary" onClick={pack.retry}>Try again</button><Link className="btn" to={full(d.id, "validation")}>Technical details</Link></PlainErrorBox> : <>
           <button className="primary sm-go huge" data-testid="download-pack" aria-describedby="pack-status" onClick={pack.download} disabled={pack.waiting}>{pack.waiting ? "Will download when ready..." : "Download production pack"}</button>
           <div id="pack-status" className="muted" role="status" aria-live="polite" data-testid="pack-status">
-            {pk.phase === "preparing" && <>{pk.text}... {pk.seconds} s. You can click now; it downloads when it is ready.</>}
-            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until it is released." : ""}</>}
+            {pk.phase === "preparing" && <span title={pk.text}>Getting the pack ready... {pk.seconds} s. You can click now; it downloads when ready.</span>}
+            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until a second person approves it." : ""}</>}
           </div></>}
       </section>
       <section className="ws-rel" data-testid="sec-release" aria-label="Release">
         <p data-testid="release-line" style={{ margin: "0 0 6px" }}><b>Release:</b> {rl}</p>
-        {placeholder && <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>Rule values are still PLACEHOLDER, so the release is blocked until engineers release the real ones (or an approver waives it with a reason).</p>}
-        <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide the release panel" : "Open the release panel"}</button>
+        {placeholder && <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>Rule values are still PLACEHOLDER, so release is blocked until engineers release real ones.</p>}
+        <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
       <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} />
@@ -399,6 +401,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
           <Link className="btn sm" to={`/projects/${d.project_id}`}>Project files</Link>
           <Link className="btn sm" to={`/designs/${d.id}/payload`}>Payload swap</Link>
         </div>
+        <p className="muted" style={{ fontSize: 12 }}>Design v{d.number}, made as {METHOD[d.method] ?? d.method}.</p>
         {sum && <p className="muted" style={{ fontSize: 12 }}>Total about {g(sum.panel_mass_kg * 1000)} ({g(sum.printed_mass_kg * 1000)} made, {g(sum.purchased_mass_kg * 1000)} bought). Estimates from rule values.</p>}
       </details>
     </div>);

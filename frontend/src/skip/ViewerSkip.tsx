@@ -5,12 +5,12 @@ import { bodyIndexOf } from "./helpers";
 import { SkippedChip } from "./SkipUi";
 
 /** 'skip' button of a part row in the viewer tree (the same action as the Skip toggle of the tables). */
-export function RowSkip({ partNo }: { partNo: string }) {
+export function RowSkip({ partNo, label = "skip" }: { partNo: string; label?: string }) {
   const sk = useBodySkip();
   const i = bodyIndexOf(partNo);
   if (i === null) return null;
   return <button title="Skip this part: leave it out of mass, plans and BOM (reversible)" aria-label={`Skip ${partNo}`} data-testid={`tree-skip-${partNo}`} disabled={sk.busy}
-    onClick={(e) => { e.stopPropagation(); sk.setSkipped([i], true); }}>skip</button>;
+    onClick={(e) => { e.stopPropagation(); sk.setSkipped([i], true); }}>{label}</button>;
 }
 
 export interface SkippedRow { index: number; label: string; name: string; role: string; bbox_mm: number[]; mass_g?: number | null }

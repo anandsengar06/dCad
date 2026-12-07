@@ -120,3 +120,10 @@ button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visi
 
 /* two-row header: keep the new controls in the first row, after the brand (the existing rule orders brand / spacer / theme / chips) */
 @media (max-width: 2300px) and (min-width: 601px) { .top .topmenu > .hdrmenu, .top .topmenu > .advswitch { order: 1; } }
+
+/* first-run hint and the secondary demo button */
+.sm-hint { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--softer); }
+.sm-hint ol { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink2); }
+.sm-hint li b { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; border-radius: 50%; background: var(--ink); color: var(--bg); font: 600 12px var(--mono); }
+.sm-demo button, .sm-demo a { background: none !important; color: var(--ink2) !important; border: 1px solid var(--line-strong) !important; padding: 5px 12px !important; font-size: 12px !important; min-height: 0 !important; }
+.sm-demo button:hover, .sm-demo a:hover { color: var(--ink) !important; background: var(--soft) !important; }

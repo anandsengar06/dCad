@@ -78,8 +78,51 @@ Recent projects are cards with a picture of the part (the same preview renderer;
 4. **Default volume is 1,000 aircraft per month** (or the last value typed on that computer), as before. Production people may want to set the real number once; it sits under Change technique.
 5. **Print plan** has no stand-alone download in the app today (the plates and print sheet are inside the pack), so the simple Print plan button opens the Print plan tab.
 6. **Changed unit scale asks twice (default on).** If the person changes the scale under Change..., a one-line second confirmation is required. It is one extra click on that rare path; it can be removed by dropping the `askScale` step in `Workspace.tsx`.
-7. **Eye = hide on screen only.** Skip (leave a body out of mass and plans) is offered only for imported assemblies, using the existing reversible skip; a generated design is not edited from the workspace.
-8. **Whole-model picture on cards** uses the uploaded file's own preview, not the generated design.
+7. **Hide in view = on screen only.** **Leave out of the build** (leave a body out of mass and plans) is offered only for imported assemblies, using the existing reversible skip; a generated design is not edited from the workspace.
+8. **Whole-model picture on cards** uses the generated design once it exists, else the uploaded file's own preview (v3).
+
+## Simplest pass (v3): what a first-time production person would not understand, and what changed
+
+Teach-back review, screen by screen. Left column is what a person who has never seen CAD rules would stumble on; right is the fix.
+
+| Screen | Would not understand | Fixed by |
+|---|---|---|
+| Home | A paragraph before the box; "Options"; a loud "Try the demo project" button; no idea what happens after the drop | One-line promise; three-step hint (Drop, Check, Download) under the box, dismissible with Got it and remembered; "More options"; the demo is a small outlined "Try the demo" at the bottom; "Loading your projects..." instead of a false "No projects yet" while loading |
+| Home cards | Picture was the raw upload even after a design existed | Card picture is the generated design once it exists; a neat cube placeholder shows until the picture is drawn and retries by itself (3 times, 4 s apart) if drawing failed |
+| Check ("Does this look right?") | "x 1000 to mm", "(medium confidence)", "orientation proposal: root leading edge at the origin, span +Y...", "Change...", "Why? / Change" | "In metres." (the factor is in the tooltip); a "please check this" chip when the part type is not certain or the units were guessed; the server's longer notes are collapsed under "Notes from the file (N)"; "Something wrong? Change it"; "Made as: EPP moulded for 1,000/month - Why this way? - Make it another way"; the orientation line says "We will turn it to line up with the aircraft" |
+| Making | "Waiting for a free worker", a paragraph | Title "Making your pack", one line, "Nothing to click: this moves on by itself" |
+| Result | Whole screen of text and 24 controls; rule ids in every line; "How to fix it" missing for some; every part tinted red so the material colours were never visible; release text of three sentences | One verdict sentence, ONE big Download button, a one-line release status with the PLACEHOLDER reason and "Approval and release" (the second-person approval is unchanged and server-enforced), then the first three problems each with "What to do" (a fix button is shown only where DroneCAD can offer one, see below) and Details (rule ids live ONLY there); everything else is in More; part colours are the material/kind colours until you select a part or a problem, or press Show problems |
+| Parts panel | The eye icon and "skip" meant nothing | Words: "Hide in view" (screen only, the part stays in the build) and, for imported assemblies, "Leave out of the build" (reversible) |
+| Imported assembly | Two pages of lists and no obvious end | The big button is "Download production plan"; the plain reason there is no Make button is on screen |
+| Phone | The colour key sat on top of the axis gizmo | Key moved to the bottom left, clear of the gizmo (asserted in the e2e) |
+
+### Safe suggestions (change nothing until clicked)
+
+* **Suggested materials** (imported assembly): already a preview first; now **Undo** appears after applying (same server undo as the Materials page).
+* **Wall thickness**: DroneCAD has no wall-thickness input, because the wall is the user's geometry and is never edited silently. The "What to do" line gives the number from the rule ("Thicken to at least 6 mm") for the person to apply in CAD. No button exists because none could be honest.
+* **Draft**: the backend offers a derived draft-corrected copy (`draft_fix`) that leaves the design geometry unchanged. A "make a corrected version" button on the draft issue is possible with the existing route but needs the design's original technique, printer and volume to be re-sent; not done in this pass.
+
+### Imported assemblies: is a Make button feasible?
+
+No, and the app says why in one sentence. `POST /api/uploads/{id}/designs` refuses an assembly with `ASSEMBLY_NOT_SUPPORTED` (422): generation builds one wing, tail or fuselage section at a time. What exists for an assembly is the production plan and work-instructions exports (markdown), so the primary button is **Download production plan**. What would be missing for a real Make button: a generator that turns a multi-body import into a design record (parts, BOM, findings) and a zip pack for it; that is backend work and was not faked.
+
+### Click and word counts, before (fd68d7c) and after
+
+Measured with `e2e/simple_words.cjs` (visible text of the Home page and of the right-hand card; "controls" = visible buttons, links and summaries inside that area) and `e2e/simple.cjs` (clicks).
+
+| Screen | Words before | Words after | Controls before | Controls after |
+|---|---|---|---|---|
+| Home, empty (whole page) | 72 | 65 (includes the 3-step first-run hint) | 3 | 4 |
+| Home with one project | 73 | 49 | 5 | 5 |
+| Check card (right side) | 112 | 92 | 4 | 5 |
+| Result card (right side) | 408 | 193 | 24 | 21 (5 of them are the closed Details lines; the first three problems show, the rest are behind Show all) |
+| Clicks, drop to downloaded pack (normal case) | 3 | 3 | | |
+| Rule ids visible in the main text of an issue | yes | no (under Details only; asserted in the e2e) | | |
+| Colour of the part in 3D on arrival | all red | material / kind colours; problem colours only on selection or Show problems | | |
+
+Controls went up by one on Home because of "Got it" (shown only until it is dismissed) and on the Check card by one because "Notes from the file" folds the server's longer notes in one place. The word counts are of text a person has to read; they are measured, not estimated (`frontend/e2e/simple_words.cjs`, same sample file and server settings before and after, results in the commit message of this branch).
+
+Clicks from drop to download for the normal case: **3** before and after (drop, Looks right + make, Download). No extra click was added; the first-run hint, Show problems, Details and More are all optional. The extra "Is that right?" click only appears when the person changes the units.
 
 ## Samples
 

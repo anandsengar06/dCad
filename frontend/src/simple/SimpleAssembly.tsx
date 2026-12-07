@@ -35,8 +35,13 @@ export default function SimpleAssembly() {
     queryFn: () => matApi.autoPreview(uid, { scope: "unassigned", replace_manual: false }), retry: false });
   const apply = useMutation({
     mutationFn: (p: AutoPreview) => matApi.autoApply(uid, { scope: "unassigned", replace_manual: false }, p.preview_hash, [], who),
-    onSuccess: (r) => { setMsg(`Materials set for ${r.changed.length} part${r.changed.length === 1 ? "" : "s"}. You can undo this in Advanced mode (Auto-assign materials).`); qc.invalidateQueries({ queryKey: ["bodies", uid] }); rePreview(); },
+    onSuccess: (r) => { setMsg(`Materials set for ${r.changed.length} part${r.changed.length === 1 ? "" : "s"}.`); setCanUndo(true); qc.invalidateQueries({ queryKey: ["bodies", uid] }); rePreview(); },
     onError: () => { setMsg(""); rePreview(); },
+  });
+  const [canUndo, setCanUndo] = useState(false);
+  const undo = useMutation({
+    mutationFn: () => matApi.autoUndo(uid, who),
+    onSuccess: (r) => { setMsg(`Undone: ${r.restored.length} part${r.restored.length === 1 ? "" : "s"} back to how they were.`); setCanUndo(false); qc.invalidateQueries({ queryKey: ["bodies", uid] }); rePreview(); },
   });
   const submit = useMutation({
     mutationFn: () => {
@@ -68,13 +73,13 @@ export default function SimpleAssembly() {
     <div className="sm-wrap" data-testid="simple-assembly">
       <BackHome /><Steps now={1} />
       <h1 className="sm-h1">Does this look right?</h1>
-      <p className="sm-sub">{up.filename} has <b>{s.bodies} bodies</b>. Tick the ones you want to use and untick the rest. Nothing is used until you press the button. Your file is kept exactly as it is.</p>
+      <p className="sm-sub">{up.filename} has <b>{s.bodies} bodies</b>. Untick any you do not want. Nothing is used until you press the button. Your file is never changed.</p>
       <div className="sm-panel" data-testid="detected">
         <h2>What we found</h2>
         <dl className="sm-facts">
           <dt>Bodies</dt><dd>{s.closed} closed solids, {s.open_surfaces} open surfaces, {s.invalid} invalid{s.duplicate_groups ? `, ${s.duplicate_groups} duplicate group(s)` : ""}</dd>
           <dt>Units</dt><dd>{v.units}</dd>
-          <dt>Orientation</dt><dd>{v.axes.is_identity ? "Already lined up with the aircraft axes." : `Kept as in your file. DroneCAD proposes turning it to aircraft axes (${v.axes.length_axis} is the length); you can do that in Advanced mode.`}</dd>
+          <dt>Orientation</dt><dd>{v.axes.is_identity ? "Already lined up with the aircraft." : "Kept as it is in your file. Turning it to line up with the aircraft is in Advanced mode."}</dd>
         </dl>
         {v.warnings.map((w, i) => <div key={i} className="alert warn">{w}</div>)}
         {warn.slice(0, 3).map((f, i) => <div key={i} className="alert warn">{f.message}{f.rule_id ? <span className="muted"> [{f.rule_id}]</span> : null}</div>)}
@@ -100,21 +105,22 @@ export default function SimpleAssembly() {
           : !pv ? <p className="muted" role="status">Working out suggested materials...</p>
           : will.length === 0 ? <p className="muted">{pv.counts.no_match + pv.counts.ambiguous > 0 ? `No released material matches ${pv.counts.no_match + pv.counts.ambiguous} part(s), so their mass stays unknown until materials are released in the library.` : "Every body already has a material, or there is nothing to suggest."}</p>
           : <>
-            <p style={{ margin: "0 0 8px" }}>Suggested for <b>{will.length}</b> of {pv.counts.in_scope} bodies (rule <code>{pv.rule_id}</code> v{pv.rule_version}, released library materials only). This is only a suggestion until you press the button.</p>
+            <p style={{ margin: "0 0 8px" }}>Suggested for <b>{will.length}</b> of {pv.counts.in_scope} bodies, from released library materials only. This is only a suggestion until you press the button. <small className="muted">(Rule <code>{pv.rule_id}</code> v{pv.rule_version})</small></p>
             <div className="sm-list" style={{ maxHeight: 180 }} data-testid="suggest-rows">{will.slice(0, 30).map((r) => <div key={r.index} className="sm-body"><span /><span>{r.label}</span><b>{r.suggestion?.name ?? r.suggestion?.material_id}</b></div>)}</div>
             {will.length > 30 && <p className="muted" style={{ fontSize: 12 }}>and {will.length - 30} more.</p>}
             <p><button className="primary" disabled={apply.isPending || !who} onClick={() => apply.mutate(pv)} data-testid="use-materials">Use suggested materials</button></p>
           </>}
-        {msg && <div className="alert ok" role="status" data-testid="mat-msg">{msg}</div>}
+        {msg && <div className="alert ok" role="status" data-testid="mat-msg">{msg} {canUndo && <button className="sm" disabled={undo.isPending} onClick={() => undo.mutate()} data-testid="undo-materials">Undo</button>}</div>}
+        {undo.error && <PlainErrorBox err={parseError(undo.error, "The materials could not be put back.")} />}
         {apply.error && <PlainErrorBox err={parseError(apply.error, "The suggested materials could not be applied.")} />}
       </div>
       {submit.error && <PlainErrorBox err={parseError(submit.error, "Your confirmation could not be saved.")} />}
       <div className="sm-actions">
         <button className="primary sm-go" disabled={!includeAny || !who || submit.isPending || v.status === "PUBLISHING"} onClick={() => submit.mutate()} data-testid="looks-right">{submit.isPending ? "Building the parts..." : "Looks right"}</button>
-        <Link className="sm-link" to={`/uploads/${uid}/assembly?full=1`}>Change...</Link>
+        <Link className="sm-link" to={`/uploads/${uid}/assembly?full=1`}>Something wrong? Change it</Link>
         {who && <span className="who">Recorded as confirmed by {who}</span>}
       </div>
-      <p className="muted" style={{ fontSize: 13 }}>DroneCAD builds production files for a single wing, tail or fuselage part. For a whole assembly it gives you the parts list, masses, production plan and work instructions.</p>
+      <p className="muted" style={{ fontSize: 13 }}>For a whole assembly you get a production plan and work instructions, not new parts.</p>
       <RuleNote />
     </div>
   );

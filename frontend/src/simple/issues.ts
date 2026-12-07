@@ -9,7 +9,8 @@ export interface RuleRef { rule_id: string | null; rule_version: number | null; 
 export interface IssueGroup {
   key: string; part_no: string | null; topic: string; level: Level;
   headline: string;          // one plain sentence, no rule ids
-  fix: string;               // the suggested fix of the strictest finding, in plain words
+  fix: string;               // the suggested fix of the strictest finding, in plain words ('' when the finding carries none)
+  todo: string;              // what the person should DO: the fix when there is one, else a generic step for the topic (never a made-up number)
   rules: RuleRef[];          // every merged finding (rule id, version, check, original message)
   count: number;             // how many findings were merged
   location_mm: number[] | null;  // the first measured spot any merged finding carries
@@ -79,6 +80,17 @@ function sentence(topic: string, part: string, msgs: string[]): string | null {
   return null;
 }
 
+/** Generic next steps for a topic whose finding carries no suggested fix of its own. They repeat what the rule says in other words and invent no number. */
+const TODO: Record<string, string> = {
+  wall: "Thicken the wall in your CAD to at least the minimum, then drop the file again.",
+  undercut: "Change the shape so the tool opens without a side action, or accept a costlier tool.",
+  draft: "Add draft (a slight taper) to the faces so the part releases from the mould.",
+  parting: "Keep the parting line flat, or plan shut-offs in the tool.",
+  foam_uniformity: "Make the wall thickness more even.",
+  sharp_corner: "Round the sharp inside corners in your CAD.",
+};
+export const GENERIC_TODO = "Ask an engineer to look at this one. Details shows what was measured.";
+
 const ORDER: Record<Level, number> = { FAIL: 0, WARN: 1 };
 /** `nameOf` gives the person-readable name of a part number ('Lower shell'). Whole-design findings (no part) are grouped under null. */
 export function groupFindings(findings: Finding[], nameOf: (partNo: string) => string): IssueGroup[] {
@@ -112,7 +124,7 @@ export function groupFindings(findings: Finding[], nameOf: (partNo: string) => s
       if (seen.has(id)) continue; seen.add(id);
       rules.push({ rule_id: f.rule_id, rule_version: f.rule_version, check: f.check, message: f.message, status: f.status as Level });
     }
-    out.push({ key, part_no: part, topic, level, headline, fix: plainFix(fixFrom.suggested_fix), rules, count: fs.length, location_mm: sorted.find((f) => f.location_mm)?.location_mm ?? null });
+    out.push({ key, part_no: part, topic, level, headline, fix: plainFix(fixFrom.suggested_fix), todo: plainFix(fixFrom.suggested_fix) || TODO[topic] || GENERIC_TODO, rules, count: fs.length, location_mm: sorted.find((f) => f.location_mm)?.location_mm ?? null });
   }
   return out.sort((a, b) => ORDER[a.level] - ORDER[b.level] || Number(a.part_no === null) - Number(b.part_no === null) || (a.part_no ?? "").localeCompare(b.part_no ?? "") || a.topic.localeCompare(b.topic));
 }

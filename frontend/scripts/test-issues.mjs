@@ -61,4 +61,12 @@ await t("an unknown check keeps the finding's own words", () => {
   assert.equal(g[0].headline, "The widget: something odd 3 mm.");
   assert.equal(g[0].fix, "Fix at least 2 mm");
 });
+await t("every problem has a what-to-do sentence (the fix, else a generic step, never empty)", () => {
+  const all = groups;
+  for (const g of all) assert.ok(g.todo && g.todo.length > 10, "todo for " + g.key);
+  const none = h.groupFindings([{ check: "x.new_thing", status: "WARN", message: "P-1: odd.", rule_id: "R-1", rule_version: 1, part_no: "P-1", location_mm: null, suggested_fix: "" }], () => "P");
+  assert.match(none[0].todo, /Ask an engineer/);
+  const wall = h.groupFindings([{ check: "mould.foam_wall", status: "FAIL", message: "P-1: 2 mm (10th percentile) is below the minimum 6 mm.", rule_id: "R-2", rule_version: 1, part_no: "P-1", location_mm: null, suggested_fix: "" }], () => "P");
+  assert.match(wall[0].todo, /Thicken the wall/);
+});
 console.log(`${n} checks passed`);

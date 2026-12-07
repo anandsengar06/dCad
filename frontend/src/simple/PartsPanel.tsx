@@ -11,14 +11,9 @@ export interface Row {
 const MARK: Record<string, string> = { FAIL: "Fix", WARN: "Review", OK: "OK" };
 const g = (v: number | null) => (v == null ? "mass unknown" : v >= 1000 ? `${(v / 1000).toFixed(2)} kg` : `${v.toFixed(v >= 10 ? 0 : 1)} g`);
 
-const Eye = ({ off }: { off: boolean }) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" /><circle cx="12" cy="12" r="3" />{off && <path d="M3 3l18 18" />}
-  </svg>);
-
 /** Left panel of the workspace: every part with a real thumbnail (the shared offscreen renderer of the part previews: no canvas per row),
  *  name, kind, material, mass and a status marker. Click a row = gold highlight in the 3D view (the same selection the Advanced viewer uses).
- *  The eye hides a part in 3D (display only). For an imported assembly that is not made yet, 'skip' leaves a body out of mass and plans
+ *  "Hide in view" hides a part on screen only. For an imported assembly that is not made yet, 'Leave out of the build' leaves a body out of mass and plans
  *  (the existing, reversible skip feature; it needs the skip provider). */
 export default function PartsPanel({ rows, glb, skip, onPick }: { rows: Row[]; glb: string; skip?: boolean; onPick?: (partNo: string) => void }) {
   const { selected, select, hidden, toggleHidden } = useViewer();
@@ -35,11 +30,11 @@ export default function PartsPanel({ rows, glb, skip, onPick }: { rows: Row[]; g
               <small>{r.sub}</small>
               <small className="ws-mass">{g(r.massG)}</small>
             </button>
+            {r.level && <span className={"ws-mark " + r.level} data-testid="part-mark" title={r.level === "FAIL" ? "A check failed for this part: fix it before building" : r.level === "WARN" ? "To review" : "Nothing found for this part"}>{MARK[r.level]}</span>}
             <span className="ws-acts">
-              {r.level && <span className={"ws-mark " + r.level} data-testid="part-mark" title={r.level === "FAIL" ? "A check failed for this part: fix it before building" : r.level === "WARN" ? "To review" : "Nothing found for this part"}>{MARK[r.level]}</span>}
-              {skip && <RowSkip partNo={r.partNo} />}
-              <button className="ws-eye" aria-pressed={off} aria-label={`${off ? "Show" : "Hide"} ${r.title} in 3D`} title={off ? "Show in 3D" : "Hide in 3D (display only)"}
-                onClick={(e) => { e.stopPropagation(); toggleHidden(r.partNo); }}><Eye off={off} /></button>
+              <button className="ws-eye" aria-pressed={off} aria-label={`${off ? "Show" : "Hide"} ${r.title} in view`} title="Only changes what you see on screen. The part stays in the build."
+                onClick={(e) => { e.stopPropagation(); toggleHidden(r.partNo); }}>{off ? "Show in view" : "Hide in view"}</button>
+              {skip && <RowSkip partNo={r.partNo} label="Leave out of the build" />}
             </span>
           </li>
         );
