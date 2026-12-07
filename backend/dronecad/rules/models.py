@@ -14,7 +14,7 @@ from .cr_common import NonNegNumOrPh as _NonNegNumOrPh, PosNumOrPh as _PosNumOrP
 
 RuleId = Annotated[str, Field(pattern=r"^[A-Z]{2,6}(-[A-Z0-9]+)+$")]
 Ident = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
-Process = Literal["composite", "foam", "print", "metal", "sheet"]
+Process = Literal["composite", "foam", "print", "metal", "sheet", "vacuum_cast"]
 BuildMethod = Literal["composite", "foam_plastic", "print", "metal", "hybrid"]
 Section = Literal["wing", "fuselage", "horizontal_tail", "vertical_tail", "control_surface"]
 Face = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
@@ -101,6 +101,7 @@ class ProcessRule(Rule):
         "print": ("build_volume_mm", "max_overhang_deg", "layer_height_mm", "line_width_mm", "wall_line_count",
                   "default_infill_pct", "hole_clearance_mm", "plate_margin_mm", "part_gap_mm"),
         "metal": (),
+        "vacuum_cast": (),
     }
 
     @model_validator(mode="after")

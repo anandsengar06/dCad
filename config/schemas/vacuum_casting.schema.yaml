@@ -1,0 +1,188 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/vacuum_casting.schema.json
+title: vacuum_casting.yaml
+description: >-
+  Vacuum casting rules (VCS-* rules, docs/VACUUM_CASTING.md): workshop (chamber, mixing cup, master printers), automatic split into
+  cast segments, silicones, PU resins (each mapped to a materials.yaml material), mould box / parting board / cut ridge, sprue and
+  vents, undercut depth per Shore hardness and part checks. Rule checks and estimates only; PU castings are prototypes. All values
+  PLACEHOLDER. Optional file: without it the vacuum casting features answer VACUUM_CASTING_RULES_MISSING and validation warns.
+type: object
+additionalProperties: false
+required: [meta, workshop, split, silicones, default_silicone, resins, default_resin, mould, gating, undercut, part]
+$defs:
+  shore: {type: integer, minimum: 5, maximum: 95}
+  label: {type: string, minLength: 1, maxLength: 60}
+  ratio: {type: number, exclusiveMinimum: 0, maximum: 100}
+  hours: {type: number, exclusiveMinimum: 0, maximum: 1000}
+  secs: {type: number, exclusiveMinimum: 0, maximum: 100000}
+  density: {type: number, exclusiveMinimum: 0, maximum: 25000}
+  shrink: {type: number, minimum: 0, maximum: 10}
+  money: {type: number, minimum: 0, maximum: 100000000}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  workshop:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, chamber_inner_mm, chamber_headroom_mm, max_cup_volume_cm3, master_printers, default_box_build,
+               max_pours_per_mould_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      chamber_inner_mm:
+        description: Usable inner size of the vacuum chamber, x / y / height.
+        type: array
+        minItems: 3
+        maxItems: 3
+        items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      chamber_headroom_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      max_cup_volume_cm3: {type: number, exclusiveMinimum: 0, maximum: 1000000}
+      master_printers:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: 'common.schema.json#/$defs/ident'}
+      default_box_build: {enum: [printed, laser]}
+      max_pours_per_mould_count: {type: integer, minimum: 1, maximum: 20}
+  split:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, auto_split, max_segments_count, cut_scan_window_mm, scan_step_mm, min_feature_distance_mm,
+               min_cut_area_mm2, snap_to_rib_grid, default_joint, tongue_joint, pin_joint, adhesive, clamp_h]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      auto_split: {type: boolean}
+      max_segments_count: {type: integer, minimum: 2, maximum: 100}
+      cut_scan_window_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      scan_step_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_feature_distance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_cut_area_mm2: {type: number, minimum: 0, maximum: 1000000}
+      snap_to_rib_grid: {type: boolean}
+      default_joint: {enum: [tongue_pins, pins, butt]}
+      tongue_joint: {$ref: 'common.schema.json#/$defs/ident'}
+      pin_joint: {$ref: 'common.schema.json#/$defs/ident'}
+      adhesive: {type: string, minLength: 1, maxLength: 200}
+      clamp_h: {$ref: '#/$defs/hours'}
+  silicones:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, hardness_shore_a, density_kg_m3, mix_b_per_a_by_weight_ratio, pot_life_s, demould_h,
+                 linear_shrink_pct, degas_expansion_factor, castings_per_mould_count, price_eur_per_kg]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        label: {$ref: '#/$defs/label'}
+        hardness_shore_a: {$ref: '#/$defs/shore'}
+        density_kg_m3: {$ref: '#/$defs/density'}
+        mix_b_per_a_by_weight_ratio: {$ref: '#/$defs/ratio'}
+        pot_life_s: {$ref: '#/$defs/secs'}
+        demould_h: {$ref: '#/$defs/hours'}
+        linear_shrink_pct: {$ref: '#/$defs/shrink'}
+        degas_expansion_factor: {type: number, minimum: 1, maximum: 20}
+        castings_per_mould_count: {type: integer, minimum: 1, maximum: 10000}
+        price_eur_per_kg: {$ref: '#/$defs/money'}
+  default_silicone: {$ref: 'common.schema.json#/$defs/ident'}
+  resins:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, material, density_kg_m3, mix_b_per_a_by_weight_ratio, pot_life_s, demould_h,
+                 linear_shrink_pct, min_wall_mm, max_wall_mm, price_eur_per_kg]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        label: {$ref: '#/$defs/label'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        density_kg_m3: {$ref: '#/$defs/density'}
+        mix_b_per_a_by_weight_ratio: {$ref: '#/$defs/ratio'}
+        pot_life_s: {$ref: '#/$defs/secs'}
+        demould_h: {$ref: '#/$defs/hours'}
+        linear_shrink_pct: {$ref: '#/$defs/shrink'}
+        min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        price_eur_per_kg: {$ref: '#/$defs/money'}
+  default_resin: {$ref: 'common.schema.json#/$defs/ident'}
+  mould:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, silicone_wall_mm, top_cover_mm, printed_wall_mm, panel_thickness_mm, board_clearance_mm, key_count,
+               key_diameter_mm, cut_ridge_height_mm, cut_ridge_width_mm, cut_ridge_default, default_method, volume_check_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      silicone_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      top_cover_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      printed_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      panel_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      board_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      key_count: {type: integer, minimum: 0, maximum: 16}
+      key_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cut_ridge_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cut_ridge_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      cut_ridge_default: {type: boolean}
+      default_method: {enum: [cut, two_part]}
+      volume_check_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  gating:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_fill, sprue_diameter_mm, funnel_top_diameter_mm, funnel_height_mm, runner_clearance_mm,
+               vent_diameter_mm, vent_spacing_mm, mix_loss_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_fill: {enum: [top, bottom]}
+      sprue_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      funnel_top_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      funnel_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      runner_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      vent_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      vent_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      mix_loss_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  undercut:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_undercut_depth, hard_limit_factor, deep_wall_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_undercut_depth:
+        description: Undercut depth (along its free direction) the silicone stretches over, per Shore A hardness; one entry per silicone hardness.
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [hardness_shore_a, max_depth_mm]
+          properties:
+            hardness_shore_a: {$ref: '#/$defs/shore'}
+            max_depth_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      hard_limit_factor: {type: number, minimum: 1, maximum: 10}
+      deep_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  part:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_feature_aspect_ratio, part_classes]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_feature_aspect_ratio: {type: number, exclusiveMinimum: 0, maximum: 1000}
+      part_classes:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [wing, tail, fuselage, control_surface, fittings, spar, rib_plate]}

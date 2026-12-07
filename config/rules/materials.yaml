@@ -217,6 +217,45 @@ materials:
     allowable_shear_mpa: 0.18
     mass_allowance_pct: 0
     processes: [foam]
+  - rule_id: MAT-PU-ABS
+    version: 1
+    description: ABS-like two-part PU casting resin for vacuum-cast prototypes (placeholder values; no released allowables for castings).
+    id: pu_abs_like
+    family: polymer
+    density_kg_m3: 1050
+    thickness_min_mm: 1.0
+    thickness_max_mm: 8.0
+    allowable_tensile_mpa: 30
+    allowable_compressive_mpa: 40
+    allowable_shear_mpa: 20
+    mass_allowance_pct: 2
+    processes: [vacuum_cast]
+  - rule_id: MAT-PU-PP
+    version: 1
+    description: PP-like (tough, slightly flexible) PU casting resin for vacuum-cast prototypes (placeholder values).
+    id: pu_pp_like
+    family: polymer
+    density_kg_m3: 1040
+    thickness_min_mm: 1.0
+    thickness_max_mm: 8.0
+    allowable_tensile_mpa: 20
+    allowable_compressive_mpa: 25
+    allowable_shear_mpa: 12
+    mass_allowance_pct: 2
+    processes: [vacuum_cast]
+  - rule_id: MAT-PU-60A
+    version: 1
+    description: Rubber-like Shore 60 A PU casting resin for seals and bumpers (placeholder values; not a structural material).
+    id: pu_rubber_60a
+    family: polymer
+    density_kg_m3: 1080
+    thickness_min_mm: 1.5
+    thickness_max_mm: 12.0
+    allowable_tensile_mpa: 5
+    allowable_compressive_mpa: 5
+    allowable_shear_mpa: 3
+    mass_allowance_pct: 2
+    processes: [vacuum_cast]
   - rule_id: MAT-ABS
     version: 1
     description: ABS, injection-moulding reference grade (also printable); density for mass estimates (placeholder values).

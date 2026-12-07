@@ -30,7 +30,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const VERDICT_LABEL: Record<Verdict, string> = { recommended: "Recommended", possible: "Possible", not_suitable: "Not suitable" };
 export const VERDICT_TONE: Record<Verdict, string> = { recommended: "ok", possible: "warn", not_suitable: "bad" };
 export const FAMILY_LABEL: Record<string, string> = { foam_moulded: "Foam moulded", injection_moulded: "Injection moulded", composite: "Composite",
-  purchased: "Purchased", plate_cut: "Plate cut", printed: "3D printed", foam_cut: "Foam cut (hot wire)" };
+  purchased: "Purchased", plate_cut: "Plate cut", printed: "3D printed", foam_cut: "Foam cut (hot wire)",
+  machined: "Machined", vacuum_cast: "Vacuum cast (silicone mould)" };
 export const CLASS_LABEL: Record<string, string> = { wing: "Wing", tail: "Tail surface", fuselage: "Fuselage", control_surface: "Control surface",
   fittings: "Fittings", spar: "Spar", rib_plate: "Ribs / plates" };
 export const UPLOAD_CLASS: Record<string, string> = { wing: "wing", horizontal_tail: "tail", vertical_tail: "tail", control_surface: "control_surface",

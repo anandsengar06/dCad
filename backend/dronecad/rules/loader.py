@@ -133,6 +133,12 @@ from .remaining_model import RemainingFile, run_remaining_crossrefs
 _MODEL_BY_KIND["remaining"] = RemainingFile
 OPTIONAL_FILES["remaining.yaml"] = "servo linkage checks, the living-hinge option, fuselage quick-release, the mesh sliver guard and snapshot parity (RMN-* rules) cannot run until it is added"
 
+# Silicone-mould vacuum casting (vacuum_casting.yaml), docs/VACUUM_CASTING.md: without it the vacuum casting features answer
+# VACUUM_CASTING_RULES_MISSING
+from .vacuum_casting_model import VacuumCastingFile, run_vacuum_casting_crossrefs
+_MODEL_BY_KIND["vacuum_casting"] = VacuumCastingFile
+OPTIONAL_FILES["vacuum_casting.yaml"] = "the vacuum casting checks, silicone moulds and casting sheets (VCS-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -275,6 +281,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_recovery_crossrefs(models.get("recovery.yaml"), models.get("materials.yaml"), models.get("printers.yaml"), models.get("joints.yaml"),
                                      models.get("roles.yaml"), models.get("canopy.yaml"))
     issues += run_remaining_crossrefs(models.get("remaining.yaml"), models.get("materials.yaml"), models.get("joints.yaml"))
+    issues += run_vacuum_casting_crossrefs(models.get("vacuum_casting.yaml"), models.get("materials.yaml"), models.get("printers.yaml"),
+                                           models.get("joints.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -336,6 +344,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         mounts=models.get("mounts.yaml"),
         recovery=models.get("recovery.yaml"),
         remaining=models.get("remaining.yaml"),
+        vacuum_casting=models.get("vacuum_casting.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

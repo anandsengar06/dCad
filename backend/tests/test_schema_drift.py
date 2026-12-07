@@ -13,6 +13,7 @@ from dronecad.rules import bay_generator_model as BGN
 from dronecad.rules import harness_model as HAR
 from dronecad.rules import keepout_model as KOZ
 from dronecad.rules import remaining_model as RMN
+from dronecad.rules import vacuum_casting_model as VCS
 from dronecad.rules.loader import schema_set
 
 
@@ -177,6 +178,16 @@ def test_field_names_match(schema_dir):
         (set(s["remaining"]["properties"]["fuselage_quick_release"]["properties"]), RMN.RmnFuselageQr),
         (set(s["remaining"]["properties"]["mesh_guard"]["properties"]), RMN.RmnMeshGuard),
         (set(s["remaining"]["properties"]["snapshot"]["properties"]), RMN.RmnSnapshot),
+        # vacuum_casting.yaml
+        (set(s["vacuum_casting"]["properties"]["workshop"]["properties"]), VCS.VcsWorkshop),
+        (set(s["vacuum_casting"]["properties"]["split"]["properties"]), VCS.VcsSplit),
+        (item_props(s["vacuum_casting"], "silicones"), VCS.VcsSilicone),
+        (item_props(s["vacuum_casting"], "resins"), VCS.VcsResin),
+        (set(s["vacuum_casting"]["properties"]["mould"]["properties"]), VCS.VcsMould),
+        (set(s["vacuum_casting"]["properties"]["gating"]["properties"]), VCS.VcsGating),
+        (set(s["vacuum_casting"]["properties"]["undercut"]["properties"]), VCS.VcsUndercut),
+        (item_props(s["vacuum_casting"]["properties"]["undercut"], "max_undercut_depth"), VCS.UndercutDepth),
+        (set(s["vacuum_casting"]["properties"]["part"]["properties"]), VCS.VcsPart),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -188,7 +199,8 @@ def test_field_names_match(schema_dir):
            "dfm_processes": M.DfmProcessesFile, "connectors": CON.ConnectorsFile, "payload_bays": PBY.PayloadBaysFile,
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
-           "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile}
+           "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile,
+           "vacuum_casting": VCS.VacuumCastingFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
