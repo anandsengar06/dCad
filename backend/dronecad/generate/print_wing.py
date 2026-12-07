@@ -300,7 +300,7 @@ def generate_print_lifting_surface(solid: cq.Shape, mesh: trimesh.Trimesh, rs: R
     pin_len = B                                         # embeds B/2 in each segment
     spar_r = (R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm) if has_spar else 0.0
     notes = ([f"Material {mat.id} ({mat.rule_id}) overrides the rule material '{R.rib.material}' for printed parts."] if mat.id != R.rib.material else []) + [
-             f"Segments: {n}; cut planes at y = {', '.join(f'{c:.0f}' for c in cuts[1:-1]) or 'none'} mm snapped to the rib grid.",
+             (f"Segments: {n}; cut planes at y = {', '.join(f'{c:.0f}' for c in cuts[1:-1])} mm snapped to the rib grid." if cuts[1:-1] else f"Segments: {n}; no cut plane (the part fits one print)."),
              "Panel only (one side); mirror for the opposite wing." if has_spar else ("Control surface segments; ribs at the rib grid." if kind == "control_surface" else "Fuselage barrel segments; frames at the rib grid.")]
 
     parts: list[GenPart] = []
