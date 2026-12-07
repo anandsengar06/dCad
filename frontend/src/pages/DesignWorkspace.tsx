@@ -143,7 +143,7 @@ export default function DesignWorkspace() {
           <h2>4. Options</h2>
           <label className="row"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Segments: automatic (fewest that fit)</label>
           {!auto && <div className="row" style={{ marginTop: 8 }}><input type="number" min={1} max={40} value={segments} onChange={(e) => setSegments(Number(e.target.value))} aria-label="Segments" style={{ width: 90 }} /> segments</div>}
-          {method === "print" && <label className="row" style={{ marginTop: 12 }}><input type="checkbox" checked={qr} onChange={(e) => setQr(e.target.checked)} aria-label="Quick-release joints" /> Plug-and-play: tool-free quick-release pin at every segment joint (JNT-QR-001)</label>}
+          {method === "print" && <label className="row" style={{ marginTop: 12 }}><input type="checkbox" checked={qr} onChange={(e) => setQr(e.target.checked)} aria-label="Quick-release joints" /> <span style={{ flex: 1, minWidth: 240 }}>Plug-and-play: tool-free quick-release pin at every segment joint (JNT-QR-001){fuse ? " and at the wing root inside the fuselage (JNT-QR-002, with an access hatch JNT-ACC-001; needs 2 or more wing segments)" : ""}</span></label>}
           <label className="row" style={{ marginTop: 12 }}><input type="checkbox" checked={customInfill} onChange={(e) => setCustomInfill(e.target.checked)} /> Custom infill (rule default {rules?.print_defaults.infill_pct}%)</label>
           {customInfill && <div className="row" style={{ marginTop: 8 }}><input type="range" min={0} max={100} value={infill} onChange={(e) => setInfill(Number(e.target.value))} aria-label="Infill" /> <b>{infill}%</b></div>}
           <p className="muted" style={{ marginBottom: 0 }}>Infill only affects the estimated mass of the thick bulkheads; set the real value in your slicer.</p>
@@ -161,7 +161,7 @@ export default function DesignWorkspace() {
             </select>
             {fuse && <label className="row">Wing leading edge at x <input type="number" step="1" placeholder="centred" value={wingX} onChange={(e) => setWingX(e.target.value)} aria-label="Wing x" style={{ width: 100 }} /> mm</label>}
           </div>
-          <p className="muted" style={{ marginBottom: 0 }}>Builds the seat pad, spar sleeve and boss, bolts with heat-set inserts and alignment pins from the wing-to-fuselage joint rules, and checks the whole assembly for interference.</p>
+          <p className="muted" style={{ marginBottom: 0 }}>Builds the seat pad, spar sleeve and boss, bolts with heat-set inserts and alignment pins from the wing-to-fuselage joint rules, and checks the whole assembly for interference. With quick-release ticked, the root bolts are replaced by one tool-free cross pin reached through an access hatch.</p>
         </div>
       )}
 
