@@ -18,7 +18,7 @@ If generation fails, the page says **Design could not be generated** with a red 
 
 - The header shows **Design vN**, the method, the generation status badge (QUEUED, GENERATING, READY, FAILED), the release state in a dashed chip (**Release: Draft (not submitted)**, **Release: In review**, **Release: Approved**, **Release: Released**...), the rule set id and, if rules changed after generation, **rules changed since**.
 - **Open in 3D** opens the [3D viewer](/guide/viewer). **Download package** prepares and downloads the ZIP; the first download can take a few minutes (see [Export package](/guide/export-package)).
-- Key numbers: **Segments** and **Plates** (printed), **Parts** and **Plies** (composite / foam), **Moulded parts** (EPP), **Panel mass** (made plus bought parts), and **Checks** (pass / review / fail).
+- Key numbers: **Segments** and **Plates** (printed), **Parts** and **Plies** (composite / foam), **Moulded parts** (EPP), **Panel mass** (made plus bought parts), and **Checks** (pass / review / fail). Checks counts the design checks and the balance (centre of gravity) checks together, the same set the release panel blocks on, so a failed CG check is never missing from it.
 - The **Release sign-off** panel (see [Release sign-off](/guide/release)).
 - The tabs. Which tabs you see depends on the method:
 

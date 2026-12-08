@@ -68,7 +68,7 @@ export default function DesignWorkspace() {
       <p><Link to={`/projects/${up?.project_id ?? ""}`}>&larr; Project</Link></p>
       <div className="pagehead">
         <div><div className="eyebrow">Design workspace</div><h1>New design</h1>
-          <p>{up?.filename}{a ? <> - {a.part_class.replace("_", " ")}{a.params.semispan_mm ? `, span ${a.params.semispan_mm} mm` : ""}</> : null}</p></div>
+          <p>{up?.filename}{a ? <> - {a.part_class.replace("_", " ")}{(up?.params_mm ?? a.params).semispan_mm ? `, span ${(up?.params_mm ?? a.params).semispan_mm} mm` : ""}</> : null}</p></div>
       </div>
 
       <div className="card">

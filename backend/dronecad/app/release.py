@@ -139,7 +139,9 @@ class ReleaseService:
         except Exception as e:                                  # noqa: BLE001 - snapshot missing or no longer loadable
             return act, f"The snapshot of rule set {d.ruleset_id} could not be loaded ({e}); placeholder status taken from the active set."
 
-    def _balance_fails(self, s, d: Design) -> tuple[list[dict], str | None]:
+    def balance_gate(self, s, d: Design) -> tuple[list[dict], str | None]:
+        """ALL findings (PASS/WARN/FAIL) of the balance (CG) check exactly as the release gate evaluates it, plus an error text when it could
+        not be run. The design page and the Simple result screen show these next to the design checks so the two never disagree."""
         if d.status != "READY":
             return [], None
         try:
@@ -148,9 +150,13 @@ class ReleaseService:
             if rs.balance is None:
                 rs = self.rules.active
             rep = design_balance(d, s.get(Upload, d.upload_id), d.parts, rs)
-            return [f for f in rep.get("findings", []) if f.get("status") == "FAIL"], None
+            return list(rep.get("findings", [])), None
         except Exception as e:                                  # noqa: BLE001
             return [], f"The balance (CG) check could not be run: {getattr(e, 'message', e)}"
+
+    def _balance_fails(self, s, d: Design) -> tuple[list[dict], str | None]:
+        allf, err = self.balance_gate(s, d)
+        return [f for f in allf if f.get("status") == "FAIL"], err
 
     def blockers(self, s, d: Design, evs, rnd: int) -> tuple[list[dict], list[str]]:
         """Every condition that stops approval/release, with whether it is waivable and waived in this round."""

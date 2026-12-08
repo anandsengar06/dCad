@@ -26,6 +26,7 @@ from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers 
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
 from .jobs import JobRunner
+from .scaling import scale_factor, scaled_params
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
 from .storage import get_store
@@ -169,7 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.router.dependencies.append(Depends(make_guard(access)))
     app.add_middleware(AccessMiddleware, access=access)
     install_auth(app, access)
-    install_release(app, st, sm, rules, runner)
+    release_svc = install_release(app, st, sm, rules, runner)
     from dronecad.variants.api import install_variants      # product variants from one source design (docs/VARIANTS.md)
     install_variants(app, st, sm, rules, runner)
     from .workinst_service import install_workinst            # assembly work instructions, torque / cure steps, fixtures (docs/WORK_INSTRUCTIONS.md)
@@ -203,7 +204,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "status": "OK" if d["complete"] else "INCOMPLETE"}
 
     def upload_dict(up: Upload) -> dict:
-        return {"id": up.id, "project_id": up.project_id, "filename": up.filename, "status": up.status,
+        an = (up.ingest or {}).get("analysis")
+        return {"scale_factor": scale_factor(up.confirm, an), "params_mm": scaled_params(up.confirm, an) if an else None, "id": up.id, "project_id": up.project_id, "filename": up.filename, "status": up.status,
                 "part_hint": up.part_hint, "error": up.error, "ingest": up.ingest, "confirm": up.confirm,
                 "ruleset_id": up.ruleset_id, "rules_stale": bool(up.ruleset_id and up.ruleset_id != rules.active.ruleset_id),
                 "created_at": up.created_at.isoformat(), "sha256": up.sha256}
@@ -236,7 +238,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ups = []
             for u in p.uploads:
                 a = (u.ingest or {}).get("analysis") or {}
-                prm = a.get("params") or {}
+                prm = scaled_params(u.confirm, a)        # lengths at the CONFIRMED unit scale
                 ups.append({"id": u.id, "filename": u.filename, "status": u.status,
                             "part_class": (u.confirm or {}).get("part_class") or a.get("part_class"),
                             "plan": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")} if "semispan_mm" in prm else None})
@@ -278,7 +280,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if best:
             bp = s.get(Project, best.project_id)
             up0 = s.get(Upload, best.upload_id)
-            prm = ((up0.ingest or {}).get("analysis") or {}).get("params") or {}
+            prm = scaled_params(up0.confirm, (up0.ingest or {}).get("analysis"))
             featured = {"project_id": bp.id, "project_name": bp.name, "design_id": best.id, "number": best.number, "method": best.method, "summary": best.summary,
                         "ruleset_id": best.ruleset_id, "part_class": (up0.confirm or {}).get("part_class"),
                         "params": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg", "dihedral_deg", "length_mm", "max_width_mm", "max_height_mm")},
@@ -761,7 +763,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/designs/{did}")
     def get_design_ep(did: int, s=Depends(db)):
         s.expire_all()
-        return design_dict(get_design(s, did))
+        d = get_design(s, did)
+        out = design_dict(d)
+        # The balance (CG) findings are evaluated by the release gate, not stored in d.findings. They are returned here, separately and
+        # unchanged, so the page can show them next to the design checks (BAL-CG-001 FAIL blocks release whatever the design checks say).
+        bf, err = release_svc.balance_gate(s, d)
+        out["balance_check"] = {"findings": bf, "error": err, "counts": {k: sum(1 for f in bf if f.get("status") == k) for k in ("PASS", "WARN", "FAIL")}} if d.status == "READY" else None
+        return out
 
     @app.get("/api/projects/{pid}/designs")
     def list_designs(pid: int, s=Depends(db)):

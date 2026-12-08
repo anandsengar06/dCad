@@ -28,6 +28,8 @@ export interface Upload {
   ingest: { source_kind: string; mesh_derived: boolean; volume_trusted: boolean; n_solids: number;
             changes: Change[]; warnings: string[]; analysis: Analysis } | null;
   confirm: Record<string, any> | null; ruleset_id: string | null; rules_stale: boolean; created_at: string;
+  /** confirmed unit scale / proposed unit scale (1 until confirmed) and the detected parameters with every length multiplied by it (mm at the confirmed scale) */
+  scale_factor?: number; params_mm?: Record<string, any> | null;
 }
 export interface MassNode {
   id: string; name: string; level: string; mass_kg: number | null; mass_g: number | null; cg_mm: number[] | null;
@@ -90,6 +92,7 @@ export interface Design {
     components?: PlacedComponent[]; control_surfaces?: PlacedCS[]; method?: string; parts_count?: number; ribs?: number; total_plies?: number; layup?: { part_no: string; name: string; material: string; plies: number; angles_deg: number[]; ply_thickness_mm: number; laminate_thickness_mm: number; target_thickness_mm: number; exact: boolean; area_mm2_per_ply: number }[];
     mould_split?: { y_mm: number; le_xz_mm: number[]; te_xz_mm: number[] }[];
     foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number } | null;
+  balance_check?: { findings: Finding[]; error: string | null; counts: { PASS: number; WARN: number; FAIL: number } } | null;
   notes?: string[]; findings?: Finding[]; plates?: { index: number; bed_mm: number[]; placements: { part_no: string; x: number; y: number }[] }[]; parts?: DesignPart[]; disclaimer?: string;
 }
 export interface PointMass { name: string; mass_g: number; x_mm: number; y_mm: number; z_mm: number; box_mm?: number[] }
@@ -198,3 +201,12 @@ export const api = {
   confirmBodies: (id: number, body: { confirmed_by: string; apply_orientation: boolean; default_material_id: string | null; bodies: AsmBodyIn[] }) =>
     req<AssemblyView>(`/api/uploads/${id}/bodies`, json("PUT", body)),
 };
+
+/** Every finding the release gate sees for a design: the stored design checks plus the balance (CG) checks, which are evaluated separately.
+ *  Pages that show a pass/fail summary use this so a blocking BAL-CG-001 FAIL is never missing from it. */
+export function allFindings(d: Design): Finding[] { return [...(d.findings ?? []), ...(d.balance_check?.findings ?? [])]; }
+export function findingCounts(d: Design): { PASS: number; WARN: number; FAIL: number } {
+  const c = { PASS: 0, WARN: 0, FAIL: 0 };
+  for (const f of allFindings(d)) c[f.status]++;
+  return c;
+}

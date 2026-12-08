@@ -129,6 +129,18 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     await page.getByRole("button", { name: /^Show all \d+/ }).click();
     const groups = await page.getByTestId("issue-group").count();
     assert(groups >= 3, "issues grouped: " + groups);
+    {   // the balance (CG) checks the release gate blocks on are listed too, so this screen never says "ready" while the release panel blocks on BAL-CG-001
+      const did = page.url().split("/").pop();
+      const dj = await (await page.context().request.get(new URL("/api/designs/" + did, page.url()).href)).json();
+      const balFail = dj.balance_check.counts.FAIL;
+      const rules = await page.$$eval('[data-testid="issue-rule"]', (e) => e.map((x) => x.textContent));
+      if (balFail) {
+        assert(rules.some((r) => r.includes("BAL-CG-001")), "a balance FAIL is listed with its rule id: " + rules.join(" | "));
+        assert((await page.$$eval('[data-testid="issue-headline"]', (e) => e.map((x) => x.textContent))).some((h) => /centre of gravity is at [\d.]+% of the wing's mean chord; the allowed range is [\d.]+% to [\d.]+%/.test(h)), "plain CG sentence");
+        assert.equal(await page.getByTestId("verdict-word").textContent(), "Needs attention");
+      }
+      console.log("balance FAIL count", balFail, "(listed in the Simple issues:", rules.some((r) => r.includes("BAL-CG-001")) + ")");
+    }
     const heads = await page.$$eval('[data-testid="issue-headline"]', (e) => e.map((x) => x.textContent));
     assert(heads.some((h) => /is too thin: [\d.]+ mm, needs at least [\d.]+ mm\./.test(h)), "plain wall sentence: " + heads.join(" | "));
     for (const h of heads) assert(!/[A-Z]{2,4}-[A-Z]{2,5}-\d+/.test(h), "no rule id in a headline: " + h);

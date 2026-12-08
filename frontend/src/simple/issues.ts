@@ -51,6 +51,10 @@ function sentence(topic: string, part: string, msgs: string[]): string | null {
       return `${part} is too thin: ${fmt(thin)} mm, needs at least ${fmt(need)} mm.`;
     }
   }
+  if (topic === "cg_envelope") {          // balance (BAL-CG-001): the numbers are read from the finding's own text
+    const m = all.map((x) => /CG at ([\d.]+)% MAC.*?allowed ([\d.]+)-([\d.]+)% MAC/.exec(x)).find(Boolean);
+    if (m) return `The centre of gravity is at ${m[1]}% of the wing's mean chord; the allowed range is ${m[2]}% to ${m[3]}%.`;
+  }
   if (topic === "undercut") {
     const ids = new Set<string>(); let more = 0;
     for (const m of all) { for (const x of m.matchAll(/\bUC-\d+\b/g)) ids.add(x[0]); const k = /and (\d+) more/.exec(m); if (k) more += Number(k[1]); }

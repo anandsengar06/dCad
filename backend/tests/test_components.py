@@ -145,3 +145,20 @@ def wing_rs(tmp_path_factory):
     f.write_text(f.read_text().replace("length_mm: 30.0, width_mm: 20.0, height_mm: 10.0", "length_mm: 10.0, width_mm: 8.0, height_mm: 4.0").replace("u_mm: -12.0", "u_mm: -3.0").replace("u_mm: 12.0", "u_mm: 3.0"))
     L = load_cad(CAD / "wing_rough.step")
     return load_ruleset(tmp / "config" / "rules", CONFIG / "schemas"), (L.solids[0], L.mesh)
+
+
+def test_esc_installs_at_default_position_with_every_retention_hole_cut(rs, wing):
+    """Regression: esc_30a at the page default (span 22 %, chord 45 %) failed COMPONENT_CUT_FAILED because OCC could not cut the 4th hatch
+    screw pilot hole (a 2 mm cylinder crossing the B-spline recess face). The cut is retried (nudged, then 0.001 mm fuzzy) and verified."""
+    import cadquery as cq
+    d = build_print_design(wing[0], wing[1], rs, OPTS, "WNG-001", "wing",
+                           components=[{"component_id": "esc_30a", "label": "ESC", "span_frac": 0.22, "chord_frac": 0.45}])
+    c = d.summary["components"][0]
+    assert c["component_id"] == "esc_30a" and c["retention"] == "screws"
+    host = next(p for p in d.parts if p.part_no == "WNG-001-S01")
+    cover = next(p for p in d.parts if p.part_no == c["part_no"].replace("OTH", "HCHOTH"))
+    assert host.shape.isValid() and cover.shape.isValid()
+    lip = next(f for f in host.features if f.kind == "hatch_frame").params["lip_mm"]
+    (x0, y0, _), (x1, y1, fz) = c["envelope_mm"]
+    for px, py in [(x0 - lip / 2, y0 - lip / 2), (x1 + lip / 2, y0 - lip / 2), (x0 - lip / 2, y1 + lip / 2), (x1 + lip / 2, y1 + lip / 2)]:
+        assert not host.shape.isInside(cq.Vector(px, py, fz - 2.0)), f"pilot hole missing at ({px:.1f}, {py:.1f})"

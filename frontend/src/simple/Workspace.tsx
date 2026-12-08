@@ -1,7 +1,7 @@
 import { Component, ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, Design, Upload } from "../api";
+import { api, Design, Upload, allFindings } from "../api";
 import { authApi } from "../auth";
 import Scene from "../components/Scene";
 import ViewControls from "../components/ViewControls";
@@ -130,7 +130,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const pack = usePack(did ?? 0, dReady);
   const partsQ = useQuery({ queryKey: ["parts", uid], queryFn: () => api.parts(uid!), enabled: !!upReady && !dReady });
   const dparts = design?.parts ?? [];
-  const finds = design?.findings ?? [];
+  const finds = design ? allFindings(design) : [];   // design checks + balance (CG): the same set the release gate blocks on
   const nameOf = (p: string) => { const d = dparts.find((x) => x.part_no === p); return d ? d.label ?? d.name : p; };
   const groups = useMemo(() => (dReady ? groupFindings(finds, nameOf) : []), [design]); // eslint-disable-line
   const levels = useMemo(() => partLevels(groups), [groups]);

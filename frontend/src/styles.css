@@ -68,6 +68,8 @@ main:has(.viewer) { max-width: none; padding: 0; } main:has(.hud) { max-width: n
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; }
 .card.flat { box-shadow: none; } .card.soft { background: var(--softer); box-shadow: none; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .row.between { justify-content: space-between; }
+/* a grid item may shrink below its content (a wide table or button row scrolls / wraps inside its card instead of widening the page) */
+main [style*="display: grid"] > *, .grid2 > *, .grid3 > *, .kpis > * { min-width: 0; overflow-wrap: anywhere; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
 .pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
@@ -140,8 +142,8 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .tile { text-align: left; border-radius: var(--r-sm); padding: 14px; border: 1.5px solid var(--line); background: var(--surface); flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 500; }
 .tile b { font-weight: 650; } .tile span { color: var(--muted); font-size: 12px; font-weight: 450; text-transform: none; letter-spacing: 0; }
 .tile.on { border-color: var(--accent); background: var(--accent-soft); } .tile.off { opacity: .5; cursor: not-allowed; background: var(--softer); }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 18px; }
-.tabs button { border: 0; border-radius: 0; background: none; padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--muted); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 4px; border-bottom: 1px solid var(--line); margin: 6px 0 18px; }   /* 17 tabs on the design page: wrap onto more rows instead of widening the page */
+.tabs button { flex: 0 0 auto; border: 0; border-radius: 0; background: none; padding: 10px 14px; border-bottom: 2px solid transparent; color: var(--muted); }
 .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
 .finding { display: grid; grid-template-columns: 62px 1fr auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line2); align-items: start; } .finding:last-child { border: 0; }
 .finding .fix { color: var(--ink2); font-size: 12px; margin-top: 4px; }
@@ -304,6 +306,7 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .menubtn { display: none; }
 @media (max-width: 1400px) { .nav a { padding: 7px 9px; } }
 @media (max-width: 600px) {
+  main table { display: block; max-width: 100%; overflow-x: auto; }   /* a wide table scrolls inside the page instead of widening it */
   .top { justify-content: space-between; }
   .menubtn { display: inline-flex; }
   .topmenu { display: none; }
