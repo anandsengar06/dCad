@@ -1,6 +1,6 @@
 // Plain-language helpers for Simple mode. Every message keeps its CODE and hint (traceable to the server / rule); this file only adds a
 // short sentence in front. Nothing here decides anything: it words what the server already said.
-import type { Design, Finding, Upload } from "../api";
+import { allFindings, type Design, type Finding, type Upload } from "../api";
 
 export interface PlainError { lead: string; code: string; message: string; hint: string }
 
@@ -83,7 +83,7 @@ export function projectTarget(p: { id: number; uploads: { id: number; status: st
 export type Verdict = { key: "ready" | "attention" | "cant"; text: string; tone: string };
 export function designVerdict(d: Design): Verdict {
   if (d.status === "FAILED") return { key: "cant", text: "Can't be made", tone: "bad" };
-  const fails = (d.findings ?? []).filter((f) => f.status === "FAIL").length;
+  const fails = allFindings(d).filter((f) => f.status === "FAIL").length;
   if (fails > 0) return { key: "attention", text: "Needs attention", tone: "warn" };
   return { key: "ready", text: "Ready", tone: "ok" };
 }

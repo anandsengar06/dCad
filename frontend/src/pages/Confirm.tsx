@@ -49,6 +49,7 @@ export default function Confirm() {
   if (!a) return <div className="alert warn">This file is {up.status}. {up.error && <>{up.error.message} {up.error.hint}</>}</div>;
   const unitFlag = a.unit_needs_confirmation;
   const canSubmit = who.trim() && (!unitFlag || acceptScale) && !submit.isPending;
+  const kScale = scale > 0 && a.unit_scale > 0 ? scale / a.unit_scale : 1;   // lengths detected at a.unit_scale, shown at the scale typed above
   const keys = Object.keys(LABELS).filter((k) => k in a.params);
   return (
     <>
@@ -104,9 +105,9 @@ export default function Confirm() {
         <div className="card">
           <h2 style={{ marginTop: 0 }}>2. Detected parameters</h2>
           {keys.length === 0 ? <p className="muted">Extents: {a.params.extents_mm?.join(" x ")} mm</p> :
-            <table><thead><tr><th>Parameter</th><th className="num">Detected</th><th className="num">Your value</th></tr></thead><tbody>
+            <table><thead><tr><th>Parameter</th><th className="num">Detected</th>{kScale !== 1 && <th className="num" title="Lengths multiplied by the unit scale entered above, divided by the scale they were detected at">At scale {scale}</th>}<th className="num">Your value</th></tr></thead><tbody>
               {keys.map((k) => (
-                <tr key={k}><td>{LABELS[k]}</td><td className="num">{a.params[k]}</td>
+                <tr key={k}><td>{LABELS[k]}</td><td className="num">{a.params[k]}</td>{kScale !== 1 && <td className="num" data-testid="scaled-param">{k.endsWith("_mm") && typeof a.params[k] === "number" ? Math.round(a.params[k] * kScale * 100) / 100 : a.params[k]}</td>}
                   <td className="num"><input style={{ width: 80 }} type="number" step="any" placeholder="same" aria-label={`Override ${LABELS[k]}`}
                     value={edits[k] ?? ""} onChange={(e) => setEdits({ ...edits, [k]: e.target.value })} /></td></tr>
               ))}
@@ -117,7 +118,7 @@ export default function Confirm() {
           <p className="muted">Edited values are recorded as your confirmed intent for the generators. They do not change the uploaded geometry.</p>
         </div>
 
-        {a.params.semispan_mm && <div className="card"><h2 style={{ marginTop: 0 }}>Planform</h2><Planform p={a.params} /></div>}
+        {a.params.semispan_mm && <div className="card"><h2 style={{ marginTop: 0 }}>Planform</h2><Planform p={Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, k.endsWith("_mm") && typeof v === "number" ? Math.round(v * kScale * 100) / 100 : v]))} /></div>}
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Repairs and changes</h2>

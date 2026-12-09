@@ -106,12 +106,23 @@ const JOB_TIMEOUT = 15 * 60 * 1000;
   await shot("05_generating");
 
   // ---- failure path 1: one wing segment + quick-release on the fuselage
+  const spans = {};
   const newWingDesign = async (file = "wing_rough.step") => {
     await page.goto(projectUrl);
     const row = page.locator("tr, li, .card").filter({ hasText: file }).filter({ has: page.getByRole("link", { name: "New design", exact: true }) }).last();
     await row.getByRole("link", { name: "New design", exact: true }).first().click();
     await page.getByText("1. Manufacturing technique").waitFor();
-    log("new design page for", file, "->", await page.locator("h1 + p, .pagehead p").first().innerText());
+    await page.waitForFunction(() => /span \d/.test(document.querySelector(".pagehead p")?.textContent || ""), null, { timeout: 120000 });
+    const head = await page.locator("h1 + p, .pagehead p").first().innerText();
+    log("new design page for", file, "->", head);
+    const span = Number(/span (\d+(?:\.\d+)?) mm/.exec(head)?.[1]);
+    assert(span > 0, "header shows a span: " + head);
+    spans[file] = span;
+    if (spans["wing_rough.step"] && spans["wing_half_scale.step"]) {   // the header must use the CONFIRMED unit scale (0.5), not the detected one
+      const r = spans["wing_half_scale.step"] / spans["wing_rough.step"];
+      assert(Math.abs(r - 0.5) < 0.02, `half-scale wing header span ${spans["wing_half_scale.step"]} mm vs full ${spans["wing_rough.step"]} mm (ratio ${r.toFixed(3)}, expected 0.5)`);
+      log("half-scale header span ratio OK:", r.toFixed(3));
+    }
     await page.getByTestId("tq-3d_printed").locator(".tq-head").click({ timeout: 180000 }).catch(async (e) => { await shot("99_debug_picker", { fullPage: true }); throw e; });
     await page.getByRole("button", { name: "PETG" }).click();
     await page.getByLabel("Created by").fill("alice");
@@ -158,6 +169,44 @@ const JOB_TIMEOUT = 15 * 60 * 1000;
   await shot("11_result_light", { fullPage: true });
   await setTheme("dark");
   log("eyebrow:", await page.locator(".eyebrow").first().innerText());
+
+  // ---- one honest pass/fail summary: the Checks KPI counts the design checks AND the balance (CG) checks the release gate blocks on
+  const mainFull = await api("/api/designs/" + designUrls.main.split("/").pop());
+  const bal = mainFull.balance_check;
+  assert(bal && bal.counts, "design API carries balance_check");
+  const want = { PASS: 0, WARN: 0, FAIL: 0 };
+  for (const f of [...mainFull.findings, ...bal.findings]) want[f.status]++;
+  const kpiTxt = (await page.locator(".kpis .kpi").filter({ hasText: "Checks" }).first().innerText()).replace(/\s+/g, " ");
+  log("Checks KPI:", kpiTxt, "| expected P/W/F", JSON.stringify(want), "| design-only", JSON.stringify(mainFull.summary.findings), "| balance", JSON.stringify(bal.counts));
+  assert(kpiTxt.includes(`${want.PASS} / ${want.WARN} / ${want.FAIL}`), "Checks KPI = design + balance: " + kpiTxt);
+  const rel = await api("/api/designs/" + designUrls.main.split("/").pop() + "/release");
+  const blk = rel.blockers.find((b) => b.kind === "fail_findings");
+  assert.strictEqual(blk ? blk.items.length : 0, want.FAIL, "release 'fail_findings' blocker lists exactly the FAIL findings the Checks KPI counts");
+  if (bal.counts.FAIL) {
+    assert(want.FAIL >= bal.counts.FAIL && (await page.locator("main").innerText()).includes("BAL-CG-001"), "a balance FAIL is visible on the page");
+    log("balance FAIL is shown in the KPI and in the release panel");
+  }
+
+  // ---- no horizontal overflow of the design page (the 17-tab bar wraps): every width, both themes
+  const overflow = () => page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, bw: document.body.scrollWidth }));
+  for (const [w, h] of [[1280, 900], [1500, 950], [1920, 1000], [2560, 1200], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const th of ["dark", "light"]) {
+      const tb = page.getByRole("button", { name: th === "dark" ? "DARK" : "LIGHT", exact: false }).first();
+      if (!(await tb.isVisible())) await page.locator(".menubtn").click();   // phone width: the controls live in the menu
+      await tb.click();
+      if (await page.locator(".topmenu.open").count()) await page.locator(".menubtn").click();
+      await page.waitForTimeout(300);
+      const o = await overflow();
+      log(`overflow ${w}px ${th}:`, JSON.stringify(o));
+      assert(o.sw <= o.iw && o.bw <= o.iw, `design page overflows horizontally at ${w}px ${th}: ${JSON.stringify(o)}`);
+      const last = await page.getByRole("tab", { name: "Export" }).boundingBox();
+      assert(last && last.x >= 0 && last.x + last.width <= w + 1, `Export tab not fully visible at ${w}px: ${JSON.stringify(last)}`);
+      await shot(`10b_design_${w}_${th}`, { fullPage: false });
+    }
+  }
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await setTheme("dark");
 
   // findings (Validation tab)
   await page.getByRole("tab", { name: "Validation" }).click();

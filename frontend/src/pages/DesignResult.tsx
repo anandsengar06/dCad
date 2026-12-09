@@ -3,7 +3,7 @@ import RecoveryTab from "../components/RecoveryTab";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, Design, DesignPart, Finding } from "../api";
+import { api, Design, DesignPart, Finding, allFindings, findingCounts } from "../api";
 import ReleasePanel from "../components/ReleasePanel";
 import { RELEASE_LABEL, STATE_CHIP } from "../auth";
 import DownloadPackage from "../components/DownloadPackage";
@@ -205,6 +205,7 @@ export default function DesignResult() {
   if (!d) return <p className="muted">Loading...</p>;
   const isDemo = !!(proj as any)?.demo;
   const sum = d.summary;
+  const cc = findingCounts(d);
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
   const eppM = d.method === "epp_moulded";
@@ -259,8 +260,9 @@ export default function DesignResult() {
               <Kpi label="Plates" value={sum.plates} sub="3MF files for Bambu Studio" />
             </>}
             <Kpi label="Panel mass" value={g(sum.panel_mass_kg * 1000)} sub={`${g(sum.printed_mass_kg * 1000)} ${eppM ? "moulded / plastic" : composite ? "laminate" : "printed"} + ${g(sum.purchased_mass_kg * 1000)} bought`} />
-            <Kpi label="Checks" value={`${sum.findings.PASS} / ${sum.findings.WARN} / ${sum.findings.FAIL}`} sub="pass / review / fail" />
+            <Kpi label="Checks" value={`${cc.PASS} / ${cc.WARN} / ${cc.FAIL}`} sub={d.balance_check?.error ? "pass / review / fail (balance not run)" : "pass / review / fail, design + balance"} />
           </div>
+          {d.balance_check?.error && <div className="alert warn" role="alert" data-testid="balance-not-run"><b>Balance check not run.</b> {d.balance_check.error}</div>}
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
@@ -272,7 +274,7 @@ export default function DesignResult() {
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "epp" && eppM && <EppTab d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
-          {tab === "validation" && <ValidationTab findings={d.findings} did={d.id} />}
+          {tab === "validation" && <ValidationTab findings={allFindings(d)} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}
           {tab === "harness" && <HarnessTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}
           {tab === "keepout" && <KeepoutTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}

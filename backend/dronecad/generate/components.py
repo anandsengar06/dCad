@@ -594,24 +594,27 @@ def _snap_features_and_findings(sn, comp, label, host, cover, findings, xc, yc, 
 
 def _safe_cut(shape, tool, what: str):
     """One cut, verified: the result must stay valid and shrink (or stay equal). OCC occasionally returns an inverted/empty solid for tangent or
-    near-coincident tools; retry once with the tool nudged 0.013 mm, then fail loudly instead of carrying a broken part forward."""
+    near-coincident tools (typically a small cylinder crossing the B-spline recess face of a lofted skin). Retry deterministically: the tool nudged
+    0.013 / -0.011 mm, then the same three with a 0.001 mm fuzzy boolean (far below the 0.1 mm print tolerance); every candidate is verified the same
+    way (valid, no growth, bbox inside, volume change explained by the tool), and only then fail loudly instead of carrying a broken part forward."""
     v0 = shape.Volume()
     b0 = geom.exact_bbox(shape)
     slivers0 = _sliver_count(shape)
     fallback = None
-    for dx in (0.0, 0.013, -0.011):
-        t_ = tool if dx == 0.0 else tool.translate(cq.Vector(dx, dx * 0.7, 0.0))
-        try:
-            out = geom.largest_solid(shape.cut(t_))
-        except Exception:  # noqa: BLE001
-            continue
-        if out.isValid() and max(v0 - t_.Volume(), 0.0) - 1.0 < out.Volume() <= v0 + 1e-3 and out.Volume() > 0 and geom.bbox_inside(geom.exact_bbox(out), b0):
-            # a tool that grazes a skin leaves a near-zero-area sliver face; it is valid B-rep but meshes badly, so prefer a nudged cut without one
-            if _sliver_count(out) <= slivers0:
-                return out
-            fallback = fallback or out
-    if fallback is not None:
-        return fallback
+    for tol in (None, 1e-3):
+        for dx in (0.0, 0.013, -0.011):
+            t_ = tool if dx == 0.0 else tool.translate(cq.Vector(dx, dx * 0.7, 0.0))
+            try:
+                out = geom.largest_solid(shape.cut(t_) if tol is None else shape.cut(t_, tol=tol))
+            except Exception:  # noqa: BLE001
+                continue
+            if out.isValid() and max(v0 - t_.Volume(), 0.0) - 1.0 < out.Volume() <= v0 + 1e-3 and out.Volume() > 0 and geom.bbox_inside(geom.exact_bbox(out), b0):
+                # a tool that grazes a skin leaves a near-zero-area sliver face; it is valid B-rep but meshes badly, so prefer a nudged cut without one
+                if _sliver_count(out) <= slivers0:
+                    return out
+                fallback = fallback or out
+        if fallback is not None:
+            return fallback
     raise GenerationError("COMPONENT_CUT_FAILED", f"The CAD kernel could not cut {what} cleanly (result invalid, or its size/volume did not match the cut).", "Move the component slightly with span_frac/chord_frac and try again.")
 
 

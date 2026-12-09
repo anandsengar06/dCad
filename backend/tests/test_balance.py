@@ -304,3 +304,19 @@ def test_api_balance_refuses_unready_and_locked_designs(api):
     with app.state.sm() as s:
         d = s.get(Design, did); d.state, d.status = "DRAFT", "GENERATING"; s.commit()
     assert c.get(f"/api/designs/{did}/balance").status_code == 409
+
+
+def test_design_page_summary_includes_balance_blockers(api):
+    """The release gate blocks on BAL-CG-001 FAIL; the design endpoint must carry that same finding so no pass/fail summary hides it."""
+    c, did, _ = api
+    d = c.get(f"/api/designs/{did}").json()
+    bc = d["balance_check"]
+    assert bc["error"] is None and bc["counts"]["FAIL"] == 0 and d["findings"] == []
+    c.put(f"/api/designs/{did}/point-masses", json={"point_masses": [{"name": "Battery", "mass_g": 1000, "x_mm": 130, "y_mm": 0, "z_mm": 0}], "updated_by": "ana"})
+    d = c.get(f"/api/designs/{did}").json()
+    fails = [f for f in d["balance_check"]["findings"] if f["status"] == "FAIL"]
+    assert d["balance_check"]["counts"]["FAIL"] == len(fails) >= 1 and any(f["rule_id"] == "BAL-CG-001" for f in fails)
+    assert d["findings"] == [] and d["summary"]["findings"]["FAIL"] == 0            # stored design checks are untouched (kept separate and labelled)
+    rel = c.get(f"/api/designs/{did}/release").json()
+    blk = next(b for b in rel["blockers"] if b["kind"] == "fail_findings")
+    assert {i["rule_id"] for i in blk["items"]} >= {f["rule_id"] for f in fails}      # same findings as the release blockers

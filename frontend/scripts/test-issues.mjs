@@ -69,4 +69,14 @@ await t("every problem has a what-to-do sentence (the fix, else a generic step, 
   const wall = h.groupFindings([{ check: "mould.foam_wall", status: "FAIL", message: "P-1: 2 mm (10th percentile) is below the minimum 6 mm.", rule_id: "R-2", rule_version: 1, part_no: "P-1", location_mm: null, suggested_fix: "" }], () => "P");
   assert.match(wall[0].todo, /Thicken the wall/);
 });
+
+await t("a balance (BAL-CG-001) FAIL gets a plain sentence with the finding's own numbers and keeps its rule id", () => {
+  const f = { check: "balance.cg_envelope", status: "FAIL", rule_id: "BAL-CG-001", rule_version: 1, part_no: null, location_mm: null, suggested_fix: "Move a heavy point mass forward.",
+    message: "CG at 41.7% MAC (x 90.0 mm; MAC 200.0 mm, LE at x 6.6 mm), allowed 25-35% MAC: 6.7% MAC aft of the aft limit. Aircraft frame X aft, Y starboard, Z up." };
+  const g = h.groupFindings([f], nameOf);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].level, "FAIL");
+  assert.equal(g[0].headline, "The centre of gravity is at 41.7% of the wing's mean chord; the allowed range is 25% to 35%.");
+  assert.equal(g[0].rules[0].rule_id, "BAL-CG-001");
+});
 console.log(`${n} checks passed`);
