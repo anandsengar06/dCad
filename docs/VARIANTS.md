@@ -48,7 +48,8 @@ composite / foam variants up front (`SNAP_FIT_PRINT_ONLY`), as the generators do
 Per variant: design version and status, mass (complete aircraft as modelled: port panel mirrored + point masses), CG and CG % MAC
 (balance module, BAL-CG-001), part count (distinct and per aircraft), process families (mapped through the variant's `process_map`),
 DFM unit-cost and tooling range at the volume (DFM module; each part costed with the variant's preferred DFM process where feasible),
-design findings PASS/WARN/FAIL and the balance suggestion.
+checks PASS/WARN/FAIL (design + balance: the design findings plus the balance (CG) findings as the release gate evaluates them,
+`balance_service.check_counts`; `balance` = checked | not_checked with `balance_code`; matrix CSV column `balance_check`) and the balance suggestion.
 
 * **Deltas** against the reference variant (`VAR-CMP-001 reference_variant`, overridable per set): mass g and %, CG x mm, CG % MAC,
   unit cost %, part count; each flagged `warn` beyond `mass_delta_warn_pct` / `cg_delta_warn_pct_mac` / `cost_delta_warn_pct`.

@@ -54,13 +54,14 @@ export const STATUS_TEXT: Record<StatusKey, string> = { needs_ok: "Needs your OK
 export const STATUS_TONE: Record<StatusKey, string> = { needs_ok: "warn", making: "", ready: "ok", attention: "bad", released: "ok" };
 
 /** One status word for a project card, from what the dashboard already returns. */
-export function projectStatus(p: { uploads: { status: string }[]; latest_design: { status: string; state: string; fail: number } | null }): StatusKey {
+export function projectStatus(p: { uploads: { status: string }[]; latest_design: { status: string; state: string; fail: number; checks?: { balance?: string } | null } | null }): StatusKey {
   const d = p.latest_design;
   if (d) {
     if (d.status === "FAILED") return "attention";
     if (d.status !== "READY") return "making";
     if (d.state === "RELEASED") return "released";
-    return d.fail > 0 ? "attention" : "ready";
+    // fail = design + balance (CG) FAILs; a balance check that could not run is never shown as "Ready"
+    return d.fail > 0 || d.checks?.balance === "not_checked" ? "attention" : "ready";
   }
   const st = p.uploads.map((u) => u.status);
   if (st.includes("AWAITING_CONFIRMATION")) return "needs_ok";
@@ -85,6 +86,7 @@ export function designVerdict(d: Design): Verdict {
   if (d.status === "FAILED") return { key: "cant", text: "Can't be made", tone: "bad" };
   const fails = allFindings(d).filter((f) => f.status === "FAIL").length;
   if (fails > 0) return { key: "attention", text: "Needs attention", tone: "warn" };
+  if (d.balance_check?.error) return { key: "attention", text: "Needs attention", tone: "warn" };   // balance not checked: never "Ready"
   return { key: "ready", text: "Ready", tone: "ok" };
 }
 

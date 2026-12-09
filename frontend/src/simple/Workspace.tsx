@@ -362,6 +362,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
   const v = designVerdict(d); const pk = pack.state;
   const fails = groups.filter((x) => x.level === "FAIL").length, warns = groups.length - fails;
   const why = v.key === "ready" ? (warns ? `The pack is made. ${warns} thing${warns === 1 ? "" : "s"} to review.` : "The pack is made and every check passed.")
+    : d.balance_check?.error && !fails ? `The balance was not checked (${d.balance_check.code ?? "UNKNOWN"}): ${d.balance_check.error}`
     : `The pack is made, but ${fails} problem${fails === 1 ? "" : "s"} must be fixed before you build.`;
   const placeholder = (rel?.blockers ?? []).some((b) => b.kind === "placeholder_rules");
   const blockers = (rel?.blockers ?? []).filter((b) => !b.kind.startsWith("missing")).map((b) => ({ fail_findings: "failed checks", stale_rules: "rules changed", placeholder_rules: "placeholder rule values", not_generated: "not generated" } as Record<string, string>)[b.kind] ?? b.kind);

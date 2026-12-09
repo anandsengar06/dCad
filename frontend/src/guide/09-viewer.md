@@ -56,6 +56,8 @@ With **CAD-style steps** and the slider above zero, a step list appears (for exa
 
 ## Part details (right)
 
+Above the part details, **Checks** shows the design's pass / review / fail counts (design + balance, the same numbers as the design page) and any balance (CG) WARN or FAIL with its rule id, or **balance not checked: CODE** when the balance check could not be run.
+
 Click a part to see its type (3D printed or purchased), material and rule, process, mass, volume, print orientation and supports, the **Checks** for that part and its **Generated features** with the rule ids. In the upload viewer you can change the part's **Material** here (this updates the mass).
 
 ## What to check

@@ -109,7 +109,7 @@ class Design(SoftDelete, Base):
 class DesignPart(Base):
     __tablename__ = "design_parts"
     id: Mapped[int] = mapped_column(primary_key=True)
-    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"))
+    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"), index=True)     # every design view and balance count loads parts by design
     part_no: Mapped[str] = mapped_column(String(60), index=True)
     name: Mapped[str] = mapped_column(String(300))
     kind: Mapped[str] = mapped_column(String(30))
@@ -193,6 +193,9 @@ def _migrate(engine) -> None:
         with engine.begin() as c:
             if "process_family" not in pcols:
                 c.execute(text("ALTER TABLE parts ADD COLUMN process_family VARCHAR(30)"))
+    if inspect(engine).has_table("design_parts"):                       # index added with the balance counts on list views (one design's parts)
+        with engine.begin() as c:
+            c.execute(text("CREATE INDEX IF NOT EXISTS ix_design_parts_design_id ON design_parts (design_id)"))
     if inspect(engine).has_table("body_material_assignments"):           # MAT-AUTO: how an assignment was made (old rows are manual)
         bcols = {c["name"] for c in inspect(engine).get_columns("body_material_assignments")}
         with engine.begin() as c:
