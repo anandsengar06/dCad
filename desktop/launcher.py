@@ -32,7 +32,7 @@ import webbrowser
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 PREFERRED_PORT = 8765
 QUICK_EXIT_S = 10.0          # a browser process that ends this soon was handed to an already running browser, it was not "the user closed the window"
 

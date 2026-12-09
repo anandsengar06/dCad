@@ -157,7 +157,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     runner = JobRunner(st.job_backend, sm, st.state_dir, lambda: rules.active, st.redis_url)
     from .impact import trace_impact
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
-    app = FastAPI(title="DroneCAD API", version="0.5.0")
+    app = FastAPI(title="DroneCAD API", version="0.5.1")
     app.state.rules, app.state.sm, app.state.settings = rules, sm, st
     progress.install(app)                                      # GET /api/progress/{kind}/{id}/{analysis} (progress.py)
     # identity, permissions (every route below gets the guard), audit trail, release sign-off: see access.py / release.py
