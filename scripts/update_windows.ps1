@@ -106,6 +106,9 @@ function Invoke-Native {
     $Arguments = @($Arguments | ForEach-Object { if ($_ -match '\s' -and $_ -notmatch '^"') { '"' + $_ + '"' } else { $_ } })
     $p = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $WorkDir -NoNewWindow -PassThru `
         -RedirectStandardOutput $OutFile -RedirectStandardError $err
+    # Windows PowerShell 5.1: unless .Handle is read before the process exits, .ExitCode comes back $null, and $null -ne 0
+    # made every git fetch look like a failure (DC-UPD-01 "cannot reach the repository" while online).
+    $null = $p.Handle
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
         try { & taskkill /PID $p.Id /T /F | Out-Null } catch { }
         return -999
@@ -125,9 +128,10 @@ function Save-State {
 function Get-State {
     $s = Read-Json (Join-Path $script:StateDir 'state.json') $null
     if ($null -eq $s) { $s = [pscustomobject]@{} }
-    foreach ($n in @('skipped')) { if (-not ($s.PSObject.Properties.Name -contains $n)) { $s | Add-Member -NotePropertyName $n -NotePropertyValue @() } }
-    foreach ($n in @('failed')) { if (-not ($s.PSObject.Properties.Name -contains $n)) { $s | Add-Member -NotePropertyName $n -NotePropertyValue ([pscustomobject]@{}) } }
-    foreach ($n in @('previous')) { if (-not ($s.PSObject.Properties.Name -contains $n)) { $s | Add-Member -NotePropertyName $n -NotePropertyValue $null } }
+    # Look properties up by name: with StrictMode, .Properties.Name on an object with NO properties (first run, no state.json) throws.
+    if ($null -eq $s.PSObject.Properties['skipped'])  { $s | Add-Member -NotePropertyName 'skipped'  -NotePropertyValue @() }
+    if ($null -eq $s.PSObject.Properties['failed'])   { $s | Add-Member -NotePropertyName 'failed'   -NotePropertyValue ([pscustomobject]@{}) }
+    if ($null -eq $s.PSObject.Properties['previous']) { $s | Add-Member -NotePropertyName 'previous' -NotePropertyValue $null }
     return $s
 }
 function Get-DataDir { return (Join-Path $env:LOCALAPPDATA 'DroneCAD') }       # same as launcher.data_dir() on Windows
