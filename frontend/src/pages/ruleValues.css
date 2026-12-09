@@ -1,0 +1,50 @@
+/* Fill in real rule values (RuleValues.tsx). Uses the theme tokens of styles.css only, so dark and light both work. */
+.rv-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 8px 0 18px; font-size: 13px; color: var(--ink2); }
+.rv-steps b { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: 50%; font: 600 11px var(--mono); }
+.rv-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rv-layout > * { min-width: 0; }
+.rv-files { padding: 8px; position: sticky; top: 112px; max-height: calc(100vh - 130px); overflow-y: auto; }
+.rv-filepick { display: none; }
+.rv-filelist { list-style: none; margin: 0; padding: 0; }
+.rv-fbtn { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; text-align: left; border: 0; border-bottom: 1px solid var(--line2); border-radius: 0; padding: 8px 8px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+:root .rv-fbtn { text-transform: none; letter-spacing: 0; font-size: 13px; border-color: var(--line2); }
+.rv-fbtn.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--ink); }
+.rv-fbtn .name { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.rv-fbtn .rv-prog { grid-column: 1 / -1; }
+.rv-prog { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.rv-bar { flex: 1; height: 4px; background: var(--line2); border-radius: 2px; overflow: hidden; min-width: 40px; }
+.rv-bar i { display: block; height: 100%; background: var(--ok); }
+.rv-headline { margin: 14px 0 6px; font-size: 15px; }
+.rv-release { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line2); }
+.rv-filter input[type=search] { min-width: 0; width: 220px; max-width: 100%; }
+.rv-rule { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+.rv-rulehead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rv-rulehead .rv-used { font-size: 12px; }
+.rv-desc { flex: 1 1 100%; color: var(--ink2); font-size: 13px; }
+.rv-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px 16px; padding: 10px 0 10px 12px; margin: 6px 0; border-left: 2px solid var(--line); }
+.rv-row.ok { border-left-color: var(--ok); } .rv-row.edited { border-left-color: var(--accent); background: var(--accent-soft); }
+.rv-field { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.rv-unit { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.rv-ph { color: var(--warn); }
+.rv-conf { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; } .rv-conf.ok { color: var(--ok); } .rv-conf.warn { color: var(--warn); } .rv-conf.accent { color: var(--accent-ink); }
+.rv-inputs { display: grid; grid-template-columns: minmax(110px, 0.6fr) minmax(0, 1.4fr); gap: 8px; align-self: start; }
+.rv-inputs input { width: 100%; min-width: 0; }
+.rv-val { display: flex; align-items: center; gap: 6px; } .rv-val input { flex: 1 1 80px; min-width: 80px; } .rv-val .rv-unit { white-space: normal; text-transform: none; letter-spacing: 0; }
+.rv-submit h2 { margin-bottom: 6px; }
+.rv-changes { margin: 6px 0; padding-left: 18px; font-size: 13px; } .rv-changes li { margin: 3px 0; overflow-wrap: anywhere; }
+.rv-change { border-top: 1px solid var(--line2); padding: 10px 0; } .rv-change:first-of-type { border-top: 0; }
+.rv-decide { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.rv-why { flex: 1 1 100%; font-size: 12px; }
+.rv-err { border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); background: var(--bad-soft); color: var(--ink); padding: 10px 14px; margin: 8px 0; border-radius: var(--r-sm); font-size: 13px; overflow-wrap: anywhere; }
+.rv-err .code, .rv-issues .code { font: 600 12px var(--mono); color: var(--bad); }
+.rv-issues { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .rv-issues li { margin: 4px 0; overflow-wrap: anywhere; }
+.rv-issues li.warn .code { color: var(--warn); }
+.rv-history summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 900px) {
+  .rv-layout { grid-template-columns: minmax(0, 1fr); }
+  .rv-files { position: static; max-height: none; padding: 12px; }
+  .rv-filelist { display: none; }
+  .rv-filepick { display: flex; } .rv-filepick select { width: 100%; }
+  .rv-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) { .rv-inputs { grid-template-columns: minmax(0, 1fr); } .rv-filter input[type=search] { width: 100%; } }

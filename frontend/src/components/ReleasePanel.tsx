@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi, fmtTime, STATE_CHIP, useMe, type Action, type Blocker, type ReleaseStatus } from "../auth";
 import HelpLink from "./HelpLink";
@@ -49,6 +49,7 @@ function BlockerRow({ b, canWaive, onWaive }: { b: Blocker; canWaive: Action; on
         <b>{KIND[b.kind] ?? b.kind}</b> <span className="muted">- {b.message}</span>
         {ok && b.waiver && <div className="muted">Waived by <b>{b.waiver.actor}</b>, {fmtTime(b.waiver.at)}: "{b.waiver.comment}"</div>}
         {!ok && <div className="muted" style={{ fontSize: 12 }}>{b.hint}</div>}
+        {!ok && b.kind === "placeholder_rules" && <Link to="/rule-values" className="btn sm" style={{ marginTop: 6 }} data-testid="blocker-rule-values">Fill in real rule values</Link>}
         {b.kind === "fail_findings" && b.items.length > 0 && <ul className="muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
           {b.items.slice(0, 5).map((f, i) => <li key={i}><code>{f.rule_id ?? f.check}</code> {f.part_no ?? ""} {f.message}</li>)}
           {b.items.length > 5 && <li>... {b.items.length - 5} more</li>}</ul>}

@@ -32,8 +32,10 @@ import FitCheck from "./pages/FitCheck";
 import ChangeRequests from "./pages/ChangeRequests";
 import DemoTour from "./pages/DemoTour";               // built-in demo project + guided tour (docs/DEMO_PROJECT.md)
 import Trash from "./pages/Trash";                         // trash: restore / delete forever (docs/TRASH.md)
-const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
+const Guide = lazy(() => import("./pages/Guide"));
+const RuleValues = lazy(() => import("./pages/RuleValues"));   // fill in real rule values: own chunk            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
+import { rvApi } from "./ruleValuesApi";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, can, useMe } from "./auth";
@@ -68,12 +70,13 @@ function RuleChip() {
   const { data } = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   if (!data) return null;
   const ph = data.placeholder_files.length > 0;
-  return <span className={"chip " + (ph ? "warn" : "ok")} title={"Every design records the rule set it was built with" + (ph ? ". Some rule files are PLACEHOLDER values." : "")}><span className="dotl" />Rules {data.ruleset_id}{ph ? <span className="rc-ph"> - placeholder</span> : ""}</span>;
+  return <Link to="/rule-values" className={"chip " + (ph ? "warn" : "ok")} data-testid="rule-chip" title={"Every design records the rule set it was built with" + (ph ? ". Some rule files are PLACEHOLDER values: click to fill in real values." : ". Click to see the rule values.")}><span className="dotl" />Rules {data.ruleset_id}{ph ? <span className="rc-ph"> - placeholder</span> : ""}</Link>;
 }
 
 function InboxLink() {
   const { data } = useQuery({ queryKey: ["inbox"], queryFn: authApi.inbox, refetchInterval: 30000 });
-  const n = (data ?? []).filter((x) => x.you_can.length > 0).length;
+  const { data: rv } = useQuery({ queryKey: ["rv-pending"], queryFn: () => rvApi.changes("PENDING"), refetchInterval: 30000 });
+  const n = (data ?? []).filter((x) => x.you_can.length > 0).length + (rv ?? []).filter((c) => c.you_can.approve.allowed).length;
   return <NavLink to="/approvals">Approvals{n > 0 && <span className="navcount" aria-label={`${n} waiting for you`}>{n}</span>}</NavLink>;
 }
 
@@ -105,7 +108,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
             : <SimpleNav inbox={<InboxLink />} />}
           <span className="spacer" />
           <ThemeToggle />
@@ -145,6 +148,7 @@ export default function App() {
           <Route path="/materials" element={<Materials />} />
           <Route path="/change-requests" element={<ChangeRequests />} />
           <Route path="/approvals" element={<Approvals />} />
+          <Route path="/rule-values" element={<Suspense fallback={<p className="muted">Loading the rule values...</p>}><RuleValues /></Suspense>} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/trash" element={<Trash />} />

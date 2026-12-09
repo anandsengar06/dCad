@@ -30,7 +30,7 @@ These **block** approval and release until fixed or waived:
 |---|---|---|
 | **FAIL findings** | The design or its balance check has FAIL findings (listed) | Fix the design in a new version, or an approver waives with a reason |
 | **Rules changed since generation** | The rule set changed after this version was made | Generate a new version with the current rules, or waive |
-| **Placeholder rule values** | The rule set still has PLACEHOLDER files | Your engineers release the rule files, or an approver waives |
+| **Placeholder rule values** | The rule set still has PLACEHOLDER files | Your engineers fill in real values and release the files on [Rule values](/guide/rules#fill-in-real-rule-values), or an approver waives |
 
 With the rule files shipped with DroneCAD, **Placeholder rule values** is always there: a release needs a waiver until real rule values are released. **Review** and **Release approval** show as "pending" until they are done.
 
