@@ -1,46 +1,37 @@
-// Fill in real rule values, end to end, in the real dark and light themes at 1500 px and 390 px.
+// Fill in real rule values, end to end, in the real dark and light themes at 1500 px and 390 px. One person, no approval.
 // Usage: node e2e/rule_values.cjs <baseUrl> <outDir>
-// Run it against a FRESH server whose DRONECAD_CONFIG_DIR is a TEMP COPY of config/ (approving writes the rule file).
-//  * DRONECAD_AUTH=off: the page, the per-file progress, invalid values refused with CODE + message + hint, a valid preview with its
-//    impact, and submitting refused (RULE_VALUES_NEED_IDENTITY), exactly like the design release sign-off.
-//  * DRONECAD_AUTH=on (fresh database): also the whole approval: 'ana' submits, cannot approve her own change (SEPARATION_OF_DUTIES),
-//    'ben' approves from the Approvals page, the file is written (1 of N confirmed, new rule set id, version bumped).
+// Run it against a FRESH server with DRONECAD_AUTH=off whose DRONECAD_CONFIG_DIR is a TEMP COPY of config/ (Apply writes the rule file):
+// the page, the per-file progress, invalid values refused with CODE + message + hint and nothing written, a valid preview with its impact,
+// Apply writes the file (1 of 9 confirmed, file version bumped, new rule set id, audit entry, source + typed name recorded), and
+// "Release this file" refused until every value is confirmed (RULE_VALUES_NOT_ALL_CONFIRMED).
 // Advanced mode via localStorage "dronecad.advanced" = "1". Fails on any browser console error.
 const { chromium, request } = require("playwright");
 const path = require("path");
 const fs = require("fs");
 const assert = require("assert");
 
-const PW = "correct horse battery";
 const SRC = "CG test report TR-12 rev B, table 3";
+const NAME = "Ana Engineer";
 
 (async () => {
   const [base, out] = process.argv.slice(2);
   fs.mkdirSync(out, { recursive: true });
   const api = await request.newContext({ baseURL: base });
-  const me = await (await api.get("/api/auth/me")).json();
-  const mode = me.mode;
+  const mode = (await (await api.get("/api/auth/me")).json()).mode;
+  assert.equal(mode, "off", "run this against a server with DRONECAD_AUTH=off");
   const result = { mode, shots: [] };
-  if (mode === "on") {                                    // first account (admin) + a second person with rule permissions
-    const b = await api.post("/api/auth/bootstrap", { data: { username: "ana", display_name: "Ana Engineer", password: PW } });
-    assert.equal(b.status(), 201, "bootstrap on a fresh database: " + (await b.text()));
-    const tok = (await b.json()).token;
-    const u = await api.post("/api/users", { data: { username: "ben", display_name: "Ben Checker", role: "rule_admin", password: PW }, headers: { Authorization: `Bearer ${tok}` } });
-    assert.equal(u.status(), 201, await u.text());
-  }
   const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const errors = [];
-  let allow403 = 0;                                       // a deliberate refused request (logged by the browser as a failed resource)
+  let allowFail = 0;                                      // a deliberate refused request (logged by the browser as a failed resource)
   const shot = async (page, name) => { const f = path.join(out, name + ".png"); await page.screenshot({ path: f, fullPage: true }); result.shots.push(f); };
-  const ctxFor = async (theme, width, who) => {
+  const ctxFor = async (theme, width) => {
     const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 950 } });
     await ctx.addInitScript((t) => { try { localStorage.setItem("theme", t); localStorage.setItem("dronecad.advanced", "1"); } catch (e) {} }, theme);
-    if (mode === "on" && who) assert.equal((await ctx.request.post(base + "/api/auth/login", { data: { username: who, password: PW } })).status(), 200);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(`[${theme} ${width}] ${e}`));
     page.on("console", (m) => {
       if (m.type() !== "error") return;
-      if (allow403 > 0 && /status of 403/.test(m.text())) { allow403--; return; }
+      if (allowFail > 0 && /status of (409|422)/.test(m.text())) { allowFail--; return; }
       errors.push(`[${theme} ${width}] ${m.text()}`);
     });
     return { ctx, page };
@@ -64,30 +55,44 @@ const SRC = "CG test report TR-12 rev B, table 3";
     await page.waitForFunction(() => /balance: \d+ of \d+ values confirmed/.test(document.querySelector('[data-testid="rv-progress"]')?.textContent || ""));
   };
 
-  // ------------------------------------------------------------------ dark, 1500 px: the author's path
+  // ------------------------------------------------------------------ dark, 1500 px: one engineer fills in a value
   {
-    const { ctx, page } = await ctxFor("dark", 1500, "ana");
+    const { ctx, page } = await ctxFor("dark", 1500);
     await openBalance(page);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-    const chipHref = await page.getByTestId("rule-chip").getAttribute("href");
-    assert.equal(chipHref, "/rule-values", "the RULES ... PLACEHOLDER chip links to the page");
+    assert.equal(await page.getByTestId("rule-chip").getAttribute("href"), "/rule-values", "the RULES ... PLACEHOLDER chip links to the page");
     const prog0 = await page.getByTestId("rv-progress").innerText();
     assert.match(prog0, /balance: 0 of 9 values confirmed/, prog0);
     assert.match(await page.getByTestId("rv-disclaimer").innerText(), /not a structural analysis[\s\S]*not an airworthiness certification/i);
+    const steps = await page.locator(".rv-steps li").allInnerTexts();
+    assert.equal(steps.length, 4, "4 steps, no approval step: " + steps.join(" | "));
+    assert(!/approv/i.test(steps.join(" ")), "no approval step");
+    assert.equal(await page.getByTestId("rv-name-input").inputValue(), "", "the optional name is empty");
     const r = row(page, "forward_limit_pct_mac");
     assert.match(await r.innerText(), /forward_limit_pct_mac[\s\S]*Now:\s*25[\s\S]*% MAC/, "current value and unit shown");
     assert.equal(await r.getByTestId("rv-input-value").inputValue(), "", "nothing pre-filled: the engineer types the real value");
     assert.match(await page.getByTestId("rv-release-why").innerText(), /9 of 9 values of balance.yaml are not confirmed/);
+    assert.equal(await page.getByTestId("rv-release-btn").count(), 0, "no release button before every value is confirmed");
+    allowFail++;
+    const rel0 = await page.evaluate(async () => { const r = await fetch("/api/rules/values/release", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: "balance.yaml" }) }); const d = (await r.json()).detail; return [r.status, typeof d === "string" ? d.split(":")[0] : d.code]; });
+    assert.deepEqual(rel0, [409, "RULE_VALUES_NOT_ALL_CONFIRMED"], "the server refuses the release too");
     await shot(page, "dark_1500_01_page");
 
-    // invalid value -> refused with CODE + message + hint, nothing stored
+    // invalid value -> refused with CODE + message + hint, nothing written
+    const before = (await (await ctx.request.get(base + "/api/health")).json()).ruleset_id;
     await r.getByTestId("rv-input-value").fill("500");
     await r.getByTestId("rv-input-source").fill(SRC);
     await page.getByTestId("rv-preview").click();
     await page.getByTestId("rv-preview-error").waitFor();
     const bad = await page.getByTestId("rv-preview-error").innerText();
     assert.match(bad, /RULE_VALUES_INVALID[\s\S]*RULE_SCHEMA_INVALID[\s\S]*BAL-CG-001[\s\S]*How to fix it/, bad);
-    assert.equal(await page.getByTestId("rv-submit").count(), 0, "an invalid change cannot be submitted");
+    assert.equal(await page.getByTestId("rv-apply").count(), 0, "an invalid value cannot be applied");
+    allowFail++;
+    const forced = await page.evaluate(async (src) => { const r = await fetch("/api/rules/values/apply", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: "balance.yaml", edits: [{ rule_id: "BAL-CG-001", field: "forward_limit_pct_mac", value: "500", source: src }] }) }); return [r.status, (await r.json()).detail.code]; }, SRC);
+    assert.deepEqual(forced, [422, "RULE_VALUES_INVALID"], "the server refuses an invalid value");
+    assert.equal((await (await ctx.request.get(base + "/api/health")).json()).ruleset_id, before, "nothing written");
     await page.getByTestId("rv-preview-error").scrollIntoViewIfNeeded();
     await shot(page, "dark_1500_02_invalid");
 
@@ -97,8 +102,9 @@ const SRC = "CG test report TR-12 rev B, table 3";
     await page.getByTestId("rv-preview").click();
     await page.waitForFunction(() => /RULE_VALUE_SOURCE_MISSING/.test(document.querySelector('[data-testid="rv-preview-result"]')?.textContent || ""));
 
-    // valid -> preview with impact, then submit
+    // valid -> preview with impact, then Apply writes the file straight away
     await r.getByTestId("rv-input-source").fill(SRC);
+    await page.getByTestId("rv-name-input").fill(NAME);
     await page.getByTestId("rv-preview").click();
     await page.waitForFunction(() => /Valid\./.test(document.querySelector('[data-testid="rv-preview-result"]')?.textContent || ""));
     const ok = await page.getByTestId("rv-preview-result").innerText();
@@ -106,68 +112,32 @@ const SRC = "CG test report TR-12 rev B, table 3";
     assert.match(ok, /Stored designs checked: \d+/, "impact preview shown");
     assert.match(ok, /RULE_CROSSREF_INVALID[\s\S]*mass_budget.yaml MSB-CG-001/, "a cross-file WARNING is shown with its code");
     await page.getByTestId("rv-reason").fill("First real CG envelope from the ground test.");
-    if (mode === "off") {
-      assert(await page.getByTestId("rv-submit").isDisabled(), "auth off: submitting is not available");
-      assert.match(await page.getByTestId("rv-identity").innerText(), /RULE_VALUES_NEED_IDENTITY/);
-      allow403++;
-      const resp = await page.evaluate(async (src) => (await fetch("/api/rules/values/changes", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file: "balance.yaml", edits: [{ rule_id: "BAL-CG-001", field: "forward_limit_pct_mac", value: "24", source: src }] }) })).status, SRC);
-      assert.equal(resp, 403, "the server refuses too");
-      await page.getByTestId("rv-preview-result").scrollIntoViewIfNeeded();
-      await shot(page, "dark_1500_03_preview_auth_off");
-    } else {
-      await page.getByTestId("rv-submit").click();
-      await page.getByTestId("rv-submitted").waitFor();
-      const ch = page.locator('[data-testid^="rv-change-RVC-"]').first();
-      await ch.waitFor();
-      assert.equal(await ch.getByTestId("rv-approve").count(), 0, "the author gets no approve button");
-      assert.match(await ch.getByTestId("rv-why").innerText(), /SEPARATION_OF_DUTIES/);
-      assert.match(await row(page, "forward_limit_pct_mac").innerText(), /proposes 24 % MAC: waiting for approval/);
-      assert.match(await page.getByTestId("rv-progress").innerText(), /0 of 9/, "nothing is written before approval");
-      allow403++;
-      const own = await page.evaluate(async (id) => (await fetch(`/api/rules/values/changes/${id}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status,
-        Number((await ch.getAttribute("data-testid")).replace("rv-change-RVC-", "")));
-      assert.equal(own, 403, "server: the author cannot approve");
-      await shot(page, "dark_1500_03_submitted");
-    }
-    await ctx.close();
-  }
-
-  // ------------------------------------------------------------------ dark, 1500 px: the second person approves (auth on)
-  let before = null;
-  if (mode === "on") {
-    const { ctx, page } = await ctxFor("dark", 1500, "ben");
-    before = (await (await ctx.request.get(base + "/api/health")).json()).ruleset_id;
-    await page.goto(base + "/approvals");
-    await page.getByTestId("rv-inbox").waitFor();
-    await shot(page, "dark_1500_04_approvals_inbox");
-    await page.getByTestId("rv-inbox").getByText("review and approve").click();
-    await page.getByTestId("rv-panel").waitFor();
-    const ch = page.locator('[data-testid^="rv-change-RVC-"]').first();
-    await ch.getByTestId("rv-approve").waitFor();
-    await ch.getByTestId("rv-comment").fill("Checked against TR-12.");
-    await shot(page, "dark_1500_05_approve");
-    await ch.getByTestId("rv-approve").click();
+    await page.getByTestId("rv-preview-result").scrollIntoViewIfNeeded();
+    await shot(page, "dark_1500_03_preview");
+    await page.getByTestId("rv-apply").click();
+    await page.getByTestId("rv-applied").waitFor();
+    assert.match(await page.getByTestId("rv-applied").innerText(), /RVC-\d+ applied[\s\S]*file version 0\.1\.1[\s\S]*Recorded as Ana Engineer/);
     await page.waitForFunction(() => /balance: 1 of 9 values confirmed/.test(document.querySelector('[data-testid="rv-progress"]')?.textContent || ""));
     await page.getByTestId("rv-only-open").uncheck();
     const done = await row(page, "forward_limit_pct_mac").innerText();
-    assert.match(done, /Now:\s*24[\s\S]*Confirmed by ben[\s\S]*Source: CG test report TR-12/, done);
+    assert.match(done, /Now:\s*24[\s\S]*Confirmed by Ana Engineer[\s\S]*RVC-\d+[\s\S]*Source: CG test report TR-12/, done);
     const after = (await (await ctx.request.get(base + "/api/health")).json()).ruleset_id;
     assert.notEqual(after, before, "the rule set id changed");
     await page.waitForFunction((id) => (document.querySelector('[data-testid="rule-chip"]')?.textContent || "").includes(id), after);
     const f = await (await ctx.request.get(base + "/api/rules/values/file?file=balance.yaml")).json();
     assert.equal(f.file_version, "0.1.1", "file version bumped");
+    assert.equal(f.status, "PLACEHOLDER", "not released yet");
     const audit = await (await ctx.request.get(base + "/api/audit?entity_type=rule_file")).json();
-    assert(audit.entries.some((e) => e.action === "rule_values.applied" && e.actor === "ben"), "audit entry written");
+    assert(audit.entries.some((e) => e.action === "rule_values.applied" && e.actor === NAME), "audit entry written");
     result.ruleset = { before, after };
     await row(page, "forward_limit_pct_mac").scrollIntoViewIfNeeded();
-    await shot(page, "dark_1500_06_applied");
+    await shot(page, "dark_1500_04_applied");
     await ctx.close();
   }
 
   // ------------------------------------------------------------------ light 1500, and both themes at 390 px
   for (const [theme, width] of [["light", 1500], ["dark", 390], ["light", 390]]) {
-    const { ctx, page } = await ctxFor(theme, width, "ana");
+    const { ctx, page } = await ctxFor(theme, width);
     await openBalance(page);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
     await noHScroll(page, `${theme} ${width} rule values`);
@@ -179,12 +149,6 @@ const SRC = "CG test report TR-12 rev B, table 3";
     await noHScroll(page, `${theme} ${width} with an error`);
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, `${theme}_${width}_rule_values`);
-    if (width === 390) {
-      await page.goto(base + "/approvals");
-      await page.locator('[data-testid="rv-inbox"], [data-testid="rv-inbox-empty"]').first().waitFor();
-      await noHScroll(page, `${theme} ${width} approvals`);
-      await shot(page, `${theme}_${width}_approvals`);
-    }
     await ctx.close();
   }
 

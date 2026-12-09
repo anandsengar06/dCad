@@ -196,7 +196,7 @@ class ReleaseService:
         ph = list(rs.placeholder_files)
         if pol.block_on_placeholder_rules and ph:
             add("placeholder_rules", f"{len(ph)} rule file(s) of rule set {rs.ruleset_id} are still PLACEHOLDER examples, not approved engineering data.",
-                "Engineers fill in real values with their sources on the Rule values page (/rule-values); a second person approves each change and then the file's release to RELEASED. Or an approver waives it.",
+                "Engineers fill in real values with their sources on the Rule values page (/rule-values) and release each file once every value is confirmed. Or an approver waives it.",
                 "placeholder_rules" in pol.waivable_blockers, [{"file": f} for f in ph],
                 lambda w: set(ph) <= set(w.get("placeholder_files", [])))
         if rnd:

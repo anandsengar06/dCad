@@ -35,7 +35,6 @@ import Trash from "./pages/Trash";                         // trash: restore / d
 const Guide = lazy(() => import("./pages/Guide"));
 const RuleValues = lazy(() => import("./pages/RuleValues"));   // fill in real rule values: own chunk            // user guide: own chunk (Markdown sections bundled in it)
 import UserMenu from "./components/UserMenu";
-import { rvApi } from "./ruleValuesApi";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, can, useMe } from "./auth";
@@ -75,8 +74,7 @@ function RuleChip() {
 
 function InboxLink() {
   const { data } = useQuery({ queryKey: ["inbox"], queryFn: authApi.inbox, refetchInterval: 30000 });
-  const { data: rv } = useQuery({ queryKey: ["rv-pending"], queryFn: () => rvApi.changes("PENDING"), refetchInterval: 30000 });
-  const n = (data ?? []).filter((x) => x.you_can.length > 0).length + (rv ?? []).filter((c) => c.you_can.approve.allowed).length;
+  const n = (data ?? []).filter((x) => x.you_can.length > 0).length;
   return <NavLink to="/approvals">Approvals{n > 0 && <span className="navcount" aria-label={`${n} waiting for you`}>{n}</span>}</NavLink>;
 }
 

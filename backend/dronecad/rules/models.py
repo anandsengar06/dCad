@@ -35,16 +35,15 @@ class Rule(Strict):
 
 
 class ValueConfirmation(Strict):
-    """A rule value a person confirmed (source given) and a second person approved; written by the rule-values screen.
+    """A rule value a person confirmed with its source; written by the rule-values screen.
     The key is 'rule', not 'rule_id', so a confirmation is never mistaken for a rule node."""
     rule: RuleId
     field: Annotated[str, Field(min_length=1, max_length=200)]
     value: Annotated[str, Field(min_length=1, max_length=64)]
     unit: Annotated[str, Field(min_length=1, max_length=40)]
     source: Annotated[str, Field(min_length=5, max_length=1000)]
-    proposed_by: Annotated[str, Field(min_length=1, max_length=100)]
-    approved_by: Annotated[str, Field(min_length=1, max_length=100)]
-    approved_at: Annotated[str, Field(min_length=10, max_length=40)]
+    entered_by: Annotated[str, Field(min_length=1, max_length=100)]
+    entered_at: Annotated[str, Field(min_length=10, max_length=40)]
     change_id: Annotated[str, Field(min_length=1, max_length=40)]
 
 

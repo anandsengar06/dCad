@@ -48,3 +48,4 @@
   .rv-row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) { .rv-inputs { grid-template-columns: minmax(0, 1fr); } .rv-filter input[type=search] { width: 100%; } }
+.rv-name { max-width: 420px; margin: 0 0 12px; }

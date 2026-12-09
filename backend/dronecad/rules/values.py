@@ -1,7 +1,7 @@
 """Rule values: list every value of a rule file, which ones a person has confirmed, and write confirmed edits back.
 
 Used by the 'Fill in real rule values' screen (app/rule_values_service.py, docs/USER_GUIDE.md). Pure functions; nothing here
-decides who may change a rule (that is the approval flow) and nothing here invents a value: every new value and its source
+decides who may change a rule (that is the API layer) and nothing here invents a value: every new value and its source
 come from a person.
 
 * A *value* is a number, or the literal string PLACEHOLDER in a numeric slot (a key with a unit suffix), inside a rule
@@ -151,9 +151,9 @@ def confirmations(data: dict) -> dict[tuple[str, str], dict]:
 def same_value(a, b) -> bool:
     if _is_num(a) and _is_num(b):
         return float(a) == float(b)
-    if isinstance(a, str) and _is_num(b):
+    if (isinstance(a, str) and _is_num(b)) or (_is_num(a) and isinstance(b, str)):   # "25" typed or sent as text vs 25 in the file
         try:
-            return float(a) == float(b)
+            return float(str(a).strip()) == float(str(b).strip())
         except ValueError:
             return False
     return a == b
@@ -249,7 +249,7 @@ def _yaml_str(s: str) -> str:
 def _conf_block(confs: list[dict], indent: int) -> list[str]:
     pad, ipad = " " * indent, " " * (indent + 2)
     out = [f"{pad}value_confirmations:"]
-    keys = ("rule", "field", "value", "unit", "source", "proposed_by", "approved_by", "approved_at", "change_id")
+    keys = ("rule", "field", "value", "unit", "source", "entered_by", "entered_at", "change_id")
     for c in confs:
         for j, k in enumerate(keys):
             out.append(f"{ipad}{'- ' if j == 0 else '  '}{k}: {_yaml_str(str(c[k]))}")
