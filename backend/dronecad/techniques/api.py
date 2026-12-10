@@ -141,6 +141,8 @@ def install_techniques(app, st, sm, rules) -> None:
                                      "Add config/rules/techniques.yaml (shipped with DroneCAD) through the rule approval flow.", 409)
             part, cls, info = _part_and_class(st, s, up, rs, part_no)
             part_class = part_class or cls
+        if part_class:      # an upload's own class (e.g. 'horizontal_tail', before it is confirmed) maps like a stored upload does
+            part_class = UPLOAD_CLASS.get(part_class) or ROLE_CLASS.get(part_class) or part_class
         return evaluate(rs, volume_per_month=volume_per_month, part_class=part_class, part=part, part_info=info)
 
     @r.get("/api/techniques")

@@ -137,7 +137,11 @@ def recommend_class(rs, units: int, part_class: str, composite_units: int = 0) -
 def recommend(rs, units, part_class: Optional[str] = None, composite_units=0) -> dict:
     """Recommendation for one part class, or every part class when none is given."""
     from dronecad.rules.techniques_model import PART_CLASSES
+    from dronecad.techniques.catalogue import UPLOAD_CLASS
     n, c = check_quantity(rs, units, composite_units)
+    # an upload's own class (e.g. 'horizontal_tail') maps to its technique part class ('tail'), as the technique screen does
+    if part_class and part_class not in PART_CLASSES:
+        part_class = UPLOAD_CLASS.get(part_class, part_class)
     classes = [part_class] if part_class else list(PART_CLASSES)
     return {"ruleset_id": rs.ruleset_id, "placeholder": "monthly_quantity.yaml" in rs.placeholder_files, "units_per_month": n,
             "composite_units_per_month": c, "recommendations": [recommend_class(rs, n, k, c) for k in classes], "disclaimer": DISCLAIMER}

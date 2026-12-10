@@ -264,6 +264,11 @@ def test_api_recommend_endpoint(tmp_path, monkeypatch):
     assert len(j["recommendations"]) == 1 and j["recommendations"][0]["technique"]["id"] == "foam_core_hotwire"
     r = c.get("/api/monthly-quantity/recommend", params={"units_per_month": 999999})
     assert r.status_code == 422 and "BAD_QUANTITY" in r.text
+    # before confirmation the Simple page passes the upload's own class; both lists accept it
+    j = c.get("/api/monthly-quantity/recommend", params={"units_per_month": 60, "part_class": "horizontal_tail"}).json()
+    assert j["recommendations"][0]["part_class"] == "tail"
+    r = c.get("/api/techniques", params={"volume_per_month": 60, "part_class": "horizontal_tail"})
+    assert r.status_code == 200, r.text
 
 
 def test_api_rules_missing_is_loud(tmp_path, monkeypatch):
@@ -320,3 +325,13 @@ def test_production_plan_uses_the_project_quantity_only_when_nothing_else_is_giv
     assert p["volume"]["aircraft_per_month"] == 750 and p["volume_source"] == "project monthly quantity"
     q = c.get(f"/api/uploads/{uid}/production", params={"volume_per_month": 40}).json()
     assert q["volume"]["aircraft_per_month"] == 40 and "volume_source" not in q
+
+
+def test_upload_class_names_map_to_technique_part_classes(rs):
+    """The confirm page passes the upload's class ('horizontal_tail'); it maps like the technique screen does."""
+    r = recommend(rs, 60, "horizontal_tail")["recommendations"][0]
+    assert r["part_class"] == "tail" and r["technique"]["id"] == "foam_core_hotwire"
+    assert recommend(rs, 60, "component")["recommendations"][0]["part_class"] == "fittings"
+    with pytest.raises(QuantityError) as e:
+        recommend(rs, 60, "banana")
+    assert e.value.code == "UNKNOWN_PART_CLASS"
