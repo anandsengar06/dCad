@@ -39,7 +39,7 @@ def demo_reason() -> str:
 def mark_package(src: Path, label: str) -> None:
     """Put the DEMO line on every human-readable file of a package directory and record it in manifest.json (hashes refreshed).
     Idempotent. Geometry files are untouched; the package is named DEMO by the caller."""
-    (src / "DEMO_NOTICE.txt").write_text(f"{DEMO_LINE}\n\nPackage: {label}\nRule values are PLACEHOLDER; checks are rule checks, not structural analysis or airworthiness.\n")
+    (src / "DEMO_NOTICE.txt").write_text(f"{DEMO_LINE}\n\nPackage: {label}\nRule values are PLACEHOLDER; checks are rule checks, not structural analysis or airworthiness.\n", encoding="utf-8")
     touched = []
     for f in sorted(src.rglob("*")):
         if not f.is_file() or f.name in ("DEMO_NOTICE.txt", "manifest.json"):
@@ -74,7 +74,7 @@ def mark_package(src: Path, label: str) -> None:
             continue
     man = src / "manifest.json"
     if man.exists():
-        m = json.loads(man.read_text())
+        m = json.loads(man.read_text(encoding="utf-8"))
         m["demo"] = {"key": DEMO_KEY, "notice": DEMO_LINE}
         files = m.get("files")
         if isinstance(files, dict):
@@ -82,7 +82,7 @@ def mark_package(src: Path, label: str) -> None:
                 p = src / rel
                 if p.is_file():
                     files[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
-        man.write_text(json.dumps(m, indent=1))
+        man.write_text(json.dumps(m, indent=1), encoding="utf-8")
 
 
 def demo_csv(text: str) -> str:

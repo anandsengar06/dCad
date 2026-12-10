@@ -443,7 +443,10 @@ def test_purge_path_safety_never_follows_a_symlink(env, tmp_path):
     uid = mk_upload(c, c.pid, "linked.step")
     link_dir = c.st.state_dir / "uploads" / str(uid)
     shutil.rmtree(link_dir)
-    link_dir.symlink_to(victim, target_is_directory=True)                                  # a planted link where the upload folder should be
+    try:
+        link_dir.symlink_to(victim, target_is_directory=True)                              # a planted link where the upload folder should be
+    except OSError as e:                                                                   # Windows without Developer Mode / admin: WinError 1314
+        pytest.skip(f"cannot create symlinks here: {e}")
     b = delete(c, "uploads", uid).json()["batch"]
     assert purge(c, b, "linked.step").status_code == 200
     assert (victim / "precious.txt").read_text() == "keep"

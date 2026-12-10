@@ -174,12 +174,12 @@ def _dxf_doc():
 
 def _norm_step(path: Path) -> None:
     """STEP headers carry a timestamp; pin it so identical geometry gives identical bytes (manifest hashes stay stable)."""
-    t = path.read_text(errors="replace")
+    t = path.read_text(errors="replace", encoding="utf-8")
     t = re.sub(r"(FILE_NAME\('[^']*',')[^']*(')", r"\g<1>2000-01-01T00:00:00\g<2>", t, count=1)
     t = re.sub(r"(Open CASCADE STEP translator \d+\.\d+ )\d+", r"\g<1>1", t)     # per-session export counter
     n = iter(range(1, 10 ** 9))
     t = re.sub(r"NEXT_ASSEMBLY_USAGE_OCCURRENCE\('\d+'", lambda m: f"NEXT_ASSEMBLY_USAGE_OCCURRENCE('{next(n)}'", t)
-    path.write_text(t)
+    path.write_text(t, encoding="utf-8")
 
 
 def write_cradle_files(g: dict, out: Path, fid: str, kerf: float) -> list[dict]:

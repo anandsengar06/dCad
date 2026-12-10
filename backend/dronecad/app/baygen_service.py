@@ -311,7 +311,7 @@ def install_baygen(app, st, sm, rules) -> None:
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for p in sorted(d.rglob("*")):
                 if p.is_file() and "attachments" not in p.relative_to(d).parts:
-                    zi = zipfile.ZipInfo(str(p.relative_to(d)), date_time=(2020, 1, 1, 0, 0, 0))
+                    zi = zipfile.ZipInfo(p.relative_to(d).as_posix(), date_time=(2020, 1, 1, 0, 0, 0))
                     zi.compress_type = zipfile.ZIP_DEFLATED
                     z.writestr(zi, p.read_bytes())
         return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="bay_set_{sid:03d}.zip"'})

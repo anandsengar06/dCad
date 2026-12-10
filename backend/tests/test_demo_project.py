@@ -5,6 +5,7 @@ Heavy: each build runs the real generators (about 2 minutes). Three builds in to
 import hashlib
 import io
 import json
+import os
 import shutil
 import time
 import zipfile
@@ -27,7 +28,11 @@ def make_app(tmp, auth):
     return TestClient(create_app(st))
 
 
-def wait(c, headers=None, timeout=900):
+WAIT_S = int(os.environ.get("DRONECAD_DEMO_TEST_TIMEOUT", "900"))         # a build is ~2 min on Linux CI; slow Windows PCs can need far more
+
+
+def wait(c, headers=None, timeout=None):
+    timeout = timeout or WAIT_S
     t0 = time.time()
     while time.time() - t0 < timeout:
         s = c.get("/api/demo-project", headers=headers).json()

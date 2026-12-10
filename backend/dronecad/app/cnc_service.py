@@ -118,7 +118,7 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
         return copy.deepcopy(_MEM[key])
     f = cache_dir / f"{key}.json" if cache_dir else None
     if f is not None and f.exists():
-        res = json.loads(f.read_text())
+        res = json.loads(f.read_text(encoding="utf-8"))
         _MEM[key] = res
         return copy.deepcopy(res)
     progress.stage("Loading the part meshes from the model")
@@ -175,7 +175,7 @@ def analyse_rows(rs, glb: Path, parts: list[dict], cache_dir: Optional[Path]) ->
     res = json.loads(json.dumps({"rows": rows, "not_machined": notm, "mirror_pairs": mirror_pairs(pins)}, default=str))
     if f is not None:
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(res, sort_keys=True))
+        f.write_text(json.dumps(res, sort_keys=True), encoding="utf-8")
     if len(_MEM) > 16:
         _MEM.pop(next(iter(_MEM)))
     _MEM[key] = res
@@ -462,7 +462,7 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             msg = e.detail if isinstance(e, HTTPException) else (f"{e.code}: {e.message} {e.hint}" if isinstance(e, CncError)
                                                                  else f"CNC_EXPORT_FAILED: {type(e).__name__}: {e}")
             (pkg / "cnc").mkdir(exist_ok=True)
-            (pkg / "cnc" / "cnc_plan.md").write_text(f"# CNC machining plan\n\n**NOT COMPUTED** - {msg}\n")
+            (pkg / "cnc" / "cnc_plan.md").write_text(f"# CNC machining plan\n\n**NOT COMPUTED** - {msg}\n", encoding="utf-8")
             update_manifest(pkg, {"cnc_plan.md": hashlib.sha256((pkg / "cnc" / "cnc_plan.md").read_bytes()).hexdigest()})
     app.state.cnc_package = package_hook
 
@@ -484,10 +484,10 @@ def update_manifest(pkg: Path, files: dict) -> None:
     mf = pkg / "manifest.json"
     if not mf.exists():
         return
-    man = json.loads(mf.read_text())
+    man = json.loads(mf.read_text(encoding="utf-8"))
     fl = man.setdefault("files", {})
     for k in [k for k in fl if k.startswith("cnc/")]:
         fl.pop(k)
     for k, v in files.items():
         fl[f"cnc/{k}"] = v
-    mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")

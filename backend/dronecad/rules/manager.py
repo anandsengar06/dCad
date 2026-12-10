@@ -79,7 +79,7 @@ class RuleSetManager:
     def audit(self) -> list[dict]:
         if not self.audit_path.exists():
             return []
-        return [json.loads(line) for line in self.audit_path.read_text().splitlines() if line.strip()]
+        return [json.loads(line) for line in self.audit_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def _log(self, event: str, **fields):
         rec = {"ts": self._clock().isoformat(), "event": event, **fields}
@@ -93,7 +93,7 @@ class RuleSetManager:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text, encoding="utf-8")
         (self.state_dir / "active.json").write_text(json.dumps(
-            {"ruleset_id": rs.ruleset_id, "file_versions": rs.file_versions}, indent=2))
+            {"ruleset_id": rs.ruleset_id, "file_versions": rs.file_versions}, indent=2), encoding="utf-8")
 
     def get_snapshot(self, ruleset_id: str) -> RuleSet:
         """Reload the exact rule set a design recorded, for reproduction."""
@@ -115,7 +115,7 @@ class RuleSetManager:
         self._log("startup_invalid", issues=[i.to_dict() for i in issues if i.severity == "ERROR"])
         marker = self.state_dir / "active.json"
         if marker.exists():
-            last = json.loads(marker.read_text())["ruleset_id"]
+            last = json.loads(marker.read_text(encoding="utf-8"))["ruleset_id"]
             try:
                 rs = self.get_snapshot(last)
                 self._log("startup_fallback", ruleset_id=last)

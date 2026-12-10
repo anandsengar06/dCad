@@ -114,7 +114,7 @@ def install_bay(app, st, sm, rules) -> None:
         f = cache_dir / f"{h}.json"
         if f.exists():
             try:
-                _MEM[h] = json.loads(f.read_text())
+                _MEM[h] = json.loads(f.read_text(encoding="utf-8"))
                 return _MEM[h]
             except (OSError, ValueError):
                 return None
@@ -126,7 +126,7 @@ def install_bay(app, st, sm, rules) -> None:
         _MEM[h] = res
         try:
             cache_dir.mkdir(parents=True, exist_ok=True)
-            (cache_dir / f"{h}.json").write_text(json.dumps(res, sort_keys=True))
+            (cache_dir / f"{h}.json").write_text(json.dumps(res, sort_keys=True), encoding="utf-8")
         except OSError:
             pass                                                   # the cache is an optimisation; the answer is already computed
 

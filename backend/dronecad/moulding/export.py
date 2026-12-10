@@ -305,23 +305,23 @@ def write_part_files(out_dir: Path, rep: dict, internals: dict, rules) -> dict:
         _stl(half_surface(scaled, part["_h"], -part["_e"]), d / "cavity_half_SURFACE.stl")
     if internals.get("derived") is not None:
         _stl(internals["derived"], d / "derived_draft_corrected.stl")
-        (d / "draft_correction_change.json").write_text(json.dumps(rep.get("draft_correction"), indent=1, sort_keys=True))
-    (d / "moulding_part_report.json").write_text(json.dumps({**rep, "export_notes": notes}, indent=1, sort_keys=True, default=str))
+        (d / "draft_correction_change.json").write_text(json.dumps(rep.get("draft_correction"), indent=1, sort_keys=True), encoding="utf-8")
+    (d / "moulding_part_report.json").write_text(json.dumps({**rep, "export_notes": notes}, indent=1, sort_keys=True, default=str), encoding="utf-8")
     for p in sorted(d.iterdir()):
         files[f"{rep['part_no']}/{p.name}"] = sha(p)
-    (d / "tooling_brief.md").write_text(brief_markdown({**rep}, files) + ("\n## Export notes\n\n" + "\n".join(f"- {n}" for n in notes) + "\n" if notes else ""))
+    (d / "tooling_brief.md").write_text(brief_markdown({**rep}, files) + ("\n## Export notes\n\n" + "\n".join(f"- {n}" for n in notes) + "\n" if notes else ""), encoding="utf-8")
     files[f"{rep['part_no']}/tooling_brief.md"] = sha(d / "tooling_brief.md")
     return files
 
 
 def write_package(out_dir: Path, report: dict, part_files: dict, title: str, choices: dict | None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "moulding_report.md").write_text(report_markdown(report, title, choices))
-    (out_dir / "tooling_list.csv").write_text(tooling_csv(report))
-    (out_dir / "moulding_report.json").write_text(json.dumps(report, indent=1, sort_keys=True, default=str))
+    (out_dir / "moulding_report.md").write_text(report_markdown(report, title, choices), encoding="utf-8")
+    (out_dir / "tooling_list.csv").write_text(tooling_csv(report), encoding="utf-8")
+    (out_dir / "moulding_report.json").write_text(json.dumps(report, indent=1, sort_keys=True, default=str), encoding="utf-8")
     files = dict(part_files)
     for n in ("moulding_report.md", "tooling_list.csv", "moulding_report.json"):
         files[n] = sha(out_dir / n)
     man = {"disclaimer": DISCLAIMER, "ruleset_id": report["ruleset_id"], "files": dict(sorted(files.items()))}
-    (out_dir / "moulding_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True))
+    (out_dir / "moulding_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
     return files

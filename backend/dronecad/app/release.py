@@ -493,7 +493,7 @@ class ReleaseService:
         if not (pkg / "manifest.json").exists():
             raise http_error(409, "PACKAGE_MISSING", f"design v{d.number} has no manufacturing package on disk ({pkg}).",
                              "Generate a new version; the package is written at generation.")
-        manifest = json.loads((pkg / "manifest.json").read_text())
+        manifest = json.loads((pkg / "manifest.json").read_text(encoding="utf-8"))
         files = {q.relative_to(pkg).as_posix(): _sha(q) for q in sorted(pkg.rglob("*")) if q.is_file()}
         bad = sorted(k for k, v in (manifest.get("files") or {}).items() if files.get(k) != v)
         if bad:
@@ -542,8 +542,9 @@ class ReleaseService:
         tmp = rdir.with_name(f"{d.id}.tmp")
         shutil.rmtree(tmp, ignore_errors=True)
         shutil.copytree(pkg, tmp / "package")
-        (tmp / "package" / "release_record.json").write_text(record_json)
-        (tmp / "package" / "release_record.md").write_text(record_markdown(record, record_sha))
+        # bytes, not write_text: on Windows text mode turns LF into CRLF and the file would no longer match record_sha
+        (tmp / "package" / "release_record.json").write_bytes(record_json.encode("utf-8"))
+        (tmp / "package" / "release_record.md").write_bytes(record_markdown(record, record_sha).encode("utf-8"))
         zname = f"design-{d.id}-v{d.number}-RELEASED.zip"
         with zipfile.ZipFile(tmp / zname, "w", zipfile.ZIP_DEFLATED) as z:
             for q in sorted((tmp / "package").rglob("*")):

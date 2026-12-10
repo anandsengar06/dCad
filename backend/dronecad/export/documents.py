@@ -96,7 +96,7 @@ def write_wireframe(out: Path, edges: dict, kinds: dict, bbox: np.ndarray, title
             "not a dimensioned manufacturing drawing.")
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {2 * W} {2 * H + 30}" width="{2 * W}" height="{2 * H + 30}"><rect width="100%" height="100%" fill="#fff"/>{_CSS}'
            f'<text x="14" y="16" class="t">{title} - wireframe</text>{"".join(body)}<text x="14" y="{2 * H + 16}">{note}</text></svg>')
-    (out / "wireframe_3view.svg").write_text(svg)
+    (out / "wireframe_3view.svg").write_text(svg, encoding="utf-8")
 
 
 def explode_offsets(centres: dict, centre: np.ndarray, kinds: dict | None = None, factor: float = 1.0, k: float = 1.9) -> dict:
@@ -126,7 +126,7 @@ def write_exploded(out: Path, edges: dict, kinds: dict, centres: dict, centre: n
     g, _ = _svg_view(edges, kinds, "iso", W, H, "EXPLODED VIEW (isometric, each part moved only along its own mating axis)", labels=True, offsets=off)
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}"><rect width="100%" height="100%" fill="#fff"/>{_CSS}{g}'
            f'<text x="14" y="{H - 10}">{title} - part numbers shown without the design prefix. Offsets are for visualisation only.</text></svg>')
-    (out / "exploded_view.svg").write_text(svg)
+    (out / "exploded_view.svg").write_text(svg, encoding="utf-8")
 
 
 def nomenclature_rows(result) -> list[dict]:
@@ -158,7 +158,7 @@ def nomenclature_rows(result) -> list[dict]:
 
 def write_nomenclature(out: Path, result) -> list[dict]:
     rows = nomenclature_rows(result)
-    with (out / "nomenclature.csv").open("w", newline="") as f:
+    with (out / "nomenclature.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader(); w.writerows(rows)
     return rows
@@ -234,7 +234,7 @@ def write_design_document(out: Path, result, rs, meta: dict, disclaimer: str, ro
         md += ["## 5. Notes", ""] + [f"- {n}" for n in result.notes] + [""]
     md += ["## 6. Not covered", "", "No structural analysis, flutter, aerodynamic or airworthiness assessment has been performed. "
            "Rule values marked PLACEHOLDER are examples until your engineers replace them.", ""]
-    (out / "design_document.md").write_text("\n".join(md))
+    (out / "design_document.md").write_text("\n".join(md), encoding="utf-8")
 
 
 def write_assembly_instructions(out: Path, result, meta: dict, disclaimer: str) -> None:
@@ -277,7 +277,7 @@ def write_assembly_instructions(out: Path, result, meta: dict, disclaimer: str) 
         md.append("")
     md += ["## Final checks", "", "- Compare the finished assembly to `exploded_view.svg` and the nomenclature quantities.",
            "- Weigh it and compare with the estimated mass in `design_document.md`.", "- Review every item marked WARN or FAIL in the design document before use.", ""]
-    (out / "assembly_instructions.md").write_text("\n".join(md))
+    (out / "assembly_instructions.md").write_text("\n".join(md), encoding="utf-8")
 
 
 BAL_BEGIN = "<!-- BALANCE:BEGIN regenerated from the stored point masses on every change; do not edit by hand -->"
@@ -337,30 +337,30 @@ def write_balance_section(out: Path, report: dict | None, disclaimer: str, error
     import hashlib
     import json
     dd = out / "design_document.md"
-    text = dd.read_text()
+    text = dd.read_text(encoding="utf-8")
     if BAL_BEGIN in text:
         a, b = text.index(BAL_BEGIN), text.index(BAL_END, text.index(BAL_BEGIN)) + len(BAL_END)
         text = text[:a].rstrip("\n") + text[b:]
-    dd.write_text(text.rstrip("\n") + "\n\n" + "\n".join(balance_markdown(report, disclaimer, error)) + "\n")
+    dd.write_text(text.rstrip("\n") + "\n\n" + "\n".join(balance_markdown(report, disclaimer, error)) + "\n", encoding="utf-8")
     fc = out / "findings.csv"
     rows = []
     if fc.exists():
-        with fc.open(newline="") as f:
+        with fc.open(newline="", encoding="utf-8") as f:
             rows = [r for r in csv.reader(f)][1:]
     rows = [r for r in rows if not (len(r) > 1 and r[1].startswith("balance."))]
     for x in (report or {}).get("findings", []):
         rows.append([x["status"], x["check"], x["rule_id"] or "", x["rule_version"] or "", x["part_no"] or "", x["location_mm"] or "", x["message"], x["suggested_fix"]])
-    with fc.open("w", newline="") as f:
+    with fc.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(FINDINGS_HEADER)
         w.writerows(rows)
-    (out / "balance.json").write_text(json.dumps(report if report is not None else {"error": error}, indent=1, sort_keys=True))
+    (out / "balance.json").write_text(json.dumps(report if report is not None else {"error": error}, indent=1, sort_keys=True), encoding="utf-8")
     mf = out / "manifest.json"
     if mf.exists():
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         for n in ("design_document.md", "findings.csv", "balance.json"):
             man.setdefault("files", {})[n] = hashlib.sha256((out / n).read_bytes()).hexdigest()
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
 
 def write_documents(out: Path, result, rs, meta: dict, disclaimer: str) -> None:

@@ -114,7 +114,7 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
     report = _MEM.get(key)
     f = cache_dir / f"{key}.json" if cache_dir else None
     if report is None and f is not None and f.exists():
-        report = json.loads(f.read_text())
+        report = json.loads(f.read_text(encoding="utf-8"))
     internals: dict = {}
     if report is None or only is not None:
         progress.stage("Loading the part meshes from the model")
@@ -146,7 +146,7 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
         report = json.loads(json.dumps(report, default=str))
         if f is not None:
             f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(json.dumps(report, sort_keys=True))
+            f.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
     if len(_MEM) > 16:
         _MEM.pop(next(iter(_MEM)))
     _MEM[key] = report
@@ -428,7 +428,7 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             msg = e.detail if isinstance(e, HTTPException) else (f"{e.code}: {e.message} {e.hint}" if isinstance(e, MouldingError)
                                                                  else f"MOULDING_EXPORT_FAILED: {type(e).__name__}: {e}")
             (pkg / "moulding").mkdir(exist_ok=True)
-            (pkg / "moulding" / "moulding_report.md").write_text(f"# Moulding report\n\n**NOT COMPUTED** - {msg}\n")
+            (pkg / "moulding" / "moulding_report.md").write_text(f"# Moulding report\n\n**NOT COMPUTED** - {msg}\n", encoding="utf-8")
             update_manifest(pkg, {"moulding_report.md": hashlib.sha256((pkg / "moulding" / "moulding_report.md").read_bytes()).hexdigest()})
     app.state.moulding_package = package_hook
 
@@ -437,12 +437,12 @@ def update_manifest(pkg: Path, files: dict) -> None:
     mf = pkg / "manifest.json"
     if not mf.exists():
         return
-    man = json.loads(mf.read_text())
+    man = json.loads(mf.read_text(encoding="utf-8"))
     fl = man.setdefault("files", {})
     for k in [k for k in fl if k.startswith("moulding/")]:
         fl.pop(k)
     for k, v in files.items():
         fl[f"moulding/{k}"] = v
-    mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
 

@@ -47,7 +47,7 @@ def write_section(pkg: Path, *, begin: str, end: str, check_prefix: str, lines: 
     dd = pkg / "design_document.md"
     if not dd.exists():
         return
-    text = dd.read_text()
+    text = dd.read_text(encoding="utf-8")
     if lines is None and begin not in text and not any((pkg / n).exists() for n in files):
         return                                         # nothing of this feature in the package: leave every byte as it was
     if begin in text:
@@ -55,17 +55,17 @@ def write_section(pkg: Path, *, begin: str, end: str, check_prefix: str, lines: 
         text = text[:a].rstrip("\n") + text[b:]
     if lines is not None:
         text = text.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
-    dd.write_text(text)
+    dd.write_text(text, encoding="utf-8")
     import csv
     fc = pkg / "findings.csv"
     old = []
     if fc.exists():
-        with fc.open(newline="") as f:
+        with fc.open(newline="", encoding="utf-8") as f:
             old = [r for r in csv.reader(f)][1:]
     old = [r for r in old if not (len(r) > 1 and r[1].startswith(check_prefix))]
     if lines is not None:
         old += rows
-    with fc.open("w", newline="") as f:
+    with fc.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(FINDINGS_HEADER)
         w.writerows(old)
@@ -79,14 +79,14 @@ def write_section(pkg: Path, *, begin: str, end: str, check_prefix: str, lines: 
             hashes[n] = hashlib.sha256(data).hexdigest()
     mf = pkg / "manifest.json"
     if mf.exists():
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         fl = man.setdefault("files", {})
         for k, h in hashes.items():
             if h is None:
                 fl.pop(k, None)
             else:
                 fl[k] = h
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
 
 def finding_rows(prefix: str, rep: dict) -> list[list]:

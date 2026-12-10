@@ -57,7 +57,7 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
         tessellate(p.shape, 0.02).export(out / "parts" / f"{p.part_no}.stl")
     cq.exporters.export(cq.Workplane(obj=cq.Compound.makeCompound([p.shape for p in result.parts])), str(out / "assembly.step"), exportType="STEP")
     bom = {b["part_no"]: b for b in result.summary.get("bom") or []}
-    with (out / "bom.csv").open("w", newline="") as f:
+    with (out / "bom.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["part_no", "name", "qty", "kind", "material", "material_rule_id", "process", "make_buy", "process_family", "dfm_process",
                     "mass_each_g", "mass_total_g", "mass_basis"])
@@ -69,7 +69,7 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
             tot += p.mass_kg * p.qty
         w.writerow(["TOTAL (one panel)" if result.summary.get("mirror_factor", 2) == 2 else "TOTAL", "", "", "", "", "", "", "", "", "", "", f"{tot * 1000:.2f}", ""])
     write_bom_xlsx(out / "bom.xlsx", result, rs, meta)
-    with (out / "epp_moulding.csv").open("w", newline="") as f:
+    with (out / "epp_moulding.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["part_no", "pull", "parting_planar", "parting_length_mm", "min_draft_deg", "required_draft_deg", "draft_rule", "deficient_area_mm2",
                     "undercut_area_mm2", "fill_guns", "pass", "warn", "fail", "draft_correction"])
@@ -78,7 +78,7 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
                         m["deficient_area_mm2"], m["undercut_area_mm2"], m["fill_guns"], m["findings"]["PASS"], m["findings"]["WARN"], m["findings"]["FAIL"],
                         (m.get("draft_correction") or {}).get("status", "")])
     part = result.summary["parting"]
-    with (out / "parting.csv").open("w", newline="") as f:
+    with (out / "parting.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if part.get("split"):
             w.writerow(["y_mm", "point", "x_mm", "z_mm", "kind", "rule_id"])
@@ -88,7 +88,7 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
         else:
             w.writerow(["kind", "y_mm", "rule_id"])
             w.writerow([part["kind"], part.get("y_mm"), part["rule_id"]])
-    with (out / "findings.csv").open("w", newline="") as f:
+    with (out / "findings.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["status", "check", "rule_id", "rule_version", "part_no", "location_mm", "message", "suggested_fix"])
         for x in result.findings:
@@ -98,16 +98,16 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
         f"Method: epp_moulded (technique EPP moulded). {EPP_NOTE}\n\n{DISCLAIMER}\n\n"
         "parts/ STEP+STL per part (aircraft frame, mm), assembly.step, bom.csv/.xlsx (make/buy, process family, DFM process), epp_moulding.csv "
         "(moulding checks per EPP part), parting.csv (parting line per station), findings.csv, nomenclature, views, design_document.md, "
-        "assembly_instructions.md\n")
+        "assembly_instructions.md\n", encoding="utf-8")
     from .documents import write_documents
     write_documents(out, result, rs, meta, DISCLAIMER)
     dd = out / "design_document.md"
     if dd.exists():
-        dd.write_text(dd.read_text() + "\n" + "\n".join(epp_section(result, rs)))
-    with (out / "assembly_instructions.md").open("a") as f:
+        dd.write_text(dd.read_text(encoding="utf-8") + "\n" + "\n".join(epp_section(result, rs)), encoding="utf-8")
+    with (out / "assembly_instructions.md").open("a", encoding="utf-8") as f:
         f.write("\n## EPP moulded notes\n\n- Components are push-fit: press them into their pockets; no screws are used in foam.\n"
                 "- Close each access opening with its cover; retention as in the pocket rule (tape or push-fit).\n"
                 "- Bond or snap the two shells around the spar tube as the spar rule says; check the tube cannot slide (the channel is closed at the tip).\n")
-    manifest = {"design": meta, "files": {str(p.relative_to(out)): _sha(p) for p in sorted(out.rglob("*")) if p.is_file() and p.name != "manifest.json"}}
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True))
+    manifest = {"design": meta, "files": {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file() and p.name != "manifest.json"}}
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
     return manifest

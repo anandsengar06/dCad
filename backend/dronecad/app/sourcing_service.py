@@ -596,7 +596,7 @@ def install_sourcing(app, st, sm, rules) -> None:
             v = compute_bom(s, d, None)
             use = v.get("active") and not v.get("error")
             mf0 = pkg / "manifest.json"
-            recorded = (json.loads(mf0.read_text()).get("files") or {}) if mf0.exists() else {}
+            recorded = (json.loads(mf0.read_text(encoding="utf-8")).get("files") or {}) if mf0.exists() else {}
             for fn in ("bom.csv", "bom.xlsx"):
                 f = pkg / fn
                 if f.exists() and not (keep / fn).exists():
@@ -607,36 +607,36 @@ def install_sourcing(app, st, sm, rules) -> None:
             hashes: dict[str, Optional[str]] = {}
             if use:
                 if (keep / "bom.csv").exists():
-                    (pkg / "bom.csv").write_text(_extend_csv((keep / "bom.csv").read_text(), v, "csv"), newline="")
+                    (pkg / "bom.csv").write_text(_extend_csv((keep / "bom.csv").read_text(encoding="utf-8"), v, "csv"), newline="", encoding="utf-8")
                 if (keep / "bom.xlsx").exists():
                     (pkg / "bom.xlsx").write_bytes(_extend_xlsx((keep / "bom.xlsx").read_bytes(), v))
-                (pkg / "sourcing_findings.csv").write_text(findings_csv(v), newline="")
+                (pkg / "sourcing_findings.csv").write_text(findings_csv(v), newline="", encoding="utf-8")
             else:
                 for fn in ("bom.csv", "bom.xlsx"):
                     if (keep / fn).exists():
                         shutil.copy2(keep / fn, pkg / fn)
                 (pkg / "sourcing_findings.csv").unlink(missing_ok=True)
                 if v.get("error") and s.query(SourcingRecord).count():
-                    (pkg / "sourcing_findings.csv").write_text(f"NOT COMPUTED,{v['error']['code']},{v['error']['message']} {v['error']['hint']}\n")
+                    (pkg / "sourcing_findings.csv").write_text(f"NOT COMPUTED,{v['error']['code']},{v['error']['message']} {v['error']['hint']}\n", encoding="utf-8")
             for fn in ("bom.csv", "bom.xlsx", "sourcing_findings.csv"):
                 hashes[fn] = hashlib.sha256((pkg / fn).read_bytes()).hexdigest() if (pkg / fn).exists() else None
             _manifest(pkg, hashes)
         except Exception as e:  # noqa: BLE001 - the package is still built; the reason is written into it, never hidden
-            (pkg / "sourcing_findings.csv").write_text(f"NOT COMPUTED,SOURCING_EXPORT_FAILED,{type(e).__name__}: {e}\n")
+            (pkg / "sourcing_findings.csv").write_text(f"NOT COMPUTED,SOURCING_EXPORT_FAILED,{type(e).__name__}: {e}\n", encoding="utf-8")
             _manifest(pkg, {"sourcing_findings.csv": hashlib.sha256((pkg / "sourcing_findings.csv").read_bytes()).hexdigest()})
 
     def _manifest(pkg: Path, hashes: dict) -> None:
         mf = pkg / "manifest.json"
         if not mf.exists():
             return
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         files = man.setdefault("files", {})
         for k, h in hashes.items():
             if h is None:
                 files.pop(k, None)
             else:
                 files[k] = h
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
     def _extend_csv(text: str, v: dict, _kind: str) -> str:
         rows = list(csv.reader(io.StringIO(text)))

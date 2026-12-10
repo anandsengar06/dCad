@@ -52,7 +52,7 @@ def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float]
         cached = _MEM[key]
     else:
         f = cache_dir / f"{key}.json" if cache_dir else None
-        cached = json.loads(f.read_text()) if f and f.exists() else None
+        cached = json.loads(f.read_text(encoding="utf-8")) if f and f.exists() else None
         if cached is None:
             progress.stage("Loading the part meshes from the model")
             meshes = load_glb_meshes(glb)
@@ -75,7 +75,7 @@ def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float]
                 cached[no] = by_sig[sig] if "error" in by_sig[sig] else {**_moved(by_sig[sig], m.bounds[0]), "shape_key": shape_key(m)}
             if f:
                 f.parent.mkdir(parents=True, exist_ok=True)
-                f.write_text(json.dumps(cached, sort_keys=True))
+                f.write_text(json.dumps(cached, sort_keys=True), encoding="utf-8")
         if len(_MEM) > 32:
             _MEM.pop(next(iter(_MEM)))
         _MEM[key] = cached
@@ -199,22 +199,22 @@ def write_package_files(pkg: Path, plan: dict | None, title: str, stored: dict |
     if not pkg.exists():
         return False
     if plan is not None:
-        (pkg / "production_plan.md").write_text(plan_markdown(plan, title, stored))
-        (pkg / "production_plan.csv").write_text(plan_csv(plan))
-        (pkg / "production_plan.json").write_text(json.dumps(plan, indent=1, sort_keys=True))
+        (pkg / "production_plan.md").write_text(plan_markdown(plan, title, stored), encoding="utf-8")
+        (pkg / "production_plan.csv").write_text(plan_csv(plan), encoding="utf-8")
+        (pkg / "production_plan.json").write_text(json.dumps(plan, indent=1, sort_keys=True), encoding="utf-8")
     else:
         (pkg / "production_plan.md").write_text(f"# Production plan - {title}\n\n**NOT COMPUTED** - {error['code']}: {error['message']} "
-                                                f"{error['hint']}\n\n{DISCLAIMER}\n")
-        (pkg / "production_plan.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True))
+                                                f"{error['hint']}\n\n{DISCLAIMER}\n", encoding="utf-8")
+        (pkg / "production_plan.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True), encoding="utf-8")
         (pkg / "production_plan.csv").unlink(missing_ok=True)
     mf = pkg / "manifest.json"
     if mf.exists():
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         files = man.setdefault("files", {})
         for n in ("production_plan.md", "production_plan.csv", "production_plan.json"):
             if (pkg / n).exists():
                 files[n] = hashlib.sha256((pkg / n).read_bytes()).hexdigest()
             else:
                 files.pop(n, None)
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
     return True

@@ -108,28 +108,28 @@ def write_package_files(pkg: Path, plan: Optional[dict], title: str, error: Opti
     if not pkg.exists():
         return False
     if plan is not None:
-        (pkg / "inspection_plan.md").write_text(plan_markdown(plan, title))
-        (pkg / "control_plan.csv").write_text(control_csv(plan))
-        (pkg / "characteristics.csv").write_text(characteristics_csv(plan))
-        (pkg / "fai_form.html").write_text(fai_html(plan, title))
-        (pkg / "fai_form.md").write_text(fai_markdown(plan, title))
-        (pkg / "quality_plan.json").write_text(json.dumps(plan, indent=1, sort_keys=True))
+        (pkg / "inspection_plan.md").write_text(plan_markdown(plan, title), encoding="utf-8")
+        (pkg / "control_plan.csv").write_text(control_csv(plan), encoding="utf-8")
+        (pkg / "characteristics.csv").write_text(characteristics_csv(plan), encoding="utf-8")
+        (pkg / "fai_form.html").write_text(fai_html(plan, title), encoding="utf-8")
+        (pkg / "fai_form.md").write_text(fai_markdown(plan, title), encoding="utf-8")
+        (pkg / "quality_plan.json").write_text(json.dumps(plan, indent=1, sort_keys=True), encoding="utf-8")
     else:
         (pkg / "inspection_plan.md").write_text(f"# Inspection and quality plan - {title}\n\n**NOT COMPUTED** - {error['code']}: {error['message']} "
-                                                f"{error.get('hint', '')}\n\n{DISCLAIMER}\n")
-        (pkg / "quality_plan.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True))
+                                                f"{error.get('hint', '')}\n\n{DISCLAIMER}\n", encoding="utf-8")
+        (pkg / "quality_plan.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True), encoding="utf-8")
         for n in ("control_plan.csv", "characteristics.csv", "fai_form.html", "fai_form.md"):
             (pkg / n).unlink(missing_ok=True)
     mf = pkg / "manifest.json"
     if mf.exists():
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         files = man.setdefault("files", {})
         for n in PACKAGE_FILES:
             if (pkg / n).exists():
                 files[n] = hashlib.sha256((pkg / n).read_bytes()).hexdigest()
             else:
                 files.pop(n, None)
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
     return True
 
 

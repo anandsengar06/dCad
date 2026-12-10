@@ -479,7 +479,7 @@ def write_files(out: Path, rep: dict, title: str, choices: Optional[dict] = None
     put("cnc_plan.json", json.dumps(rep, indent=1, sort_keys=True, default=str))
     man = {"title": title, "ruleset_id": rep["ruleset_id"], "disclaimer": rep["disclaimer"], "derived_artefacts":
            "stock_blank.step and the nested sheets are DERIVED artefacts; the source geometry is unchanged", "files": dict(sorted(files.items()))}
-    (out / "cnc_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True))
+    (out / "cnc_manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
     files["cnc_manifest.json"] = hashlib.sha256((out / "cnc_manifest.json").read_bytes()).hexdigest()
     return files
 

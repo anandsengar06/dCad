@@ -118,7 +118,7 @@ def cache_funcs(st, name: str):
         f = cache_dir / f"{h}.json"
         if f.exists():
             try:
-                _MEM[h] = json.loads(f.read_text())
+                _MEM[h] = json.loads(f.read_text(encoding="utf-8"))
                 return _MEM[h]
             except (OSError, ValueError):
                 return None
@@ -130,7 +130,7 @@ def cache_funcs(st, name: str):
         _MEM[h] = res
         try:
             cache_dir.mkdir(parents=True, exist_ok=True)
-            (cache_dir / f"{h}.json").write_text(json.dumps(res, sort_keys=True))
+            (cache_dir / f"{h}.json").write_text(json.dumps(res, sort_keys=True), encoding="utf-8")
         except OSError:
             pass
     return get, put
@@ -177,13 +177,13 @@ def _manifest(pkg: Path, sub: str) -> None:
     mf = pkg / "manifest.json"
     if not mf.exists():
         return
-    man = json.loads(mf.read_text())
+    man = json.loads(mf.read_text(encoding="utf-8"))
     files = {k: v for k, v in man.setdefault("files", {}).items() if not k.startswith(sub + "/")}
     for p in sorted((pkg / sub).rglob("*")) if (pkg / sub).exists() else []:
         if p.is_file():
-            files[str(p.relative_to(pkg))] = hashlib.sha256(p.read_bytes()).hexdigest()
+            files[p.relative_to(pkg).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
     man["files"] = files
-    mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+    mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
 
 def mounts_files(rs, req: dict, res: dict) -> dict:

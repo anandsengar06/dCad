@@ -1,6 +1,8 @@
 """Auto-update: version files agree, release_tag.sh gate (real temporary git repos), and a Python mirror of the pure logic in
 scripts/update_windows.ps1 (Compare-SemVer, Select-LatestTag, Select-UpdateAction).  The PowerShell itself needs Windows: see docs/AUTO_UPDATE.md."""
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -118,10 +120,21 @@ def results(tmp_path, names=("test_a.py", "test_b.py"), extra="", done=True):
     return f
 
 
+def _bash():
+    """POSIX bash with git on PATH.  On Windows a bare "bash" resolves to WSL's System32\bash.exe, which has no git: use Git for Windows' bash."""
+    if os.name != "nt":
+        return "bash"
+    g = shutil.which("git")
+    for d in Path(g).resolve().parents if g else ():                  # git.exe is in Git\cmd or Git\mingw64\bin
+        if (d / "bin" / "bash.exe").exists() and (d / "usr" / "bin").exists():
+            return str(d / "bin" / "bash.exe")
+    pytest.skip("Git for Windows bash not found")
+
+
 def run(w, tag, res, *extra):
     env = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": str(w), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
-    return subprocess.run(["bash", str(SCRIPT), tag, "--results", str(res), *extra], cwd=w, capture_output=True, text=True, env=env)
+    return subprocess.run([_bash(), str(SCRIPT), tag, "--results", str(res), *extra], cwd=w, capture_output=True, text=True, env=env)
 
 
 def test_release_tag_happy_path_creates_annotated_tag_without_pushing(tmp_path):

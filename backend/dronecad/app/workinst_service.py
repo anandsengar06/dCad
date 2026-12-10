@@ -96,7 +96,7 @@ def ensure_fixture_files(plan: dict, cache_root: Path, rs) -> Path:
     files = None
     if index.exists():
         try:
-            files = json.loads(index.read_text())
+            files = json.loads(index.read_text(encoding="utf-8"))
             if not all((d / x["path"]).is_file() for fl in files.values() for x in fl):
                 files = None                                  # partial / stale cache entry: regenerate
         except (OSError, ValueError, KeyError, TypeError):
@@ -110,7 +110,7 @@ def ensure_fixture_files(plan: dict, cache_root: Path, rs) -> Path:
         tmp.mkdir(parents=True)                               # also when no fixture is generated (no meshes): empty index
         write_fixture_files(plan["fixtures"], tmp, rs.workinst)
         files = {f["id"]: f["files"] for f in plan["fixtures"] if f.get("files")}
-        (tmp / "files.json").write_text(json.dumps(files, sort_keys=True))
+        (tmp / "files.json").write_text(json.dumps(files, sort_keys=True), encoding="utf-8")
         shutil.rmtree(d, ignore_errors=True)
         try:
             tmp.rename(d)
@@ -165,8 +165,8 @@ def write_package_files(pkg: Path, plan: Optional[dict], title: str, stored: Opt
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     if plan is not None:
-        (out / "assembly_work_instructions.md").write_text(plan_markdown(plan, title, stored))
-        (out / "assembly_work_instructions.csv").write_text(plan_csv(plan))
+        (out / "assembly_work_instructions.md").write_text(plan_markdown(plan, title, stored), encoding="utf-8")
+        (out / "assembly_work_instructions.csv").write_text(plan_csv(plan), encoding="utf-8")
         if cache_dir is not None and cache_dir.exists():
             for f in plan["fixtures"]:
                 for x in f.get("files") or []:
@@ -178,27 +178,27 @@ def write_package_files(pkg: Path, plan: Optional[dict], title: str, stored: Opt
         for st in plan["stations"]:
             if st["code"] in ("KIT", "TST"):
                 continue
-            (out / "stations" / f"{st['code']}.svg").write_text(station_svg(plan, meshes, st["code"]))
+            (out / "stations" / f"{st['code']}.svg").write_text(station_svg(plan, meshes, st["code"]), encoding="utf-8")
         slim = json.loads(json.dumps(plan))
-        (out / "assembly_work_instructions.json").write_text(json.dumps(slim, indent=1, sort_keys=True))
+        (out / "assembly_work_instructions.json").write_text(json.dumps(slim, indent=1, sort_keys=True), encoding="utf-8")
         (out / "README.txt").write_text("Assembly work instructions (DRAFT / UNRELEASED).\n" + DISCLAIMER + "\n\nassembly_work_instructions.md  numbered "
                                         "document, one page per station\nassembly_work_instructions.csv  one row per step\nassembly_work_instructions.json  "
                                         "full data (joints, sequence, stations, fixtures, QC checkpoints, findings, rule ids)\nfixtures/<id>/  generated "
                                         "fixture flat patterns (DXF, mm) and STEP (aircraft frame)\nstations/<code>.svg  exploded view per station\n"
-                                        "PDF: not produced (no PDF library installed); print the Markdown.\n")
+                                        "PDF: not produced (no PDF library installed); print the Markdown.\n", encoding="utf-8")
     else:
         (out / "assembly_work_instructions.md").write_text(f"# Assembly work instructions - {title}\n\n**NOT COMPUTED** - {error['code']}: {error['message']} "
-                                                           f"{error.get('hint', '')}\n\n{DISCLAIMER}\n")
-        (out / "assembly_work_instructions.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True))
+                                                           f"{error.get('hint', '')}\n\n{DISCLAIMER}\n", encoding="utf-8")
+        (out / "assembly_work_instructions.json").write_text(json.dumps({"error": error}, indent=1, sort_keys=True), encoding="utf-8")
     mf = pkg / "manifest.json"
     if mf.exists():
-        man = json.loads(mf.read_text())
+        man = json.loads(mf.read_text(encoding="utf-8"))
         files = {k: v for k, v in man.setdefault("files", {}).items() if not k.startswith(PKG_DIR + "/")}
         for p in sorted(out.rglob("*")):
             if p.is_file():
-                files[str(p.relative_to(pkg))] = hashlib.sha256(p.read_bytes()).hexdigest()
+                files[p.relative_to(pkg).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
         man["files"] = files
-        mf.write_text(json.dumps(man, indent=1, sort_keys=True))
+        mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
     return True
 
 

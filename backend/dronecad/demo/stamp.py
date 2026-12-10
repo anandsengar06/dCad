@@ -122,13 +122,13 @@ def _zip(data: bytes) -> bytes:
                 f.write_bytes(stamp_bytes(f.name, f.read_bytes()))
         man = root / "manifest.json"
         if man.exists():                                           # hashes follow the stamped members
-            m = json.loads(man.read_text())
+            m = json.loads(man.read_text(encoding="utf-8"))
             if isinstance(m.get("files"), dict):
                 for rel in list(m["files"]):
                     p = root / rel
                     if p.is_file():
                         m["files"][rel] = hashlib.sha256(p.read_bytes()).hexdigest()
-                man.write_text(json.dumps(m, indent=1))
+                man.write_text(json.dumps(m, indent=1), encoding="utf-8")
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for n in dict.fromkeys(names + ["DEMO_NOTICE.txt"]):
