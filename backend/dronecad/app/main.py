@@ -27,6 +27,7 @@ from . import materials_service  # noqa: F401  (registers the material_proposals
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
 from .jobs import JobRunner
 from .scaling import scale_factor, scaled_params
+from .balance_service import balance_check, check_counts
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
 from .storage import get_store
@@ -234,6 +235,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s.expire_all()
         rs = rules.active
         projects, tot_mass, tot_designs, open_warn, open_fail, parts_n = [], 0.0, 0, 0, 0, 0
+        balance_not_checked: list[dict] = []
         for p in s.query(Project).order_by(Project.id.desc()):
             ups = []
             for u in p.uploads:
@@ -248,15 +250,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             row = {"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "uploads": ups, "designs": len(ds), "latest_design": None,
                    "demo": bool(p.demo_key)}
             if latest:
-                f = [x for x in (latest.findings or []) if x["check"] != "analysis.structural"]
+                # pass / review / fail of design + balance (CG) checks: the same numbers as the design page KPI and the release gate
+                cc = check_counts(latest.findings, balance_check(s, latest, rules)) if latest.status == "READY" else None
                 row["latest_design"] = {"id": latest.id, "number": latest.number, "status": latest.status, "state": latest.state,
-                                        "method": latest.method, "summary": latest.summary, "error": latest.error,
-                                        "warn": sum(1 for x in f if x["status"] == "WARN"), "fail": sum(1 for x in f if x["status"] == "FAIL")}
+                                        "method": latest.method, "summary": latest.summary, "error": latest.error, "checks": cc,
+                                        "warn": cc["WARN"] if cc else 0, "fail": cc["FAIL"] if cc else 0}
                 if latest.status == "READY" and not p.demo_key:          # the demo project is never counted in real statistics
                     tot_designs += 1
                     tot_mass += (latest.summary or {}).get("panel_mass_kg", 0.0)
                     open_warn += row["latest_design"]["warn"]
                     open_fail += row["latest_design"]["fail"]
+                    if cc["balance"] == "not_checked":
+                        balance_not_checked.append({"project_id": p.id, "design_id": latest.id, "code": cc["balance_code"]})
             projects.append(row)
         # mission log: newest first
         events = []
@@ -282,12 +287,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             up0 = s.get(Upload, best.upload_id)
             prm = scaled_params(up0.confirm, (up0.ingest or {}).get("analysis"))
             featured = {"project_id": bp.id, "project_name": bp.name, "design_id": best.id, "number": best.number, "method": best.method, "summary": best.summary,
+                        "checks": check_counts(best.findings, balance_check(s, best, rules)),
                         "ruleset_id": best.ruleset_id, "part_class": (up0.confirm or {}).get("part_class"),
                         "params": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg", "dihedral_deg", "length_mm", "max_width_mm", "max_height_mm")},
                         "plan": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")} if "semispan_mm" in prm else None}
         return {"activity": activity, "featured": featured,
                 "stats": {"uploads": sum(len(pr["uploads"]) for pr in projects if not pr["demo"]), "projects": sum(1 for pr in projects if not pr["demo"]), "designs": tot_designs, "parts": parts_n, "panel_mass_g": round(tot_mass * 1000, 1),
-                          "open_warnings": open_warn, "open_failures": open_fail},
+                          "open_warnings": open_warn, "open_failures": open_fail, "checks_scope": "design + balance",
+                          "balance_not_checked": balance_not_checked},
                 "ruleset": {"id": rs.ruleset_id, "placeholder_files": len(rs.placeholder_files), "rule_count": len(rs.rule_index)},
                 "printers": [{"id": x.id, "model": f"{x.vendor} {x.model}", "build_volume_mm": x.build_volume_mm, "enclosed": x.enclosed,
                               "nozzle": f"{x.nozzle_diameter_mm:g} mm {x.nozzle_material.replace('_', ' ')}", "materials": x.supported_materials,
@@ -395,7 +402,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def master_tree(s=Depends(db)):
         """All top-level projects as trees with rolled-up numbers."""
         from dronecad.app import master as mst
-        return [mst.node(s, p, rules.active.ruleset_id) for p in mst.children(s, None)]
+        return [mst.node(s, p, rules) for p in mst.children(s, None)]
 
     @app.get("/api/projects/{pid}/tree")
     def project_tree(pid: int, s=Depends(db)):
@@ -403,7 +410,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         p = s.get(Project, pid)
         if not p:
             raise HTTPException(404, "project not found")
-        return mst.node(s, p, rules.active.ruleset_id)
+        return mst.node(s, p, rules)
 
     @app.get("/api/projects/{pid}/vault")
     def project_vault(pid: int, s=Depends(db)):
@@ -432,7 +439,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         p = s.get(Project, pid)
         if not p:
             raise HTTPException(404, "project not found")
-        data = mst.master_zip(st.state_dir, s, p, rules.active.ruleset_id)
+        data = mst.master_zip(st.state_dir, s, p, rules)
         return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{mst.slug(p.code or p.name)}-master-package-DRAFT.zip"'})
 
     @app.get("/api/projects/{pid}")
@@ -767,13 +774,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         out = design_dict(d)
         # The balance (CG) findings are evaluated by the release gate, not stored in d.findings. They are returned here, separately and
         # unchanged, so the page can show them next to the design checks (BAL-CG-001 FAIL blocks release whatever the design checks say).
-        bf, err = release_svc.balance_gate(s, d)
-        out["balance_check"] = {"findings": bf, "error": err, "counts": {k: sum(1 for f in bf if f.get("status") == k) for k in ("PASS", "WARN", "FAIL")}} if d.status == "READY" else None
+        out["balance_check"] = balance_check(s, d, rules)          # same function as the release gate (release_svc.balance_gate)
+        out["checks"] = check_counts(d.findings, out["balance_check"])
         return out
 
     @app.get("/api/projects/{pid}/designs")
     def list_designs(pid: int, s=Depends(db)):
-        return [design_dict(d, full=False) for d in s.query(Design).filter(Design.project_id == pid).order_by(Design.id.desc())]
+        """Design versions of a project. `checks` = pass / review / fail of design + balance checks (balance computed from the stored
+        parts and point masses: arithmetic, no geometry), so the list agrees with the design page and the release gate."""
+        out = []
+        for d in s.query(Design).filter(Design.project_id == pid).order_by(Design.id.desc()):
+            row = design_dict(d, full=False)
+            row["checks"] = check_counts(d.findings, balance_check(s, d, rules)) if d.status == "READY" else None
+            out.append(row)
+        return out
 
     def design_dir(did: int) -> Path:
         d = st.state_dir / "designs" / str(did)

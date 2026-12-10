@@ -40,7 +40,7 @@ Errors are `{code, message, hint}`: `REASON_TOO_SHORT`, `PATCH_REQUIRED`, `BAD_S
 
 ## What is compared
 
-Geometry by part number (volume and position tolerances of CHG-TOL-001; mass only counts where geometry or material changed, because mass is derived), options, mass and CG (balance report of the active rule set for both versions), findings (new, resolved, changed, keyed by check, rule id and part), BOM with the sourcing columns, cost (recorded prices, per currency), tooling (one mould per moulded part number and one CNC program per machined part number, from the stored parts and accepted choices; identical-part and mirror sharing needs the full moulding report), and document staleness. An input that no rule classifies (an unknown design option) is treated as a geometry input so documents are reported stale rather than silently current.
+Geometry by part number (volume and position tolerances of CHG-TOL-001; mass only counts where geometry or material changed, because mass is derived), options, mass and CG (balance report of the active rule set for both versions), findings (design + balance (CG) findings as the release gate evaluates them; new, resolved, changed, keyed by check, rule id and part; counts per version and `balance_a` / `balance_b` = checked or not_checked with the code), BOM with the sourcing columns, cost (recorded prices, per currency), tooling (one mould per moulded part number and one CNC program per machined part number, from the stored parts and accepted choices; identical-part and mirror sharing needs the full moulding report), and document staleness. An input that no rule classifies (an unknown design option) is treated as a geometry input so documents are reported stale rather than silently current.
 
 ## Known limits
 

@@ -17,6 +17,12 @@ def _f(status, rule_id, check, message, **kw):
 def summary_findings(cmp: dict, rules) -> list[dict]:
     """Findings of the comparison itself; each carries the CHG-* rule (or the original rule id of a validation finding)."""
     out = list(cmp["mass_cg"].get("findings") or [])
+    for side, label in (("balance_a", "N"), ("balance_b", "N+1")):
+        bc = cmp["findings"].get(side)
+        if bc and bc.get("status") == "not_checked":
+            out.append(_f("WARN", "BAL-CG-001", "compare.balance_not_checked",
+                          f"Balance not checked in {label}: {bc.get('code')}. {bc.get('error') or ''}".strip()
+                          + " Its CG findings are missing from the findings delta."))
     for f in cmp["findings"]["new"]:
         out.append(_f(f["status"], f["rule_id"], "compare.new_finding", f"New in N+1: {f['check']}" + (f" ({f['part_no']})" if f["part_no"] else "") + f": {f['message']}"))
     for f in cmp["findings"]["resolved"]:
@@ -73,6 +79,9 @@ def tables(c: dict) -> list[tuple[str, list[str], list[list]]]:
     else:
         t.append(("Mass and CG", ["quantity", "N", "N+1", "delta"], [["not available", (m.get("reason") or {}).get("code", ""), (m.get("reason") or {}).get("message", ""), ""]]))
     F = c["findings"]
+    bal = lambda b: "not included" if not b else ("included" if b.get("status") == "checked" else f"balance not checked: {b.get('code')}")
+    t.append((f"Checks per version ({F.get('scope', 'design')})", ["version", "PASS", "REVIEW", "FAIL", "balance"],
+              [[k, n.get("PASS", 0), n.get("WARN", 0), n.get("FAIL", 0), bal(b)] for k, n, b in (("N", F["counts_a"], F.get("balance_a")), ("N+1", F["counts_b"], F.get("balance_b")))]))
     t.append(("Findings delta", ["change", "status", "rule_id", "check", "part_no", "message"],
               [["new", f["status"], f["rule_id"], f["check"], f["part_no"], f["message"]] for f in F["new"]]
               + [["resolved", f["status"] + " -> " + str(f["now"]), f["rule_id"], f["check"], f["part_no"], f["message"]] for f in F["resolved"]]

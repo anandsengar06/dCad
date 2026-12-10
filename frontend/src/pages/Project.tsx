@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Upload } from "../api";
-import { Design } from "../api";
+import { Design, balanceNote } from "../api";
 import { VariantsPanel } from "./Variants";
 import CgTargetCard from "../components/CgTargetCard";
 import DeleteDialog from "../components/DeleteDialog";
@@ -92,10 +92,13 @@ export default function Project() {
       <h2>Designs</h2>
       <div className="card">
         {!designs?.length ? <span className="muted">No designs yet. Confirm a file, then choose "New design".</span> :
-          <table><thead><tr><th>Version</th><th>Method</th><th>Status</th><th>Rule set</th><th></th></tr></thead><tbody>
+          <table><thead><tr><th>Version</th><th>Method</th><th>Status</th><th title="pass / review / fail of the design checks plus the balance (CG) checks the release gate blocks on">Checks (design + balance)</th><th>Rule set</th><th></th></tr></thead><tbody>
             {designs.map((d: Design) => (
               <tr key={d.id}><td><b>v{d.number}</b></td><td>{d.method === "print" ? "3D printed" : d.method} <span className="muted">{d.options.printer_id} / {d.options.material_id}</span></td>
-                <td><span className={"badge " + d.status}>{d.status}</span></td><td><code>{d.ruleset_id}</code></td>
+                <td><span className={"badge " + d.status}>{d.status}</span></td>
+                <td data-testid={`design-checks-${d.id}`}>{d.checks ? <><span className="badge PASS">{d.checks.PASS}</span> <span className="badge WARN">{d.checks.WARN}</span> <span className="badge FAIL">{d.checks.FAIL}</span>
+                  {balanceNote(d.checks) && <div className="chip warn" title={d.checks.balance_error ?? ""} style={{ marginTop: 4 }}>{balanceNote(d.checks)}</div>}</> : <span className="muted">-</span>}</td>
+                <td><code>{d.ruleset_id}</code></td>
                 <td><Link className="btn sm" to={`/designs/${d.id}`}>Open</Link></td></tr>))}
           </tbody></table>}
       </div>

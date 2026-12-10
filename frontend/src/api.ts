@@ -41,9 +41,11 @@ export interface PartInfo {
   mass: MassNode; status: "OK" | "INCOMPLETE";
 }
 export interface TreeNode { id: number; name: string; code: string; kind: string; description: string; parent_id: number | null; uploads: number;
-  design: { id: number; number: number; method: string; state: string; stale: boolean } | null;
-  own: { parts: number; mass_kg: number; warn: number; fail: number };
-  total: { subprojects: number; designs: number; parts: number; mass_kg: number; warn: number; fail: number; stale: number };
+  design: { id: number; number: number; method: string; state: string; stale: boolean; checks?: CheckCounts | null } | null;
+  /** warn / fail = review / fail of design + balance (CG) checks; balance_not_checked = the error code when the balance check could not run */
+  own: { parts: number; mass_kg: number; pass?: number; warn: number; fail: number; balance_not_checked?: string | null };
+  total: { subprojects: number; designs: number; parts: number; mass_kg: number; pass?: number; warn: number; fail: number; stale: number;
+           balance_not_checked?: number; checks_scope?: string };
   children: TreeNode[] }
 export interface Vault { project_id: number; files: number; projects: { project_id: number; name: string; code: string; files: number;
   categories: { key: string; label: string; files: { path: string; size: number; design_id: number | null; project_id: number }[] }[] }[] }
@@ -92,7 +94,9 @@ export interface Design {
     components?: PlacedComponent[]; control_surfaces?: PlacedCS[]; method?: string; parts_count?: number; ribs?: number; total_plies?: number; layup?: { part_no: string; name: string; material: string; plies: number; angles_deg: number[]; ply_thickness_mm: number; laminate_thickness_mm: number; target_thickness_mm: number; exact: boolean; area_mm2_per_ply: number }[];
     mould_split?: { y_mm: number; le_xz_mm: number[]; te_xz_mm: number[] }[];
     foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number } | null;
-  balance_check?: { findings: Finding[]; error: string | null; counts: { PASS: number; WARN: number; FAIL: number } } | null;
+  balance_check?: { findings: Finding[]; error: string | null; code?: string | null; counts: { PASS: number; WARN: number; FAIL: number } } | null;
+  /** server-side pass / review / fail of design + balance checks (GET /api/designs/{id} and the project design list) */
+  checks?: CheckCounts | null;
   notes?: string[]; findings?: Finding[]; plates?: { index: number; bed_mm: number[]; placements: { part_no: string; x: number; y: number }[] }[]; parts?: DesignPart[]; disclaimer?: string;
 }
 export interface PointMass { name: string; mass_g: number; x_mm: number; y_mm: number; z_mm: number; box_mm?: number[] }
@@ -132,12 +136,15 @@ export interface DesignTargetBlock {
 }
 export interface DashProject { id: number; name: string; created_at: string; designs: number; demo?: boolean;
   uploads: { id: number; filename: string; status: string; part_class: string | null; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }[];
-  latest_design: { id: number; number: number; status: string; state: string; method: string; summary: Design["summary"]; error: Design["error"]; warn: number; fail: number } | null }
-export interface Featured { project_id: number; project_name: string; design_id: number; number: number; method: string; summary: Design["summary"]; ruleset_id: string; part_class: string | null;
+  latest_design: { id: number; number: number; status: string; state: string; method: string; summary: Design["summary"]; error: Design["error"]; warn: number; fail: number;
+    /** pass / review / fail of design + balance checks (warn / fail above are the same numbers); null until READY */
+    checks?: CheckCounts | null } | null }
+export interface Featured { project_id: number; project_name: string; design_id: number; number: number; method: string; summary: Design["summary"]; ruleset_id: string; part_class: string | null; checks?: CheckCounts;
   params: Record<string, number | null>; plan: { semispan_mm: number; root_chord_mm: number; tip_chord_mm: number; le_sweep_deg: number } | null }
 export interface Dashboard {
   activity: { ts: string; text: string; kind: string }[]; featured: Featured | null;
-  stats: { uploads: number; projects: number; designs: number; parts: number; panel_mass_g: number; open_warnings: number; open_failures: number };
+  stats: { uploads: number; projects: number; designs: number; parts: number; panel_mass_g: number; open_warnings: number; open_failures: number;
+           checks_scope?: string; balance_not_checked?: { project_id: number; design_id: number; code: string | null }[] };
   ruleset: { id: string; placeholder_files: number; rule_count: number };
   printers: { id: string; model: string; build_volume_mm: number[]; enclosed: boolean; nozzle: string; materials: string[]; default: boolean }[];
   projects: DashProject[];
@@ -209,4 +216,20 @@ export function findingCounts(d: Design): { PASS: number; WARN: number; FAIL: nu
   const c = { PASS: 0, WARN: 0, FAIL: 0 };
   for (const f of allFindings(d)) c[f.status]++;
   return c;
+}
+
+/** pass / review / fail of the stored design checks plus the balance (CG) checks, computed once on the server
+ *  (balance_service.check_counts) and returned by the dashboard, project tree, design list and variant comparison.
+ *  balance: "checked", "not_checked" (balance_code says why; the numbers are then the design checks only) or "not_ready". */
+export interface CheckCounts { PASS: number; WARN: number; FAIL: number; balance: "checked" | "not_checked" | "not_ready";
+  balance_code: string | null; balance_error: string | null }
+
+/** "balance not checked: CODE" when the balance part is missing from a count, else "" (never a silent zero). */
+export function balanceNote(c: { balance?: string; balance_code?: string | null } | null | undefined): string {
+  return c && c.balance === "not_checked" ? `balance not checked: ${c.balance_code ?? "UNKNOWN"}` : "";
+}
+/** The label under every pass / review / fail number. */
+export function checksScope(c: { balance?: string; balance_code?: string | null } | null | undefined): string {
+  const n = balanceNote(c);
+  return n ? `design checks only (${n})` : "design + balance";
 }

@@ -23,7 +23,7 @@ Each variant is generated as an ordinary design version, tagged with the variant
 
 Click **Compare** next to the set (or the link in the green box).
 
-- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), findings, and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
+- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), **Checks P/W/F (design + balance)** (the design checks plus the balance (CG) checks of each variant's design, the same numbers as its design page; **balance not checked: CODE** when it could not run), and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
 - **One battery position for every variant** (`VAR-BAL-001`): the battery window that works for all variants and how far to move it in each.
 - **Interfaces**: checks that the root joint, spar, servo pockets, hinge lines and mounting holes are identical within tolerance (`VAR-IFC-*`), and the shared hardware (`VAR-HW-*`).
 - **Combined BOM**: every part with variant part numbers, quantity per variant and **used in variants**; filter **all**, **common** or **specific**.

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Design, Upload } from "../api";
+import { balanceNote } from "../api";
 import { useMe } from "../auth";
 import { BomRow, DeltaRow, VariantRow, VariantSet, variantsApi, VFinding } from "../variantsApi";
 import "./variants.css";
@@ -115,7 +116,9 @@ function Metrics({ vs }: { vs: VariantSet }) {
         ? <>{fmt(r.cost.unit_eur[0], 2)} - {fmt(r.cost.unit_eur[1], 2)} <Delta v={d[r.key]?.d_cost_pct} level={d[r.key]?.levels?.cost} unit="%" />{r.cost.not_costed.length > 0 && <div className="muted vr-small">{r.cost.not_costed.length} not costed</div>}</>
         : <span className="muted">{r.cost_error ?? (vs.dfm ? "-" : "not computed")}</span> },
     { label: "Tooling (EUR)", cell: (r) => r.cost?.tooling_eur?.[0] != null ? `${fmt(r.cost.tooling_eur[0], 0)} - ${fmt(r.cost.tooling_eur[1], 0)}` : "-" },
-    { label: "Design findings P/W/F", cell: (r) => r.findings ? <><span className="badge PASS">{r.findings.PASS}</span> <span className="badge WARN">{r.findings.WARN}</span> <span className="badge FAIL">{r.findings.FAIL}</span></> : "-" },
+    { label: "Checks P/W/F (design + balance)", cell: (r) => r.findings ? <><span className="badge PASS">{r.findings.PASS}</span> <span className="badge WARN">{r.findings.WARN}</span> <span className="badge FAIL">{r.findings.FAIL}</span>
+        {r.findings.balance === undefined && r.method === "mapped" && <div className="muted vr-small">variant findings (no design)</div>}
+        {balanceNote(r.findings) && <div className="chip warn vr-small" data-testid={`variant-balance-not-checked-${r.key}`} title={r.findings.balance_error ?? ""}>{balanceNote(r.findings)}</div>}</> : "-" },
     { label: "Balance suggestion", cell: (r) => <span className="vr-small">{r.balance?.suggestion?.text ?? r.balance?.no_mac_reason ?? r.balance_error?.message ?? "-"}</span> },
   ];
   return (

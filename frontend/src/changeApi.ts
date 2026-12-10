@@ -26,7 +26,9 @@ export interface Comparison {
   parts: { counts: Record<string, number>; rows: PartRow[]; tolerances: Record<string, number>; rule_id: string };
   options: { option: string; a: unknown; b: unknown }[];
   mass_cg: { available: boolean; rule_id: string; reason?: { code: string; message: string; hint: string }; note?: string; total_mass_g?: Delta; cg_x_mm?: Delta; cg_y_mm?: Delta; cg_z_mm?: Delta; cg_pct_mac?: Delta; findings: SummaryFinding[] };
-  findings: { new: FindingRow[]; resolved: FindingRow[]; changed: FindingRow[]; counts_a: Record<string, number>; counts_b: Record<string, number> };
+  /** findings are design + balance (CG) checks; balance_a / balance_b say whether the balance check ran in each version */
+  findings: { new: FindingRow[]; resolved: FindingRow[]; changed: FindingRow[]; counts_a: Record<string, number>; counts_b: Record<string, number>;
+              scope?: string; balance_a?: BalanceRan | null; balance_b?: BalanceRan | null };
   bom: { counts: Record<string, number>; rows: { part_no: string; name: string | null; status: string; qty_a: number | null; qty_b: number | null; changes: Record<string, { a: unknown; b: unknown }> }[] };
   cost: { basis: string; note: string; per_currency: { currency: string; a: number; b: number; delta: number }[]; unpriced_purchased_parts_a: string[]; unpriced_purchased_parts_b: string[] };
   tooling: { rule_id: string; tool_count_a: number; tool_count_b: number; affected: ToolRow[]; pending_choices: { tool_id: string; kind: string; family: string; reason: string; parts: string[]; rule_id: string }[]; eur_values_reported: boolean; basis: string; unaffected_tool_count: number; rework_total_eur?: number };
@@ -67,3 +69,4 @@ export const changeApi = {
   reportUrl: (id: number, format: "md" | "html" | "csv" | "xlsx") => `/api/change-requests/${id}/report?format=${format}`,
   compareUrl: (a: number, b: number, format: "md" | "html" | "csv" | "xlsx") => `/api/designs/${a}/compare/${b}?format=${format}`,
 };
+export interface BalanceRan { status: "checked" | "not_checked"; code: string | null; error: string | null }

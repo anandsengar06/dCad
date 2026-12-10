@@ -408,9 +408,11 @@ You will: organise your work into projects, group a whole aircraft as a master p
 The start page (**Projects** in the top bar) shows, from top to bottom:
 
 - **Start here**: the upload panel (see [Upload and confirm](#4-upload-and-confirm-geometry)).
-- **Pipeline**: counts of files, parts, designs and open FAIL / review findings across all projects.
+- **Pipeline**: counts of files, parts, designs and open FAIL / review findings across all projects (**Checks · design + balance**: the latest design of each project, counting its design checks and its balance (centre of gravity) checks together).
 - **Overview**: the newest finished design in 3D, with its key numbers. Drag to rotate, click a part, and click once before scrolling to zoom (so the page still scrolls normally). **Open design** and **Open in 3D** go to that design. **Replay build** replays the stage animation.
-- **Projects**: one card per project with its status chip (**All checks pass**, **3 to review**, **1 failing**, **Ready to design**, **No files yet**).
+- **Projects**: one card per project with its status chip (**All checks pass**, **3 to review**, **1 failing**, **Ready to design**, **No files yet**) and **Checks** (pass / review / fail, *design + balance*).
+
+Every pass / review / fail number in DroneCAD (Projects page, project tree, the project's Designs table, variant comparison, version comparison, 3D viewer and the design page) counts the same set: the design checks plus the balance (CG) checks such as `BAL-CG-001`, which is exactly what the release panel blocks on. So a failed CG check shows up everywhere, with its rule id. When the balance check cannot be run (for example the wing planform is missing), the number is the design checks only and DroneCAD says so: **balance not checked: CODE** (for example `WING_PLAN_INVALID`). These remain rule checks, not structural analysis or airworthiness certification.
 - **Master projects**, **Mission log** (latest events, in UTC), **Printers** and **Rule set**.
 
 Create an empty project with **+ New project**, type a name and click **Create project**.
@@ -422,7 +424,7 @@ A project page has:
 - **Upload rough CAD**: add more files to the same project.
 - **Files**: every upload with its status (UPLOADED, INGESTING, AWAITING CONFIRMATION, READY, FAILED, REFERENCE) and the buttons for each step.
 - **Variants**: build variants of one source design (see [Variants](#13-build-variants)).
-- **Designs**: every design version with method, printer / material, status and rule set; **Open** opens it.
+- **Designs**: every design version with method, printer / material, status, **Checks (design + balance)** (pass / review / fail) and rule set; **Open** opens it.
 - **Mass and CG** (button, top right): the mass roll-up of all confirmed uploads.
 - **Organise / sub-projects / vault** (link under the title).
 
@@ -434,7 +436,7 @@ Use a master project for a complete aircraft, with one sub-project per assembly 
 2. On the organisation page, select the row to add under, type a name and a short **Code** (for example `WNG`) and click **+ Add sub-project**.
 3. Open each sub-project with **Open** and upload its files as usual.
 
-The project tree shows per row the latest design, part count, estimated mass, FAIL / review counts and **out of date** when a design was built with older rules. **Download master package (DRAFT)** downloads every sub-project's latest package in one file.
+The project tree shows per row the latest design, part count, estimated mass, FAIL / review counts (design + balance checks, rolled up over the sub-projects; **balance not checked: CODE** when a design's balance check could not be run) and **out of date** when a design was built with older rules. **Download master package (DRAFT)** downloads every sub-project's latest package in one file.
 
 ### The vault
 
@@ -839,6 +841,8 @@ With **CAD-style steps** and the slider above zero, a step list appears (for exa
 
 ### Part details (right)
 
+Above the part details, **Checks** shows the design's pass / review / fail counts (design + balance, the same numbers as the design page) and any balance (CG) WARN or FAIL with its rule id, or **balance not checked: CODE** when the balance check could not be run.
+
 Click a part to see its type (3D printed or purchased), material and rule, process, mass, volume, print orientation and supports, the **Checks** for that part and its **Generated features** with the rule ids. In the upload viewer you can change the part's **Material** here (this updates the mass).
 
 ### What to check
@@ -1119,7 +1123,7 @@ Each variant is generated as an ordinary design version, tagged with the variant
 
 Click **Compare** next to the set (or the link in the green box).
 
-- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), findings, and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
+- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), **Checks P/W/F (design + balance)** (the design checks plus the balance (CG) checks of each variant's design, the same numbers as its design page; **balance not checked: CODE** when it could not run), and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
 - **One battery position for every variant** (`VAR-BAL-001`): the battery window that works for all variants and how far to move it in each.
 - **Interfaces**: checks that the root joint, spar, servo pockets, hinge lines and mounting holes are identical within tolerance (`VAR-IFC-*`), and the shared hardware (`VAR-HW-*`).
 - **Combined BOM**: every part with variant part numbers, quantity per variant and **used in variants**; filter **all**, **common** or **specific**.
@@ -2287,7 +2291,7 @@ Every row names the rule that produced it (`CHG-*`, or the original rule id of a
 
 - **Geometry**: parts added, removed or changed by part number (volume, bounding box, centroid, mass, material, process, features). Differences inside the tolerances of `CHG-TOL-001` are not changes.
 - **Mass and CG**: total mass, CG position and CG in % MAC for both versions, with a warning when a change is larger than the `CHG-TOL-001` thresholds.
-- **Findings**: new, resolved and changed FAIL and WARN findings with their rule ids.
+- **Findings**: pass / review / fail of N and N+1 (design + balance checks; **balance not checked: CODE** when a version's balance check could not run), then new, resolved and changed FAIL and WARN findings with their rule ids, including balance findings such as `BAL-CG-001`.
 - **Bill of materials and cost**: what changed per part, including the sourcing columns. The cost delta uses recorded unit prices only, per currency. A purchased part without a price is listed as unpriced; nothing is estimated.
 - **Tooling and process**: only the moulds and CNC programs that are new, obsolete or affected by a changed part. **No EUR value** is shown unless the company enables it in the rules (`CHG-TLG-001`) and has entered the rework costs.
 - **Documents out of date** (`CHG-DOC-001`): for each document (design document, BOM, findings, balance, assembly instructions, production plan, moulding report, tooling list, CNC report, work instructions, quality plan, release record, variant matrix) whether it is *up to date* or *out of date* and why. For a released base version the report lists the files of its released package that must be **reissued** from the new version. The released package itself is never changed. Files that are not covered by the dependency map are listed so you can judge them by hand.

@@ -260,9 +260,9 @@ export default function DesignResult() {
               <Kpi label="Plates" value={sum.plates} sub="3MF files for Bambu Studio" />
             </>}
             <Kpi label="Panel mass" value={g(sum.panel_mass_kg * 1000)} sub={`${g(sum.printed_mass_kg * 1000)} ${eppM ? "moulded / plastic" : composite ? "laminate" : "printed"} + ${g(sum.purchased_mass_kg * 1000)} bought`} />
-            <Kpi label="Checks" value={`${cc.PASS} / ${cc.WARN} / ${cc.FAIL}`} sub={d.balance_check?.error ? "pass / review / fail (balance not run)" : "pass / review / fail, design + balance"} />
+            <Kpi label="Checks" value={`${cc.PASS} / ${cc.WARN} / ${cc.FAIL}`} sub={d.balance_check?.error ? `pass / review / fail, design checks only (balance not checked: ${d.balance_check.code ?? "UNKNOWN"})` : "pass / review / fail, design + balance"} />
           </div>
-          {d.balance_check?.error && <div className="alert warn" role="alert" data-testid="balance-not-run"><b>Balance check not run.</b> {d.balance_check.error}</div>}
+          {d.balance_check?.error && <div className="alert warn" role="alert" data-testid="balance-not-run"><b>Balance not checked: {d.balance_check.code ?? "UNKNOWN"}.</b> {d.balance_check.error}</div>}
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">

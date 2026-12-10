@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, DesignPart } from "../api";
+import { api, allFindings, Design, DesignPart, findingCounts } from "../api";
 import ViewControls from "../components/ViewControls";
 import VisibilityBar from "../components/VisibilityBar";
 import Scene, { BalanceOverlay, CLASS_COLOR, KeepoutOverlay } from "../components/Scene";
@@ -12,6 +12,21 @@ import OrientationPanel from "../components/OrientationPanel";
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Edges"], ["wireframe", "Wireframe"]];
 const g = (v: number | null) => (v == null ? "-" : `${v.toFixed(1)} g`);
+
+/** Design-level pass / review / fail: design checks + balance (CG) checks, the same numbers as the design page and the release gate. */
+function Checks({ d }: { d: Design }) {
+  const c = findingCounts(d);
+  const bc = d.balance_check;
+  return (
+    <div data-testid="viewer-checks" style={{ marginBottom: 12 }}>
+      <div className="muted" style={{ fontSize: 12 }}>Checks (pass / review / fail)</div>
+      <div><span className="badge PASS">{c.PASS}</span> <span className="badge WARN">{c.WARN}</span> <span className="badge FAIL">{c.FAIL}</span>{" "}
+        <span className="muted" style={{ fontSize: 12 }}>{bc?.error ? `design checks only (balance not checked: ${bc.code ?? "UNKNOWN"})` : "design + balance"}</span></div>
+      {(bc?.findings ?? []).filter((f) => f.status !== "PASS").map((f, i) => <div key={i} className={"alert " + (f.status === "FAIL" ? "bad" : "warn")} style={{ marginTop: 6 }}><b>{f.rule_id}</b> {f.message}</div>)}
+      <p className="muted" style={{ fontSize: 11, margin: "6px 0 0" }}>Rule-checked, not structural analysis or airworthiness certification.</p>
+    </div>
+  );
+}
 
 function Info({ part, findings }: { part: DesignPart | undefined; findings: { check: string; status: string; message: string; part_no: string | null }[] }) {
   if (!part) return <p className="muted">Select a part to see its material, process, mass, features and checks.</p>;
@@ -119,7 +134,7 @@ export default function DesignViewer() {
           <Scene url={api.designGlbUrl(did) + `?v=${d.ruleset_id}`} classes={classes} balance={showBal ? overlay : null} keepout={showKo ? koOverlay : null} />
         </Suspense>
       </div>
-      <aside className="right" aria-label="Part details"><Info part={parts.find((p) => p.part_no === selected)} findings={d.findings ?? []} /></aside>
+      <aside className="right" aria-label="Part details"><Checks d={d} /><Info part={parts.find((p) => p.part_no === selected)} findings={allFindings(d)} /></aside>
     </div>
   );
 }
