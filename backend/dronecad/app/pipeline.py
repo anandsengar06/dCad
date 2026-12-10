@@ -250,7 +250,7 @@ def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_clas
                                 options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))})
     from dronecad.generate.design import build_print_design
     from dronecad.generate.print_wing import PrintOptions
-    opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"))
+    opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
     return build_print_design(solid, mesh, rs, opts, base_no, "fuselage" if part_class == "fuselage" else "wing", components=o.get("components") or None,
                               control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
 
@@ -269,7 +269,7 @@ def write_section_package(method: str, pkg: Path, res, rs: RuleSet, meta: dict, 
     else:
         from dronecad.export.package import write_package
         from dronecad.generate.print_wing import PrintOptions, pick_rules
-        opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"))
+        opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
         write_package(pkg, res, rs, pick_rules(rs, opts, need_spar=need_spar), meta)
 
 
@@ -297,6 +297,8 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                     raise GenerationError("NOT_AN_ASSEMBLY", f"'{up.filename}' is not a multi-body assembly.", "Use a build method for single sections.")
                 from .assembly_make import run_make
                 run_make(s, state_dir, d, up, rs)
+                if ((d.options or {}).get("corrected_copy") or {}).get("note"):
+                    d.notes = [d.options["corrected_copy"]["note"]] + list(d.notes or [])
                 d.status = "READY"
                 s.commit()
                 return
@@ -317,7 +319,7 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             solid = cq.importers.importStep(str(step)).val().Solids()[0]
             mesh = tessellate(solid, 0.05)
             o = d.options
-            opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"))
+            opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
             if d.method in ("composite", "foam_plastic", "epp_moulded"):
                 res = build_section(d.method, solid, mesh, rs, src.part_no, src.part_class, o)
             elif o.get("fuselage_upload_id"):
@@ -347,6 +349,8 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                                  features=[f.to_dict() for f in p.features], orientation=p.orientation))
                 s.add(stored[-1])
             d.summary, d.findings, d.notes, d.plates = res.summary, [f.to_dict() for f in res.findings], res.notes, res.plates
+            if (o.get("corrected_copy") or {}).get("note"):          # fix-it: "Corrected copy of vN: <fixes> (rule ids)" (docs/FIX_IT.md)
+                d.notes = [o["corrected_copy"]["note"]] + list(d.notes or [])
             # files
             out = upload_dir(state_dir, up.id).parent.parent / "designs" / str(d.id)
             meta = {"design_label": f"{up.project.name} / design v{d.number} ({src.part_no})", "ruleset_id": rs.ruleset_id,

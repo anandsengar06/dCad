@@ -62,6 +62,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/components"): "generate_design",
     ("POST", "/api/designs/{did}/control-surfaces"): "generate_design",
     ("POST", "/api/designs/{did}/new-version"): "generate_design",
+    ("POST", "/api/designs/{did}/fixes/apply"): "generate_design",          # make a corrected copy (new version) with chosen fixes
     ("PUT", "/api/designs/{did}/point-masses"): "edit_point_masses",
     ("PUT", "/api/designs/{did}/harness"): "edit_point_masses",                  # harness / keep-out inputs are design inputs like point masses (no new permission)
     ("POST", "/api/designs/{did}/harness/pinouts/import"): "edit_point_masses",
@@ -125,6 +126,7 @@ SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}
 SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/bay-sets"), ("POST", "/api/bay-sets/{sid}/point-masses"), ("POST", "/api/bay-sets/{sid}/fitcheck/print"),
                     ("POST", "/api/bay-sets/{sid}/fitcheck/events"), ("POST", "/api/bay-sets/{sid}/fitcheck/waivers"), ("POST", "/api/bay-sets/{sid}/fitcheck/attachments")}
+SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/fixes/apply")}              # corrected copy: own audit entry with the fixes (fixit_service.py)
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),

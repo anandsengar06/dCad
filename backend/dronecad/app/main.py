@@ -1071,6 +1071,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .recovery_service import install_recovery; install_recovery(app, st, sm, rules)   # parachute recovery bay + hatch, deployment keep-out (docs/RECOVERY.md)
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
+    from .fixit_service import install_fixit; install_fixit(app, st, sm, rules, db, get_design, release_svc, runner)   # fix-it buttons: corrected copy as a new version (docs/FIX_IT.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():

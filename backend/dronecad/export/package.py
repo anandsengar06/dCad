@@ -133,7 +133,7 @@ def write_package(out: Path, result, rs, R, meta: dict) -> dict:
             rows.append({"part_no": p.part_no, "plate": plate_of.get(p.part_no, ""), "material": mat.id, "nozzle_mm": printer.nozzle_diameter_mm,
                          "layer_height_mm": proc.layer_height_mm, "wall_loops": proc.wall_line_count, "infill_pct": result.summary["infill_pct"],
                          "build_direction": o["build_direction"], "size_mm": "x".join(f"{v:.0f}" for v in o["size_mm"]),
-                         "supports": "yes" if o["supports_needed"] else "no", "est_mass_g": round(p.mass_kg * 1000, 1), "orientation_notes": o["reason"]})
+                         "supports": ("yes (accepted, tree supports)" if o.get("supports_accepted") else "yes") if o["supports_needed"] else "no", "est_mass_g": round(p.mass_kg * 1000, 1), "orientation_notes": o["reason"]})
     with (out / "print_sheet.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["part_no"])
         w.writeheader(); w.writerows(rows)
