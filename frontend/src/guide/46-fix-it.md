@@ -27,7 +27,7 @@ Everything else keeps its What to do line and has no button, because DroneCAD wo
 3. Click **Make corrected copy**, or **Cancel** to change nothing.
 4. The workspace switches to the new version while it is made. When it is ready, the top line says for example "Corrected copy of v1: 1 problem fixed, 3 left". If a fix did not clear its problem, it says so plainly with the check that is still open.
 
-The suggested ballast brings the centre of gravity exactly to the edge of the warn margin. The check counts that edge as inside the margin, so after the ballast copy the balance line usually changes from a failure to a warning. The result says so in plain words ("It is now a warning instead of a failure, but still open"); DroneCAD does not add extra mass on its own to get past the edge.
+The suggested ballast is rounded up to whole grams (one gram more at a time if needed) so the centre of gravity lands clear of the warn margin, not on its edge; the preview shows the exact and the rounded mass. So the ballast copy normally clears the balance problem. If no whole-gram amount at that position can clear it, the preview says so and the result reports the problem as still open (for example "It is now a warning instead of a failure, but still open").
 
 **Fix all that can be fixed (N)** at the top of the problem list shows every fix that can go into one corrected copy, in one preview, and makes one new version. A ballast is left out of Fix all when another fix changes the parts, because the ballast is computed from this version's masses; apply it on the corrected copy, where it is computed again.
 

@@ -39,7 +39,7 @@
     "rule_id": "BAL-CG-001",
     "rule_version": 1,
     "status": "FAIL",
-    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 414 g ballast at x -50.0 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
    },
    {
     "check": "balance.cg_lateral",
@@ -122,9 +122,11 @@
    "ballast": {
     "arm_source": "front-most modelled point",
     "arm_x_mm": -50.0,
+    "exact_mass_g": 413.79,
     "exceeds_mass_limit": false,
-    "mass_g": 413.79,
-    "new_total_mass_g": 2413.79
+    "mass_g": 414.0,
+    "new_total_mass_g": 2414.0,
+    "rounding": "ceil"
    },
    "cg_pct_mac": 45.0,
    "move": {
@@ -141,7 +143,7 @@
    "target": "nearest",
    "target_pct_mac": 33.0,
    "target_x_mm": 66.0,
-   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 414 g ballast at x -50.0 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
   },
   "total_mass_g": 2000.0
  },
@@ -185,7 +187,7 @@
     "rule_id": "BAL-CG-001",
     "rule_version": 1,
     "status": "FAIL",
-    "suggested_fix": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375.0 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+    "suggested_fix": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
    },
    {
     "check": "balance.cg_lateral",
@@ -268,9 +270,11 @@
    "ballast": {
     "arm_source": "given",
     "arm_x_mm": -100.0,
+    "exact_mass_g": 375.0,
     "exceeds_mass_limit": false,
     "mass_g": 375.0,
-    "new_total_mass_g": 2375.0
+    "new_total_mass_g": 2375.0,
+    "rounding": "exact"
    },
    "cg_pct_mac": 45.0,
    "move": {
@@ -287,7 +291,7 @@
    "target": "middle",
    "target_pct_mac": 30.0,
    "target_x_mm": 60.0,
-   "text": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375.0 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   "text": "Move 'Battery' (1000 g) 60.0 mm forward (x 130.0 -> 70.0 mm) to bring the CG from 45.0% to 30.0% MAC; or add 375 g ballast at x -100.0 mm (given) (target 30.0% MAC = envelope middle). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
   },
   "total_mass_g": 2000.0
  },
@@ -331,7 +335,7 @@
     "rule_id": "BAL-CG-001",
     "rule_version": 1,
     "status": "FAIL",
-    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+    "suggested_fix": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 414 g ballast at x -50.0 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
    },
    {
     "check": "balance.cg_lateral",
@@ -414,9 +418,11 @@
    "ballast": {
     "arm_source": "front-most modelled point",
     "arm_x_mm": -50.0,
+    "exact_mass_g": 413.79,
     "exceeds_mass_limit": false,
-    "mass_g": 413.79,
-    "new_total_mass_g": 2413.79
+    "mass_g": 414.0,
+    "new_total_mass_g": 2414.0,
+    "rounding": "ceil"
    },
    "cg_pct_mac": 45.0,
    "move": {
@@ -433,7 +439,7 @@
    "target": "nearest",
    "target_pct_mac": 33.0,
    "target_x_mm": 66.0,
-   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 413.8 g ballast at x -50.0 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
+   "text": "Move 'Battery' (1000 g) 48.0 mm forward (x 130.0 -> 82.0 mm) to bring the CG from 45.0% to 33.0% MAC; or add 414 g ballast at x -50.0 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved. Check that the item physically fits at the new position, then update the point mass yourself."
   },
   "total_mass_g": 2000.0
  },

@@ -1,7 +1,7 @@
 // Fix-it buttons end-to-end (docs/FIX_IT.md). Usage: node e2e/fixit.cjs <baseUrl> <repoRoot> <outDir>   (run against a FRESH server)
 // A. Simple mode: drop samples/cad/wing_rough.step, make it 3D printed (Simple defaults: quick-release joints, automatic segments).
 //    That version's only fixable finding is the balance (BAL-CG-001); the layer-direction lines keep only their "What to do" text.
-//    Fix it on balance -> preview shows the exact suggested ballast -> Make corrected copy -> v2, banner "Corrected copy of v1: 1 problem fixed, N left".
+//    Fix it on balance -> preview shows the suggested ballast (rounded up to whole grams) -> Make corrected copy -> v2, banner "Corrected copy of v1: 1 problem fixed, N left".
 // B. The same upload made with an explicit segment count of 1 (generator defaults, through the API) FAILS with SEGMENTS_DO_NOT_FIT:
 //    the Simple failed card offers Fix it (automatic segments) -> v4 READY. v4 has a print-supports WARN (PRC-PRINT-001) and the balance FAIL:
 //    Fix it on supports -> v5; back on v4 Fix all that can be fixed (2) -> one copy with both -> v6.
@@ -79,6 +79,7 @@ const assert = require("assert");
   await page.getByTestId("fix-sheet").waitFor();
   const sheet1 = await page.getByTestId("fix-sheet").innerText();
   assert(sheet1.includes("Ballast (suggested)") && sheet1.includes(`${bal.mass_g} g`) && /BAL-CG-001/.test(sheet1) && /Suggestion only/.test(sheet1), sheet1);
+  assert(Number.isInteger(bal.mass_g) && /rounds the exact/.test(sheet1), "whole grams, and the preview says it was rounded up: " + sheet1);
   await shot(page, "dark_1500_02_preview_ballast");
   await page.getByTestId("fix-cancel").click();
   assert.equal(await page.getByTestId("fix-sheet").count(), 0, "cancel closes the preview, nothing is made");
@@ -86,7 +87,8 @@ const assert = require("assert");
   await page.locator('[data-testid="fix-it"][data-fix="ballast:BAL-CG-001"]').click();
   const v2 = await makeCopy(page, v1);
   result.banner_v2 = await checkBanner(page, v2, d1.number);
-  assert(result.banner_v2.fixes[0].now !== "FAIL", "the balance FAIL is gone (a CG on the warn-margin boundary stays a WARN)");
+  assert(result.banner_v2.fixes[0].cleared && result.banner_v2.fixes[0].now === "PASS", "the rounded-up ballast clears BAL-CG-001");
+  assert.match(result.banner_v2.line, /^Corrected copy of v1: 1 problem fixed, \d+ left$/);
   const d2 = await api(page, `/api/designs/${v2}`);
   assert.deepEqual(d2.options.point_masses, [bal], "the exact suggested ballast is in v2");
   assert.equal((await api(page, `/api/designs/${v2}/fixes`)).fixes.filter((f) => f.kind === "ballast").length, 0, "no second ballast (no chains)");
@@ -131,6 +133,8 @@ const assert = require("assert");
   const v6 = await makeCopy(page, v4);
   result.banner_v6 = await checkBanner(page, v6, d4.number);
   assert.equal(result.banner_v6.fixes.length, fx4.fix_all.fix_ids.length, "one copy with every fix");
+  assert(result.banner_v6.fixes.every((f) => f.cleared), "every fix in the Fix all copy cleared its finding");
+  assert.match(result.banner_v6.line, new RegExp(`^Corrected copy of v${d4.number}: ${fx4.fix_all.fix_ids.length} problems fixed, \\d+ left$`));
   await shot(page, "dark_1500_09_fix_all_banner");
   assert.deepEqual((await api(page, `/api/designs/${v4}`)).options, d4.options, "v4 unchanged");
 

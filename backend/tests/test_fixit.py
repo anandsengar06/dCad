@@ -158,10 +158,14 @@ def test_ballast_fix_adds_the_exact_suggested_point_mass(pr):
     assert d4["options"]["point_masses"] == [want]
     strip = ("corrected_copy", "previous_design_id", "point_masses", "point_masses_updated")
     assert {k: v for k, v in d4["options"].items() if k not in strip} == {k: v for k, v in d2["options"].items() if k not in strip}
-    assert not [f for f in _open(d4, "balance.cg_envelope") if f["status"] == "FAIL"]
+    assert sug["rounding"] == "ceil" and sug["mass_g"] == int(sug["mass_g"]) and sug["mass_g"] >= sug["exact_mass_g"]
+    assert "rounds the exact" in b["value_source"]
+    assert not _open(d4, "balance.cg_envelope"), "the rounded-up ballast lands the CG clear of the warn margin: BAL-CG-001 PASS"
+    b4 = c.get(f"/api/designs/{d4['id']}/balance").json()
+    assert [f["status"] for f in b4["findings"] if f["check"] == "balance.cg_envelope"] == ["PASS"]
     res = c.get(f"/api/designs/{d4['id']}/fix-result").json()
-    assert res["fixes"][0]["fix_id"] == "ballast:BAL-CG-001" and res["fixes"][0]["cleared"] == (not _open(d4, "balance.cg_envelope"))
-    assert res["fixes"][0]["was"] == "FAIL" and res["fixes"][0]["now"] in ("PASS", "WARN")
+    assert res["fixes"][0]["fix_id"] == "ballast:BAL-CG-001" and res["fixes"][0]["cleared"] is True and res["fixed"] == 1
+    assert res["fixes"][0]["was"] == "FAIL" and res["fixes"][0]["now"] == "PASS"
     assert [(p["part_no"], p["mass_g"]) for p in d4["parts"]] == [(p["part_no"], p["mass_g"]) for p in d2["parts"]]
     assert d4["findings"] == d2["findings"], "a point mass changes no geometry: the regenerated checks are identical (deterministic)"
     assert "ballast:BAL-CG-001" not in [f["fix_id"] for f in c.get(f"/api/designs/{d4['id']}/fixes").json()["fixes"]], "never a second ballast"
@@ -213,11 +217,9 @@ def test_epp_thin_wall_has_no_fix_and_ballast_clears_the_cg(epp):
     assert d2["findings"] == d1["findings"], "a point mass changes no geometry: the stored checks are identical"
     assert [p["name"] for p in d2["options"]["point_masses"]] == [BALLAST_NAME]
     res = c.get(f"/api/designs/{d2['id']}/fix-result").json()
-    # the suggestion aims at 'limit - warn margin' exactly: the FAIL is gone; a CG landing on that boundary is reported as a WARN still open
-    left = _open(d2, "balance.cg_envelope")
-    assert not [f for f in left if f["status"] == "FAIL"], left
+    assert not _open(d2, "balance.cg_envelope"), "BAL-CG-001 PASS on the copy"
     f0 = res["fixes"][0]
-    assert f0["was"] == "FAIL" and f0["now"] == ("WARN" if left else "PASS") and f0["cleared"] == (not left) and res["fixed"] == (0 if left else 1), res
+    assert f0["was"] == "FAIL" and f0["now"] == "PASS" and f0["cleared"] is True and res["fixed"] == 1, res
 
 
 # ------------------------------------------------------------------ pure: as-drawn bodies get no fix
@@ -240,3 +242,23 @@ def test_pure_functions_are_deterministic():
     o = apply_options({"segments": 3, "supports_accepted": ["W-S09"], "point_masses_log": [1]}, a["fixes"])
     assert o == {"segments": 3, "supports_accepted": ["W-S01", "W-S02", "W-S09"]}
     assert fix_all(a["fixes"]) == {"fix_ids": ["supports:W-S01", "supports:W-S02"], "left_out": []}
+
+
+# ------------------------------------------------------------------ pure: the suggested ballast is rounded UP to clear the warn margin
+def test_ballast_is_rounded_up_to_whole_grams_clear_of_the_warn_margin():
+    from types import SimpleNamespace
+    from dronecad.mass.balance import round_up_ballast
+    mac = SimpleNamespace(pct_at_x=lambda x: x * 100.0)                  # x in m -> % MAC, LE at 0
+    env = SimpleNamespace(forward_pct=25.0, aft_pct=35.0, margin_pct=2.0)
+    # CG at 40% MAC, 1 kg; ballast at the LE (x 0): exact m = 1 (0.33 - 0.40) / (0 - 0.33) = 0.212121 kg -> 213 g (ceil)
+    g, how = round_up_ballast(1.0, 0.40, 0.0, 0.07 / 0.33, mac, env, "nearest")
+    assert (g, how) == (213.0, "ceil")
+    assert 27.0 < mac.pct_at_x(0.40 / (1 + g / 1000.0)) < 33.0
+    # an exact whole-gram mass lands ON the 33% edge (a WARN): one more gram is added
+    g, how = round_up_ballast(0.33, 0.40, 0.0, 0.07, mac, env, "nearest")
+    assert how == "ceil" and g in (71.0, 72.0) and mac.pct_at_x(0.33 * 0.40 / (0.33 + g / 1000.0)) < 33.0
+    # an arm inside the warn margin can never land the CG clear: keep the plain rounded-up value and say so
+    g, how = round_up_ballast(1.0, 0.40, 0.34, 1.2345, mac, env, "nearest")
+    assert (g, how) == (1235.0, "not_clear")
+    # deterministic
+    assert round_up_ballast(1.0, 0.40, 0.0, 0.07 / 0.33, mac, env, "nearest") == (213.0, "ceil")

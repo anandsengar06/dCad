@@ -360,6 +360,33 @@ def target_pct(pct: float, env: Envelope, target: str) -> Optional[float]:
     return None
 
 
+BALLAST_EXTRA_STEPS_G = 50        # at most this many extra whole grams are tried on top of the rounded-up ballast
+
+
+def _lands_clear(M: float, xcg: float, xb: float, m_kg: float, mac: Optional[Mac], env: Envelope, target: str, design) -> bool:
+    """Would ballast m_kg at x xb put the CG strictly inside the clean band (inside the envelope and clear of both warn margins), as the
+    balance.cg_envelope check evaluates it; for target 'design': within the design target's tolerance."""
+    x = (M * xcg + m_kg * xb) / (M + m_kg)
+    if target == "design":
+        return design is not None and abs(x - design.x_m) < design.tol_m
+    if mac is None:
+        return False
+    pct = mac.pct_at_x(x)
+    return env.forward_pct + env.margin_pct < pct < env.aft_pct - env.margin_pct
+
+
+def round_up_ballast(M: float, xcg: float, xb: float, mb_exact_kg: float, mac: Optional[Mac], env: Envelope, target: str, design=None) -> tuple[float, str]:
+    """The suggested ballast in whole grams: the exact mass rounded UP (ceil), then 1 g more at a time (at most BALLAST_EXTRA_STEPS_G)
+    until the CG lands strictly inside the clean band (the exact mass lands ON the 'limit - warn margin' edge, which the check counts as
+    inside the margin). Returns (grams, 'exact' | 'ceil' | 'not_clear'): 'exact' = the exact mass is already whole grams and lands clear;
+    'not_clear' keeps the plain rounded-up value and says so."""
+    g0 = math.ceil(mb_exact_kg * 1000 - 1e-9)
+    for g in range(g0, g0 + BALLAST_EXTRA_STEPS_G + 1):
+        if _lands_clear(M, xcg, xb, g / 1000.0, mac, env, target, design):
+            return float(g), ("exact" if abs(g - mb_exact_kg * 1000) < 1e-6 else "ceil")
+    return float(g0), "not_clear"
+
+
 def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_masses: list[PointMass], *, movable: Optional[str] = None,
             target: str = "nearest", ballast_x_m: Optional[float] = None, extent_x_m: Optional[tuple[float, float]] = None,
             design: Optional["ResolvedTarget"] = None) -> dict:
@@ -433,11 +460,15 @@ def suggest(props: MassProperties, mac: Optional[Mac], env: Envelope, point_mass
             out["ballast"] = {"arm_x_mm": _r(xb * 1000), "arm_source": arm_src, "mass_g": None,
                               "reason": f"ballast at x {xb * 1000:.1f} mm cannot move the CG {direction}; it must be {direction} of x {xt * 1000:.1f} mm"}
         else:
-            mb = M * (xt - xcg) / den
+            mb_exact = M * (xt - xcg) / den
+            g, rounding = round_up_ballast(M, xcg, _r(xb * 1000) / 1000.0, mb_exact, mac, env, target, design)
+            mb = g / 1000.0
             new_g = (M + mb) * 1000
-            out["ballast"] = {"arm_x_mm": _r(xb * 1000), "arm_source": arm_src, "mass_g": _r(mb * 1000), "new_total_mass_g": _r(new_g),
-                              "exceeds_mass_limit": new_g > env.max_total_g}
-            texts.append(f"{'or ' if texts else ''}add {mb * 1000:.1f} g ballast at x {xb * 1000:.1f} mm ({arm_src})"
+            out["ballast"] = {"arm_x_mm": _r(xb * 1000), "arm_source": arm_src, "mass_g": _r(g), "exact_mass_g": _r(mb_exact * 1000),
+                              "rounding": rounding, "new_total_mass_g": _r(new_g), "exceeds_mass_limit": new_g > env.max_total_g}
+            texts.append(f"{'or ' if texts else ''}add {g:g} g ballast at x {xb * 1000:.1f} mm ({arm_src})"
+                         + (" (rounded up to whole grams so the CG lands clear of the warn margin)" if rounding == "ceil" else "")
+                         + (" (rounded up, but even 1 g more at a time does not land the CG clear of the warn margin at this arm)" if rounding == "not_clear" else "")
                          + (f"; that would exceed the {env.max_total_g:g} g mass limit ({env.mass_rule_id})" if new_g > env.max_total_g else ""))
     if target == "design":
         which = f"design CG target {design.rule_id}"

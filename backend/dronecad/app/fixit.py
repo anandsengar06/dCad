@@ -86,6 +86,17 @@ def _part_title(part_no: Optional[str], labels: dict) -> str:
     return f"{lab} ({part_no})" if lab and lab != part_no else part_no
 
 
+def _rounding_text(bal: dict) -> str:
+    ex = bal.get("exact_mass_g")
+    if bal.get("rounding") == "ceil" and ex is not None:
+        return (f" The suggestion rounds the exact {ex:g} g up to {bal.get('mass_g'):g} g (whole grams) so the CG lands clear of the warn margin, "
+                "not on its edge.")
+    if bal.get("rounding") == "not_clear" and ex is not None:
+        return (f" The exact {ex:g} g is rounded up to {bal.get('mass_g'):g} g, but at this arm no whole-gram ballast lands the CG clear of the "
+                "warn margin: the copy will likely still show a warning.")
+    return ""
+
+
 def propose(*, method: str, options: dict, findings: list, balance: Optional[dict], parts: Iterable[dict], as_drawn: Iterable[str] = (),
             printer: Optional[dict] = None, error: Optional[dict] = None) -> dict:
     """The fixes available for this design view and the findings that are not fixable here (with reasons).
@@ -151,7 +162,8 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
                       "why": f"{rid}: the CG is outside the allowed range (or inside the warn margin). The balance suggestion computes this ballast "
                              f"to bring it to {sug.get('target_pct_mac')}% MAC.",
                       "value_source": f"Mass and x exactly as the balance suggestion computed them ({bal.get('arm_source')}); y on the centre plane "
-                                      "and z at the current CG height so the ballast does not move the CG sideways or up and down." + warn,
+                                      "and z at the current CG height so the ballast does not move the CG sideways or up and down."
+                                      + _rounding_text(bal) + warn,
                       "note": "Suggestion only: check that the ballast physically fits there and can be fixed in place before you build it.",
                       "changes_geometry": False, "clears": {"check": chk, "part_no": None}}
         if fx is not None:

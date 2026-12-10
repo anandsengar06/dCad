@@ -30,7 +30,7 @@ method; there is no per-design option and no tube catalogue, so no fix changes t
 | Finding (check) | Rule id | Fix id | Option change (old -> new) | Value source | Clears |
 |---|---|---|---|---|---|
 | `print.supports` WARN on part P | `PRC-PRINT-001` | `supports:P` | `supports_accepted`: [..] -> [.., P] | the rule's own suggestion "Accept supports (tree supports recommended)". No geometry change; the check reports PASS "Supports are accepted on this design version" and the print notes say "yes (accepted, tree supports)" | `print.supports` on P |
-| `balance.cg_envelope` FAIL or WARN (inside the warn margin) | `BAL-CG-001` | `ballast:BAL-CG-001` | `point_masses`: + `{name: "Ballast (suggested)", mass_g, x_mm, y_mm: 0, z_mm}` | mass and x exactly as the balance suggestion computed them (target 'nearest', the one the finding's text quotes, arm = front- or aft-most modelled point); y on the centre plane and z at the current CG height so the ballast moves the CG only along x. Still a suggestion: the preview says to check it physically fits. Offered only when the suggestion has a ballast mass and the version has no "Ballast (suggested)" yet (never a chain). When the ballast would exceed the BAL-MASS-001 limit the preview says so | `balance.cg_envelope` |
+| `balance.cg_envelope` FAIL or WARN (inside the warn margin) | `BAL-CG-001` | `ballast:BAL-CG-001` | `point_masses`: + `{name: "Ballast (suggested)", mass_g, x_mm, y_mm: 0, z_mm}` | mass (rounded up to whole grams so the CG lands clear of the warn margin, see Limits) and x exactly as the balance suggestion computed them (target 'nearest', the one the finding's text quotes, arm = front- or aft-most modelled point); y on the centre plane and z at the current CG height so the ballast moves the CG only along x. Still a suggestion: the preview says to check it physically fits. Offered only when the suggestion has a ballast mass and the version has no "Ballast (suggested)" yet (never a chain). When the ballast would exceed the BAL-MASS-001 limit the preview says so | `balance.cg_envelope` |
 | design FAILED with `SEGMENTS_DO_NOT_FIT` (explicit segment count too small) | printer rule, e.g. `PRN-H2S-001` | `segments:auto` | `segments`: N -> automatic (`null`) | the printer's build volume: the generator picks the fewest segments that fit, as when no count is given | the error (the copy is READY) |
 
 Probed on samples/cad/wing_rough.step: a printed wing gives `print.supports` WARN on one segment and `BAL-CG-001` FAIL; an EPP wing gives
@@ -88,10 +88,14 @@ one copy, and a copy that already carries "Ballast (suggested)" is offered no se
 
 - Only three fixes exist today, because only those changes are parameters DroneCAD already owns. Thin EPP walls, draft, undercuts and the
   mass budget have no fix: the values would have to be invented or the drawn shape changed.
-- The balance suggestion aims at exactly "limit - warn margin" (e.g. 33.0% MAC for a 35% aft limit with a 2% margin), and the CG check
-  counts a CG on that boundary as inside the warn margin. So the ballast copy typically turns the BAL-CG-001 FAIL into a WARN, and the
-  result says so plainly ("did not clear the problem. It is now a warning instead of a failure, but still open"); fix-result carries
-  `was` / `now` per fix. The mass is not rounded up to get past the boundary: the value is exactly the suggestion's.
+- The balance suggestion aims at "limit - warn margin" (e.g. 33.0% MAC for a 35% aft limit with a 2% margin), and the CG check counts
+  a CG exactly on that edge as inside the warn margin. So the suggested ballast is **rounded up to whole grams** (`mass/balance.py`
+  `round_up_ballast`: ceil, then 1 g more at a time, at most 50 extra grams) until the CG lands strictly inside the clean band;
+  the suggestion carries `exact_mass_g`, `mass_g` (the rounded value, used by the fix and shown everywhere) and `rounding`
+  (`exact` | `ceil` | `not_clear`). On the e2e wing the exact 211.09 g becomes 212 g and BAL-CG-001 is PASS on the copy. With an arm
+  inside the warn margin no whole-gram mass can clear it: `not_clear` keeps the plain rounded-up value, the preview says so, and the
+  result reports "did not clear the problem. It is now a warning instead of a failure, but still open" (fix-result `was` / `now`).
+  Rounding up can push the all-up mass a gram over BAL-MASS-001; the suggestion then says it exceeds the limit.
 - The ballast position is the suggestion's x on the centre line at the current CG height; whether it physically fits (and how it is held)
   is not checked.
 - Accepting supports is a record (print notes + check status); support structures are not modelled in the CAD.
