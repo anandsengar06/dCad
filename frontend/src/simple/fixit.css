@@ -1,0 +1,35 @@
+/* Fix-it buttons, preview sheet and result banner (docs/FIX_IT.md). Tokens only, so dark and light both work; no horizontal scroll at 390 px. */
+.fx-btn { padding: 4px 12px !important; font-size: 11px !important; border-color: var(--accent) !important; background: var(--accent) !important; color: var(--on-accent) !important; white-space: nowrap; }
+.fx-btn:hover { background: var(--accent-ink) !important; }
+.fx-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 2px 0 4px 0; }
+.fx-all { margin: 8px 0 2px; }
+.fx-back { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
+.fx-sheet { width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 18px 20px; box-shadow: var(--shadow); outline: none; }
+.fx-sheet h2 { margin: 0 0 6px; font-size: 20px; }
+.fx-intro { margin: 0 0 10px; font-size: 14px; color: var(--ink2); }
+.fx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fx-item { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; background: var(--softer); min-width: 0; }
+.fx-title { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.fx-rule { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.fx-change { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr); gap: 2px 10px; padding: 6px 0; border-top: 1px solid var(--line2); font-size: 14px; }
+.fx-opt { color: var(--ink2); overflow-wrap: anywhere; }
+.fx-val { overflow-wrap: anywhere; font-family: var(--mono); font-size: 13px; }
+.fx-val s { color: var(--muted); }
+.fx-text { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.fx-why, .fx-src { margin: 6px 0 0; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+.fx-note { margin: 6px 0 0; font-size: 13px; padding: 6px 8px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.fx-left { margin-top: 10px; font-size: 13px; color: var(--ink2); display: grid; gap: 4px; overflow-wrap: anywhere; }
+.fx-rulenote { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+.fx-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.fx-banner { border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); border-radius: var(--r-sm); padding: 10px 12px; margin-bottom: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.fx-banner.warn { border-color: color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.fx-res { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.fx-res li[data-cleared="false"] { color: var(--warn); }
+.fx-bad { font-size: 13px; color: var(--ink); margin: 4px 0; }
+@media (max-width: 560px) {
+  .fx-back { place-items: end stretch; padding: 0; }
+  .fx-sheet { width: 100%; max-height: 88vh; border-radius: var(--r) var(--r) 0 0; padding: 14px 16px; }
+  .fx-change { grid-template-columns: minmax(0, 1fr); }
+}
+.ws-ifixrow { grid-column: 1 / -1; margin: 0 0 4px 74px; }
+@media (max-width: 560px) { .ws-ifixrow { margin-left: 8px; } }

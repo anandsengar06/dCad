@@ -40,6 +40,19 @@ Other methods add their own files: composite designs `ply_schedule.csv` and `mou
 
 > **Note:** Slicing and sending to the printer are not done in DroneCAD. The hot-wire `.gcode` is a generic 4-axis template: set the feed and axis mapping for your machine.
 
+## A whole airframe (assembly Make)
+
+The pack of an assembly Make (see [Import a multi-body assembly](/guide/assembly-import)) has the same plan files, plus:
+
+| File | What it is |
+|---|---|
+| `README.md` | Ready / needs attention / failed / bought / skipped counts, the FAILED parts with their code and fix, and the table of every body |
+| `parts_status.csv` | One line per body: status, process, build (generated, as drawn, bought), files, error code and hint |
+| `parts/<part no>.step`, `.stl`, `.3mf` | Bodies made as drawn (your geometry, unchanged; `.3mf` for printed parts) |
+| `parts/<part no>/` | A section built by DroneCAD: its full package, as a single design would give |
+| `bom.csv`, `bom.xlsx` | Every part, bought ones as Bought and failed ones as FAILED |
+| `assembly_make.json` | The confirmed plan (who, volume, process and reason per body) and the result |
+
 ## Other downloads
 
 - Each manufacturing tab has its own buttons (for example `production_plan.md`, `tooling_list.csv`, `cnc_plan.csv`, **FAI form (print)**).

@@ -92,3 +92,15 @@ main:has(.ws) { max-width: none; padding: 0; }
 .ws-issue { grid-template-columns: minmax(0, 1fr); }
 :root .ws-acts button { padding: 2px 9px; font-size: 11px; min-height: 0; line-height: 1.5; }
 .ws-row > .pt { align-self: start; }
+
+/* monthly quantity (docs/MONTHLY_QUANTITY.md): one input and the recommendation in one sentence */
+.qty-box { margin: 4px 0 8px; }
+.qty-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qty-in input { width: 110px; font-size: 16px; padding: 6px 8px; }
+.qty-hint { font-size: 12px; margin-top: 4px; }
+.qty-rec p { margin: 4px 0; font-size: 14px; }
+.qty-rec .qty-ph { font-size: 12px; }
+.qty-override { color: var(--warn); font-size: 13px; }
+.qty-tooling { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.qty-groups { margin: 6px 0; padding-left: 18px; font-size: 14px; }
+.qty-asm { margin: 0 0 10px; }

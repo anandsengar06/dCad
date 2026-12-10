@@ -64,7 +64,29 @@ Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and una
 
 From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
-> **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
+## 7. Make the whole airframe in one go
+
+After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
+
+- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
+- **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
+
+Change any row with its drop-down (the list is paged, 20 bodies per page), then press **Make production pack** once. The page shows the progress, for example "Computing: Making the parts - step 3 of 23 - elapsed 12 s". When it is done, every body is listed as **Ready**, **Needs attention**, **Failed**, **Bought** or **Skipped**; click a count to show only those. A failed body shows its code, the message and **What to do**; the other bodies are still made, and the pack says which parts failed. **Download production pack** gives one zip with every part, the parts list and the work instructions (see [The export package](/guide/export-package)). Each Make is a new version of the design; release works as for any design.
+
+> **Note:** Rule-checked only: not a structural analysis and not an airworthiness certification. You can still export one wing as its own STEP file and make it as a single design when you need its options (components, control surfaces).
+
+## A new revision of the same airframe
+
+Upload the new file into the **same project**. DroneCAD compares it with the latest confirmed upload of the same kind (an assembly with an assembly, a part with a part) and shows **You have made this before** in place of the body list, for example "21 parts same as rev 3 — answers carried over · 2 changed · 1 new · 1 removed".
+
+- A body is **Same** when its name and its shape (volume, surface area, size and position) match a body of the earlier revision within the tolerances of rule `CHG-REM-001`. Its earlier answers (part type, material, skip or delete, and the process and build in the make plan) are carried over and marked **same as rev N**.
+- A body is **Changed** when its name matches but its shape does not. The row lists what changed (for example "volume 1.2 → 2 cm³ (+67 %)") and asks again. Press **Keep as rev N** to reuse the earlier answer anyway, or set it yourself.
+- A body is **New** when no earlier body has its name. When a new body has the same shape as a removed one, the row says "was it renamed?". Answer it like any other body.
+- **Removed** lists the bodies of the earlier revision that are not in the new file.
+- Units and orientation carry over only when the new file agrees: the same units and an overall size that fits, the same detected orientation. Otherwise the units are asked again and every body is checked again.
+
+Use the filters (**To answer**, **Same**, **Changed**, **New**, **Removed**) to look at one group. Answer the highlighted rows, then press **Confirm all carried over** once. Nothing is used before that press; your name, the earlier revision and every carried answer are written to the audit log. **Compare with** picks another earlier upload of the project; **Check every body myself instead** shows the normal body list. In **How each part is made**, carried rows show **same as rev N** and the reason names the revision.
 
 ## What to check
 
@@ -83,3 +105,10 @@ From the project page you can now open **Production plan**, **Work instructions*
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
 | A technique choice says "Enter your name below" | Type your name in the Confirm box; the technique is saved with it. |
 | `TOO_MANY_PARTS` in a plan | The plan handles a limited number of parts. Plan sub-assemblies as separate uploads. |
+| `MAKE_PLAN_STALE` on Make | Bodies, materials or skips changed since the plan was shown. The plan reloads; check it and press Make again. |
+| `MAKE_CANNOT_GENERATE` | That process has no generator for this body. Choose **As drawn** or another process. |
+| A body is **Failed** (for example `SPAR_DOES_NOT_FIT`) | Read **What to do** on its row. Choose **As drawn** or another process for it (**Make it another way**), or fix the body in CAD, then Make again. |
+| `REVISION_MATCH_STALE` | The new upload or the earlier one changed since the comparison was shown. The page reloads the comparison; check it and press **Confirm all carried over** again. |
+| `REVISION_ANSWERS_MISSING` | Some changed or new bodies have no answer yet. Answer the highlighted rows (filter **To answer**). |
+| `REVISION_UNITS_UNCONFIRMED` | The units of the new file do not agree with the earlier revision. Check the size and confirm the units. |
+| `REMEMBER_RULES_MISSING` | The rule set has no `revision_match` rule (`CHG-REM-001`). Tell your rule administrator; confirm the bodies yourself meanwhile. |

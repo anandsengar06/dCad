@@ -93,7 +93,7 @@ export interface Design {
   summary: { printer_id: string | null; material_id: string; segments: number; cuts_y_mm: number[]; infill_pct: number | null; printed_mass_kg: number; purchased_mass_kg: number; panel_mass_kg: number; plates: number; findings: { PASS: number; WARN: number; FAIL: number };
     components?: PlacedComponent[]; control_surfaces?: PlacedCS[]; method?: string; parts_count?: number; ribs?: number; total_plies?: number; layup?: { part_no: string; name: string; material: string; plies: number; angles_deg: number[]; ply_thickness_mm: number; laminate_thickness_mm: number; target_thickness_mm: number; exact: boolean; area_mm2_per_ply: number }[];
     mould_split?: { y_mm: number; le_xz_mm: number[]; te_xz_mm: number[] }[];
-    foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number } | null;
+    foam_pieces?: number; hotwire?: { part_no: string; plane_a_y_mm: number; plane_b_y_mm: number; wire_span_mm: number; kerf_mm: number; margin_mm: number; block_a_mm: number[]; block_b_mm: number[] }[]; flat?: { part_no: string; holes: number; kerf_mm: number }[]; assembly?: boolean; bolts?: number; wing_segments?: number; fuselage_segments?: number; assembly_make?: MakeResult; bodies_made?: number; mass_unknown_parts?: number } | null;
   balance_check?: { findings: Finding[]; error: string | null; code?: string | null; counts: { PASS: number; WARN: number; FAIL: number } } | null;
   /** server-side pass / review / fail of design + balance checks (GET /api/designs/{id} and the project design list) */
   checks?: CheckCounts | null;
@@ -150,7 +150,65 @@ export interface Dashboard {
   projects: DashProject[];
 }
 
+/** One Make for a whole airframe (docs/ASSEMBLY_MAKE.md): the proposed process per body, then one production pack. */
+export interface MakePlanPart {
+  index: number; label: string; name: string; part_no: string; role: string; role_label: string; part_class: string; shape_class: string; class_source: string;
+  material_id: string | null; material_family: string | null; body_status: string; extents_mm: number[]; volume_cm3: number | null;
+  choice: string; choice_label: string; process_family: string; build: "generate" | "as_drawn" | null; can_generate: boolean; generate_note: string;
+  reason: string; rule_id: string | null; options: string[]; generator_options: string[];
+  carried_from?: { rev: number; upload_id: number; label: string | null } | null; carry_note?: string;
+}
+export interface MakePlan {
+  upload_id: number; filename: string; ruleset_id: string; volume_per_month: number; plan_hash: string; disclaimer: string;
+  techniques: { id: string; label: string; process_family: string; rule_id: string; generator_method: string }[];
+  parts: MakePlanPart[]; skipped: { index: number; label: string; name: string; role: string }[]; deleted: { index: number; label: string; name: string }[];
+  counts: { bodies: number; parts: number; generate: number; as_drawn: number; bought: number; skipped: number; deleted: number };
+  revision?: { link_id: number; source_upload_id: number; source_rev: number; confirmed_by: string; carried: number } | null;
+}
+
+/** Remember decisions across revisions (docs/REMEMBER_DECISIONS.md, rule CHG-REM-001). */
+export type RevStatus = "same" | "changed" | "new" | "removed";
+export interface RevDiff { what: string; unit: string; source: unknown; new: unknown; tolerance: string; rule_id: string; change_pct?: number; moved_mm?: number; note?: string }
+export interface RevEarlier { role?: string; material_id?: string | null; include?: boolean; deleted?: boolean; process_family?: string | null; name?: string | null;
+  make?: { choice: string; build: string | null; choice_label: string | null } | null; part_class?: string; unit_scale?: number; apply_orientation?: boolean }
+export interface RevBody {
+  index: number; label: string; name: string; status: RevStatus; diffs: RevDiff[]; rule_id: string; proposed_role: string; body_status?: string;
+  extents_mm?: number[]; volume_cm3?: number | null; source_index: number | null; source_label: string | null; source_name: string | null;
+  earlier: RevEarlier | null; carried: (RevEarlier & { material_source?: string | null; notes: string[] }) | null;
+  possible_rename_of: { index: number; label: string; name: string } | null;
+}
+export interface RevCandidate { upload_id: number; rev: number; filename: string; confirmed_by: string | null; confirmed_at: string | null; created_at: string | null }
+export interface RevLink { id: number; upload_id: number; source_upload_id: number; kind: string; rev: number; source_rev: number; picked_by: string; match_hash: string;
+  rule_id: string; rule_version: number; counts: Record<RevStatus, number>; carried: Record<string, unknown>; answered: Record<string, unknown>; confirmed_by: string; confirmed_at: string | null }
+export interface RevisionMatch {
+  upload_id: number; rev: number; kind: "assembly" | "single"; status: string; rule_id: string; rule_version: number; tolerances: Record<string, number>;
+  candidates: RevCandidate[]; can_confirm: boolean; source: (RevCandidate & { picked_by: "latest" | "person" }) | null; reason?: string;
+  units: { status: "same" | "changed"; reason: string; carried: { unit_scale: number; units?: string } | null; evidence: Record<string, unknown> } | null;
+  orientation: { status: "same" | "changed"; reason: string; carried: { apply_orientation: boolean; saved: { steps: string[]; label: string } | null } | null } | null;
+  bodies: RevBody[]; removed: (RevBody | { index: number; label: string; name: string; status: "removed"; earlier: RevEarlier; rule_id: string })[];
+  counts: Record<RevStatus, number>; needs_answer: number[]; match_hash: string | null; summary?: string;
+  make?: { design_id: number; number: number; confirmed_by: string } | null; link: RevLink | null;
+}
+export interface RevAnswer { index: number; role?: string | null; material_id?: string | null; include: boolean; deleted?: boolean | null; process_family?: string | null }
+export interface RevConfirmIn { confirmed_by: string; source_upload_id: number; match_hash: string; answers?: RevAnswer[]; accept_units?: boolean; apply_orientation?: boolean | null;
+  single?: { part_class: string; unit_scale: number; accept_unit_scale: boolean; apply_orientation: boolean; material_id: string | null } | null }
+export interface MakeIn { confirmed_by: string; volume_per_month?: number | null; parts: { part_no: string; choice: string; build?: string | null }[]; plan_hash?: string }
+export type MakeStatus = "ready" | "needs_attention" | "failed" | "bought" | "skipped";
+export interface MakeResultPart {
+  index: number; label: string; name: string; part_no: string; choice: string; choice_label: string | null; build: string; process_family: string | null;
+  material_id: string | null; status: MakeStatus; fail: number; warn: number; parts: string[]; error: { code: string; message: string; hint: string } | null;
+  dfm?: { process: string; status: string } | null; files?: string[];
+}
+export interface MakeResult {
+  counts: { ready: number; needs_attention: number; failed: number; bought: number; skipped: number; deleted: number };
+  volume_per_month: number | null; parts: MakeResultPart[]; skipped: { index: number; label: string; name: string }[];
+}
+
 export const api = {
+  revisionMatch: (uid: number, sourceUploadId?: number | null) => req<RevisionMatch>(`/api/uploads/${uid}/revision-match${sourceUploadId ? `?source_upload_id=${sourceUploadId}` : ""}`),
+  revisionConfirm: (uid: number, body: RevConfirmIn) => req<{ link: RevLink; summary: string; counts: Record<RevStatus, number>; upload_id: number; status: string }>(`/api/uploads/${uid}/revision-match/confirm`, json("POST", body)),
+  makePlan: (uid: number, volumePerMonth?: number | null) => req<MakePlan>(`/api/uploads/${uid}/make-plan${volumePerMonth ? `?volume_per_month=${volumePerMonth}` : ""}`),
+  makeAssembly: (uid: number, body: MakeIn) => req<{ id: number; number: number; status: string }>(`/api/uploads/${uid}/make`, json("POST", body)),
   dashboard: () => req<Dashboard>("/api/dashboard"),
   createDesign: (uid: number, body: unknown) => req<Design>(`/api/uploads/${uid}/designs`, json("POST", body)),
   setControlSurfaces: (did: number, control_surfaces: unknown[], created_by: string) => req<Design>(`/api/designs/${did}/control-surfaces`, json("POST", { control_surfaces, created_by })),

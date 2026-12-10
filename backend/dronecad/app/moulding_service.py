@@ -216,7 +216,8 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             from .balance_service import mirrored_fn
             up = s.get(Upload, obj.upload_id)
             mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
-            src = [(p.part_no, p.name, None, p.material_id, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+            from .assembly_make import as_drawn_tag             # assembly Make: bodies carried as drawn keep their confirmed process family as the tag
+            src = [(p.part_no, p.name, as_drawn_tag(p), p.material_id or None, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
         sel = q.get("part")
         excl = {}
         if kind == "upload":

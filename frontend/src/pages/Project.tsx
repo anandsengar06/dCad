@@ -5,6 +5,7 @@ import { api, Upload } from "../api";
 import { Design, balanceNote } from "../api";
 import { VariantsPanel } from "./Variants";
 import CgTargetCard from "../components/CgTargetCard";
+import QuantityCard from "../components/QuantityCard";
 import DeleteDialog from "../components/DeleteDialog";
 import { can, useMe } from "../auth";
 
@@ -87,6 +88,7 @@ export default function Project() {
           <table><thead><tr><th>File</th><th>Status</th><th></th></tr></thead>
             <tbody>{data?.uploads.map((u) => <Row key={u.id} u={u} canTrash={can(me, "trash")} />)}</tbody></table>}
       </div>
+      <QuantityCard pid={pid} />
       <CgTargetCard pid={pid} />
       {data && <VariantsPanel pid={pid} uploads={data.uploads} designs={designs ?? []} />}
       <h2>Designs</h2>

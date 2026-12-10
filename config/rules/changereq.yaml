@@ -74,3 +74,21 @@ tooling:
   flag_tools_whose_parts_changed: true
   report_eur_values: false
   tool_rework_cost_eur_by_family: []
+
+revision_match:
+  rule_id: CHG-REM-001
+  version: 1
+  description: >-
+    Remember decisions across revisions (placeholder): a body of a new upload is SAME as a body of the earlier confirmed revision when
+    its name matches and every fingerprint value (stored at ingest) is within these tolerances; then the earlier answers are offered
+    and a person confirms them once. Beyond a tolerance the body is CHANGED and asked again.
+  match_by: name_and_fingerprint
+  volume_tol_pct: 0.5
+  area_tol_pct: 0.5
+  extent_tol_mm: 0.1
+  extent_tol_pct: 0.2
+  centroid_tol_mm: 0.1
+  unit_extent_ratio_factor: 3.0
+  carry: [units, orientation, part_type, material, skip_delete, name, process_choice]
+  require_person_confirmation: true
+  source_policy: latest_confirmed_same_kind

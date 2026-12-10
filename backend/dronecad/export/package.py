@@ -35,7 +35,7 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
     ws.append(cols)
     for i, p in enumerate(result.parts, start=2):
         ws.append([p.part_no, p.name, p.qty, "purchased" if p.standard else p.process, p.material_id, p.material_rule_id, p.process,
-                   round(p.mass_kg * 1000, 3), f"=C{i}*H{i}", p.mass_note])
+                   None if p.mass_kg is None else round(p.mass_kg * 1000, 3), f"=C{i}*H{i}", p.mass_note])
     last = len(result.parts) + 1
     ws.append([])
     ws.append(["TOTAL (as modelled)", "", f"=SUM(C2:C{last})", "", "", "", "", "", f"=SUM(I2:I{last})", "Wings are modelled as one panel; see the Summary sheet."])
@@ -133,7 +133,7 @@ def write_package(out: Path, result, rs, R, meta: dict) -> dict:
             rows.append({"part_no": p.part_no, "plate": plate_of.get(p.part_no, ""), "material": mat.id, "nozzle_mm": printer.nozzle_diameter_mm,
                          "layer_height_mm": proc.layer_height_mm, "wall_loops": proc.wall_line_count, "infill_pct": result.summary["infill_pct"],
                          "build_direction": o["build_direction"], "size_mm": "x".join(f"{v:.0f}" for v in o["size_mm"]),
-                         "supports": "yes" if o["supports_needed"] else "no", "est_mass_g": round(p.mass_kg * 1000, 1), "orientation_notes": o["reason"]})
+                         "supports": ("yes (accepted, tree supports)" if o.get("supports_accepted") else "yes") if o["supports_needed"] else "no", "est_mass_g": round(p.mass_kg * 1000, 1), "orientation_notes": o["reason"]})
     with (out / "print_sheet.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["part_no"])
         w.writeheader(); w.writerows(rows)

@@ -41,6 +41,9 @@ class Project(SoftDelete, Base):
     # Built-in demo project (docs/DEMO_PROJECT.md): demo_key is set ONLY by dronecad.demo (no API field can set or clear it).
     demo_key: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     demo_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)       # ids created so far (resume), completion flag
+    # Optional expected monthly quantity {units_per_month, composite_units_per_month, set_by, set_at}; NULL = not set (every technique
+    # choice behaves exactly as without the feature). docs/MONTHLY_QUANTITY.md
+    monthly_quantity: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     uploads: Mapped[list["Upload"]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
@@ -183,7 +186,8 @@ def _migrate(engine) -> None:
     if cols is None:
         return
     adds = {"parent_id": "INTEGER", "kind": "VARCHAR(10) DEFAULT 'project'", "code": "VARCHAR(20) DEFAULT ''", "description": "VARCHAR(1000) DEFAULT ''",
-            "cg_target": "JSON", "demo_key": "VARCHAR(40)", "demo_state": "JSON"}
+            "cg_target": "JSON", "demo_key": "VARCHAR(40)", "demo_state": "JSON",
+            "monthly_quantity": "JSON"}
     with engine.begin() as c:
         for name, ddl in adds.items():
             if name not in cols:

@@ -75,7 +75,7 @@ Recent projects are cards with a picture of the part (the same preview renderer;
 1. **Name instead of a typed name.** Simple mode records the signed-in person (or "Anonymous (auth off)" when auth is off). If you want a typed name there too it costs one field.
 2. **Looks right accepts the unit scale.** It is the only confirmation of an unusual scale (for example metres); the page says so in a sentence and flags it "please check". Say if you want a tick box kept.
 3. **Assemblies keep orientation as in the file** in Simple mode (same default as the full Assembly page); turning to aircraft axes is in Change... / Advanced.
-4. **Default volume is 1,000 aircraft per month** (or the last value typed on that computer), as before. Production people may want to set the real number once; it sits under Change technique.
+4. **Default volume is 1,000 aircraft per month** (or the last value typed on that computer) while the project's monthly quantity is not set. Typing the number once in **How many per month?** stores it on the project and lets the quantity rules pick the process per part (docs/MONTHLY_QUANTITY.md).
 5. **Print plan** has no stand-alone download in the app today (the plates and print sheet are inside the pack), so the simple Print plan button opens the Print plan tab.
 6. **Changed unit scale asks twice (default on).** If the person changes the scale under Change..., a one-line second confirmation is required. It is one extra click on that rare path; it can be removed by dropping the `askScale` step in `Workspace.tsx`.
 7. **Hide in view = on screen only.** **Leave out of the build** (leave a body out of mass and plans) is offered only for imported assemblies, using the existing reversible skip; a generated design is not edited from the workspace.
@@ -102,9 +102,9 @@ Teach-back review, screen by screen. Left column is what a person who has never 
 * **Wall thickness**: DroneCAD has no wall-thickness input, because the wall is the user's geometry and is never edited silently. The "What to do" line gives the number from the rule ("Thicken to at least 6 mm") for the person to apply in CAD. No button exists because none could be honest.
 * **Draft**: the backend offers a derived draft-corrected copy (`draft_fix`) that leaves the design geometry unchanged. A "make a corrected version" button on the draft issue is possible with the existing route but needs the design's original technique, printer and volume to be re-sent; not done in this pass.
 
-### Imported assemblies: is a Make button feasible?
+### Imported assemblies: one Make button (assembly Make)
 
-No, and the app says why in one sentence. `POST /api/uploads/{id}/designs` refuses an assembly with `ASSEMBLY_NOT_SUPPORTED` (422): generation builds one wing, tail or fuselage section at a time. What exists for an assembly is the production plan and work-instructions exports (markdown), so the primary button is **Download production plan**. What would be missing for a real Make button: a generator that turns a multi-body import into a design record (parts, BOM, findings) and a zip pack for it; that is backend work and was not faked.
+Built ([ASSEMBLY_MAKE.md](ASSEMBLY_MAKE.md)). After **Looks right** the workspace shows **How each part is made**: one row per included body with the proposed process (a technique, Bought), how (Built by DroneCAD / As drawn), **Why?** with the rule id, and ONE **Make production pack** button. `POST /api/uploads/{id}/make` records the confirmation and creates one design version (`method = "assembly"`) generated in the background (progress `design/{id}/make`); the result lists each body as Ready / Needs attention / Failed / Bought / Skipped (paged, filter by status) above the usual issues, release line and **Download production pack** (the normal design export). A single-section design is still refused for an assembly with `ASSEMBLY_NOT_SUPPORTED` (422), whose message now points to `/make`. The production plan alone is under More.
 
 ### Click and word counts, before (fd68d7c) and after
 

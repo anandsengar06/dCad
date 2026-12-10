@@ -46,6 +46,7 @@ If generation fails, the page says **Design could not be generated** with a red 
    - the message with the measured values,
    - **Fix:** a suggested change (for WARN and FAIL),
    - **Show in 3D** when the finding belongs to one part: it opens the viewer with that part selected.
+   - **Fix it** when DroneCAD can make the change itself; it previews the change and makes a corrected copy as a new version (see [Fix it](/guide/fix-it)). **Fix all that can be fixed (N)** is next to the filter buttons.
 3. Decide for each FAIL: change the design (options, components, a new upload) or, if your approver agrees, it can be waived at release with a written reason.
 
 > **Note:** Every design has one WARN that never goes away: "Structural strength and deflection are NOT analysed". It is there on purpose, because DroneCAD checks rules only.
@@ -147,7 +148,7 @@ If you choose **Wing only (no fuselage)** with the quick-release box ticked, not
 | Code | Meaning and fix |
 |---|---|
 | `UPLOAD_NOT_CONFIRMED` | Confirm the geometry first. |
-| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Export one wing, tail or fuselage section as its own STEP. |
+| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Use **Make production pack** for the whole airframe ([Import a multi-body assembly](/guide/assembly-import)), or export one section as its own STEP. |
 | `UNSUPPORTED_PART_CLASS` | Only wings, tails and fuselage sections are generated; components are installed into a section. |
 | `SEGMENTS_DO_NOT_FIT` | The fixed segment count does not fit the printer. Use more segments (or automatic), or a larger printer. |
 | `SPAR_DOES_NOT_FIT` | The spar tube from the rules does not fit inside the section. Thicker airfoil, smaller tube (rule change), thinner skin. |

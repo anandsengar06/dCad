@@ -20,7 +20,7 @@ KIND_COLOR = {"print_segment": "#3b6fd9", "spar_tube": "#666", "dowel_pin": "#e0
 KIND_ORDER = ["spar_tube", "spar_sleeve", "spar_web", "spar_cap", "foam_core", "rib", "skin", "print_segment", "component", "dowel_pin", "insert", "fastener",
               "root_fitting", "foam_shell", "hatch_cover", "control_surface"]          # EPP moulded: tube, fitting, shells, covers, control surfaces
 SMOOTH_KINDS = {"spar_tube", "dowel_pin", "fastener", "spar_sleeve", "insert", "root_fitting"}      # smooth round parts have no sharp edges; draw their tessellation lines
-ASSEMBLY_NAME = {"WNG": "Wing", "FUS": "Fuselage", "HST": "Horizontal tail", "VST": "Vertical tail", "CSF": "Control surface"}
+ASSEMBLY_NAME = {"ASM": "Airframe", "WNG": "Wing", "FUS": "Fuselage", "HST": "Horizontal tail", "VST": "Vertical tail", "CSF": "Control surface"}
 
 
 def group_of(part_no: str) -> str:
@@ -138,7 +138,7 @@ def nomenclature_rows(result) -> list[dict]:
     for p in result.parts:
         n = names[p.part_no]
         by_asm.setdefault(n.asm_item + "|" + n.assembly, {}).setdefault(n.sub_item + "|" + n.subgroup, []).append((n, p))
-    mass = lambda ps: round(sum(x.mass_kg * x.qty for _, x in ps) * 1000, 2)
+    mass = lambda ps: round(sum(x.mass_kg * x.qty for _, x in ps if x.mass_kg is not None) * 1000, 2)     # unknown masses (assembly Make: no material) are left out
     rows = []
     for ak in sorted(by_asm, key=lambda k: int(k.split("|")[0])):
         asm_parts = [t for sub in by_asm[ak].values() for t in sub]
@@ -151,7 +151,7 @@ def nomenclature_rows(result) -> list[dict]:
             for n, p in ps:
                 rows.append({"item": n.item, "level": 2, "part_no": p.part_no, "name": n.label, "qty": p.qty, "kind": p.kind,
                              "make_buy": "Buy" if p.standard or p.process == "purchased" else "Make", "material": p.material_id, "process": p.process,
-                             "mass_g_each": round(p.mass_kg * 1000, 2), "mass_g_total": round(p.mass_kg * p.qty * 1000, 2),
+                             "mass_g_each": "" if p.mass_kg is None else round(p.mass_kg * 1000, 2), "mass_g_total": "" if p.mass_kg is None else round(p.mass_kg * p.qty * 1000, 2),
                              "rules": " ".join(sorted({f.rule_id for f in p.features}))})
     return rows
 
@@ -198,7 +198,7 @@ RATIONALE = {
 def write_design_document(out: Path, result, rs, meta: dict, disclaimer: str, rows: list[dict], dims: np.ndarray) -> None:
     s = result.summary
     fcount = {k: sum(1 for f in result.findings if f.status == k) for k in ("PASS", "WARN", "FAIL")}
-    tot = sum(p.mass_kg * p.qty for p in result.parts) * 1000
+    tot = sum(p.mass_kg * p.qty for p in result.parts if p.mass_kg is not None) * 1000
     md = [f"# Design document - {meta['design_label']}", "", f"State: **DRAFT / UNRELEASED**  |  Rule set: `{meta['ruleset_id']}` (placeholder files: {meta['placeholder_files']})", "",
           f"> {disclaimer}", "", "## 1. Summary", "",
           f"- Method: {meta.get('method', s.get('method', 'print'))}", f"- Parts: {sum(p.qty for p in result.parts)} ({len(result.parts)} distinct)",

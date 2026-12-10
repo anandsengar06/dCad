@@ -16,7 +16,8 @@ def _mk(status_on_fail: str, ok: bool, check: str, msg_ok: str, msg_bad: str, **
     return Finding(check=check, status="PASS" if ok else status_on_fail, message=msg_ok if ok else msg_bad, **kw)
 
 
-def run_print_checks(parts, rs, R, info, plates, infill_pct, kind: str = "wing", extra_findings=(), sections=None) -> list[Finding]:
+def run_print_checks(parts, rs, R, info, plates, infill_pct, kind: str = "wing", extra_findings=(), sections=None, supports_accepted=()) -> list[Finding]:
+    """supports_accepted: part numbers whose supports a person accepted (design option, fix-it); their print.supports finding is PASS with that record."""
     F: list[Finding] = []
     proc, printer, mat = R.proc, R.printer, R.material
     printed = [p for p in parts if p.process == "print"]
@@ -61,7 +62,12 @@ def run_print_checks(parts, rs, R, info, plates, infill_pct, kind: str = "wing",
                          f"{'x'.join(f'{v:g}' for v in printer.build_volume_mm)} mm (margin {proc.plate_margin_mm:g} mm).", printer.rule_id, printer.version))
     for p in printed:
         o = p.orientation
-        if o["supports_needed"]:
+        if o["supports_needed"] and p.part_no in set(supports_accepted or ()):
+            o["supports_accepted"] = True
+            F.append(Finding("print.supports", "PASS", f"{p.part_no} needs supports in its best orientation ({o['build_direction']}): "
+                             f"overhang {o['overhang_area_mm2']:.0f} mm2 beyond {proc.max_overhang_deg:g} deg, ~{o['support_volume_mm3'] / 1000:.1f} cm3. "
+                             "Supports are accepted on this design version (print with tree supports).", proc.rule_id, proc.version, p.part_no))
+        elif o["supports_needed"]:
             F.append(Finding("print.supports", "WARN", f"{p.part_no} needs supports in its best orientation ({o['build_direction']}): "
                              f"overhang {o['overhang_area_mm2']:.0f} mm2 beyond {proc.max_overhang_deg:g} deg, ~{o['support_volume_mm3'] / 1000:.1f} cm3.",
                              proc.rule_id, proc.version, p.part_no, suggested_fix="Accept supports (tree supports recommended), or change the design so internal ceilings are self-supporting."))

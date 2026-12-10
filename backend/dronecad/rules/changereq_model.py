@@ -129,6 +129,31 @@ class ChgTooling(Rule):
         return self
 
 
+CarryItem = Literal["units", "orientation", "part_type", "material", "skip_delete", "name", "process_choice"]
+
+
+class ChgRevisionMatch(Rule):
+    """CHG-REM-001: remember decisions across revisions (docs/REMEMBER_DECISIONS.md). A body of a new upload is SAME as a body of the
+    earlier confirmed revision when the names match and every stored fingerprint value is within these tolerances; the earlier answers
+    are then offered and a person confirms them once. Beyond a tolerance the body is CHANGED and asked again."""
+    match_by: Literal["name_and_fingerprint"]
+    volume_tol_pct: Pct
+    area_tol_pct: Pct
+    extent_tol_mm: NonNegMm
+    extent_tol_pct: Pct
+    centroid_tol_mm: NonNegMm
+    unit_extent_ratio_factor: Annotated[float, Field(ge=1.01, le=100)]
+    carry: Annotated[list[CarryItem], Field(min_length=1)]
+    require_person_confirmation: Literal[True]
+    source_policy: Literal["latest_confirmed_same_kind"]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if len(set(self.carry)) != len(self.carry):
+            raise ValueError("carry must be unique")
+        return self
+
+
 class ChangeReqFile(Strict):
     meta: Meta
     record: ChgRecord
@@ -137,6 +162,7 @@ class ChangeReqFile(Strict):
     release: ChgRelease
     carry_over: ChgCarryOver
     tooling: ChgTooling
+    revision_match: Optional[ChgRevisionMatch] = None       # optional section: older rule sets load; the feature answers REMEMBER_RULES_MISSING
 
 
 def run_changereq_crossrefs(cf: ChangeReqFile | None, roles) -> list[ValidationIssue]:

@@ -55,6 +55,8 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 43. [Tutorial, part 1: from CAD file to a rule-checked design](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design)
 44. [Tutorial, part 2: bay, harness, mounts, checks, export and release](#44-tutorial-part-2-bay-harness-mounts-checks-export-and-rele)
 45. [Quick start (Simple mode)](#45-quick-start-simple-mode)
+46. [Fix it: let DroneCAD make a corrected copy](#46-fix-it-let-dronecad-make-a-corrected-copy)
+47. [How many per month: let the quantity pick the process](#47-how-many-per-month-let-the-quantity-pick-the-process)
 
 ---
 
@@ -280,7 +282,7 @@ You do not have to model in aircraft axes. DroneCAD proposes a move to its **air
 | What you upload | What happens |
 |---|---|
 | One closed solid (a wing panel, a tail, a fuselage section) | Single-part flow: **Confirm detected geometry**, then **New design** to generate a manufacturing design. |
-| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it. **Design generation does not** (error `ASSEMBLY_NOT_SUPPORTED`). |
+| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
 
 ### Open surfaces: what they are and how to fix them
 
@@ -378,6 +380,8 @@ Type **Your name** and click **Confirm and build model**. The upload becomes REA
 > **Note:** **New design** opens the **New design** page, where you choose the manufacturing technique (3D printed, EPP moulded, composite, foam core) and generate.
 
 To change a confirmation later, click **Re-confirm** on the project page.
+
+> **Note:** A new revision of a part uploaded into the same project is compared with the latest confirmed one. When the part type, units, orientation and shape agree (rule `CHG-REM-001`), the earlier answers are filled in and marked **same as rev N**; press **Confirm all carried over, make it** once. If the shape changed, the card says what changed and asks again. See [Assembly import](#a-new-revision-of-the-same-airframe) for assemblies.
 
 ### What to check
 
@@ -527,7 +531,29 @@ Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and una
 
 From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
-> **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
+### 7. Make the whole airframe in one go
+
+After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
+
+- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
+- **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
+
+Change any row with its drop-down (the list is paged, 20 bodies per page), then press **Make production pack** once. The page shows the progress, for example "Computing: Making the parts - step 3 of 23 - elapsed 12 s". When it is done, every body is listed as **Ready**, **Needs attention**, **Failed**, **Bought** or **Skipped**; click a count to show only those. A failed body shows its code, the message and **What to do**; the other bodies are still made, and the pack says which parts failed. **Download production pack** gives one zip with every part, the parts list and the work instructions (see [The export package](#22-the-export-package)). Each Make is a new version of the design; release works as for any design.
+
+> **Note:** Rule-checked only: not a structural analysis and not an airworthiness certification. You can still export one wing as its own STEP file and make it as a single design when you need its options (components, control surfaces).
+
+### A new revision of the same airframe
+
+Upload the new file into the **same project**. DroneCAD compares it with the latest confirmed upload of the same kind (an assembly with an assembly, a part with a part) and shows **You have made this before** in place of the body list, for example "21 parts same as rev 3 — answers carried over · 2 changed · 1 new · 1 removed".
+
+- A body is **Same** when its name and its shape (volume, surface area, size and position) match a body of the earlier revision within the tolerances of rule `CHG-REM-001`. Its earlier answers (part type, material, skip or delete, and the process and build in the make plan) are carried over and marked **same as rev N**.
+- A body is **Changed** when its name matches but its shape does not. The row lists what changed (for example "volume 1.2 → 2 cm³ (+67 %)") and asks again. Press **Keep as rev N** to reuse the earlier answer anyway, or set it yourself.
+- A body is **New** when no earlier body has its name. When a new body has the same shape as a removed one, the row says "was it renamed?". Answer it like any other body.
+- **Removed** lists the bodies of the earlier revision that are not in the new file.
+- Units and orientation carry over only when the new file agrees: the same units and an overall size that fits, the same detected orientation. Otherwise the units are asked again and every body is checked again.
+
+Use the filters (**To answer**, **Same**, **Changed**, **New**, **Removed**) to look at one group. Answer the highlighted rows, then press **Confirm all carried over** once. Nothing is used before that press; your name, the earlier revision and every carried answer are written to the audit log. **Compare with** picks another earlier upload of the project; **Check every body myself instead** shows the normal body list. In **How each part is made**, carried rows show **same as rev N** and the reason names the revision.
 
 ### What to check
 
@@ -546,6 +572,13 @@ From the project page you can now open **Production plan**, **Work instructions*
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
 | A technique choice says "Enter your name below" | Type your name in the Confirm box; the technique is saved with it. |
 | `TOO_MANY_PARTS` in a plan | The plan handles a limited number of parts. Plan sub-assemblies as separate uploads. |
+| `MAKE_PLAN_STALE` on Make | Bodies, materials or skips changed since the plan was shown. The plan reloads; check it and press Make again. |
+| `MAKE_CANNOT_GENERATE` | That process has no generator for this body. Choose **As drawn** or another process. |
+| A body is **Failed** (for example `SPAR_DOES_NOT_FIT`) | Read **What to do** on its row. Choose **As drawn** or another process for it (**Make it another way**), or fix the body in CAD, then Make again. |
+| `REVISION_MATCH_STALE` | The new upload or the earlier one changed since the comparison was shown. The page reloads the comparison; check it and press **Confirm all carried over** again. |
+| `REVISION_ANSWERS_MISSING` | Some changed or new bodies have no answer yet. Answer the highlighted rows (filter **To answer**). |
+| `REVISION_UNITS_UNCONFIRMED` | The units of the new file do not agree with the earlier revision. Check the size and confirm the units. |
+| `REMEMBER_RULES_MISSING` | The rule set has no `revision_match` rule (`CHG-REM-001`). Tell your rule administrator; confirm the bodies yourself meanwhile. |
 
 ---
 
@@ -574,6 +607,8 @@ You will: pick how a part will be made (3D printed, EPP moulded, composite layup
 The text above the cards names the part type and its size in mm, and says the size was "checked against each process envelope".
 
 > **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
+
+> **Tip:** If the project has a monthly quantity ([How many per month](#47-how-many-per-month-let-the-quantity-pick-the-process)), the volume box shows that number instead and the pre-selection is the process the quantity rules recommend, with the reason in one sentence. A different card is still allowed; the choice is recorded as an override.
 
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
@@ -673,6 +708,7 @@ If generation fails, the page says **Design could not be generated** with a red 
    - the message with the measured values,
    - **Fix:** a suggested change (for WARN and FAIL),
    - **Show in 3D** when the finding belongs to one part: it opens the viewer with that part selected.
+   - **Fix it** when DroneCAD can make the change itself; it previews the change and makes a corrected copy as a new version (see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy)). **Fix all that can be fixed (N)** is next to the filter buttons.
 3. Decide for each FAIL: change the design (options, components, a new upload) or, if your approver agrees, it can be waived at release with a written reason.
 
 > **Note:** Every design has one WARN that never goes away: "Structural strength and deflection are NOT analysed". It is there on purpose, because DroneCAD checks rules only.
@@ -774,7 +810,7 @@ If you choose **Wing only (no fuselage)** with the quick-release box ticked, not
 | Code | Meaning and fix |
 |---|---|
 | `UPLOAD_NOT_CONFIRMED` | Confirm the geometry first. |
-| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Export one wing, tail or fuselage section as its own STEP. |
+| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Use **Make production pack** for the whole airframe ([Import a multi-body assembly](#6-import-a-multi-body-assembly)), or export one section as its own STEP. |
 | `UNSUPPORTED_PART_CLASS` | Only wings, tails and fuselage sections are generated; components are installed into a section. |
 | `SEGMENTS_DO_NOT_FIT` | The fixed segment count does not fit the printer. Use more segments (or automatic), or a larger printer. |
 | `SPAR_DOES_NOT_FIT` | The spar tube from the rules does not fit inside the section. Thicker airfoil, smaller tube (rule change), thinner skin. |
@@ -1048,9 +1084,11 @@ The **Suggestion** card proposes how to bring the CG inside the range:
 
 A real example from a demo wing with a 180 g battery at x = 60 mm:
 
-> Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 216.5 g ballast at x 0.9 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
+> Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 217 g ballast at x 0.9 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
 
-Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save.
+The ballast mass is rounded up to whole grams (and, if needed, one gram more at a time) so the centre of gravity lands clear of the warn margin rather than exactly on its edge, which the check would still count as a warning. If no whole-gram amount at that position lands it clear, the suggestion says so.
+
+Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save. Or use **Fix it** on the centre-of-gravity problem: it adds a point mass **Ballast (suggested)** with exactly the suggested mass and x position to a corrected copy (a new version); the version you are on is not changed. It is still a suggestion: check that the ballast fits and can be fixed in place. See [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy).
 
 ### Optional: a design CG target
 
@@ -1692,6 +1730,19 @@ Other methods add their own files: composite designs `ply_schedule.csv` and `mou
 
 > **Note:** Slicing and sending to the printer are not done in DroneCAD. The hot-wire `.gcode` is a generic 4-axis template: set the feed and axis mapping for your machine.
 
+### A whole airframe (assembly Make)
+
+The pack of an assembly Make (see [Import a multi-body assembly](#6-import-a-multi-body-assembly)) has the same plan files, plus:
+
+| File | What it is |
+|---|---|
+| `README.md` | Ready / needs attention / failed / bought / skipped counts, the FAILED parts with their code and fix, and the table of every body |
+| `parts_status.csv` | One line per body: status, process, build (generated, as drawn, bought), files, error code and hint |
+| `parts/<part no>.step`, `.stl`, `.3mf` | Bodies made as drawn (your geometry, unchanged; `.3mf` for printed parts) |
+| `parts/<part no>/` | A section built by DroneCAD: its full package, as a single design would give |
+| `bom.csv`, `bom.xlsx` | Every part, bought ones as Bought and failed ones as FAILED |
+| `assembly_make.json` | The confirmed plan (who, volume, process and reason per body) and the result |
+
 ### Other downloads
 
 - Each manufacturing tab has its own buttons (for example `production_plan.md`, `tooling_list.csv`, `cnc_plan.csv`, **FAI form (print)**).
@@ -1897,7 +1948,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | Code | Cause | Fix |
 |---|---|---|
 | `UPLOAD_NOT_CONFIRMED` | The geometry is not confirmed | **Review geometry** and confirm |
-| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one design | Upload one wing, tail or fuselage section per STEP file |
+| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one section design | Use **Make production pack** on the assembly (one pack for every body), or upload one section per STEP file |
+| `MAKE_PLAN_STALE` | The assembly changed after the make plan was shown | Check the reloaded plan and press **Make production pack** again |
+| `MAKE_CANNOT_GENERATE` | The chosen process has no generator for that body | Choose **As drawn** or another process for the body |
+| `SPAR_DOES_NOT_FIT` (one body of an assembly Make) | The section is too thin for the spar tube of that technique | Make that body **As drawn** or choose another process; the other bodies are made anyway |
 | `UNSUPPORTED_PART_CLASS` | The part class cannot be generated (for example a component) | Set the right class, or install the component into a wing |
 | `SEGMENTS_DO_NOT_FIT` | The chosen number of segments does not fit the printer | Use automatic segments, more segments or a larger printer |
 | `SPAR_DOES_NOT_FIT`, `SPAR_TOO_THIN`, `SECTION_TOO_THIN` | The section is too thin for the spar or the structure | Thicker section, or a smaller tube / thinner skin through a rule change |
@@ -2993,7 +3047,7 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 |---|---|---|
 | `OPEN_SHELL` | Upload | The part is not a closed solid. Close the surfaces in your CAD ([Prepare your CAD file](#3-prepare-your-cad-file)). |
 | `UPLOAD_NOT_CONFIRMED` | New design | Confirm the geometry first (step 3). |
-| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file cannot be one design: export a single wing, tail or fuselage section. |
+| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file is made with **Make production pack** (whole airframe), or export a single wing, tail or fuselage section. |
 | `SEGMENTS_DO_NOT_FIT` | Generate | The fixed segment count does not fit the printer: use automatic or a larger printer. |
 | `MATERIAL_NOT_ON_PRINTER` | Generate | Pick a material the printer allows. |
 | `COMPONENT_DOES_NOT_FIT` | Components | Move the component toward the root (thicker section) or choose a smaller one. |
@@ -3053,14 +3107,14 @@ You will: go from a CAD file to a downloaded production pack in three clicks, us
 
 ### Reading the issues
 
-Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you: the advice is for you to act on in your CAD file, and then you drop the file again. When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
+Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you unless you ask: the advice is for you to act on in your CAD file, and then you drop the file again. Where DroneCAD can make the change itself (accept print supports, add the suggested ballast) the problem has a **Fix it** button: it shows a preview and then makes a corrected copy as a new version, see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy). When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
 
 - **Release:** one line with the real release state, for example "Not released yet. You can release it yourself once nothing blocks it.". Placeholder rule values and failed checks block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
 - **More** has Print plan, work instructions, the production plan, the full 3D viewer and the full design page with every tab.
 
 ### Whole assemblies
 
-For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. The big button on the right is **Download production plan**. A whole assembly gets a plan and work instructions, not generated parts: DroneCAD generates a full production pack only for one wing, tail or fuselage section, so for an assembly there is no Make button.
+For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. On the right, **How each part is made** lists every body with the proposed process (Built by DroneCAD, As drawn, or Bought) and **Why?**; change a row if it is wrong, then press the one big button, **Make production pack**. The progress shows while it works. The result lists each body as **Ready**, **Needs attention**, **Failed** (with what to do), **Bought** or **Skipped**, and one **Download production pack** gives every part, the parts list and the work instructions in one zip. A body that cannot be made does not stop the others; the pack says which ones failed. The production plan alone is under **More**.
 
 ### When something goes wrong
 
@@ -3069,3 +3123,115 @@ Every message starts with a plain sentence, then the error CODE (for example `NO
 ### Advanced mode
 
 The **Advanced** switch in the header shows every page and tab exactly as before. Your choice is remembered in this browser. Add `?advanced=1` or `?simple=1` to the address to force a mode. The [tutorial](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) covers Advanced mode in depth. Library (Materials, Techniques, Sourcing, Rules) and **Advanced tools** (Bay, Fit-check, Checks, Changes, Audit, Trash, Users, Demo project) are in the Simple header menus.
+
+---
+
+## 46. Fix it: let DroneCAD make a corrected copy
+
+You will: use the **Fix it** button on a problem DroneCAD can fix itself, read the preview, make a corrected copy as a new version, and read the result.
+
+### What Fix it does
+
+Many problems come with a **What to do** line. For some of them the change is a setting of DroneCAD's own generator or of the design record, so DroneCAD can make it for you. Those problems get a **Fix it** button next to What to do.
+
+Fix it never changes your file or the version you are looking at. It makes a **corrected copy**: the next version number, made by the normal generation job, and **every check runs again** with the same rules. The new version says at the top what it is, for example "Corrected copy of v1: Accept supports on Segment 2 (WNG-001-S02) (PRC-PRINT-001)", and the audit trail records who made it and what changed.
+
+These are rule checks, not a structural analysis or an airworthiness certification. That stays true for a corrected copy.
+
+### Which problems have a Fix it button
+
+| Problem | Rule | What Fix it changes |
+|---|---|---|
+| A printed part needs supports | `PRC-PRINT-001` | Records that this part is printed with supports (tree supports). No geometry changes; the print notes and the check say "supports accepted". |
+| The centre of gravity is outside the allowed range (or inside the warn margin) | `BAL-CG-001` | Adds a point mass named **Ballast (suggested)** with exactly the mass and x position the balance suggestion computed, on the centre line at the current CG height. |
+| A printed design could not be made because the segments do not fit the printer (`SEGMENTS_DO_NOT_FIT`) | printer rule, for example `PRN-H2S-001` | Sets the number of segments to automatic: the generator picks the fewest segments that fit the printer. |
+
+Everything else keeps its What to do line and has no button, because DroneCAD would have to change the shape you drew or invent a value. For example a foam wall that is too thin comes from the outer shape you drew, so you thicken it in your CAD; parts of a whole-airframe Make that are made **as drawn** are never edited.
+
+### Use it
+
+1. Open the design. In the problem list, click **Fix it** next to What to do.
+2. The preview shows what will change: the setting, the old value crossed out and the new value with its unit, the rule that asked for it, and where the value comes from. For ballast it also says: suggestion only, check that it physically fits.
+3. Click **Make corrected copy**, or **Cancel** to change nothing.
+4. The workspace switches to the new version while it is made. When it is ready, the top line says for example "Corrected copy of v1: 1 problem fixed, 3 left". If a fix did not clear its problem, it says so plainly with the check that is still open.
+
+The suggested ballast is rounded up to whole grams (one gram more at a time if needed) so the centre of gravity lands clear of the warn margin, not on its edge; the preview shows the exact and the rounded mass. So the ballast copy normally clears the balance problem. If no whole-gram amount at that position can clear it, the preview says so and the result reports the problem as still open (for example "It is now a warning instead of a failure, but still open").
+
+**Fix all that can be fixed (N)** at the top of the problem list shows every fix that can go into one corrected copy, in one preview, and makes one new version. A ballast is left out of Fix all when another fix changes the parts, because the ballast is computed from this version's masses; apply it on the corrected copy, where it is computed again.
+
+The full design page (Advanced mode) has the same **Fix it** button on each finding of the **Validation** tab, and **Fix all that can be fixed (N)** next to the filter buttons.
+
+### When something goes wrong
+
+- `FIX_STALE`: the version changed after you opened the preview (for example someone edited the point masses). Open the preview again.
+- `FIX_NOT_AVAILABLE`: that fix is not offered on this version (any more). Follow the What to do line.
+- `FIX_ALREADY_MADE`: the same corrected copy already exists; the message names the version to open.
+- `FIX_CONFLICT`: a ballast and a fix that changes the parts were chosen together. Apply the other fix first.
+- `FIX_NOT_READY`: the version is still being made. Wait until it is ready.
+
+Every message has the CODE, the detail and how to fix it.
+
+---
+
+## 47. How many per month: let the quantity pick the process
+
+You will: tell DroneCAD once how many aircraft the project makes per month, read the process it recommends for each part and why, and choose another way when you need to.
+
+### What it does
+
+How a part should be made depends mostly on how many you make. A few a month are printed; tens a month pay for soft tooling (hot-wire foam cores, silicone moulds for vacuum casting); hundreds and thousands a month pay for moulded EPP and injection-moulded plastic. You type the number once for the project, in **How many per month?**, and DroneCAD picks the process for every part from the list of techniques it already knows (the [techniques](#7-choose-a-manufacturing-technique) list). It does not invent new processes.
+
+Each recommendation is one sentence with the rules it comes from, for example:
+
+> Wings at about 1,500 a month: EPP moulded, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-EPP-001).
+
+The break points are rule values in `monthly_quantity.yaml`. They are **PLACEHOLDER examples** until your engineers replace them with your own plant and supplier experience; the screen says so next to the sentence.
+
+These are rule checks. A recommendation is not a quote, not a process qualification, not a structural analysis and not an airworthiness certification.
+
+### Set the number
+
+1. Open your part (or whole airframe) in the Simple workspace.
+2. Under the big button, type the number in **How many per month?**, for example `1500`, and press Enter (or click somewhere else). It is saved on the project, so every part of the project uses it.
+3. The line under it shows the recommendation for this part in one sentence. The big button then makes the part that way.
+
+To go back to choosing by hand, empty the field and press Enter. **Not set** means DroneCAD behaves exactly as before the quantity existed: your last choice on this computer, else the best technique at the default volume.
+
+### Example break points (PLACEHOLDER)
+
+| Per month | Band (rule) | Wings, tail, control surfaces | Fuselage | Fittings | Ribs and plates | Spars |
+|---|---|---|---|---|---|---|
+| 1-9 | Prototype (`QTY-BND-001`) | 3D printed | 3D printed | 3D printed | CNC routed plate | Purchased tube |
+| 10-99 | Small series, soft tooling (`QTY-BND-002`) | Foam core, hot-wire cut | Vacuum cast (silicone mould) | Vacuum cast (silicone mould) | CNC routed plate | Purchased tube |
+| 100-299 | Pre-series, bridge (`QTY-BND-003`) | Foam core, hot-wire cut | 3D printed | 3D printed | CNC routed plate | Purchased tube |
+| 300-999 | Volume (`QTY-BND-004`) | EPP moulded | EPP moulded | CNC milled metal fitting | CNC routed plate | Purchased tube |
+| 1,000-20,000 | Full volume (`QTY-BND-005`) | EPP moulded | EPP moulded | Injection-moulded plastic | CNC routed plate | Purchased tube |
+
+When a recommended process has no generator in DroneCAD yet (vacuum casting, injection moulding), the sentence says so and DroneCAD makes the stand-in that the technique rule names (usually the 3D-printed version) so you can still fit-check the part.
+
+When the rule set loads, DroneCAD checks that the bands cover the whole accepted range with no gap or overlap, that every technique exists and makes that kind of part, and that no band asks for a technique its own volume window calls not suitable. A rule file that fails these checks is never used.
+
+### Choose another way
+
+Click **Make it another way** and pick a technique. Your choice is kept. The line says plainly that you chose something other than the recommendation, and when you make the part the choice is **recorded with your name**, the recommended technique and the rule. The project page lists every recorded override. Nothing is changed silently, and your CAD file is never changed.
+
+### Composite variant (Advanced)
+
+If part of the monthly quantity is the premium composite variant (`variants.yaml`), open the project page, find **Monthly quantity** and type how many of them are composite. Wings, tail and control surfaces of those units are then recommended as composite layup (`QTY-CMP-001`), up to the composite limit in the rule; above it the screen says composite is not recommended at that rate.
+
+### Details for engineers (Advanced)
+
+The project page has a **Monthly quantity** card with:
+
+- the quantity, who set it and when;
+- the whole band table from the rule file, with the current band highlighted;
+- the recommendation per part, the technique's own verdict at this quantity (the same screening as the techniques page), and tooling facts read from `dfm_processes.yaml`: tooling cost range, tooling lead time and how many months one tool lasts at this quantity (tool life shots times cavities divided by the monthly quantity, one part per aircraft assumed). No cost is invented: every number is an existing rule value;
+- what was chosen for each part and whether it follows the recommendation;
+- every recorded override.
+
+When nothing else is given, the [production plan](#14-plan-production) also uses the project's monthly quantity as its volume and says so in its notes.
+
+### If something goes wrong
+
+- **BAD_QUANTITY**: the number is outside the accepted range (`QTY-INP-001`, 1 to 20,000 in the example rules) or not a whole number. Type a whole number in the range.
+- **QUANTITY_RULES_MISSING**: the active rule set has no `monthly_quantity.yaml`. Ask an engineer to add it, or clear the quantity to choose by hand as before.

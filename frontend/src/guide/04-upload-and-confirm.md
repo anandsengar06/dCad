@@ -61,6 +61,8 @@ Type **Your name** and click **Confirm and build model**. The upload becomes REA
 
 To change a confirmation later, click **Re-confirm** on the project page.
 
+> **Note:** A new revision of a part uploaded into the same project is compared with the latest confirmed one. When the part type, units, orientation and shape agree (rule `CHG-REM-001`), the earlier answers are filled in and marked **same as rev N**; press **Confirm all carried over, make it** once. If the shape changed, the card says what changed and asks again. See [Assembly import](/guide/assembly-import#a-new-revision-of-the-same-airframe) for assemblies.
+
 ## What to check
 
 - The planform drawing has the right shape and size (span and chords in millimetres).

@@ -1,0 +1,24 @@
+/* Assembly Make: the plan (process per body) and the per-part status of the pack. Paged lists, no horizontal scroll at 390 px. */
+.mk-h { font-size: 15px; margin: 6px 0 8px; }
+.mk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.mk-name { display: flex; flex-direction: column; min-width: 0; }
+.mk-name b { font: 600 14px/1.25 var(--font); overflow-wrap: anywhere; }
+.mk-name small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.mk-pick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.mk-pick select { max-width: 100%; min-width: 0; flex: 1 1 160px; font-size: 13px; }
+.mk-how { font-size: 12px; }
+.mk-why { grid-column: 1 / -1; font-size: 12px; color: var(--ink2); }
+.mk-why summary { cursor: pointer; color: var(--muted); }
+.mk-why p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.mk-pager { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0; font-size: 13px; }
+.mk-result { margin: 0 0 14px; }
+.mk-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.mk-counts button.chip { cursor: pointer; font: 600 12px var(--font); text-transform: none; letter-spacing: 0; }
+.mk-counts button.chip[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.mk-failnote { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: var(--r-sm); background: var(--bad-soft); color: var(--ink); font-size: 13px; }
+.mk-err { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }
+.mk-err code { color: var(--bad); }
+.mk-carried { margin: 0 0 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); border-radius: var(--r-sm); font-size: 13px; color: var(--ink); }
+.mk-same { margin-top: 3px; font-size: 11px; padding: 1px 8px; }
+.mk-carry-note { color: var(--warn); }

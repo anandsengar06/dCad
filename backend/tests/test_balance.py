@@ -108,8 +108,11 @@ def test_seeded_out_of_envelope_case_fails_with_hand_calc_suggestion(rules):
     # target = aft limit - margin = 35 - 2 = 33% -> x_t = 66 mm. Shift dx = (66 - 90) * M / m = -24 * 2 / 1 = -48 mm -> battery 130 -> 82 mm.
     # Check: (50 + 82)/2 = 66 mm. Ballast at the front-most modelled point (x 50 mm): m_b = M (x_t - x_cg)/(x_b - x_t) = 2 (-24)/(-16) = 3 kg.
     assert s["target_pct_mac"] == 33.0 and s["move"]["shift_x_mm"] == -48.0 and s["move"]["to_x_mm"] == 82.0 and s["move"]["direction"] == "forward"
-    assert s["ballast"]["mass_g"] == 3000.0 and s["ballast"]["arm_x_mm"] == 50.0
-    assert s["ballast"]["new_total_mass_g"] == 5000.0 and s["ballast"]["exceeds_mass_limit"] is False      # 2 + 3 kg = the 5 kg limit, not above it
+    # The exact 3 kg lands the CG ON the 33% edge, which the check counts as inside the warn margin; the suggestion is rounded up to
+    # whole grams, one gram at a time, until the CG is clear of the margin: 3001 g (and 2 + 3.001 kg is now just above the 5 kg limit).
+    assert s["ballast"]["exact_mass_g"] == 3000.0 and s["ballast"]["mass_g"] == 3001.0 and s["ballast"]["rounding"] == "ceil"
+    assert s["ballast"]["arm_x_mm"] == 50.0
+    assert s["ballast"]["new_total_mass_g"] == 5001.0 and s["ballast"]["exceeds_mass_limit"] is True
     # middle target 30% -> x 60 mm -> dx = (60 - 90) * 2 = -60 mm; ballast at a given arm x = -100 mm: 2 (60 - 90)/(-100 - 60) = 0.375 kg.
     r2 = balance_report(seeded(rules), target="middle", ballast_x_mm=-100)
     assert r2["suggestion"]["move"]["shift_x_mm"] == -60.0 and r2["suggestion"]["ballast"]["mass_g"] == 375.0

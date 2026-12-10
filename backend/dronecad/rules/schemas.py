@@ -45,6 +45,7 @@ KIND_BY_FILE = {
     "recovery.yaml": "recovery",         # optional: parachute recovery bay + hatch rules (RCV-*)
     "remaining.yaml": "remaining",      # optional: remaining-scope rules (RMN-*): linkage, living hinge, fuselage quick-release, mesh guard, snapshot parity
     "vacuum_casting.yaml": "vacuum_casting",   # optional: silicone-mould vacuum casting rules (VCS-*)
+    "monthly_quantity.yaml": "monthly_quantity",   # optional: monthly quantity -> technique per part class (QTY-*)
 }
 COMPONENT_KIND = "component"
 

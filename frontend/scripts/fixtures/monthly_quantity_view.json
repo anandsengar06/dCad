@@ -1,0 +1,2029 @@
+{
+ "project_id": 2,
+ "set": true,
+ "quantity": {
+  "units_per_month": 1500,
+  "composite_units_per_month": 0,
+  "set_by": "Anonymous (auth off)",
+  "set_at": "2026-12-10T09:51:58.521378+00:00",
+  "note": "",
+  "previous_units_per_month": null,
+  "rule_id": "QTY-INP-001"
+ },
+ "disclaimer": "Process recommendation from the monthly quantity: rule-based screening against monthly_quantity.yaml (QTY-* rules) and techniques.yaml. Rule-checked is not a structural analysis and not an airworthiness certification; not a quote and not a process qualification. Rule values marked PLACEHOLDER are examples, not approved engineering or commercial data.",
+ "note": "Optional. Not set means every process is chosen as before (by hand or from the default volume).",
+ "rules": {
+  "rule_id": "QTY-INP-001",
+  "rule_version": 1,
+  "min_per_month": 1,
+  "max_per_month": 20000,
+  "composite_rule_id": "QTY-CMP-001",
+  "composite_max_per_month": 1500,
+  "placeholder": true
+ },
+ "bands": [
+  {
+   "id": "prototype",
+   "label": "Prototype",
+   "rule_id": "QTY-BND-001",
+   "rule_version": 1,
+   "from_per_month": 1,
+   "to_per_month": 9,
+   "reason": "so few a month do not pay for any tooling, so the part is printed",
+   "processes": {
+    "wing": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "tail": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "fuselage": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "control_surface": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "fittings": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "spar": {
+     "id": "purchased_tube_spar",
+     "label": "Purchased tube spar",
+     "rule_id": "TEC-TUB-001"
+    },
+    "rib_plate": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE"
+    }
+   }
+  },
+  {
+   "id": "soft_tooling",
+   "label": "Small series (soft tooling)",
+   "rule_id": "QTY-BND-002",
+   "rule_version": 1,
+   "from_per_month": 10,
+   "to_per_month": 99,
+   "reason": "cheap soft tooling made in days beats printing every part, while steel or aluminium tools do not pay off yet",
+   "processes": {
+    "wing": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "tail": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "fuselage": {
+     "id": "vacuum_cast_silicone",
+     "label": "Vacuum cast (silicone mould)",
+     "rule_id": "TEC-VCS-001"
+    },
+    "control_surface": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "fittings": {
+     "id": "vacuum_cast_silicone",
+     "label": "Vacuum cast (silicone mould)",
+     "rule_id": "TEC-VCS-001"
+    },
+    "spar": {
+     "id": "purchased_tube_spar",
+     "label": "Purchased tube spar",
+     "rule_id": "TEC-TUB-001"
+    },
+    "rib_plate": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE"
+    }
+   }
+  },
+  {
+   "id": "pre_series",
+   "label": "Pre-series (bridge)",
+   "rule_id": "QTY-BND-003",
+   "rule_version": 1,
+   "from_per_month": 100,
+   "to_per_month": 299,
+   "reason": "silicone moulds wear out too fast at this rate and hard tools are not yet worth it, so shells and fittings are printed as bridge production",
+   "processes": {
+    "wing": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "tail": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "fuselage": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "control_surface": {
+     "id": "foam_core_hotwire",
+     "label": "Foam core, hot-wire cut",
+     "rule_id": "TEC-FHW-001"
+    },
+    "fittings": {
+     "id": "3d_printed",
+     "label": "3D printed",
+     "rule_id": "TEC-PRT-001"
+    },
+    "spar": {
+     "id": "purchased_tube_spar",
+     "label": "Purchased tube spar",
+     "rule_id": "TEC-TUB-001"
+    },
+    "rib_plate": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE"
+    }
+   }
+  },
+  {
+   "id": "volume",
+   "label": "Volume",
+   "rule_id": "QTY-BND-004",
+   "rule_version": 1,
+   "from_per_month": 300,
+   "to_per_month": 999,
+   "reason": "moulded EPP is minutes per part and its tool is paid back at this rate",
+   "processes": {
+    "wing": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "tail": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "fuselage": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "control_surface": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "fittings": {
+     "id": "cnc_milled_metal_fitting",
+     "label": "CNC milled metal fitting",
+     "rule_id": "TEC-CNC-MILL"
+    },
+    "spar": {
+     "id": "purchased_tube_spar",
+     "label": "Purchased tube spar",
+     "rule_id": "TEC-TUB-001"
+    },
+    "rib_plate": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE"
+    }
+   }
+  },
+  {
+   "id": "full_volume",
+   "label": "Full volume",
+   "rule_id": "QTY-BND-005",
+   "rule_version": 1,
+   "from_per_month": 1000,
+   "to_per_month": 20000,
+   "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts",
+   "processes": {
+    "wing": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "tail": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "fuselage": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "control_surface": {
+     "id": "epp_moulded",
+     "label": "EPP moulded",
+     "rule_id": "TEC-EPP-001"
+    },
+    "fittings": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001"
+    },
+    "spar": {
+     "id": "purchased_tube_spar",
+     "label": "Purchased tube spar",
+     "rule_id": "TEC-TUB-001"
+    },
+    "rib_plate": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE"
+    }
+   }
+  }
+ ],
+ "parts": [
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B001",
+   "name": "B001 Fuselage section",
+   "source_class": "block",
+   "part_class": null,
+   "confirmed": true,
+   "recommendation": null,
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": true
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B002",
+   "name": "B002 Wing",
+   "source_class": "core",
+   "part_class": null,
+   "confirmed": true,
+   "recommendation": null,
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": true
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B003",
+   "name": "B003 H tail",
+   "source_class": "rib_plate",
+   "part_class": "rib_plate",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "rib_plate",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "cnc_routed_plate",
+     "label": "CNC routed plate",
+     "rule_id": "TEC-CNC-PLATE",
+     "rule_version": 1,
+     "process_family": "machined",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes rib plate parts.",
+       "rule_id": "TEC-CNC-PLATE",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1-100,000 per month window.",
+       "rule_id": "TEC-CNC-PLATE",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use 'Foam core, hot-wire cut' meanwhile.",
+       "rule_id": "TEC-CNC-PLATE",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": false,
+     "lead_time_class": "days"
+    },
+    "make_with": null,
+    "sentence": "Ribs and plates at about 1,500 a month: CNC routed plate, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-CNC-PLATE).",
+    "note": "DroneCAD cannot generate CNC routed plate for this part yet and has no stand-in; make it from your CAD (TEC-CNC-PLATE).",
+    "tooling": [
+     {
+      "process": "cnc_router_plate",
+      "rule_id": "DFM-PRC-ROUTER",
+      "machine": "2.5D CNC router, 2500 x 1250 mm vacuum bed (cnc.yaml CNC-MCH-ROUTER)",
+      "tooling_cost_min_eur": 0,
+      "tooling_cost_max_eur": 300,
+      "tooling_lead_time_weeks": 1,
+      "tool_life_shots_count": 1000000000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": null,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B004",
+   "name": "B004 Servo L",
+   "source_class": "block",
+   "part_class": null,
+   "confirmed": true,
+   "recommendation": null,
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": true
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B005",
+   "name": "B005 Servo R",
+   "source_class": "block",
+   "part_class": null,
+   "confirmed": true,
+   "recommendation": null,
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": true
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B006",
+   "name": "B006 Strobe",
+   "source_class": "block",
+   "part_class": null,
+   "confirmed": true,
+   "recommendation": null,
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": true
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B007",
+   "name": "B007 Rib 1",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B008",
+   "name": "B008 Rib 2",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B009",
+   "name": "B009 Rib 3",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B010",
+   "name": "B010 Rib 4",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B011",
+   "name": "B011 Rib 5",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B012",
+   "name": "B012 Rib 6",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B013",
+   "name": "B013 Rib 7",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B014",
+   "name": "B014 Rib 8",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B015",
+   "name": "B015 Pin 1",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B016",
+   "name": "B016 Pin 2",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B017",
+   "name": "B017 Pin 3",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B018",
+   "name": "B018 Pin 4",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B019",
+   "name": "B019 Tube 1",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B020",
+   "name": "B020 Tube 2",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B021",
+   "name": "B021 Tube 3",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B022",
+   "name": "B022 Plate 1",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B023",
+   "name": "B023 Plate 2",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  },
+  {
+   "upload_id": 2,
+   "filename": "mini_uav_assembly.step",
+   "part_no": "ASM-001-B024",
+   "name": "B024 Plate 3",
+   "source_class": "hardware",
+   "part_class": "fittings",
+   "confirmed": true,
+   "recommendation": {
+    "part_class": "fittings",
+    "units_per_month": 1500,
+    "band": {
+     "id": "full_volume",
+     "label": "Full volume",
+     "rule_id": "QTY-BND-005",
+     "rule_version": 1,
+     "from_per_month": 1000,
+     "to_per_month": 20000,
+     "reason": "at thousands a month hard tools give the lowest cost per part and the most repeatable parts"
+    },
+    "technique": {
+     "id": "injection_moulded_shell",
+     "label": "Injection-moulded plastic shell",
+     "rule_id": "TEC-INJ-001",
+     "rule_version": 1,
+     "process_family": "injection_moulded",
+     "verdict": "recommended",
+     "reasons": [
+      {
+       "code": "CLASS_OK",
+       "effect": "ok",
+       "text": "Makes fittings parts.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "VOLUME_IN_WINDOW",
+       "effect": "ok",
+       "text": "1,500 per month is inside the 1,000-100,000 per month window.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      },
+      {
+       "code": "NO_GENERATOR",
+       "effect": "info",
+       "text": "Definition only: DroneCAD has no generator for this technique yet; use '3D printed' meanwhile.",
+       "rule_id": "TEC-INJ-001",
+       "rule_version": 1
+      }
+     ],
+     "generator_method": "definition_only",
+     "tooling_required": true,
+     "lead_time_class": "months"
+    },
+    "make_with": null,
+    "sentence": "Fittings at about 1,500 a month: Injection-moulded plastic shell, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-INJ-001).",
+    "note": "DroneCAD cannot generate Injection-moulded plastic shell for this part yet and has no stand-in; make it from your CAD (TEC-INJ-001).",
+    "tooling": [
+     {
+      "process": "injection_moulding",
+      "rule_id": "DFM-PRC-IM",
+      "machine": "Injection press up to about 1500 t, family tool (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 15000,
+      "tooling_cost_max_eur": 150000,
+      "tooling_lead_time_weeks": 10,
+      "tool_life_shots_count": 500000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 333.3,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     },
+     {
+      "process": "structural_foam_moulding",
+      "rule_id": "DFM-PRC-SFM",
+      "machine": "Low-pressure structural foam press, multi-nozzle (envelope is the cavity size placeholder)",
+      "tooling_cost_min_eur": 10000,
+      "tooling_cost_max_eur": 80000,
+      "tooling_lead_time_weeks": 8,
+      "tool_life_shots_count": 250000,
+      "cavities_count": 1,
+      "tool_life_months_at_quantity": 166.7,
+      "basis": "dfm_processes.yaml rule values; one part per aircraft assumed"
+     }
+    ],
+    "composite": null
+   },
+   "error": null,
+   "current": null,
+   "follows": null,
+   "uncovered": false
+  }
+ ],
+ "designs": [],
+ "overrides": [],
+ "error": null
+}

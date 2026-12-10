@@ -26,6 +26,7 @@ from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers 
 from . import rule_values_service  # noqa: F401  (registers the rule_value_changes table before create_all)
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
+from . import remember_service  # noqa: F401  (registers the revision_links table before create_all)
 from .jobs import JobRunner
 from .scaling import scale_factor, scaled_params
 from .balance_service import balance_check, check_counts
@@ -190,6 +191,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_workinst(app, st, sm, rules)
     from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
     install_techniques(app, st, sm, rules)
+    from dronecad.quantity.api import install_quantity      # project monthly quantity -> process per part (docs/MONTHLY_QUANTITY.md)
+    install_quantity(app, st, sm, rules)
     sourcing_service.install_sourcing(app, st, sm, rules)       # supplier directory, BOM sourcing columns / findings (docs/SOURCING.md)
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
     install_remaining(app, st, sm, rules)
@@ -461,7 +464,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not p:
             raise HTTPException(404, "project not found")
         return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "description": p.description,
-                "cg_target": p.cg_target or None, "demo": bool(p.demo_key), "uploads": [upload_dict(u) for u in p.uploads]}
+                "cg_target": p.cg_target or None, "monthly_quantity": p.monthly_quantity or None, "demo": bool(p.demo_key),
+                "uploads": [upload_dict(u) for u in p.uploads]}
 
     @app.post("/api/projects/{pid}/uploads", status_code=201)
     async def upload(pid: int, file: UploadFile = File(...), part_hint: str = Form("auto"), s=Depends(db)):
@@ -579,6 +583,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     orientation_service.install_orientation(app, st, sm, rules, db, get_upload, runner)       # saved model orientation, 90-degree steps (docs/ORIENTATION.md)
     from .body_skip import install_body_skip
     install_body_skip(app, st, sm, rules, db, get_upload)                         # skip / delete / restore bodies (docs/ASSEMBLY_SKIP.md)
+    from .assembly_make import install_assembly_make
+    install_assembly_make(app, st, sm, rules, db, get_upload, runner)            # one Make for the whole airframe -> one production pack (docs/ASSEMBLY_MAKE.md)
+    remember_service.install_remember(app, st, sm, rules, db, get_upload, runner)  # remember decisions across revisions (docs/REMEMBER_DECISIONS.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")
@@ -637,9 +644,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status != "READY":
             raise HTTPException(409, f"Confirm the geometry first (upload is {up.status}).")
         if (up.ingest or {}).get("source_kind") == "assembly":
-            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts). Design "
-                                     "generation builds one wing, tail or fuselage section at a time: export that section as its own STEP file "
-                                     "and upload it. The assembly stays available for the part list, mass and viewer.")
+            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts); a build method "
+                                     "makes one wing, tail or fuselage section. Make the whole airframe in one go with GET /api/uploads/{id}/make-plan "
+                                     "and POST /api/uploads/{id}/make (one production pack), or export one section as its own STEP file and upload it.")
         if body.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
             raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic, epp_moulded.")
         rs = rules.active
@@ -663,7 +670,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces,
                                 "technique_id": tech, **({"volume_per_month": body.volume_per_month, "draft_fix": body.draft_fix} if body.method == "epp_moulded" else {})})
             s.add(d); s.commit()
-            record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+            record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
             runner.enqueue("generate", d.id)
             s.refresh(d)
             return design_dict(d, full=False)
@@ -694,7 +701,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if c.get("component_id") not in rs.components:
                 raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
         s.add(d); s.commit()
-        record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+        record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
         runner.enqueue("generate", d.id)
         s.refresh(d)
         return design_dict(d, full=False)
@@ -966,8 +973,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, "BAD_VOLUME: give either volume (aircraft per year) or volume_per_month, not both.")
         stored = stored_assumptions(s, kind, obj.id)
         st_ = stored or {}
+        proj_q = (s.get(Project, obj.project_id).monthly_quantity or {}).get("units_per_month")     # project monthly quantity (docs/MONTHLY_QUANTITY.md)
         vpm = q.volume_per_month if q.volume_per_month is not None else (q.volume / 12 if q.volume is not None else
-                                                                       st_.get("volume_per_month") or rs.dfm.plant.default_volumes_per_month_count[0])
+                                                                       st_.get("volume_per_month") or proj_q or rs.dfm.plant.default_volumes_per_month_count[0])
+        vol_from_project = q.volume_per_month is None and q.volume is None and not st_.get("volume_per_month") and bool(proj_q)
         pull = q.pull or st_.get("pull") or "auto"
         prefer = q.process if q.process is not None else st_.get("process")
         material = q.material if q.material is not None else st_.get("material")
@@ -991,6 +1000,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
+        if vol_from_project:
+            plan["volume_source"] = "project monthly quantity"
+            plan.setdefault("notes", []).append(f"Volume {int(proj_q):,} aircraft per month is the project's monthly quantity (set on the project; "
+                                                "docs/MONTHLY_QUANTITY.md).")
         if kind == "design":
             app.state.sourcing_plan_hook(s, obj, plan)               # adds purchased_parts_cost only when a recorded price exists (sourcing_service.py)
         if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:
@@ -1094,6 +1107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .recovery_service import install_recovery; install_recovery(app, st, sm, rules)   # parachute recovery bay + hatch, deployment keep-out (docs/RECOVERY.md)
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
+    from .fixit_service import install_fixit; install_fixit(app, st, sm, rules, db, get_design, release_svc, runner)   # fix-it buttons: corrected copy as a new version (docs/FIX_IT.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():

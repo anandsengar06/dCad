@@ -24,6 +24,8 @@ The text above the cards names the part type and its size in mm, and says the si
 
 > **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
 
+> **Tip:** If the project has a monthly quantity ([How many per month](/guide/monthly-quantity)), the volume box shows that number instead and the pre-selection is the process the quantity rules recommend, with the reason in one sentence. A different card is still allowed; the choice is recorded as an override.
+
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
 ## Techniques in this version

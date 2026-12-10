@@ -77,6 +77,11 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
             }
             if mg is not None:
                 up.ingest["mesh_guard"] = mg
+            try:                                     # fingerprint for remembering decisions across revisions (CHG-REM-001): computed once, here
+                from .remember_service import single_fingerprint
+                up.ingest["fingerprint"] = single_fingerprint(L.mesh, a.unit_scale)
+            except Exception as e:  # noqa: BLE001  (a missing fingerprint only means the next revision is asked again)
+                log.warning("fingerprint not stored: %s", e)
             try:                                     # preview in the file's own axes (scaled to the proposed mm) so the orientation can be checked before confirming
                 export_glb([PartGeo("PREVIEW", apply_to_mesh(L.mesh, a.unit_scale, np.eye(3), np.zeros(3)), None, {"preview": True})],
                            upload_dir(state_dir, upload_id) / "preview.glb")
@@ -229,12 +234,49 @@ def _balance_into_package(pkg: Path, d, up, stored_parts, rs) -> None:
         refresh_package(pkg, None, e)
 
 
+def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_class: str, o: dict):
+    """Run the section generator of `method` (print | composite | foam_plastic | epp_moulded) on one normalised solid. Shared by the
+    single-design job and the assembly Make (bodies built 'by generator'); a GenerationError is the actionable reason it cannot."""
+    if method == "composite":
+        from dronecad.generate.composite_design import build_composite_design
+        return build_composite_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+    if method == "foam_plastic":
+        from dronecad.generate.foam_design import build_foam_design
+        return build_foam_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+    if method == "epp_moulded":                         # EPP moulded shells + spar channel + push-fit pockets (docs/TECHNIQUES.md)
+        from dronecad.generate.epp_design import build_epp_design
+        return build_epp_design(solid, mesh, rs, base_no, part_class, components=o.get("components") or None,
+                                control_surfaces=o.get("control_surfaces") or None,
+                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))})
+    from dronecad.generate.design import build_print_design
+    from dronecad.generate.print_wing import PrintOptions
+    opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
+    return build_print_design(solid, mesh, rs, opts, base_no, "fuselage" if part_class == "fuselage" else "wing", components=o.get("components") or None,
+                              control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
+
+
+def write_section_package(method: str, pkg: Path, res, rs: RuleSet, meta: dict, o: dict, need_spar: bool = True) -> None:
+    """The package writer of `method` (same files as a single design of that method)."""
+    if method == "composite":
+        from dronecad.export.package import write_composite_package
+        write_composite_package(pkg, res, rs, meta)
+    elif method == "foam_plastic":
+        from dronecad.export.package import write_foam_package
+        write_foam_package(pkg, res, rs, meta)
+    elif method == "epp_moulded":
+        from dronecad.export.epp_package import write_epp_package
+        write_epp_package(pkg, res, rs, meta)
+    else:
+        from dronecad.export.package import write_package
+        from dronecad.generate.print_wing import PrintOptions, pick_rules
+        opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
+        write_package(pkg, res, rs, pick_rules(rs, opts, need_spar=need_spar), meta)
+
+
 def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
     """Generate a manufacturing design (print method) for a confirmed upload. Pure function of
     (normalised geometry, rule set, options); records the rule-set id and kernel versions."""
     import cadquery
-    from dronecad.export.package import write_package
-    from dronecad.generate.design import build_print_design
     from dronecad.generate.model import GenerationError
     from dronecad.generate.orientation import tessellate
     from dronecad.generate.print_wing import PrintOptions
@@ -250,6 +292,16 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             up = s.get(Upload, d.upload_id)
             if up.status != "READY" or not up.parts:
                 raise GenerationError("UPLOAD_NOT_CONFIRMED", "The source geometry is not confirmed yet.", "Confirm the geometry first.")
+            if d.method == "assembly":                              # one Make for a whole multi-body upload (app/assembly_make.py, docs/ASSEMBLY_MAKE.md)
+                if (up.ingest or {}).get("source_kind") != "assembly":
+                    raise GenerationError("NOT_AN_ASSEMBLY", f"'{up.filename}' is not a multi-body assembly.", "Use a build method for single sections.")
+                from .assembly_make import run_make
+                run_make(s, state_dir, d, up, rs)
+                if ((d.options or {}).get("corrected_copy") or {}).get("note"):
+                    d.notes = [d.options["corrected_copy"]["note"]] + list(d.notes or [])
+                d.status = "READY"
+                s.commit()
+                return
             if (up.ingest or {}).get("source_kind") == "assembly":
                 raise GenerationError("ASSEMBLY_NOT_SUPPORTED", f"'{up.filename}' is a multi-body assembly ({len(up.parts)} parts); design "
                                       "generation builds one wing, tail or fuselage section at a time.",
@@ -267,21 +319,9 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             solid = cq.importers.importStep(str(step)).val().Solids()[0]
             mesh = tessellate(solid, 0.05)
             o = d.options
-            opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"))
-            if d.method == "composite":
-                from dronecad.export.package import write_composite_package
-                from dronecad.generate.composite_design import build_composite_design
-                res = build_composite_design(solid, mesh, rs, src.part_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
-            elif d.method == "foam_plastic":
-                from dronecad.export.package import write_foam_package
-                from dronecad.generate.foam_design import build_foam_design
-                res = build_foam_design(solid, mesh, rs, src.part_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
-            elif d.method == "epp_moulded":                         # EPP moulded shells + spar channel + push-fit pockets (docs/TECHNIQUES.md)
-                from dronecad.export.epp_package import write_epp_package
-                from dronecad.generate.epp_design import build_epp_design
-                res = build_epp_design(solid, mesh, rs, src.part_no, src.part_class, components=o.get("components") or None,
-                                       control_surfaces=o.get("control_surfaces") or None,
-                                       options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))})
+            opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
+            if d.method in ("composite", "foam_plastic", "epp_moulded"):
+                res = build_section(d.method, solid, mesh, rs, src.part_no, src.part_class, o)
             elif o.get("fuselage_upload_id"):
                 from dronecad.generate.joint_wf import build_wing_fuselage_design
                 fu = s.get(Upload, o["fuselage_upload_id"])
@@ -294,7 +334,7 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                                                  o.get("wing_x_mm"), 0.0, components=o.get("components") or None,
                                                  control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
             else:
-                res = build_print_design(solid, mesh, rs, opts, src.part_no, "fuselage" if src.part_class == "fuselage" else "wing", components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
+                res = build_section("print", solid, mesh, rs, src.part_no, src.part_class, o)
             R = res.summary
             # persist parts
             stored = []
@@ -309,20 +349,13 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                                  features=[f.to_dict() for f in p.features], orientation=p.orientation))
                 s.add(stored[-1])
             d.summary, d.findings, d.notes, d.plates = res.summary, [f.to_dict() for f in res.findings], res.notes, res.plates
+            if (o.get("corrected_copy") or {}).get("note"):          # fix-it: "Corrected copy of vN: <fixes> (rule ids)" (docs/FIX_IT.md)
+                d.notes = [o["corrected_copy"]["note"]] + list(d.notes or [])
             # files
             out = upload_dir(state_dir, up.id).parent.parent / "designs" / str(d.id)
             meta = {"design_label": f"{up.project.name} / design v{d.number} ({src.part_no})", "ruleset_id": rs.ruleset_id,
                     "placeholder_files": list(rs.placeholder_files), "method": d.method, "design_id": d.id}
-            if d.method == "composite":
-                write_composite_package(out / "package", res, rs, meta)
-            elif d.method == "foam_plastic":
-                write_foam_package(out / "package", res, rs, meta)
-            elif d.method == "epp_moulded":
-                write_epp_package(out / "package", res, rs, meta)
-            else:
-                from dronecad.generate.print_wing import pick_rules
-                Rr = pick_rules(rs, opts, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
-                write_package(out / "package", res, rs, Rr, meta)
+            write_section_package(d.method, out / "package", res, rs, meta, o, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
             _balance_into_package(out / "package", d, up, stored, rs)
             geos = [PartGeo(p.part_no, tessellate(p.shape, 0.05), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
             export_glb(geos, out / "model.glb")

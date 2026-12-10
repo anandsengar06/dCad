@@ -142,7 +142,7 @@ def install_bay(app, st, sm, rules) -> None:
             raise _err(409, "BAY_NOT_READY", f"Design {d.id} is {d.status}; the bay check needs the generated parts.", "Wait for READY or regenerate the design.")
         up = s.get(Upload, d.upload_id)
         if is_assembly_upload(up):
-            raise _err(409, "ASSEMBLY_NOT_SUPPORTED", "Designs are not generated from assembly uploads.", "Use POST /api/uploads/{id}/bay/check on the assembly upload.")
+            raise _err(409, "ASSEMBLY_NOT_SUPPORTED", "The bay check of an airframe production pack (assembly Make) is run on its upload.", "Use POST /api/uploads/{id}/bay/check on the assembly upload.")
         need_balance(rs)
         summary = d.summary or {}
         confirm = up.confirm or {}

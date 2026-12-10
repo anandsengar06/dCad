@@ -21,10 +21,16 @@ import { designVerdict, fromDesign, fromUpload, parseError, partWords, releaseLi
 import { groupFindings, partLevels, type IssueGroup } from "./issues";
 import { usePack } from "./pack";
 import { useRecommend, writeLast } from "./useRecommend";
+import { QuantityAssembly, QuantityInput, QuantitySentence, useProjectQuantity } from "./Quantity";
+import { overrideWords } from "./qtyWords";
 import { useWho } from "./who";
 import PartsPanel, { Row } from "./PartsPanel";
 import Issues from "./IssuesPanel";
+import { FixBanner, FixSheet, useFixes } from "./FixIt";
 import { PlainErrorBox, RULE_NOTE } from "./shared";
+import { MakePlanCard, MakeStatusList } from "./AssemblyMake";
+import { diffWords } from "./revWords";
+import "./remember.css";
 import "./simple.css";
 import "./workspace.css";
 
@@ -33,7 +39,7 @@ const READING = ["UPLOADED", "INGESTING", "PUBLISHING"];
 const CLASSES = ["wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component", "unknown"];
 const VIEWS: [ViewName, string][] = [["iso", "3D"], ["front", "Front"], ["top", "Top"], ["right", "Side"]];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Edges"]];
-const METHOD: Record<string, string> = { print: "3D printed", composite: "Composite", foam_plastic: "Foam core and plywood", epp_moulded: "EPP foam, moulded", hybrid: "Hybrid", metal: "Machined metal" };
+const METHOD: Record<string, string> = { assembly: "Whole airframe (one Make)", print: "3D printed", composite: "Composite", foam_plastic: "Foam core and plywood", epp_moulded: "EPP foam, moulded", hybrid: "Hybrid", metal: "Machined metal" };
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Bought", dowel_pin: "Bought", fastener: "Bought", component: "Bought", spar_sleeve: "Bought", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate",
   foam_core: "Foam", foam_shell: "EPP moulded", control_surface: "EPP moulded", root_fitting: "Plastic", hatch_cover: "Plastic" };
 const TINT = { FAIL: "#e5534b", WARN: "#f0a020", OK: "#35b37e" };
@@ -70,7 +76,9 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const { selected, select, mode, setMode, setView, reset } = useViewer();
   const [tools, setTools] = useState(false);
   const [focus, setFocus] = useState<IssueGroup | null>(null);
-  const [showProblems, setShowProblems] = useState(false);      // red / amber / green part colours: only while something is selected, or when this is switched on
+  const [showProblems, setShowProblems] = useState(false);
+  const failFix = useFixes(did, design?.status === "FAILED" && design?.error?.code === "SEGMENTS_DO_NOT_FIT").data;   // a failed version a parameter can fix
+  const [failSheet, setFailSheet] = useState(false);      // red / amber / green part colours: only while something is selected, or when this is switched on
   useEffect(() => { reset(); }, [uid, did]); // eslint-disable-line
   useEffect(() => { if (focus && selected !== focus.part_no) setFocus(null); }, [selected]); // eslint-disable-line
 
@@ -91,8 +99,26 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const confirming = !!up && !design && !!a && (up.status === "AWAITING_CONFIRMATION" || (wantConfirm && upReady));
   const making = !!up && !design && upReady && !confirming;
   const recClass = confirming ? cls || a?.part_class || null : up?.confirm?.part_class ?? a?.part_class ?? null;
-  const rec = useRecommend(up && !design ? up.id : null, !!upReady && !confirming, recClass);
+  const pq = useProjectQuantity(up && !design ? up.project_id : null, recClass);      // project monthly quantity (docs/MONTHLY_QUANTITY.md)
+  const rec = useRecommend(up && !design ? up.id : null, !!upReady && !confirming, recClass, { units: pq.units, rec: pq.rec, loading: pq.loading });
   const [showWhy, setShowWhy] = useState(false); const [showChange, setShowChange] = useState(false);
+  // ---- remember decisions across revisions (single part): the earlier revision's answers, used only when the person confirms them
+  const { data: rm } = useQuery({ queryKey: ["revision-match", uid, null], queryFn: () => api.revisionMatch(uid!), retry: false,
+    enabled: !!up && !isAsm && up.status === "AWAITING_CONFIRMATION" && !design });
+  const rmBody = rm?.source && rm.can_confirm ? rm.bodies[0] : undefined;
+  const rmSame = !!rmBody && rmBody.status === "same" && rm!.units?.status === "same" && rm!.orientation?.status === "same";
+  const ear = rmBody?.earlier;
+  useEffect(() => { if (rmSame && ear) { setCls(ear.part_class ?? ""); setScale(ear.unit_scale ?? 1); setOrient(!!ear.apply_orientation); setMaterial(ear.material_id ?? ""); } }, [rm?.match_hash]); // eslint-disable-line
+  const asCarried = rmSame && !!ear && cls === ear.part_class && scale === ear.unit_scale && orient === !!ear.apply_orientation && (material || null) === (ear.material_id ?? null);
+  const startCarry = async () => {
+    if (!up || !rm?.source || !rm.match_hash) return;
+    setRunErr(null); setRun("confirm"); created.current = false;
+    try {
+      await api.revisionConfirm(up.id, { confirmed_by: confirmedBy, source_upload_id: rm.source.upload_id, match_hash: rm.match_hash });
+      qc.invalidateQueries({ queryKey: ["upload", up.id] }); qc.invalidateQueries({ queryKey: ["dashboard"] });
+      setRun("build");
+    } catch (e) { setRunErr(parseError(e, "The carried-over answers could not be saved.")); setRun(null); }
+  };
 
   // ---- "Looks right, make it": confirm, wait for the model, start the recommended technique
   const [run, setRun] = useState<null | "confirm" | "build" | "start">(null);
@@ -168,10 +194,12 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
         <div data-testid="simple-failed">
           <div className="sm-status bad"><span className="word">Can't be made</span><span className="why">Nothing was released and your CAD file is unchanged.</span></div>
           <PlainErrorBox err={e}>
-            <Link className="btn primary" to={`/uploads/${design.upload_id}/design`} data-testid="fix-btn">Try again another way</Link>
+            {failFix && failFix.fixes.length > 0 && <button className="primary" data-testid="fix-it" data-fix={failFix.fixes[0].fix_id} onClick={() => setFailSheet(true)}>Fix it: {failFix.fixes[0].title.toLowerCase()}</button>}
+            <Link className={"btn" + (failFix?.fixes.length ? "" : " primary")} to={`/uploads/${design.upload_id}/${design.method === "assembly" ? "assembly" : "design"}`} data-testid="fix-btn">Try again another way</Link>
             <Link className="btn" to={`/uploads/${design.upload_id}/confirm`}>Check the part again</Link>
             <Link className="btn" to={full(design.id)}>Technical details</Link>
           </PlainErrorBox>
+          {failSheet && failFix && <FixSheet view={failFix} ids={failFix.fixes.map((f) => f.fix_id)} onClose={() => setFailSheet(false)} />}
         </div>);
     }
     if (run) return <RunCard step={run} />;
@@ -187,19 +215,31 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     if (rec.catError) return <PlainErrorBox err={parseError(rec.catError, "The list of ways to make this part could not be loaded.")}><button onClick={() => rec.refetch()}>Try again</button></PlainErrorBox>;
     if (rec.noGenerator) return <PlainErrorBox err={{ lead: "DroneCAD cannot make this kind of part automatically yet.", code: "NO_GENERATOR", message: `No technique that DroneCAD can generate fits a ${rec.cat?.part_class ?? "part"} like this.`, hint: "Open the technique list to see what is available, or check the part type you confirmed." }}>
       <Link className="btn primary" to="/techniques">See all techniques</Link></PlainErrorBox>;
-    if (!s) return <p className="muted ws-tech" role="status">Working out the best way to make it...</p>;
+    if (!s) return <div className="ws-tech">{qtyInput()}<p className="muted" role="status">Working out the best way to make it...</p></div>;
+    const qr = pq.units ? pq.rec : null;
     return (
       <div className="ws-tech" data-testid="tech-line">
+        {qtyInput()}
+        {qr && <QuantitySentence rec={qr} placeholder={pq.placeholder} chosenNote={overrideWords(qr, s.id, s.label)} />}
+        {pq.units && !qr && pq.recError ? <PlainErrorBox err={parseError(pq.recError, "No process could be recommended for this quantity.")} /> : null}
         <span data-testid="tech-name">Made as: <b>{s.label}</b> for {rec.vpm ? rec.vpm.toLocaleString() : "the default"}/month</span>
         <button className="sm-link" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)} data-testid="why-link">Why this way?</button>
         <button className="sm-link" aria-expanded={showChange} onClick={() => setShowChange(!showChange)} data-testid="change-tech-link">Make it another way</button>
         {showWhy && <div className="ws-sub" data-testid="why-panel"><span className={"chip " + (s.verdict === "recommended" ? "ok" : s.verdict === "possible" ? "warn" : "bad")}>{VERDICT_LABEL[s.verdict]}</span>{" "}
           <span className="muted">for {CLASS_LABEL[rec.cat?.part_class ?? ""]?.toLowerCase() ?? rec.cat?.part_class}</span><div className="muted" style={{ fontSize: 13 }}>{s.summary}</div>
-          <Reasons t={s} /><p className="muted" style={{ fontSize: 12 }}>From rule <code>{s.rule_id}</code> v{s.rule_version}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
+          <Reasons t={s} />
+          {qr && qr.tooling.length > 0 && <ul className="qty-tooling" data-testid="qty-tooling">{qr.tooling.map((t) => <li key={t.process}>
+            {qr.technique.label} tooling ({t.process.replace(/_/g, " ")}, <code>{t.rule_id}</code>): {t.tooling_cost_min_eur.toLocaleString()}-{t.tooling_cost_max_eur.toLocaleString()} EUR, about {t.tooling_lead_time_weeks} weeks to make
+            {t.tool_life_months_at_quantity !== null ? `, lasts about ${t.tool_life_months_at_quantity.toLocaleString()} months at ${qr.units_per_month.toLocaleString()} a month` : ""}.</li>)}</ul>}
+          <p className="muted" style={{ fontSize: 12 }}>From rule <code>{s.rule_id}</code> v{s.rule_version}{qr ? <> and <code>{qr.band.rule_id}</code></> : null}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
         {showChange && rec.cat && <div className="ws-sub" data-testid="change-tech-panel">
-          <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={rec.vol} aria-label="Aircraft per month" style={{ width: 120 }} onChange={(e) => rec.setVol(e.target.value)} /></label>
+          {pq.units ? <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Listed for the project's {pq.units.toLocaleString()} a month. A way other than the recommended one is kept and recorded with your name.</p>
+            : <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={rec.vol} aria-label="Aircraft per month" style={{ width: 120 }} onChange={(e) => rec.setVol(e.target.value)} /></label>}
           <TechniquePicker cat={rec.cat} value={rec.technique} method={rec.method} onPick={(t) => rec.pick(t.id, t.generator_method)} /></div>}
       </div>);
+  }
+  function qtyInput() {
+    return up ? <QuantityInput pid={up.project_id} view={pq.view} who={who} /> : null;
   }
   function confirmCard() {
     const detectedScale = a!.unit_scale;
@@ -216,12 +256,18 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       <div data-testid="simple-confirm">
         <h1 className="ws-h">{upReady ? "Check again" : "Does this look right?"}</h1>
         <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>Nothing is used until you press the button. Your file is never changed.</p>
+        {rmBody && (rmSame ? <div className="sm-note rm-carried" data-testid="remember-single">
+            <b>Same part as revision {rm!.source!.rev}</b> ({rm!.source!.filename}). The part type, units, orientation and material are carried over and marked
+            “same as rev {rm!.source!.rev}”. Press the button once to confirm them.</div>
+          : <div className="alert warn" data-testid="remember-single-changed"><b>Changed since revision {rm!.source!.rev}</b> ({rm!.source!.filename}): {rmBody.diffs.map(diffWords).join(", ") || "please check"}.
+            Nothing is carried over: check the answers below.</div>)}
         {up!.ingest!.changes.some((c) => c.requires_confirmation) && <div className="alert warn">Some automatic repairs are larger than usual. They are listed below.</div>}
         <dl className="sm-facts ws-facts" data-testid="detected">
-          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{cls === a!.part_class ? (a!.confidence === "high" ? null : <> <span className="chip warn">please check this</span></>) : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
+          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{asCarried && <> <span className="chip ok" data-testid="same-chip-class">same as rev {rm!.source!.rev}</span></>}{cls === a!.part_class ? (a!.confidence === "high" ? null : <> <span className="chip warn">please check this</span></>) : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
           <dt>Size</dt><dd data-testid="det-size">{sizeBits.length ? sizeBits.join(", ") : sizeText(p.extents_mm, k)}</dd>
-          <dt>Units</dt><dd data-testid="det-units" title={`x ${scale} to millimetres`}>In <b>{unitWords(scale)}</b>.{a!.unit_needs_confirmation && <> <span className="chip warn">please check this</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
-          <dt>Orientation</dt><dd data-testid="det-orient" title={isQuarterTurnMatrix(A) && needsTurn ? describePermutation(A) : undefined}>{orient ? orientText : "Kept exactly as it is in your file."}</dd>
+          <dt>Units</dt><dd data-testid="det-units" title={`x ${scale} to millimetres`}>In <b>{unitWords(scale)}</b>.{asCarried && <> <span className="chip ok" data-testid="same-chip-units">same as rev {rm!.source!.rev}</span></>}{a!.unit_needs_confirmation && <> <span className="chip warn">please check this</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
+          <dt>Orientation</dt><dd data-testid="det-orient" title={isQuarterTurnMatrix(A) && needsTurn ? describePermutation(A) : undefined}>{orient ? orientText : "Kept exactly as it is in your file."}{asCarried && <> <span className="chip ok" data-testid="same-chip-orient">same as rev {rm!.source!.rev}</span></>}</dd>
+          {asCarried && <><dt>Material</dt><dd data-testid="det-material">{material ? material.toUpperCase() : "none yet"} <span className="chip ok">same as rev {rm!.source!.rev}</span></dd></>}
           {up!.ingest!.changes.length > 0 && <><dt>Repairs</dt><dd><ul style={{ margin: 0, paddingLeft: 18 }}>{up!.ingest!.changes.map((c, i) => <li key={i}>{c.detail}{c.requires_confirmation ? " (larger than the usual tolerance)" : ""}</li>)}</ul></dd></>}
         </dl>
         {heads.length > 0 && <details className="sm-more" data-testid="det-warnings"><summary>Notes from the file ({heads.length})</summary>{heads.map((w, i) => <div key={i} className="alert warn">{w}</div>)}</details>}
@@ -231,7 +277,8 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
             <button onClick={() => setAskScale(false)} data-testid="scale-no">No, go back</button></div></div>}
         {runErr && <PlainErrorBox err={runErr} />}
         <div className="ws-go">
-          <button className="primary sm-go huge" disabled={!ready || askScale} onClick={onLooksRight} data-testid="looks-right">Looks right, make it</button>
+          {asCarried ? <button className="primary sm-go huge" disabled={!ready} onClick={startCarry} data-testid="remember-confirm">Confirm all carried over, make it</button>
+            : <button className="primary sm-go huge" disabled={!ready || askScale} onClick={onLooksRight} data-testid="looks-right">Looks right, make it</button>}
           <button className="sm-link" aria-expanded={change} onClick={() => setChange(!change)} data-testid="change-link">{change ? "Hide changes" : "Something wrong? Change it"}</button>
         </div>
         {techLine()}
@@ -261,19 +308,18 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       </div>);
   }
 
-  /** An imported multi-body file: the parts, mass and the plans that can be produced from it (imported assemblies are checked and planned, not re-generated). */
+  /** An imported multi-body file: one Make for the whole airframe. Each body gets a proposed process (built by DroneCAD, made as drawn, or
+   *  bought); the person changes what is wrong and presses one button for one production pack. */
   function assemblyCard() {
-    const n = rows.length; const tm = totalMass;
+    const tm = totalMass;
     return (
       <div data-testid="simple-assembly-summary">
-        <div className="sm-status ok ws-verdict"><span className="word">Ready</span>
-          <span className="why">{n} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</span></div>
-        <section className="ws-pack" data-testid="sec-export" aria-label="Production plan">
-          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Download production plan" className="btn primary sm-go huge" />
-          <p className="muted" style={{ fontSize: 13, margin: 0 }} data-testid="asm-why-plan">A whole assembly gets a plan, not new parts: DroneCAD makes a production pack only for one wing, tail or fuselage section.</p>
-        </section>
+        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{rows.length} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</p>
+        <QuantityAssembly pid={up!.project_id} who={who} />
+        <MakePlanCard uid={up!.id} who={who} onStarted={(id) => { qc.invalidateQueries({ queryKey: ["dashboard"] }); nav(`/designs/${id}`, { replace: true }); }} />
         <p className="muted" style={{ fontSize: 13 }}>Click a part to see it in 3D. <b>Leave out of the build</b> removes a body from mass and plans (you can include it again). <b>Hide in view</b> only changes the screen.</p>
         <details className="sm-more" data-testid="more"><summary>More</summary><div className="sm-links">
+          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Production plan only (.md)" className="btn sm" />
           <DownloadPackage url={workinstApi.exportUrl("upload", up!.id, undefined, "md")} label="Work instructions (.md)" className="btn sm" />
           <Link className="btn sm" to={`/uploads/${up!.id}/production`}>Production plan page</Link>
           <Link className="btn sm" to={`/uploads/${up!.id}/work-instructions`}>Work instructions page</Link>
@@ -344,13 +390,14 @@ function MakingCard({ d }: { d: Design }) {
   const [t0] = useState(Date.now()); const [now, setNow] = useState(Date.now());
   useEffect(() => { const h = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(h); }, []);
   const s = Math.round((now - t0) / 1000);
+  const asm = d.method === "assembly"; const n = (d.options?.assembly_make?.parts ?? []).length;
   return (
     <div data-testid="simple-making">
       <h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite">
-        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : "Building the parts, joints and checks"}... {s} s</div>
-        <div className="bar" aria-hidden="true"><i className="run" /></div>
-        <p className="muted" style={{ marginBottom: 0 }}>Usually 30 to 90 seconds. Nothing to click: the download button appears when it is done.</p>
+        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : asm ? `Making ${n} parts of the airframe` : "Building the parts, joints and checks"}... {s} s</div>
+        {asm ? <ProgressBanner t="design" id={d.id} analysis="make" active={d.status === "GENERATING"} /> : <div className="bar" aria-hidden="true"><i className="run" /></div>}
+        <p className="muted" style={{ marginBottom: 0 }}>{asm ? "A part that cannot be made is reported; the others are still made." : "Usually 30 to 90 seconds."} Nothing to click: the download button appears when it is done.</p>
       </div>
     </div>);
 }
@@ -359,6 +406,8 @@ type PackApi = ReturnType<typeof usePack>;
 function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPick }: { d: Design; proj: unknown; rel: Awaited<ReturnType<typeof authApi.release>> | undefined; pack: PackApi;
   groups: IssueGroup[]; passed: number; partName: (p: string) => string; active: string | null; onPick: (g: IssueGroup) => void }) {
   const [showRel, setShowRel] = useState(false);
+  const fx = useFixes(d.id, d.status === "READY").data;
+  const [sheet, setSheet] = useState<{ ids: string[]; all: boolean } | null>(null);
   const v = designVerdict(d); const pk = pack.state;
   const fails = groups.filter((x) => x.level === "FAIL").length, warns = groups.length - fails;
   const why = v.key === "ready" ? (warns ? `The pack is made. ${warns} thing${warns === 1 ? "" : "s"} to review.` : "The pack is made and every check passed.")
@@ -371,6 +420,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
   const sum = d.summary;
   return (
     <div data-testid="simple-result">
+      {d.options?.corrected_copy && <FixBanner did={d.id} left={groups.length} />}
       <div className={"sm-status ws-verdict " + v.tone} data-testid="verdict">
         <span className="word" data-testid="verdict-word">{v.text}</span>
         <span className="why">{why}{isDemo && <><br /><span className="muted" style={{ fontSize: 12 }}>DEMO data: it can never be released.</span></>}</span>
@@ -389,7 +439,9 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
-      <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} />
+      {d.method === "assembly" && <MakeStatusList d={d} />}
+      <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} fixes={fx} onFix={(ids, all) => setSheet({ ids, all: !!all })} />
+      {sheet && fx && <FixSheet view={fx} ids={sheet.ids} all={sheet.all} onClose={() => setSheet(null)} />}
       <details className="sm-more" data-testid="more">
         <summary>More</summary>
         <div className="sm-links">
@@ -398,7 +450,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
           <DownloadPackage url={productionApi.exportUrl("design", d.id, {}, "md")} label="Production plan (.md)" className="btn sm" />
           <Link className="btn sm" to={`/designs/${d.id}/view`}>Open the full 3D viewer</Link>
           <Link className="btn sm" to={full(d.id)} data-testid="more-full">Open every tab (full design page)</Link>
-          <Link className="btn sm" to={`/uploads/${d.upload_id}/design`}>Make it another way</Link>
+          <Link className="btn sm" to={d.method === "assembly" ? `/uploads/${d.upload_id}/assembly` : `/uploads/${d.upload_id}/design`}>Make it another way</Link>
           <Link className="btn sm" to={`/projects/${d.project_id}`}>Project files</Link>
           <Link className="btn sm" to={`/designs/${d.id}/payload`}>Payload swap</Link>
         </div>
