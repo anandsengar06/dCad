@@ -21,6 +21,7 @@ import KeepoutTab from "../components/KeepoutTab";
 import DeleteDialog from "../components/DeleteDialog";
 import { can, useMe } from "../auth";
 import PartThumb from "../previews/PartThumb";
+import { MakeStatusList } from "../simple/AssemblyMake";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -214,7 +215,7 @@ export default function DesignResult() {
       <p><Link to={`/projects/${d.project_id}`}>&larr; Project</Link></p>
       <div className="pagehead">
         <div>
-          <div className="eyebrow">Design v{d.number} - {d.method === "print" ? (sum?.assembly ? "3D printed wing + fuselage" : "3D printed") : d.method}</div>
+          <div className="eyebrow">Design v{d.number} - {d.method === "print" ? (sum?.assembly ? "3D printed wing + fuselage" : "3D printed") : d.method === "assembly" ? "whole airframe (assembly Make)" : d.method}</div>
           <h1>{d.status === "READY" ? "Manufacturing design" : d.status === "FAILED" ? "Design could not be generated" : "Generating design..."}</h1>
           <p><span className={"badge " + d.status} title="Generation status">{d.status}</span>{" "}
             <span className={"chip relstate " + (d.state === "READY" ? "" : STATE_CHIP[d.state] ?? "")} data-testid="release-state" title="Release state (Release sign-off panel below)">Release: {RELEASE_LABEL[d.state] ?? d.state.replace("_", " ")}</span> <span className="muted">rule set</span> <code>{d.ruleset_id ?? "-"}</code>
@@ -266,13 +267,14 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} did={d.id} />}
           {tab === "bom" && <BomTab did={d.id} />}
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "epp" && eppM && <EppTab d={d} />}
+          {tab === "make" && d.method === "assembly" && <MakeStatusList d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "validation" && <ValidationTab findings={allFindings(d)} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}

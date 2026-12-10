@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Design, type MakePlanPart, type MakeResultPart, type MakeStatus } from "../api";
 import { parseError, type PlainError } from "./plain";
 import { PlainErrorBox } from "./shared";
+import "./assemblyMake.css";
 
 /** One Make for a whole airframe (docs/ASSEMBLY_MAKE.md). The plan card lists every body with the proposed process; the person changes what
  *  is wrong and presses ONE button. The status list on the result shows what happened to each body. Lists are paged: 92 bodies stay usable. */
