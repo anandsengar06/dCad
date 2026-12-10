@@ -46,7 +46,7 @@ const noScroll = async (q, what) => { const sw = await q.evaluate(() => document
   // ---- revision B into the same project
   await p.goto(base); await p.getByTestId("simple-home").waitFor();
   await p.locator("details.sm-options summary").click();
-  await p.getByLabel("Project").selectOption(String(pid));
+  await p.getByLabel("Project", { exact: true }).selectOption(String(pid));
   await p.getByTestId("file-input").setInputFiles(revB);
   await p.getByTestId("remember").waitFor({ timeout: 300000 });
   const uidB = Number(/uploads\/(\d+)/.exec(p.url())[1]);
