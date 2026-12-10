@@ -22,6 +22,8 @@ import DeleteDialog from "../components/DeleteDialog";
 import { can, useMe } from "../auth";
 import PartThumb from "../previews/PartThumb";
 import { MakeStatusList } from "../simple/AssemblyMake";
+import { FixBanner, FixButton, FixSheet, useFixes } from "../simple/FixIt";
+import { fixesForFinding } from "../fixApi";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -67,6 +69,8 @@ function PartsTab({ parts, did }: { parts: DesignPart[]; did: number }) {
 
 function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) {
   const [f, setF] = useState<string>("ALL");
+  const fx = useFixes(did, true).data;
+  const [sheet, setSheet] = useState<{ ids: string[]; all: boolean } | null>(null);
   const list = findings.filter((x) => f === "ALL" || x.status === f);
   const order = { FAIL: 0, WARN: 1, PASS: 2 } as const;
   return (
@@ -74,7 +78,10 @@ function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) 
       <HelpLink to="generate-and-validate" label="Validation" />
       <div className="row" style={{ marginBottom: 8 }}>
         {["ALL", "FAIL", "WARN", "PASS"].map((s) => <button key={s} className={"sm " + (f === s ? "primary" : "")} onClick={() => setF(s)}>{s} {s !== "ALL" && findings.filter((x) => x.status === s).length}</button>)}
+        {fx && fx.fix_all.fix_ids.length >= 2 && <button className="fx-btn" data-testid="fix-all" onClick={() => setSheet({ ids: fx.fix_all.fix_ids, all: true })}>Fix all that can be fixed ({fx.fix_all.fix_ids.length})</button>}
       </div>
+      {fx && fx.fixes.length > 0 && <p className="muted" style={{ fontSize: 13 }}>Fix it makes a corrected copy as a new version (v{fx.number} and your file stay unchanged) and runs every check again.</p>}
+      {sheet && fx && <FixSheet view={fx} ids={sheet.ids} all={sheet.all} onClose={() => setSheet(null)} />}
       {[...list].sort((a, b) => order[a.status] - order[b.status]).map((x, i) => (
         <div className="finding" key={i}>
           <span className={"badge " + x.status}>{x.status}</span>
@@ -83,7 +90,10 @@ function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) 
             <div>{x.message}</div>
             {x.suggested_fix && x.status !== "PASS" && <div className="fix">Fix: {x.suggested_fix}</div>}
           </div>
-          {x.part_no && <Link className="btn sm" to={`/designs/${did}/view?part=${x.part_no}`}>Show in 3D</Link>}
+          <div className="row" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <FixButton compact fixes={fixesForFinding(fx, x)} onOpen={(ids) => setSheet({ ids, all: false })} />
+            {x.part_no && <Link className="btn sm" to={`/designs/${did}/view?part=${x.part_no}`}>Show in 3D</Link>}
+          </div>
         </div>
       ))}
     </div>
@@ -264,6 +274,7 @@ export default function DesignResult() {
             <Kpi label="Checks" value={`${cc.PASS} / ${cc.WARN} / ${cc.FAIL}`} sub={d.balance_check?.error ? "pass / review / fail (balance not run)" : "pass / review / fail, design + balance"} />
           </div>
           {d.balance_check?.error && <div className="alert warn" role="alert" data-testid="balance-not-run"><b>Balance check not run.</b> {d.balance_check.error}</div>}
+          {d.options?.corrected_copy && <FixBanner did={d.id} left={allFindings(d).filter((x) => x.status !== "PASS").length} />}
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">

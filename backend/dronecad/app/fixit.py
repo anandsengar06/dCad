@@ -6,7 +6,7 @@ it again. This module is pure and deterministic: the same design view (options, 
 fixes, in the same order, with the same ids and values. Values come from the rule or the computed suggestion, never invented:
 
   print.supports (PRC-PRINT-001, WARN)      supports_accepted: + the part   (design-record choice: print that part with tree supports)
-  print.build_volume (printer rule, FAIL)   segments: N -> automatic       (the generator then picks the fewest segments that fit the printer)
+  SEGMENTS_DO_NOT_FIT (failed version)      segments: N -> automatic       (the generator then picks the fewest segments that fit the printer)
   balance.cg_envelope (BAL-CG-001)          point_masses: + 'Ballast (suggested)' with the mass and x of the balance suggestion
 
 Everything else is listed as not fixable here, with the reason (as-drawn geometry is never edited; a rule that gives no value is not
@@ -19,6 +19,7 @@ import json
 from typing import Iterable, Optional
 
 BALLAST_NAME = "Ballast (suggested)"
+FIXABLE_ERRORS = ("SEGMENTS_DO_NOT_FIT",)          # a FAILED version with one of these errors can be fixed by a parameter
 FIXABLE_METHODS_PRINT = ("print",)
 NOT_ANALYSIS = "Rule checks against the configured rule set only; not a structural analysis or airworthiness certification."
 SKIP_OPTION_KEYS = ("point_masses_log", "point_masses_updated", "corrected_copy", "previous_design_id", "change_request_id")
@@ -40,11 +41,11 @@ def _r(v: float, n: int = 2) -> float:
     return 0.0 if v == 0 else v
 
 
-def basis_of(design_id: int, options: dict, findings: list, balance_findings: list, ruleset_id: Optional[str]) -> str:
+def basis_of(design_id: int, options: dict, findings: list, balance_findings: list, ruleset_id: Optional[str], error: Optional[dict] = None) -> str:
     """Fingerprint of everything a fix is computed from. A preview's basis that no longer matches the design means the version changed
     after the preview (point masses edited, regenerated, rules changed): applying it is refused as FIX_STALE."""
     opts = {k: v for k, v in (options or {}).items() if k not in ("point_masses_log", "point_masses_updated")}
-    blob = json.dumps({"d": design_id, "o": opts, "f": findings or [], "b": balance_findings or [], "r": ruleset_id},
+    blob = json.dumps({"d": design_id, "o": opts, "f": findings or [], "b": balance_findings or [], "r": ruleset_id, "e": error or None},
                       sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:24]
 
@@ -73,7 +74,8 @@ def _reason(check: str, part_no: Optional[str], as_drawn: set, method: str) -> t
     if check == "balance.cg_envelope":
         return ("NO_SUGGESTION", "The balance suggestion has no ballast amount for this design (see the Balance tab), so there is nothing to add.")
     if check == "print.build_volume":
-        return ("NO_PARAMETER", "The generator already uses the fewest segments that fit; use a larger printer (printers.yaml) or split the part in CAD.")
+        return ("NO_PARAMETER", "Generated segments already fit the printer, so this part does not fit in any orientation: use a larger printer "
+                                "(printers.yaml) or split the part in CAD.")
     return ("NO_PARAMETER", "No DroneCAD setting changes this. Follow 'What to do'.")
 
 
@@ -85,7 +87,7 @@ def _part_title(part_no: Optional[str], labels: dict) -> str:
 
 
 def propose(*, method: str, options: dict, findings: list, balance: Optional[dict], parts: Iterable[dict], as_drawn: Iterable[str] = (),
-            printer: Optional[dict] = None) -> dict:
+            printer: Optional[dict] = None, error: Optional[dict] = None) -> dict:
     """The fixes available for this design view and the findings that are not fixable here (with reasons).
 
     findings: the design's stored findings (dicts). balance: the balance report exactly as the release gate evaluates it (or None when it
@@ -98,6 +100,20 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
     unavailable: list[dict] = []
     seen: set[str] = set()
     accepted = sorted(set(opts.get("supports_accepted") or []))
+    err = error or {}
+    if err.get("code") == "SEGMENTS_DO_NOT_FIT" and method in FIXABLE_METHODS_PRINT and isinstance(opts.get("segments"), int):
+        pr = printer or {}
+        bv = " x ".join(f"{v:g}" for v in (pr.get("build_volume_mm") or [])) or "?"
+        fixes.append({"fix_id": "segments:auto", "kind": "segments_auto", "title": "Split into as many segments as the printer needs",
+                      "changes": [{"option": "segments", "label": "Wing segments", "old": opts["segments"], "new": None, "unit": "segments",
+                                   "text": f"{opts['segments']} -> automatic (the fewest that fit {pr.get('id') or 'the printer'}, {bv} mm)"}],
+                      "why": f"This version could not be made: {err.get('message', '')} The generator's own hint: {err.get('hint', '')}",
+                      "value_source": "The printer's build volume (printers.yaml, " + (pr.get("rule_id") or "printer rule") + "): the generator picks "
+                                      "the fewest segments that fit, exactly as when no segment count is given.",
+                      "changes_geometry": True, "clears": {"check": "error.SEGMENTS_DO_NOT_FIT", "part_no": None},
+                      "rule_id": pr.get("rule_id"), "rule_version": pr.get("rule_version"), "check": "error.SEGMENTS_DO_NOT_FIT", "part_no": None,
+                      "status": "FAIL", "finding": err.get("message", "")})
+        seen.add("segments:auto")
     for f in allf:
         if f.get("status") not in ("FAIL", "WARN"):
             continue
@@ -113,16 +129,6 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
                   "value_source": "The rule's own suggestion ('Accept supports, tree supports recommended'). No geometry changes; the print notes "
                                   "and this check record that supports are accepted.",
                   "changes_geometry": False, "clears": {"check": chk, "part_no": pno}}
-        elif chk == "print.build_volume" and f.get("status") == "FAIL" and method in FIXABLE_METHODS_PRINT and isinstance(opts.get("segments"), int):
-            pr = printer or {}
-            bv = " x ".join(f"{v:g}" for v in (pr.get("build_volume_mm") or [])) or "?"
-            fx = {"fix_id": "segments:auto", "kind": "segments_auto", "title": "Split into as many segments as the printer needs",
-                  "changes": [{"option": "segments", "label": "Wing segments", "old": opts["segments"], "new": None, "unit": "segments",
-                               "text": f"{opts['segments']} -> automatic (the fewest that fit {pr.get('id') or 'the printer'}, {bv} mm)"}],
-                  "why": f"{rid or 'The printer rule'}: a segment is larger than the printer's build volume; the rule suggests more segments.",
-                  "value_source": "The printer's build volume from printers.yaml: the generator picks the fewest segments that fit, as it does "
-                                  "when no segment count is given.",
-                  "changes_geometry": True, "clears": {"check": chk, "part_no": None}}
         elif chk == "balance.cg_envelope" and balance:
             sug = balance.get("suggestion") or {}
             bal = sug.get("ballast") or {}
@@ -196,9 +202,12 @@ def note_of(number: int, chosen: list[dict]) -> str:
     return f"Corrected copy of v{number}: " + "; ".join(f["title"] for f in chosen) + (f" ({', '.join(rids)})" if rids else "")
 
 
-def still_open(fx: dict, findings: list) -> list[dict]:
-    """Non-PASS findings in a (new) design view that the fix was meant to clear."""
+def still_open(fx: dict, findings: list, status: str = "READY", error: Optional[dict] = None) -> list[dict]:
+    """Non-PASS findings in a (new) design view that the fix was meant to clear (for an error fix: the same error again)."""
     c = fx["clears"]
+    if c["check"].startswith("error."):
+        code = c["check"][len("error."):]
+        return [{"check": c["check"], "status": "FAIL", "message": (error or {}).get("message", "")}] if status == "FAILED" and (error or {}).get("code") == code else []
     return [f for f in findings if f.get("status") in ("FAIL", "WARN") and f.get("check") == c["check"]
             and (c["part_no"] is None or f.get("part_no") == c["part_no"])]
 

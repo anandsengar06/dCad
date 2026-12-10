@@ -56,124 +56,133 @@ def pr(tmp_path_factory):
     r = c.post(f"/api/uploads/{u['id']}/designs", json={"method": "print", "segments": 1, "created_by": "alice"})
     assert r.status_code == 201, r.text
     d1 = c.get(f"/api/designs/{r.json()['id']}").json()
-    assert d1["status"] == "READY", d1.get("error")
-    return {"c": c, "pid": pid, "u": u, "d1": d1, "fx1": c.get(f"/api/designs/{d1['id']}/fixes").json()}
+    return {"c": c, "pid": pid, "u": u, "d1": d1}
 
 
-def test_print_v1_has_the_fixable_findings(pr):
-    d1, fx = pr["d1"], pr["fx1"]
-    assert _open(d1, "print.build_volume") and _open(d1, "print.supports") and _open(d1, "balance.cg_envelope")
-    ids = [f["fix_id"] for f in fx["fixes"]]
-    sup = [f["part_no"] for f in _open(d1, "print.supports")]
-    assert ids == ["segments:auto"] + [f"supports:{p}" for p in sorted(sup)] + ["ballast:BAL-CG-001"]
+def test_failed_v1_offers_automatic_segments_and_v2_is_made(pr):
+    c, d1 = pr["c"], pr["d1"]
+    assert d1["status"] == "FAILED" and d1["error"]["code"] == "SEGMENTS_DO_NOT_FIT"
+    fx = c.get(f"/api/designs/{d1['id']}/fixes").json()
+    assert [f["fix_id"] for f in fx["fixes"]] == ["segments:auto"] and fx["fix_all"]["fix_ids"] == ["segments:auto"]
     seg = fx["fixes"][0]
-    assert seg["changes"] == [{"option": "segments", "label": "Wing segments", "old": 1, "new": None, "unit": "segments",
-                               "text": seg["changes"][0]["text"]}] and "automatic" in seg["changes"][0]["text"] and seg["rule_id"].startswith("PRN-")
-    s0 = next(f for f in fx["fixes"] if f["kind"] == "accept_supports")
-    assert s0["rule_id"] == "PRC-PRINT-001" and s0["changes"][0]["option"] == "supports_accepted" and s0["changes"][0]["old"] == []
-    # fix all: everything except the ballast (another fix changes the parts, so the ballast is computed again on the copy)
-    assert fx["fix_all"]["fix_ids"] == ids[:-1] and [x["fix_id"] for x in fx["fix_all"]["left_out"]] == ["ballast:BAL-CG-001"]
-    codes = {u["check"]: u["code"] for u in fx["unavailable"]}
-    assert codes["analysis.structural"] == "ALWAYS_SHOWN" and codes["balance.point_masses"] == "NEEDS_YOU"
-    assert "not a structural analysis or airworthiness certification" in fx["disclaimer"]
-
-
-def test_preview_is_deterministic(pr):
-    c, d1 = pr["c"], pr["d1"]
-    assert c.get(f"/api/designs/{d1['id']}/fixes").json() == pr["fx1"]
-
-
-def test_refusals_fail_loudly(pr):
-    c, d1, fx = pr["c"], pr["d1"], pr["fx1"]
-    r = _apply(c, d1["id"], ["segments:auto"], basis="0" * 24)
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "FIX_STALE" and r.json()["detail"]["hint"]
-    r = _apply(c, d1["id"], ["thicken:WNG-001-S01"])
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "FIX_NOT_AVAILABLE" and "thicken:WNG-001-S01" in r.json()["detail"]["message"]
-    r = _apply(c, d1["id"], [])
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "FIX_EMPTY"
-    r = _apply(c, d1["id"], ["segments:auto", "ballast:BAL-CG-001"])
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "FIX_CONFLICT"
-    assert len(c.get(f"/api/projects/{pr['pid']}/designs").json()) == 1, "a refused fix makes no version"
-
-
-def test_segments_fix_makes_v2_with_exactly_that_change(pr):
-    c, d1 = pr["c"], pr["d1"]
-    before = c.get(f"/api/designs/{d1['id']}").json()
+    assert seg["changes"][0]["option"] == "segments" and seg["changes"][0]["old"] == 1 and seg["changes"][0]["new"] is None
+    assert "automatic" in seg["changes"][0]["text"] and seg["rule_id"].startswith("PRN-") and seg["changes_geometry"] is True
+    assert c.get(f"/api/designs/{d1['id']}/fixes").json() == fx, "deterministic preview"
     r = _apply(c, d1["id"], ["segments:auto"])
     assert r.status_code == 201, r.text
     assert r.json()["note"].startswith("Corrected copy of v1: Split into as many segments") and "PRN-" in r.json()["note"]
     d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
     assert d2["status"] == "READY", d2.get("error")
     assert d2["number"] == 2 and d2["upload_id"] == d1["upload_id"] and d2["method"] == "print"
-    o1 = {k: v for k, v in d1["options"].items()}
     o2 = {k: v for k, v in d2["options"].items() if k not in ("corrected_copy", "previous_design_id")}
-    assert o2 == {**o1, "segments": None}
-    assert d2["options"]["previous_design_id"] == d1["id"] and d2["options"]["corrected_copy"]["fix_ids"] == ["segments:auto"]
-    assert d2["notes"][0] == r.json()["note"]
-    assert d2["summary"]["segments"] >= 2 and not _open(d2, "print.build_volume")
+    assert o2 == {**d1["options"], "segments": None}
+    assert d2["options"]["previous_design_id"] == d1["id"] and d2["notes"][0] == r.json()["note"]
+    assert d2["summary"]["segments"] >= 2
     res = c.get(f"/api/designs/{d2['id']}/fix-result").json()
-    assert res["ready"] and res["fixed"] == 1 and res["not_cleared"] == 0 and res["fixes"][0]["cleared"] is True and res["of_number"] == 1
-    assert res["before"]["FAIL"] > res["after"]["FAIL"] - 1
-    # the original version is unchanged
+    assert res["ready"] and res["fixed"] == 1 and res["fixes"][0]["cleared"] is True and res["of_number"] == 1
     after = c.get(f"/api/designs/{d1['id']}").json()
-    assert {k: after[k] for k in ("options", "findings", "status", "summary", "parts")} == {k: before[k] for k in ("options", "findings", "status", "summary", "parts")}
-    # audit entry with the fix and the option change
-    au = c.get("/api/audit", params={"entity_type": "design", "entity_id": d2["id"]}).json()["entries"]
-    e = next(x for x in au if x["action"] == "design.corrected_copy")
-    assert e["detail"]["from_design_id"] == d1["id"] and e["detail"]["fixes"][0]["changes"] == [{"option": "segments", "old": 1, "new": None}]
-    assert c.get("/api/audit/verify").json().get("ok", True)
-    # the same copy again is refused (no loops, no duplicates)
-    r = _apply(c, d1["id"], ["segments:auto"])
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "FIX_ALREADY_MADE" and r.json()["detail"]["design_id"] == d2["id"]
+    assert {k: after[k] for k in ("options", "status", "error")} == {k: d1[k] for k in ("options", "status", "error")}, "the failed v1 is unchanged"
     pr["d2"] = d2
+    pr["fx2"] = c.get(f"/api/designs/{d2['id']}/fixes").json()
+
+
+def test_print_v2_has_the_fixable_findings(pr):
+    d2, fx = pr["d2"], pr["fx2"]
+    assert _open(d2, "print.supports") and _open(d2, "balance.cg_envelope")
+    ids = [f["fix_id"] for f in fx["fixes"]]
+    sup = [f["part_no"] for f in _open(d2, "print.supports")]
+    assert ids == [f"supports:{p}" for p in sorted(sup)] + ["ballast:BAL-CG-001"]
+    s0 = fx["fixes"][0]
+    assert s0["rule_id"] == "PRC-PRINT-001" and s0["changes"][0]["option"] == "supports_accepted" and s0["changes"][0]["old"] == [] and not s0["changes_geometry"]
+    assert fx["fix_all"]["fix_ids"] == ids and fx["fix_all"]["left_out"] == []
+    codes = {u["check"]: u["code"] for u in fx["unavailable"]}
+    assert codes["analysis.structural"] == "ALWAYS_SHOWN" and codes["balance.point_masses"] == "NEEDS_YOU"
+    assert "not a structural analysis or airworthiness certification" in fx["disclaimer"]
+    assert pr["c"].get(f"/api/designs/{d2['id']}/fixes").json() == fx, "deterministic preview"
+
+
+def test_refusals_fail_loudly(pr):
+    c, d2 = pr["c"], pr["d2"]
+    n0 = len(c.get(f"/api/projects/{pr['pid']}/designs").json())
+    r = _apply(c, d2["id"], ["ballast:BAL-CG-001"], basis="0" * 24)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "FIX_STALE" and r.json()["detail"]["hint"]
+    r = _apply(c, d2["id"], ["thicken:WNG-001-S01"])
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "FIX_NOT_AVAILABLE" and "thicken:WNG-001-S01" in r.json()["detail"]["message"]
+    r = _apply(c, d2["id"], [])
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "FIX_EMPTY"
+    r = _apply(c, pr["d1"]["id"], ["segments:auto"])
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "FIX_ALREADY_MADE" and r.json()["detail"]["design_id"] == d2["id"]
+    assert len(c.get(f"/api/projects/{pr['pid']}/designs").json()) == n0, "a refused fix makes no version"
+
+
+def test_supports_fix_makes_a_copy_with_exactly_that_change(pr):
+    c, d2 = pr["c"], pr["d2"]
+    fid = pr["fx2"]["fixes"][0]["fix_id"]
+    part = fid.split(":", 1)[1]
+    before = c.get(f"/api/designs/{d2['id']}").json()
+    r = _apply(c, d2["id"], [fid])
+    assert r.status_code == 201, r.text
+    d3 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
+    assert d3["status"] == "READY", d3.get("error")
+    o3 = {k: v for k, v in d3["options"].items() if k not in ("corrected_copy", "previous_design_id")}
+    o2 = {k: v for k, v in d2["options"].items() if k not in ("corrected_copy", "previous_design_id")}
+    assert o3 == {**o2, "supports_accepted": [part]}
+    assert d3["notes"][0] == f"Corrected copy of v2: {pr['fx2']['fixes'][0]['title']} (PRC-PRINT-001)"
+    assert not _open(d3, "print.supports", part)
+    acc = [f for f in d3["findings"] if f["check"] == "print.supports" and f["part_no"] == part]
+    assert acc and acc[0]["status"] == "PASS" and "accepted" in acc[0]["message"] and acc[0]["rule_id"] == "PRC-PRINT-001"
+    assert [(p["part_no"], p["mass_g"]) for p in d3["parts"]] == [(p["part_no"], p["mass_g"]) for p in d2["parts"]], "no geometry change"
+    res = c.get(f"/api/designs/{d3['id']}/fix-result").json()
+    assert res["fixed"] == 1 and res["fixes"][0]["cleared"] is True
+    after = c.get(f"/api/designs/{d2['id']}").json()
+    assert {k: after[k] for k in ("options", "findings", "status", "summary", "parts")} == {k: before[k] for k in ("options", "findings", "status", "summary", "parts")}
+    au = c.get("/api/audit", params={"entity_type": "design", "entity_id": d3["id"]}).json()["entries"]
+    e = next(x for x in au if x["action"] == "design.corrected_copy")
+    assert e["detail"]["from_design_id"] == d2["id"] and e["detail"]["fixes"][0]["changes"] == [{"option": "supports_accepted", "old": [], "new": [part]}]
+    assert e["detail"]["note"] == d3["notes"][0]
+    r = _apply(c, d2["id"], [fid])
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "FIX_ALREADY_MADE"
 
 
 def test_ballast_fix_adds_the_exact_suggested_point_mass(pr):
     c, d2 = pr["c"], pr["d2"]
-    fx = c.get(f"/api/designs/{d2['id']}/fixes").json()
-    assert "segments:auto" not in [f["fix_id"] for f in fx["fixes"]], "segments are automatic now: no segment fix"
     bal = c.get(f"/api/designs/{d2['id']}/balance", params={"target": "nearest"}).json()
     sug = bal["suggestion"]["ballast"]
-    b = next(f for f in fx["fixes"] if f["kind"] == "ballast")
+    b = next(f for f in pr["fx2"]["fixes"] if f["kind"] == "ballast")
     want = {"name": BALLAST_NAME, "mass_g": sug["mass_g"], "x_mm": sug["arm_x_mm"], "y_mm": 0.0, "z_mm": round(bal["cg_mm"][2], 2)}
     assert b["changes"][0]["new"] == want and b["rule_id"] == "BAL-CG-001" and "Suggestion only" in b["note"]
     r = _apply(c, d2["id"], ["ballast:BAL-CG-001"])
     assert r.status_code == 201, r.text
-    d3 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
-    assert d3["status"] == "READY", d3.get("error")
-    assert d3["options"]["point_masses"] == [want]
-    assert {k: v for k, v in d3["options"].items() if k not in ("corrected_copy", "previous_design_id", "point_masses", "point_masses_updated")} == \
-           {k: v for k, v in d2["options"].items() if k not in ("corrected_copy", "previous_design_id", "point_masses", "point_masses_updated")}
-    assert not [f for f in _open(d3, "balance.cg_envelope") if f["status"] == "FAIL"]
-    res = c.get(f"/api/designs/{d3['id']}/fix-result").json()
-    assert res["fixes"][0]["fix_id"] == "ballast:BAL-CG-001"
-    assert res["fixes"][0]["cleared"] == (not _open(d3, "balance.cg_envelope"))
-    # the ballast is a point mass, so the parts and the stored checks are the same as v2 (deterministic regeneration)
-    assert [(p["part_no"], p["mass_g"]) for p in d3["parts"]] == [(p["part_no"], p["mass_g"]) for p in d2["parts"]]
-    assert d3["findings"] == d2["findings"]
-    # with a suggested ballast in the version, no second ballast is offered (never a chain)
-    assert "ballast:BAL-CG-001" not in [f["fix_id"] for f in c.get(f"/api/designs/{d3['id']}/fixes").json()["fixes"]]
+    d4 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
+    assert d4["status"] == "READY", d4.get("error")
+    assert d4["options"]["point_masses"] == [want]
+    strip = ("corrected_copy", "previous_design_id", "point_masses", "point_masses_updated")
+    assert {k: v for k, v in d4["options"].items() if k not in strip} == {k: v for k, v in d2["options"].items() if k not in strip}
+    assert not [f for f in _open(d4, "balance.cg_envelope") if f["status"] == "FAIL"]
+    res = c.get(f"/api/designs/{d4['id']}/fix-result").json()
+    assert res["fixes"][0]["fix_id"] == "ballast:BAL-CG-001" and res["fixes"][0]["cleared"] == (not _open(d4, "balance.cg_envelope"))
+    assert [(p["part_no"], p["mass_g"]) for p in d4["parts"]] == [(p["part_no"], p["mass_g"]) for p in d2["parts"]]
+    assert d4["findings"] == d2["findings"], "a point mass changes no geometry: the regenerated checks are identical (deterministic)"
+    assert "ballast:BAL-CG-001" not in [f["fix_id"] for f in c.get(f"/api/designs/{d4['id']}/fixes").json()["fixes"]], "never a second ballast"
+    pr["d4"] = d4
 
 
 def test_fix_all_applies_every_independent_fix_in_one_version(pr):
-    c, d1, fx = pr["c"], pr["d1"], pr["fx1"]
+    c, d2, fx = pr["c"], pr["d2"], pr["fx2"]
     ids = fx["fix_all"]["fix_ids"]
-    r = _apply(c, d1["id"], ids)
+    r = _apply(c, d2["id"], ids)
     assert r.status_code == 201, r.text
-    d4 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
-    assert d4["status"] == "READY", d4.get("error")
-    sup = sorted(f["part_no"] for f in _open(d1, "print.supports"))
-    assert d4["options"]["segments"] is None and d4["options"]["supports_accepted"] == sup
-    assert d4["options"]["corrected_copy"]["fix_ids"] == ids
-    res = c.get(f"/api/designs/{d4['id']}/fix-result").json()
-    assert res["ready"] and len(res["fixes"]) == len(ids)
-    for x in res["fixes"]:
-        assert isinstance(x["cleared"], bool) and (x["cleared"] or x["still"]), x     # cleared, or the remaining finding is named
-    assert next(x for x in res["fixes"] if x["fix_id"] == "segments:auto")["cleared"] is True
-    # with more segments the part numbers can change: a supports fix whose part no longer needs supports (or no longer exists) is cleared
+    d5 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
+    assert d5["status"] == "READY", d5.get("error")
+    sup = sorted(f["part_no"] for f in _open(d2, "print.supports"))
+    assert d5["options"]["supports_accepted"] == sup and d5["options"]["point_masses"] == pr["d4"]["options"]["point_masses"]
+    assert d5["options"]["corrected_copy"]["fix_ids"] == ids
+    res = c.get(f"/api/designs/{d5['id']}/fix-result").json()
+    assert res["ready"] and [x["fix_id"] for x in res["fixes"]] == ids
     for p in sup:
-        assert not _open(d4, "print.supports", p)
-    assert any(f["check"] == "print.supports" and f["status"] == "PASS" and "accepted" in f["message"] for f in d4["findings"]) or not _open(d4, "print.supports")
+        assert not _open(d5, "print.supports", p)
+    assert res["fixed"] == sum(1 for x in res["fixes"] if x["cleared"]) and res["fixed"] >= len(sup)
+    assert res["after"]["FAIL"] <= res["before"]["FAIL"]
 
 
 # ------------------------------------------------------------------ EPP wing: thin wall as drawn (no fix), ballast fix

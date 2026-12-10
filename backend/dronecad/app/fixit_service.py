@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import audit
 from .db import Design, Upload, next_design_number
-from .fixit import NOT_ANALYSIS, FixError, apply_options, basis_of, counts, note_of, propose, still_open
+from .fixit import FIXABLE_ERRORS, NOT_ANALYSIS, FixError, apply_options, basis_of, counts, note_of, propose, still_open
 
 
 class FixApplyIn(BaseModel):
@@ -48,9 +48,10 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
             return None
 
     def view(s, d: Design) -> dict:
-        if d.status != "READY":
+        failed_fixable = d.status == "FAILED" and (d.error or {}).get("code") in FIXABLE_ERRORS
+        if d.status != "READY" and not failed_fixable:
             raise FixError(409, "FIX_NOT_READY", f"Design {d.id} (v{d.number}) is {d.status}; fixes are worked out from a finished version.",
-                           "Wait until it is READY, then open it again.")
+                           "Wait until it is READY, then open it again." if d.status != "FAILED" else "Follow the error's hint, or make it another way.")
         from dronecad.generate.naming import describe
         nm = describe(d.parts)
         parts = [{"part_no": p.part_no, "label": nm[p.part_no].label, "process": p.process} for p in d.parts]
@@ -61,12 +62,14 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
         if d.method == "print":
             try:
                 p_ = rules.active.printer(pid)
-                pr = {"id": p_.id, "build_volume_mm": list(p_.build_volume_mm)}
+                pr = {"id": p_.id, "build_volume_mm": list(p_.build_volume_mm), "rule_id": p_.rule_id, "rule_version": p_.version}
             except Exception:                                       # noqa: BLE001
                 pr = None
-        out = propose(method=d.method, options=d.options or {}, findings=d.findings or [], balance=bal, parts=parts, as_drawn=as_drawn, printer=pr)
+        out = propose(method=d.method, options=d.options or {}, findings=d.findings or [], balance=bal, parts=parts, as_drawn=as_drawn, printer=pr,
+                      error=d.error if d.status == "FAILED" else None)
         out.update({"design_id": d.id, "number": d.number, "method": d.method, "state": d.state,
-                    "basis": basis_of(d.id, d.options or {}, d.findings or [], (bal or {}).get("findings") or [], d.ruleset_id),
+                    "basis": basis_of(d.id, d.options or {}, d.findings or [], (bal or {}).get("findings") or [], d.ruleset_id, d.error if d.status == "FAILED" else None),
+                    "status": d.status,
                     "counts": counts(list(d.findings or []) + list((bal or {}).get("findings") or [])),
                     "disclaimer": NOT_ANALYSIS + " A fix makes a corrected copy as a new version; your file and this version are not changed."})
         return out
@@ -149,15 +152,15 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
                                       "hint": "Fix results exist only for versions made with 'Make corrected copy'."})
         base = {"design_id": d.id, "number": d.number, "of_design_id": cc["of_design_id"], "of_number": cc["of_number"], "note": cc["note"],
                 "status": d.status, "before": cc.get("before"), "by": cc.get("by"), "at": cc.get("at"), "disclaimer": NOT_ANALYSIS}
-        if d.status != "READY":
+        if d.status not in ("READY", "FAILED"):
             return {**base, "ready": False, "fixes": [{**{k: f[k] for k in ("fix_id", "title", "rule_id")}, "cleared": None} for f in cc["fixes"]],
                     "error": d.error}
         bal = balance_of(s, d)
         after = list(d.findings or []) + list((bal or {}).get("findings") or [])
         res = []
         for f in cc["fixes"]:
-            left = still_open(f, after)
+            left = still_open(f, after, d.status, d.error)
             res.append({"fix_id": f["fix_id"], "title": f["title"], "rule_id": f["rule_id"], "cleared": not left,
                         "still": [x.get("message", "") for x in left][:5]})
         fixed = sum(1 for r in res if r["cleared"])
-        return {**base, "ready": True, "fixes": res, "fixed": fixed, "not_cleared": len(res) - fixed, "after": counts(after)}
+        return {**base, "ready": True, "error": d.error if d.status == "FAILED" else None, "fixes": res, "fixed": fixed, "not_cleared": len(res) - fixed, "after": counts(after)}

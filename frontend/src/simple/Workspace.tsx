@@ -24,6 +24,7 @@ import { useRecommend, writeLast } from "./useRecommend";
 import { useWho } from "./who";
 import PartsPanel, { Row } from "./PartsPanel";
 import Issues from "./IssuesPanel";
+import { FixBanner, FixSheet, useFixes } from "./FixIt";
 import { PlainErrorBox, RULE_NOTE } from "./shared";
 import { MakePlanCard, MakeStatusList } from "./AssemblyMake";
 import { diffWords } from "./revWords";
@@ -73,7 +74,9 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const { selected, select, mode, setMode, setView, reset } = useViewer();
   const [tools, setTools] = useState(false);
   const [focus, setFocus] = useState<IssueGroup | null>(null);
-  const [showProblems, setShowProblems] = useState(false);      // red / amber / green part colours: only while something is selected, or when this is switched on
+  const [showProblems, setShowProblems] = useState(false);
+  const failFix = useFixes(did, design?.status === "FAILED" && design?.error?.code === "SEGMENTS_DO_NOT_FIT").data;   // a failed version a parameter can fix
+  const [failSheet, setFailSheet] = useState(false);      // red / amber / green part colours: only while something is selected, or when this is switched on
   useEffect(() => { reset(); }, [uid, did]); // eslint-disable-line
   useEffect(() => { if (focus && selected !== focus.part_no) setFocus(null); }, [selected]); // eslint-disable-line
 
@@ -188,10 +191,12 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
         <div data-testid="simple-failed">
           <div className="sm-status bad"><span className="word">Can't be made</span><span className="why">Nothing was released and your CAD file is unchanged.</span></div>
           <PlainErrorBox err={e}>
-            <Link className="btn primary" to={`/uploads/${design.upload_id}/${design.method === "assembly" ? "assembly" : "design"}`} data-testid="fix-btn">Try again another way</Link>
+            {failFix && failFix.fixes.length > 0 && <button className="primary" data-testid="fix-it" data-fix={failFix.fixes[0].fix_id} onClick={() => setFailSheet(true)}>Fix it: {failFix.fixes[0].title.toLowerCase()}</button>}
+            <Link className={"btn" + (failFix?.fixes.length ? "" : " primary")} to={`/uploads/${design.upload_id}/${design.method === "assembly" ? "assembly" : "design"}`} data-testid="fix-btn">Try again another way</Link>
             <Link className="btn" to={`/uploads/${design.upload_id}/confirm`}>Check the part again</Link>
             <Link className="btn" to={full(design.id)}>Technical details</Link>
           </PlainErrorBox>
+          {failSheet && failFix && <FixSheet view={failFix} ids={failFix.fixes.map((f) => f.fix_id)} onClose={() => setFailSheet(false)} />}
         </div>);
     }
     if (run) return <RunCard step={run} />;
@@ -385,6 +390,8 @@ type PackApi = ReturnType<typeof usePack>;
 function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPick }: { d: Design; proj: unknown; rel: Awaited<ReturnType<typeof authApi.release>> | undefined; pack: PackApi;
   groups: IssueGroup[]; passed: number; partName: (p: string) => string; active: string | null; onPick: (g: IssueGroup) => void }) {
   const [showRel, setShowRel] = useState(false);
+  const fx = useFixes(d.id, d.status === "READY").data;
+  const [sheet, setSheet] = useState<{ ids: string[]; all: boolean } | null>(null);
   const v = designVerdict(d); const pk = pack.state;
   const fails = groups.filter((x) => x.level === "FAIL").length, warns = groups.length - fails;
   const why = v.key === "ready" ? (warns ? `The pack is made. ${warns} thing${warns === 1 ? "" : "s"} to review.` : "The pack is made and every check passed.")
@@ -396,6 +403,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
   const sum = d.summary;
   return (
     <div data-testid="simple-result">
+      {d.options?.corrected_copy && <FixBanner did={d.id} left={groups.length} />}
       <div className={"sm-status ws-verdict " + v.tone} data-testid="verdict">
         <span className="word" data-testid="verdict-word">{v.text}</span>
         <span className="why">{why}{isDemo && <><br /><span className="muted" style={{ fontSize: 12 }}>DEMO data: it can never be released.</span></>}</span>
@@ -415,7 +423,8 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
       {d.method === "assembly" && <MakeStatusList d={d} />}
-      <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} />
+      <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} fixes={fx} onFix={(ids, all) => setSheet({ ids, all: !!all })} />
+      {sheet && fx && <FixSheet view={fx} ids={sheet.ids} all={sheet.all} onClose={() => setSheet(null)} />}
       <details className="sm-more" data-testid="more">
         <summary>More</summary>
         <div className="sm-links">

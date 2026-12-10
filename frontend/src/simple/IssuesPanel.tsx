@@ -3,11 +3,14 @@ import { Link } from "react-router-dom";
 import type { Finding } from "../api";
 import { ruleLine, type IssueGroup } from "./issues";
 import { tabFor } from "./plain";
+import { fixesFor, type FixView } from "../fixApi";
+import { FixButton } from "./FixIt";
 
 /** What the person reads under the action card: one plain sentence and what to do about it, per part and kind of problem. Rule ids, versions and
  *  numbers are under each issue's Details (every merged finding keeps its own rule id and text there). Clicking an issue highlights the part in 3D
  *  and shows the measured spot when the finding carries a location. */
-export default function Issues({ groups, partName, did, active, onPick, pass }: { groups: IssueGroup[]; partName: (p: string) => string; did: number; active: string | null; onPick: (g: IssueGroup) => void; pass: number }) {
+export default function Issues({ groups, partName, did, active, onPick, pass, fixes, onFix }: { groups: IssueGroup[]; partName: (p: string) => string; did: number; active: string | null; onPick: (g: IssueGroup) => void; pass: number;
+  fixes?: FixView; onFix?: (ids: string[], all?: boolean) => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? groups : groups.slice(0, 3);
   const parts: { part: string | null; items: IssueGroup[] }[] = [];
@@ -17,7 +20,8 @@ export default function Issues({ groups, partName, did, active, onPick, pass }: 
   return (
     <section className="ws-issues" aria-labelledby="iss-h" data-testid="issues">
       <h2 id="iss-h">{groups.length === 0 ? "No problems found" : [fails ? `${plural(fails, "problem")} to fix` : "", warns ? `${warns} to review` : ""].filter(Boolean).join(", ")}</h2>
-      {groups.length > 0 && <p className="muted" style={{ marginTop: -4, fontSize: 13 }}>Click one to see the part in 3D.</p>}
+      {groups.length > 0 && <p className="muted" style={{ marginTop: -4, fontSize: 13 }}>Click one to see the part in 3D.{fixes && fixes.fixes.length > 0 ? " Fix it makes a corrected copy as a new version; nothing changes before you confirm." : ""}</p>}
+      {fixes && onFix && fixes.fix_all.fix_ids.length >= 2 && <button className="fx-btn fx-all" data-testid="fix-all" onClick={() => onFix(fixes.fix_all.fix_ids, true)}>Fix all that can be fixed ({fixes.fix_all.fix_ids.length})</button>}
       {parts.map((p, i) => (
         <div key={i} className="ws-igroup">
           <div className="ws-ihead">{p.part ? partName(p.part) : "Whole design"}</div>
@@ -29,6 +33,8 @@ export default function Issues({ groups, partName, did, active, onPick, pass }: 
                   <span className="ws-ifix" data-testid="issue-fix"><b>What to do:</b> {g.todo}</span>
                 </span>
               </button>
+              {onFix && fixesFor(fixes, g.part_no, g.topic).length > 0 && <div className="fx-row ws-ifixrow"><FixButton fixes={fixesFor(fixes, g.part_no, g.topic)} onOpen={(ids) => onFix(ids)} />
+                <span className="muted" style={{ fontSize: 12 }}>DroneCAD can do this for you: preview first.</span></div>}
               <details className="ws-idetail">
                 <summary>Details</summary>
                 <div className="ws-irule" data-testid="issue-rule">{ruleLine(g)}{g.count > 1 ? ` · ${g.count} checks merged` : ""}{g.location_mm ? ` · measured at ${g.location_mm.map((v) => Math.round(v)).join(", ")} mm` : ""}</div>
