@@ -46,7 +46,11 @@ const INIT = (theme) => `try { localStorage.setItem("theme", "${theme}"); } catc
   await p.getByTestId("mk-choice-B003").selectOption("epp_moulded");
   await p.getByTestId("mk-build-B003").waitFor();
   assert.equal(await p.getByTestId("mk-build-B003").inputValue(), "generate");
-  assert.equal((await p.getByTestId("make-changed").textContent()).trim(), "1");
+  // and the strobe (a small fitting) bought instead of made: the plan counts the person's changes
+  await p.getByTestId("mk-choice-B006").selectOption("bought");
+  const b3 = plan.parts.find((x) => x.label === "B003"); const b6 = plan.parts.find((x) => x.label === "B006");
+  const expectChanged = (b3.choice === "epp_moulded" && b3.build === "generate" ? 0 : 1) + (b6.choice === "bought" ? 0 : 1);
+  assert.equal(Number((await p.getByTestId("make-changed").textContent()).trim()), expectChanged);
   await p.screenshot({ path: path.join(out, "plan-changed-1500-dark.png"), fullPage: true });
   // ---- 4. Make: progress, then the per-part status and one download
   await p.getByTestId("make-pack-btn").click();
