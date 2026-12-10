@@ -56,7 +56,7 @@ def count(rs, fname):
 
 # ---------------------------------------------------------------- shipped files
 def test_shipped_files_load_with_expected_counts(rs):
-    assert [count(rs, f) for f in NEW_FILES] == [13, 15, 6, 6, 17, 5]
+    assert [count(rs, f) for f in NEW_FILES] == [13, 15, 6, 7, 17, 5]      # changereq: + CHG-REM-001 (revision_match)
     for attr in ("connectors", "payload_bays", "payload_interfaces", "changereq", "canopy", "fitcheck"):
         assert getattr(rs, attr) is not None, attr
     assert set(NEW_FILES) <= set(rs.placeholder_files) and not rs.is_released

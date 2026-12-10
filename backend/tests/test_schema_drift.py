@@ -103,6 +103,7 @@ def test_field_names_match(schema_dir):
         (set(s["changereq"]["properties"]["release"]["properties"]), CHG.ChgRelease),
         (set(s["changereq"]["properties"]["carry_over"]["properties"]), CHG.ChgCarryOver),
         (set(s["changereq"]["properties"]["tooling"]["properties"]), CHG.ChgTooling),
+        (set(s["changereq"]["properties"]["revision_match"]["properties"]), CHG.ChgRevisionMatch),
         (item_props(s["changereq"]["properties"]["tooling"], "tool_rework_cost_eur_by_family"), CHG.ToolRework),
         # canopy.yaml
         (set(s["canopy"]["properties"]["options"]["properties"]), CNP.CanopyOptions),
