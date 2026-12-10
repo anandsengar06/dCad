@@ -559,6 +559,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     orientation_service.install_orientation(app, st, sm, rules, db, get_upload, runner)       # saved model orientation, 90-degree steps (docs/ORIENTATION.md)
     from .body_skip import install_body_skip
     install_body_skip(app, st, sm, rules, db, get_upload)                         # skip / delete / restore bodies (docs/ASSEMBLY_SKIP.md)
+    from .assembly_make import install_assembly_make
+    install_assembly_make(app, st, sm, rules, db, get_upload, runner)            # one Make for the whole airframe -> one production pack (docs/ASSEMBLY_MAKE.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")
@@ -617,9 +619,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status != "READY":
             raise HTTPException(409, f"Confirm the geometry first (upload is {up.status}).")
         if (up.ingest or {}).get("source_kind") == "assembly":
-            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts). Design "
-                                     "generation builds one wing, tail or fuselage section at a time: export that section as its own STEP file "
-                                     "and upload it. The assembly stays available for the part list, mass and viewer.")
+            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts); a build method "
+                                     "makes one wing, tail or fuselage section. Make the whole airframe in one go with GET /api/uploads/{id}/make-plan "
+                                     "and POST /api/uploads/{id}/make (one production pack), or export one section as its own STEP file and upload it.")
         if body.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
             raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic, epp_moulded.")
         rs = rules.active

@@ -49,13 +49,15 @@ class WorkInstChoicesIn(BaseModel):
 # ------------------------------------------------------------------ part lists
 def design_parts(d, upload) -> list[WiPart]:
     from dronecad.generate.naming import describe
+    from .assembly_make import as_drawn_tag
     from .balance_service import mirrored_fn
     mirrored = mirrored_fn(d.summary, upload.parts[0].part_no if upload and upload.parts else None)
     names = describe(d.parts)
     out = []
     for p in d.parts:
         n = names.get(p.part_no)
-        out.append(WiPart(p.part_no, p.name, p.kind, "design", int(p.qty or 1), p.material_id, PROCESS_FAMILY.get(p.process),
+        tag = as_drawn_tag(p)          # assembly Make: a body carried as drawn / bought keeps its role and confirmed family, like an upload body
+        out.append(WiPart(p.part_no, p.name, p.kind, "upload" if tag else "design", int(p.qty or 1), p.material_id, tag or PROCESS_FAMILY.get(p.process),
                           [float(v) for v in p.bbox_mm] if p.bbox_mm else None, list(p.features or []), bool(mirrored(p.part_no)),
                           n.label if n else p.name, n.item if n else ""))
     return out

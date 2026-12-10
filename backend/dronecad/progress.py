@@ -32,7 +32,7 @@ from contextlib import contextmanager
 from typing import Callable, Iterable, Iterator, Optional
 
 KINDS = ("upload", "design", "project")
-ANALYSES = ("ingest", "production", "moulding", "cnc", "quality", "workinst", "demo")
+ANALYSES = ("ingest", "production", "moulding", "cnc", "quality", "workinst", "demo", "make")
 MAX_RECORDS = 512
 STATUSES = ("idle", "running", "done", "failed")
 

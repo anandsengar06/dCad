@@ -35,7 +35,7 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
     ws.append(cols)
     for i, p in enumerate(result.parts, start=2):
         ws.append([p.part_no, p.name, p.qty, "purchased" if p.standard else p.process, p.material_id, p.material_rule_id, p.process,
-                   round(p.mass_kg * 1000, 3), f"=C{i}*H{i}", p.mass_note])
+                   None if p.mass_kg is None else round(p.mass_kg * 1000, 3), f"=C{i}*H{i}", p.mass_note])
     last = len(result.parts) + 1
     ws.append([])
     ws.append(["TOTAL (as modelled)", "", f"=SUM(C2:C{last})", "", "", "", "", "", f"=SUM(I2:I{last})", "Wings are modelled as one panel; see the Summary sheet."])

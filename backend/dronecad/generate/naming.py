@@ -10,8 +10,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-ASSEMBLY = {"WNG": "Wing", "FUS": "Fuselage", "HTL": "Horizontal tail", "HST": "Horizontal tail", "VTL": "Vertical tail", "VST": "Vertical tail", "CSF": "Control surface"}
-ASSEMBLY_ORDER = ["WNG", "FUS", "HTL", "HST", "VTL", "VST", "CSF"]
+ASSEMBLY = {"ASM": "Airframe", "WNG": "Wing", "FUS": "Fuselage", "HTL": "Horizontal tail", "HST": "Horizontal tail", "VTL": "Vertical tail", "VST": "Vertical tail", "CSF": "Control surface"}
+ASSEMBLY_ORDER = ["ASM", "WNG", "FUS", "HTL", "HST", "VTL", "VST", "CSF"]
 STRUCT, HARDWARE = "Structure", "Joints and hardware"
 
 

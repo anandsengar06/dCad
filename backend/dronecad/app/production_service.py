@@ -157,6 +157,7 @@ def upload_parts(up, glb: Path, pull: str, draft_limits, cache_dir) -> list[Part
 
 
 def design_parts(d, upload, glb: Path, pull: str, draft_limits, cache_dir) -> list[PartIn]:
+    from .assembly_make import make_params
     from .balance_service import mirrored_fn
     mirrored = mirrored_fn(d.summary, upload.parts[0].part_no if upload and upload.parts else None)
     geo = measure(glb, [p.part_no for p in d.parts], pull, draft_limits, cache_dir) if glb.exists() else {}
@@ -165,8 +166,9 @@ def design_parts(d, upload, glb: Path, pull: str, draft_limits, cache_dir) -> li
         g, gnotes = _split_geo(geo.get(p.part_no))
         q = int(p.qty or 1) * (2 if mirrored(p.part_no) else 1)
         notes = (["Mirror copy (port side) included in the quantity."] if mirrored(p.part_no) else []) + gnotes
-        out.append(PartIn(p.part_no, p.name, q, p.material_id, bool(p.standard), g, None if p.volume_m3 is None else p.volume_m3 * 1e6,
-                          p.bbox_mm, p.kind, notes))
+        mk = make_params(p)                                     # assembly Make: the person's confirmed technique for this body
+        out.append(PartIn(p.part_no, p.name, q, p.material_id or None, bool(p.standard), g, None if p.volume_m3 is None else p.volume_m3 * 1e6,
+                          p.bbox_mm, p.kind, notes, prefer=tuple(mk.get("dfm_processes") or ()) if mk and mk.get("build") == "as_drawn" else ()))
     return out
 
 
