@@ -35,6 +35,9 @@ Errors (`detail = {code, message, hint}`): `NOT_AN_ASSEMBLY` (409), `ASSEMBLY_NO
 
 First rule that applies wins (each row carries `reason` and `rule_id`):
 
+0. A choice carried over from an earlier revision and confirmed by a person ([REMEMBER_DECISIONS.md](REMEMBER_DECISIONS.md), `CHG-REM-001`),
+   when it is still possible for this body (`bought`, or among the body's options). The row carries `carried_from {rev, upload_id, label}`;
+   a carried *generate* build that is no longer possible falls back with a `carry_note`.
 1. A process family a person already chose for the body (Techniques choice / confirm page): `purchased` means bought.
 2. Confirmed role *hardware*, or largest size within the hardware size rule (`DFM-ASM-001`, 25 mm in the shipped rules): **bought**.
 3. Confirmed role *spar tube*: **bought** (catalogue tube).
