@@ -34,6 +34,19 @@ class Rule(Strict):
     description: Annotated[str, Field(min_length=10, max_length=500)]
 
 
+class ValueConfirmation(Strict):
+    """A rule value a person confirmed with its source; written by the rule-values screen.
+    The key is 'rule', not 'rule_id', so a confirmation is never mistaken for a rule node."""
+    rule: RuleId
+    field: Annotated[str, Field(min_length=1, max_length=200)]
+    value: Annotated[str, Field(min_length=1, max_length=64)]
+    unit: Annotated[str, Field(min_length=1, max_length=40)]
+    source: Annotated[str, Field(min_length=5, max_length=1000)]
+    entered_by: Annotated[str, Field(min_length=1, max_length=100)]
+    entered_at: Annotated[str, Field(min_length=10, max_length=40)]
+    change_id: Annotated[str, Field(min_length=1, max_length=40)]
+
+
 class Meta(Strict):
     schema_version: Literal[1]
     file: Ident
@@ -41,6 +54,7 @@ class Meta(Strict):
     status: Literal["PLACEHOLDER", "RELEASED"]
     description: Annotated[str, Field(min_length=10, max_length=500)]
     owner: Optional[str] = None
+    value_confirmations: Optional[list[ValueConfirmation]] = None
 
 
 # ---------------------------------------------------------------- materials

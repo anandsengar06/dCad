@@ -67,3 +67,22 @@ $defs:
         enum: [PLACEHOLDER, RELEASED]
       description: {$ref: '#/$defs/description'}
       owner: {type: string, minLength: 1}
+      value_confirmations:
+        description: >-
+          One entry per rule value that a person confirmed through the 'Fill in real rule values' screen: the value written, its unit,
+          the engineer's source / justification, who entered it and when. Written by the app when the value is applied; a value counts
+          as confirmed only while the file still holds the confirmed value. RELEASED needs every value confirmed.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [rule, field, value, unit, source, entered_by, entered_at, change_id]
+          properties:
+            rule: {$ref: '#/$defs/rule_id'}
+            field: {type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z_][A-Za-z0-9_]*(\[[0-9]+\])*(\.[A-Za-z_][A-Za-z0-9_]*(\[[0-9]+\])*)*$'}
+            value: {type: string, minLength: 1, maxLength: 64, description: The confirmed value exactly as written to the file.}
+            unit: {type: string, minLength: 1, maxLength: 40}
+            source: {type: string, minLength: 5, maxLength: 1000, description: 'Datasheet, test report, drawing or calculation the value comes from.'}
+            entered_by: {type: string, minLength: 1, maxLength: 100, description: 'Signed-in user, Desktop owner, or the name typed on the screen.'}
+            entered_at: {type: string, minLength: 10, maxLength: 40}
+            change_id: {type: string, minLength: 1, maxLength: 40}

@@ -137,14 +137,15 @@ def test_release_refused_with_code_on_the_server(on):
     d = c.get(f"/api/projects/{c.state['project_id']}/designs", headers=c.H["dan"]).json()[0]["id"]
     for who, action, body in (("dan", "submit", {"comment": "please"}), ("rita", "review", {"decision": "approve", "comment": "looks fine to me"}),
                               ("alex", "waivers", {"blocker": "placeholder_rules", "reason": "waiving this because it is a demo " * 2}),
-                              ("alex", "approve", {"comment": "approved"}), ("alex", "release", None)):
+                              ("alex", "approve", {"comment": "approved"}), ("alex", "release", None),
+                              ("alex", "now", {"waivers": [{"blocker": "placeholder_rules", "reason": "waiving this because it is a demo " * 2}]})):
         r = c.post(f"/api/designs/{d}/release/{action}", json=body, headers=c.H[who]) if body is not None else c.post(f"/api/designs/{d}/release/{action}", headers=c.H[who])
         assert r.status_code == 409, (action, r.status_code, r.text)
         det = r.json()["detail"]
         assert det["code"] == NOT_RELEASABLE == "DEMO_PROJECT_NOT_RELEASABLE" and det["hint"]
     st = c.get(f"/api/designs/{d}/release", headers=c.H["alex"]).json()
     assert st["state"] == "READY" and st["demo"] is True and not st["timeline"]
-    for k in ("submit", "review", "waive", "approve", "release"):
+    for k in ("submit", "review", "waive", "approve", "release", "release_now"):
         assert st["actions"][k]["allowed"] is False and "Demo project: cannot be released" in st["actions"][k]["reason"]
     assert c.get(f"/api/designs/{d}", headers=c.H["dan"]).json()["state"] == "READY"
 

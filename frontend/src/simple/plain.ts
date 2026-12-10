@@ -110,8 +110,8 @@ export function tabFor(f: Finding): string {
 export function releaseLine(state: string, o: { reviews?: number; approvals?: number; needReviews?: number; needApprovals?: number; blockers?: string[] }): string {
   const blk = (o.blockers ?? []).length ? ` Blocking now: ${(o.blockers ?? []).join(", ")}.` : "";
   switch (state) {
-    case "DRAFT": case "READY": return "Not released. A second person (not the author) must approve it first." + blk;
-    case "IN_REVIEW": return "Waiting for a second person to approve. The author can't approve their own design." + blk;
+    case "DRAFT": case "READY": return "Not released yet. You can release it yourself once nothing blocks it." + blk;
+    case "IN_REVIEW": return "Submitted, not released yet." + blk;
     case "APPROVED": return "Approved. Waiting to be released." + blk;
     case "RELEASED": return "Released.";
     case "SUPERSEDED": return "Replaced by a newer released version.";

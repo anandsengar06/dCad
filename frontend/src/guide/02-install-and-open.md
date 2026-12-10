@@ -44,7 +44,7 @@ DroneCAD runs a small local server on your PC and opens it in its own window (Mi
 
 ### Working as two people on one PC
 
-On the desktop app you are the **owner** and need no password. A release needs a **second named person** to review and approve (nobody may approve their own design). See [Users, roles and audit](/guide/users-and-audit#add-a-person) to add that person and let them **Sign in as another person** on the same PC.
+On the desktop app you are the **owner** and need no password. You can release your own designs (the release record says **Desktop owner** unless you type your name). To let other people work under their own names, see [Users, roles and audit](/guide/users-and-audit#add-a-person); they use **Sign in as another person** on the same PC.
 
 ## Open DroneCAD on a company server
 
@@ -65,7 +65,7 @@ Your role decides which buttons you see. The shipped roles (placeholder policy, 
 | reviewer | checker | review a submitted version (approve or reject with a comment), download |
 | approver | release authority, quality lead | review, record waivers, approve the release, release or withdraw, download |
 | rule_admin | rule owner | maintain rule files, download |
-| admin | DroneCAD administrator | everything, including users; still cannot approve their own design |
+| admin | DroneCAD administrator | everything, including users and releasing designs |
 
 Production engineers, machinists and quality staff usually work as **designer** (to save plan choices and accept work instructions) or **viewer** (read and download only). Ask your administrator which role you have: it is shown under your name in the user menu.
 

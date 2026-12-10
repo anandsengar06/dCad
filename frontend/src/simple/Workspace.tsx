@@ -314,7 +314,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       {showBar && <div className="ws-bar" data-testid="status-bar" role="contentinfo">
         <span data-testid="bar-parts"><b>{partCount}</b> part{partCount === 1 ? "" : "s"}</span>
         <span data-testid="bar-mass">{totalMass === null ? "mass not known yet" : <>about <b>{g(totalMass)}</b></>}</span>
-        <span className={"chip " + (ph ? "warn" : "ok")} data-testid="bar-rules"><span className="dotl" />Rule set {rules?.ruleset_id ?? dash?.ruleset.id ?? "..."}{ph ? " - PLACEHOLDER values" : ""}</span>
+        <Link to="/rule-values" className={"chip " + (ph ? "warn" : "ok")} data-testid="bar-rules" title="Open the rule values"><span className="dotl" />Rule set {rules?.ruleset_id ?? dash?.ruleset.id ?? "..."}{ph ? " - PLACEHOLDER values" : ""}</Link>
         <span className="ws-warn" data-testid="rule-note" role="note" title={RULE_NOTE}>Rule-checked only: not a structural analysis and not an airworthiness certification.</span>
       </div>}
     </div>
@@ -380,12 +380,12 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
           <button className="primary sm-go huge" data-testid="download-pack" aria-describedby="pack-status" onClick={pack.download} disabled={pack.waiting}>{pack.waiting ? "Will download when ready..." : "Download production pack"}</button>
           <div id="pack-status" className="muted" role="status" aria-live="polite" data-testid="pack-status">
             {pk.phase === "preparing" && <span title={pk.text}>Getting the pack ready... {pk.seconds} s. You can click now; it downloads when ready.</span>}
-            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until a second person approves it." : ""}</>}
+            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until it is released." : ""}</>}
           </div></>}
       </section>
       <section className="ws-rel" data-testid="sec-release" aria-label="Release">
         <p data-testid="release-line" style={{ margin: "0 0 6px" }}><b>Release:</b> {rl}</p>
-        {placeholder && <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>Rule values are still PLACEHOLDER, so release is blocked until engineers release real ones.</p>}
+        {placeholder && <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>Rule values are still PLACEHOLDER, so release is blocked until engineers release real ones. <Link to="/rule-values" data-testid="release-rule-values">Fill in real rule values</Link></p>}
         <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>

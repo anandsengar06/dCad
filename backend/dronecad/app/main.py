@@ -23,6 +23,7 @@ from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker, n
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
+from . import rule_values_service  # noqa: F401  (registers the rule_value_changes table before create_all)
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
 from .jobs import JobRunner
@@ -198,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
     install_remaining(app, st, sm, rules)
     from .changereq_service import install_changereq; install_changereq(app, st, sm, rules, runner)   # change requests, version comparison (docs/CHANGE_REQUESTS.md)
+    rule_values_service.install_rule_values(app, st, sm, rules, access)                       # fill in real rule values, one person with a source per value (docs/USER_GUIDE.md)
     from dronecad.demo.api import install_demo; install_demo(app, st, sm, rules)                       # built-in demo project (docs/DEMO_PROJECT.md)
 
     def db():

@@ -10,7 +10,7 @@ You will: follow the whole path once, with real screens and the real button name
 
 > **Warning:** DroneCAD **rule-checks** your design against a configured rule set. It is **not a structural analysis** (no FEA, no CFD, no flutter or stiffness check) and **not an airworthiness certification** or a permit to fly. A PASS means "meets the rule", never "is strong enough" or "is safe to fly". Every rule value that ships with DroneCAD is a **PLACEHOLDER** (an example) until your engineers release real ones, so every number in this tutorial is a demonstration. The grey line under the menu bar says so on every page.
 
-DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. A release needs a **named second person**, and the server enforces that (step 14 in [part 2](/guide/tutorial-part-2#14-release-needs-a-named-second-person)).
+DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. One person can release their own design, but only when every blocking check is fixed or waived with a written reason, and the server enforces that (step 14 in [part 2](/guide/tutorial-part-2#14-release-a-design-yourself)).
 
 ## How to follow along
 
@@ -25,7 +25,7 @@ Screens below come from a real run on a throw-away server (guide screenshots use
 
 - **Windows desktop app:** start **DroneCAD** from the Start menu. It opens in its own window and you work as the **owner**, without a password.
 - **Company server:** open the address from your IT team and sign in. On a brand-new server the first page says **Create the administrator**; the first account becomes the administrator.
-- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` the release workflow is refused with `RELEASE_NEEDS_IDENTITY`, because a release records named people.
+- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` a release is recorded under the name you type, or as *not named*.
 
 The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Approvals, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](/guide/install-and-open).
 

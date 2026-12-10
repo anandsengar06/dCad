@@ -357,7 +357,7 @@ export default function Dashboard() {
                   <div><dt>Status</dt><dd style={{ color: data.ruleset.placeholder_files ? "var(--warn)" : "var(--ok)" }}>{data.ruleset.placeholder_files ? `${data.ruleset.placeholder_files} FILES PLACEHOLDER` : "RELEASED"}</dd></div>
                 </dl>
                 <p className="muted" style={{ marginTop: 14 }}>
-                  {data.ruleset.placeholder_files ? "Rule files hold example values until your engineers replace them. Every design records the exact rule set it used." : "All rule files are released."}
+                  {data.ruleset.placeholder_files ? <>Rule files hold example values until your engineers replace them. Every design records the exact rule set it used. <Link to="/rule-values">Fill in real rule values</Link></> : "All rule files are released."}
                 </p>
               </div>
             </div>

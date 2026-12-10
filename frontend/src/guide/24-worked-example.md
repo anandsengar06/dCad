@@ -72,12 +72,10 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 ## 8. Release
 
-1. Designer: **Submit for review** in the Release sign-off panel.
-2. Reviewer (another person): **Approvals**, open the design, **Review: approve** with a comment saying what was checked.
-3. Approver (another person): the shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release. If your company accepts a prototype release on example values, the approver clicks **Waive...** and writes why (for example "Prototype for ground tests only; rule values to be released before series production"). Then **Approve release** and **Release**.
+1. Open the Release sign-off panel of the design. The shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release.
+2. If your company accepts a prototype release on example values, type why in the box next to that check (for example "Prototype for ground tests only; rule values to be released before series production").
+3. Click **Release**. One person does this; the release record keeps your name, the waiver and its reason.
 4. Download the **released package** and the **Release record (.md)**.
-
-On the desktop app the second and third person sign in with **Sign in as another person** (see [Users, roles and audit](/guide/users-and-audit#add-a-person)).
 
 ## What to check
 

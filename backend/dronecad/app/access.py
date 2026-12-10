@@ -75,6 +75,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/approve"): "approve_release",
     ("POST", "/api/designs/{did}/release/release"): "approve_release",
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
+    ("POST", "/api/designs/{did}/release/now"): "approve_release",        # one person: submit + waivers + approve + release
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
     ("POST", "/api/designs/{did}/bay-sets"): "generate_design",    # printable bay / canopy / fit-check set (baygen_service.py); a NEW part set, the design is not changed
     ("POST", "/api/bay-sets/{sid}/point-masses"): "edit_point_masses",   # adds the set's masses to the design on an explicit action only
@@ -119,7 +120,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|rules/values|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/)")
 # Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
 SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}
@@ -173,6 +174,19 @@ class Principal:
 
 
 ANONYMOUS = Principal("anonymous", "Anonymous (auth off)", "admin", frozenset(ALL_PERMISSIONS), None, "anonymous")
+
+
+def who(p, typed: str = "") -> tuple[str, str]:
+    """(name recorded with the change, role). Signed-in users are recorded by their user name (a typed name cannot override it);
+    the desktop owner as 'Desktop owner' (or the typed name); with authentication off the typed name, else 'not named'."""
+    typed = " ".join((typed or "").split())[:100]
+    if p is None:
+        return typed or "not named", ""
+    if p.anonymous:
+        return typed or "not named (authentication off)", ""
+    if p.source == "local_owner":
+        return typed or "Desktop owner", p.role
+    return p.username, p.role
 
 
 def http_error(status: int, code: str, message: str, hint: str = "") -> HTTPException:

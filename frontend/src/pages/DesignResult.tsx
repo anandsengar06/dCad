@@ -355,7 +355,7 @@ export default function DesignResult() {
                   <li><b>assembly.step</b>, <b>bom.csv / bom.xlsx</b>, <b>print_sheet.csv / .md</b>, <b>findings.csv</b>, <b>manifest.json</b></li>
                 </>}
               </ul>
-              <p className="muted">{["RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state) ? "This download is the frozen released package with its release record (release_record.json / .md); it is never regenerated." : "Marked unreleased until it is reviewed, approved and released by people other than its author (Release panel above)."} Slicing and sending to the printer are not done here.</p>
+              <p className="muted">{["RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state) ? "This download is the frozen released package with its release record (release_record.json / .md); it is never regenerated." : "Marked unreleased until it is released in the Release panel above (one person; every blocking check fixed or waived with a reason)."} Slicing and sending to the printer are not done here.</p>
               <DownloadPackage url={api.exportUrl(d.id)} label="Download package (.zip)" />
             </div>
           )}

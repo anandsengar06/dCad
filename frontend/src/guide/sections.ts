@@ -88,7 +88,7 @@ export const TASKS: { label: string; to: string }[] = [
   { label: "get assembly work instructions and fixtures", to: "/guide/work-instructions" },
   { label: "build an inspection plan and FAI form", to: "/guide/quality-plan" },
   { label: "get a design reviewed, approved and released", to: "/guide/release" },
-  { label: "add a second person for approvals", to: "/guide/users-and-audit#add-a-person" },
+  { label: "let other people sign in on the desktop", to: "/guide/users-and-audit#add-a-person" },
   { label: "understand an error message", to: "/guide/troubleshooting" },
   { label: "follow a complete example", to: "/guide/worked-example" },
 ];
