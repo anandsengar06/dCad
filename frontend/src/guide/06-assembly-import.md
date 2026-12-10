@@ -64,7 +64,17 @@ Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and una
 
 From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
-> **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
+## 7. Make the whole airframe in one go
+
+After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
+
+- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
+- **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
+
+Change any row with its drop-down (the list is paged, 20 bodies per page), then press **Make production pack** once. The page shows the progress, for example "Computing: Making the parts - step 3 of 23 - elapsed 12 s". When it is done, every body is listed as **Ready**, **Needs attention**, **Failed**, **Bought** or **Skipped**; click a count to show only those. A failed body shows its code, the message and **What to do**; the other bodies are still made, and the pack says which parts failed. **Download production pack** gives one zip with every part, the parts list and the work instructions (see [The export package](/guide/export-package)). Each Make is a new version of the design; release works as for any design.
+
+> **Note:** Rule-checked only: not a structural analysis and not an airworthiness certification. You can still export one wing as its own STEP file and make it as a single design when you need its options (components, control surfaces).
 
 ## What to check
 
@@ -83,3 +93,6 @@ From the project page you can now open **Production plan**, **Work instructions*
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
 | A technique choice says "Enter your name below" | Type your name in the Confirm box; the technique is saved with it. |
 | `TOO_MANY_PARTS` in a plan | The plan handles a limited number of parts. Plan sub-assemblies as separate uploads. |
+| `MAKE_PLAN_STALE` on Make | Bodies, materials or skips changed since the plan was shown. The plan reloads; check it and press Make again. |
+| `MAKE_CANNOT_GENERATE` | That process has no generator for this body. Choose **As drawn** or another process. |
+| A body is **Failed** (for example `SPAR_DOES_NOT_FIT`) | Read **What to do** on its row. Choose **As drawn** or another process for it (**Make it another way**), or fix the body in CAD, then Make again. |

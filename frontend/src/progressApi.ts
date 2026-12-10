@@ -1,6 +1,6 @@
 // Progress of a long analysis (GET /api/progress/{kind}/{id}/{analysis}). Real step counts and elapsed seconds only; see backend progress.py.
 export type ProgressKind = "upload" | "design";
-export type ProgressAnalysis = "ingest" | "production" | "moulding" | "cnc" | "quality" | "workinst";
+export type ProgressAnalysis = "ingest" | "production" | "moulding" | "cnc" | "quality" | "workinst" | "make";
 export interface Progress {
   kind: ProgressKind; id: number; analysis: ProgressAnalysis; run_id: number | null; status: "idle" | "running" | "done" | "failed";
   stage: string | null; step: number; total: number | null; elapsed_s: number; message: string | null;

@@ -102,9 +102,9 @@ Teach-back review, screen by screen. Left column is what a person who has never 
 * **Wall thickness**: DroneCAD has no wall-thickness input, because the wall is the user's geometry and is never edited silently. The "What to do" line gives the number from the rule ("Thicken to at least 6 mm") for the person to apply in CAD. No button exists because none could be honest.
 * **Draft**: the backend offers a derived draft-corrected copy (`draft_fix`) that leaves the design geometry unchanged. A "make a corrected version" button on the draft issue is possible with the existing route but needs the design's original technique, printer and volume to be re-sent; not done in this pass.
 
-### Imported assemblies: is a Make button feasible?
+### Imported assemblies: one Make button (assembly Make)
 
-No, and the app says why in one sentence. `POST /api/uploads/{id}/designs` refuses an assembly with `ASSEMBLY_NOT_SUPPORTED` (422): generation builds one wing, tail or fuselage section at a time. What exists for an assembly is the production plan and work-instructions exports (markdown), so the primary button is **Download production plan**. What would be missing for a real Make button: a generator that turns a multi-body import into a design record (parts, BOM, findings) and a zip pack for it; that is backend work and was not faked.
+Built ([ASSEMBLY_MAKE.md](ASSEMBLY_MAKE.md)). After **Looks right** the workspace shows **How each part is made**: one row per included body with the proposed process (a technique, Bought), how (Built by DroneCAD / As drawn), **Why?** with the rule id, and ONE **Make production pack** button. `POST /api/uploads/{id}/make` records the confirmation and creates one design version (`method = "assembly"`) generated in the background (progress `design/{id}/make`); the result lists each body as Ready / Needs attention / Failed / Bought / Skipped (paged, filter by status) above the usual issues, release line and **Download production pack** (the normal design export). A single-section design is still refused for an assembly with `ASSEMBLY_NOT_SUPPORTED` (422), whose message now points to `/make`. The production plan alone is under More.
 
 ### Click and word counts, before (fd68d7c) and after
 

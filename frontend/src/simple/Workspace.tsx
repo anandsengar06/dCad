@@ -25,6 +25,7 @@ import { useWho } from "./who";
 import PartsPanel, { Row } from "./PartsPanel";
 import Issues from "./IssuesPanel";
 import { PlainErrorBox, RULE_NOTE } from "./shared";
+import { MakePlanCard, MakeStatusList } from "./AssemblyMake";
 import "./simple.css";
 import "./workspace.css";
 
@@ -33,7 +34,7 @@ const READING = ["UPLOADED", "INGESTING", "PUBLISHING"];
 const CLASSES = ["wing", "horizontal_tail", "vertical_tail", "control_surface", "fuselage", "component", "unknown"];
 const VIEWS: [ViewName, string][] = [["iso", "3D"], ["front", "Front"], ["top", "Top"], ["right", "Side"]];
 const MODES: [RenderMode, string][] = [["shaded", "Shaded"], ["edges", "Edges"]];
-const METHOD: Record<string, string> = { print: "3D printed", composite: "Composite", foam_plastic: "Foam core and plywood", epp_moulded: "EPP foam, moulded", hybrid: "Hybrid", metal: "Machined metal" };
+const METHOD: Record<string, string> = { assembly: "Whole airframe (one Make)", print: "3D printed", composite: "Composite", foam_plastic: "Foam core and plywood", epp_moulded: "EPP foam, moulded", hybrid: "Hybrid", metal: "Machined metal" };
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Bought", dowel_pin: "Bought", fastener: "Bought", component: "Bought", spar_sleeve: "Bought", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate",
   foam_core: "Foam", foam_shell: "EPP moulded", control_surface: "EPP moulded", root_fitting: "Plastic", hatch_cover: "Plastic" };
 const TINT = { FAIL: "#e5534b", WARN: "#f0a020", OK: "#35b37e" };
@@ -168,7 +169,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
         <div data-testid="simple-failed">
           <div className="sm-status bad"><span className="word">Can't be made</span><span className="why">Nothing was released and your CAD file is unchanged.</span></div>
           <PlainErrorBox err={e}>
-            <Link className="btn primary" to={`/uploads/${design.upload_id}/design`} data-testid="fix-btn">Try again another way</Link>
+            <Link className="btn primary" to={`/uploads/${design.upload_id}/${design.method === "assembly" ? "assembly" : "design"}`} data-testid="fix-btn">Try again another way</Link>
             <Link className="btn" to={`/uploads/${design.upload_id}/confirm`}>Check the part again</Link>
             <Link className="btn" to={full(design.id)}>Technical details</Link>
           </PlainErrorBox>
@@ -261,19 +262,17 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       </div>);
   }
 
-  /** An imported multi-body file: the parts, mass and the plans that can be produced from it (imported assemblies are checked and planned, not re-generated). */
+  /** An imported multi-body file: one Make for the whole airframe. Each body gets a proposed process (built by DroneCAD, made as drawn, or
+   *  bought); the person changes what is wrong and presses one button for one production pack. */
   function assemblyCard() {
-    const n = rows.length; const tm = totalMass;
+    const tm = totalMass;
     return (
       <div data-testid="simple-assembly-summary">
-        <div className="sm-status ok ws-verdict"><span className="word">Ready</span>
-          <span className="why">{n} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</span></div>
-        <section className="ws-pack" data-testid="sec-export" aria-label="Production plan">
-          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Download production plan" className="btn primary sm-go huge" />
-          <p className="muted" style={{ fontSize: 13, margin: 0 }} data-testid="asm-why-plan">A whole assembly gets a plan, not new parts: DroneCAD makes a production pack only for one wing, tail or fuselage section.</p>
-        </section>
+        <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{rows.length} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</p>
+        <MakePlanCard uid={up!.id} who={who} onStarted={(id) => { qc.invalidateQueries({ queryKey: ["dashboard"] }); nav(`/designs/${id}`, { replace: true }); }} />
         <p className="muted" style={{ fontSize: 13 }}>Click a part to see it in 3D. <b>Leave out of the build</b> removes a body from mass and plans (you can include it again). <b>Hide in view</b> only changes the screen.</p>
         <details className="sm-more" data-testid="more"><summary>More</summary><div className="sm-links">
+          <DownloadPackage url={productionApi.exportUrl("upload", up!.id, {}, "md")} label="Production plan only (.md)" className="btn sm" />
           <DownloadPackage url={workinstApi.exportUrl("upload", up!.id, undefined, "md")} label="Work instructions (.md)" className="btn sm" />
           <Link className="btn sm" to={`/uploads/${up!.id}/production`}>Production plan page</Link>
           <Link className="btn sm" to={`/uploads/${up!.id}/work-instructions`}>Work instructions page</Link>
@@ -344,13 +343,14 @@ function MakingCard({ d }: { d: Design }) {
   const [t0] = useState(Date.now()); const [now, setNow] = useState(Date.now());
   useEffect(() => { const h = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(h); }, []);
   const s = Math.round((now - t0) / 1000);
+  const asm = d.method === "assembly"; const n = (d.options?.assembly_make?.parts ?? []).length;
   return (
     <div data-testid="simple-making">
       <h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite">
-        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : "Building the parts, joints and checks"}... {s} s</div>
-        <div className="bar" aria-hidden="true"><i className="run" /></div>
-        <p className="muted" style={{ marginBottom: 0 }}>Usually 30 to 90 seconds. Nothing to click: the download button appears when it is done.</p>
+        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : asm ? `Making ${n} parts of the airframe` : "Building the parts, joints and checks"}... {s} s</div>
+        {asm ? <ProgressBanner t="design" id={d.id} analysis="make" active={d.status === "GENERATING"} /> : <div className="bar" aria-hidden="true"><i className="run" /></div>}
+        <p className="muted" style={{ marginBottom: 0 }}>{asm ? "A part that cannot be made is reported; the others are still made." : "Usually 30 to 90 seconds."} Nothing to click: the download button appears when it is done.</p>
       </div>
     </div>);
 }
@@ -388,6 +388,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
+      {d.method === "assembly" && <MakeStatusList d={d} />}
       <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} />
       <details className="sm-more" data-testid="more">
         <summary>More</summary>
@@ -397,7 +398,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
           <DownloadPackage url={productionApi.exportUrl("design", d.id, {}, "md")} label="Production plan (.md)" className="btn sm" />
           <Link className="btn sm" to={`/designs/${d.id}/view`}>Open the full 3D viewer</Link>
           <Link className="btn sm" to={full(d.id)} data-testid="more-full">Open every tab (full design page)</Link>
-          <Link className="btn sm" to={`/uploads/${d.upload_id}/design`}>Make it another way</Link>
+          <Link className="btn sm" to={d.method === "assembly" ? `/uploads/${d.upload_id}/assembly` : `/uploads/${d.upload_id}/design`}>Make it another way</Link>
           <Link className="btn sm" to={`/projects/${d.project_id}`}>Project files</Link>
           <Link className="btn sm" to={`/designs/${d.id}/payload`}>Payload swap</Link>
         </div>

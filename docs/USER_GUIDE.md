@@ -280,7 +280,7 @@ You do not have to model in aircraft axes. DroneCAD proposes a move to its **air
 | What you upload | What happens |
 |---|---|
 | One closed solid (a wing panel, a tail, a fuselage section) | Single-part flow: **Confirm detected geometry**, then **New design** to generate a manufacturing design. |
-| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it. **Design generation does not** (error `ASSEMBLY_NOT_SUPPORTED`). |
+| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
 
 ### Open surfaces: what they are and how to fix them
 
@@ -525,7 +525,17 @@ Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and una
 
 From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
-> **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
+### 7. Make the whole airframe in one go
+
+After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
+
+- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
+- **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
+
+Change any row with its drop-down (the list is paged, 20 bodies per page), then press **Make production pack** once. The page shows the progress, for example "Computing: Making the parts - step 3 of 23 - elapsed 12 s". When it is done, every body is listed as **Ready**, **Needs attention**, **Failed**, **Bought** or **Skipped**; click a count to show only those. A failed body shows its code, the message and **What to do**; the other bodies are still made, and the pack says which parts failed. **Download production pack** gives one zip with every part, the parts list and the work instructions (see [The export package](#22-the-export-package)). Each Make is a new version of the design; release works as for any design.
+
+> **Note:** Rule-checked only: not a structural analysis and not an airworthiness certification. You can still export one wing as its own STEP file and make it as a single design when you need its options (components, control surfaces).
 
 ### What to check
 
@@ -544,6 +554,9 @@ From the project page you can now open **Production plan**, **Work instructions*
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
 | A technique choice says "Enter your name below" | Type your name in the Confirm box; the technique is saved with it. |
 | `TOO_MANY_PARTS` in a plan | The plan handles a limited number of parts. Plan sub-assemblies as separate uploads. |
+| `MAKE_PLAN_STALE` on Make | Bodies, materials or skips changed since the plan was shown. The plan reloads; check it and press Make again. |
+| `MAKE_CANNOT_GENERATE` | That process has no generator for this body. Choose **As drawn** or another process. |
+| A body is **Failed** (for example `SPAR_DOES_NOT_FIT`) | Read **What to do** on its row. Choose **As drawn** or another process for it (**Make it another way**), or fix the body in CAD, then Make again. |
 
 ---
 
@@ -772,7 +785,7 @@ If you choose **Wing only (no fuselage)** with the quick-release box ticked, not
 | Code | Meaning and fix |
 |---|---|
 | `UPLOAD_NOT_CONFIRMED` | Confirm the geometry first. |
-| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Export one wing, tail or fuselage section as its own STEP. |
+| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Use **Make production pack** for the whole airframe ([Import a multi-body assembly](#6-import-a-multi-body-assembly)), or export one section as its own STEP. |
 | `UNSUPPORTED_PART_CLASS` | Only wings, tails and fuselage sections are generated; components are installed into a section. |
 | `SEGMENTS_DO_NOT_FIT` | The fixed segment count does not fit the printer. Use more segments (or automatic), or a larger printer. |
 | `SPAR_DOES_NOT_FIT` | The spar tube from the rules does not fit inside the section. Thicker airfoil, smaller tube (rule change), thinner skin. |
@@ -1685,6 +1698,19 @@ Other methods add their own files: composite designs `ply_schedule.csv` and `mou
 
 > **Note:** Slicing and sending to the printer are not done in DroneCAD. The hot-wire `.gcode` is a generic 4-axis template: set the feed and axis mapping for your machine.
 
+### A whole airframe (assembly Make)
+
+The pack of an assembly Make (see [Import a multi-body assembly](#6-import-a-multi-body-assembly)) has the same plan files, plus:
+
+| File | What it is |
+|---|---|
+| `README.md` | Ready / needs attention / failed / bought / skipped counts, the FAILED parts with their code and fix, and the table of every body |
+| `parts_status.csv` | One line per body: status, process, build (generated, as drawn, bought), files, error code and hint |
+| `parts/<part no>.step`, `.stl`, `.3mf` | Bodies made as drawn (your geometry, unchanged; `.3mf` for printed parts) |
+| `parts/<part no>/` | A section built by DroneCAD: its full package, as a single design would give |
+| `bom.csv`, `bom.xlsx` | Every part, bought ones as Bought and failed ones as FAILED |
+| `assembly_make.json` | The confirmed plan (who, volume, process and reason per body) and the result |
+
 ### Other downloads
 
 - Each manufacturing tab has its own buttons (for example `production_plan.md`, `tooling_list.csv`, `cnc_plan.csv`, **FAI form (print)**).
@@ -1892,7 +1918,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | Code | Cause | Fix |
 |---|---|---|
 | `UPLOAD_NOT_CONFIRMED` | The geometry is not confirmed | **Review geometry** and confirm |
-| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one design | Upload one wing, tail or fuselage section per STEP file |
+| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one section design | Use **Make production pack** on the assembly (one pack for every body), or upload one section per STEP file |
+| `MAKE_PLAN_STALE` | The assembly changed after the make plan was shown | Check the reloaded plan and press **Make production pack** again |
+| `MAKE_CANNOT_GENERATE` | The chosen process has no generator for that body | Choose **As drawn** or another process for the body |
+| `SPAR_DOES_NOT_FIT` (one body of an assembly Make) | The section is too thin for the spar tube of that technique | Make that body **As drawn** or choose another process; the other bodies are made anyway |
 | `UNSUPPORTED_PART_CLASS` | The part class cannot be generated (for example a component) | Set the right class, or install the component into a wing |
 | `SEGMENTS_DO_NOT_FIT` | The chosen number of segments does not fit the printer | Use automatic segments, more segments or a larger printer |
 | `SPAR_DOES_NOT_FIT`, `SPAR_TOO_THIN`, `SECTION_TOO_THIN` | The section is too thin for the spar or the structure | Thicker section, or a smaller tube / thinner skin through a rule change |
@@ -2988,7 +3017,7 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 |---|---|---|
 | `OPEN_SHELL` | Upload | The part is not a closed solid. Close the surfaces in your CAD ([Prepare your CAD file](#3-prepare-your-cad-file)). |
 | `UPLOAD_NOT_CONFIRMED` | New design | Confirm the geometry first (step 3). |
-| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file cannot be one design: export a single wing, tail or fuselage section. |
+| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file is made with **Make production pack** (whole airframe), or export a single wing, tail or fuselage section. |
 | `SEGMENTS_DO_NOT_FIT` | Generate | The fixed segment count does not fit the printer: use automatic or a larger printer. |
 | `MATERIAL_NOT_ON_PRINTER` | Generate | Pick a material the printer allows. |
 | `COMPONENT_DOES_NOT_FIT` | Components | Move the component toward the root (thicker section) or choose a smaller one. |
@@ -3056,7 +3085,7 @@ Problems are grouped per part and per kind, in one plain sentence and a **What t
 
 ### Whole assemblies
 
-For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. The big button on the right is **Download production plan**. A whole assembly gets a plan and work instructions, not generated parts: DroneCAD generates a full production pack only for one wing, tail or fuselage section, so for an assembly there is no Make button.
+For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. On the right, **How each part is made** lists every body with the proposed process (Built by DroneCAD, As drawn, or Bought) and **Why?**; change a row if it is wrong, then press the one big button, **Make production pack**. The progress shows while it works. The result lists each body as **Ready**, **Needs attention**, **Failed** (with what to do), **Bought** or **Skipped**, and one **Download production pack** gives every part, the parts list and the work instructions in one zip. A body that cannot be made does not stop the others; the pack says which ones failed. The production plan alone is under **More**.
 
 ### When something goes wrong
 

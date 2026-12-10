@@ -147,7 +147,7 @@ If you choose **Wing only (no fuselage)** with the quick-release box ticked, not
 | Code | Meaning and fix |
 |---|---|
 | `UPLOAD_NOT_CONFIRMED` | Confirm the geometry first. |
-| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Export one wing, tail or fuselage section as its own STEP. |
+| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Use **Make production pack** for the whole airframe ([Import a multi-body assembly](/guide/assembly-import)), or export one section as its own STEP. |
 | `UNSUPPORTED_PART_CLASS` | Only wings, tails and fuselage sections are generated; components are installed into a section. |
 | `SEGMENTS_DO_NOT_FIT` | The fixed segment count does not fit the printer. Use more segments (or automatic), or a larger printer. |
 | `SPAR_DOES_NOT_FIT` | The spar tube from the rules does not fit inside the section. Thicker airfoil, smaller tube (rule change), thinner skin. |

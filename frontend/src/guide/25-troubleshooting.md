@@ -26,7 +26,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | Code | Cause | Fix |
 |---|---|---|
 | `UPLOAD_NOT_CONFIRMED` | The geometry is not confirmed | **Review geometry** and confirm |
-| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one design | Upload one wing, tail or fuselage section per STEP file |
+| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one section design | Use **Make production pack** on the assembly (one pack for every body), or upload one section per STEP file |
+| `MAKE_PLAN_STALE` | The assembly changed after the make plan was shown | Check the reloaded plan and press **Make production pack** again |
+| `MAKE_CANNOT_GENERATE` | The chosen process has no generator for that body | Choose **As drawn** or another process for the body |
+| `SPAR_DOES_NOT_FIT` (one body of an assembly Make) | The section is too thin for the spar tube of that technique | Make that body **As drawn** or choose another process; the other bodies are made anyway |
 | `UNSUPPORTED_PART_CLASS` | The part class cannot be generated (for example a component) | Set the right class, or install the component into a wing |
 | `SEGMENTS_DO_NOT_FIT` | The chosen number of segments does not fit the printer | Use automatic segments, more segments or a larger printer |
 | `SPAR_DOES_NOT_FIT`, `SPAR_TOO_THIN`, `SECTION_TOO_THIN` | The section is too thin for the spar or the structure | Thicker section, or a smaller tube / thinner skin through a rule change |

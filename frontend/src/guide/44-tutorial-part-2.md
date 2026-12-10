@@ -100,7 +100,7 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 |---|---|---|
 | `OPEN_SHELL` | Upload | The part is not a closed solid. Close the surfaces in your CAD ([Prepare your CAD file](/guide/prepare-cad)). |
 | `UPLOAD_NOT_CONFIRMED` | New design | Confirm the geometry first (step 3). |
-| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file cannot be one design: export a single wing, tail or fuselage section. |
+| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file is made with **Make production pack** (whole airframe), or export a single wing, tail or fuselage section. |
 | `SEGMENTS_DO_NOT_FIT` | Generate | The fixed segment count does not fit the printer: use automatic or a larger printer. |
 | `MATERIAL_NOT_ON_PRINTER` | Generate | Pick a material the printer allows. |
 | `COMPONENT_DOES_NOT_FIT` | Components | Move the component toward the root (thicker section) or choose a smaller one. |
