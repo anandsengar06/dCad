@@ -119,7 +119,7 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/|uploads/\{uid\}/revision-match)")
 # Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
 SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}

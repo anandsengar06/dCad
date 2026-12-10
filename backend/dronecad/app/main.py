@@ -25,6 +25,7 @@ from . import moulding_service  # noqa: F401  (registers the moulding_choices ta
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
+from . import remember_service  # noqa: F401  (registers the revision_links table before create_all)
 from .jobs import JobRunner
 from .scaling import scale_factor, scaled_params
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
@@ -561,6 +562,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_body_skip(app, st, sm, rules, db, get_upload)                         # skip / delete / restore bodies (docs/ASSEMBLY_SKIP.md)
     from .assembly_make import install_assembly_make
     install_assembly_make(app, st, sm, rules, db, get_upload, runner)            # one Make for the whole airframe -> one production pack (docs/ASSEMBLY_MAKE.md)
+    remember_service.install_remember(app, st, sm, rules, db, get_upload, runner)  # remember decisions across revisions (docs/REMEMBER_DECISIONS.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")

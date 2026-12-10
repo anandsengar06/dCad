@@ -77,6 +77,11 @@ def ingest_job(sm, state_dir: Path, rules_getter, upload_id: int) -> None:
             }
             if mg is not None:
                 up.ingest["mesh_guard"] = mg
+            try:                                     # fingerprint for remembering decisions across revisions (CHG-REM-001): computed once, here
+                from .remember_service import single_fingerprint
+                up.ingest["fingerprint"] = single_fingerprint(L.mesh, a.unit_scale)
+            except Exception as e:  # noqa: BLE001  (a missing fingerprint only means the next revision is asked again)
+                log.warning("fingerprint not stored: %s", e)
             try:                                     # preview in the file's own axes (scaled to the proposed mm) so the orientation can be checked before confirming
                 export_glb([PartGeo("PREVIEW", apply_to_mesh(L.mesh, a.unit_scale, np.eye(3), np.zeros(3)), None, {"preview": True})],
                            upload_dir(state_dir, upload_id) / "preview.glb")

@@ -180,6 +180,8 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
     evals: dict[str, list[dict]] = {}
     tech = {t.id: t for t in tf.techniques}
     rows, skipped, deleted = [], [], []
+    from .remember_service import RULE_ID as REM_RULE, carried_make
+    carried, rev_link = carried_make(s, up)              # choices confirmed to carry over from an earlier revision (docs/REMEMBER_DECISIONS.md)
     for bd in A["bodies"]:
         i = bd["index"]
         conf = ((up.confirm or {}).get("bodies") or [{}] * (i + 1))[i] if (up.confirm or {}).get("bodies") else {}
@@ -203,8 +205,20 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
                    for r in ev if r["verdict"] != "not_suitable" or cls in tech[r["id"]].applies_to]
         options = [o for o in options if cls in tech[o["id"]].applies_to]
         choice, reason, rule_id = None, "", None
+        carry, carry_note = carried.get(i), ""
+        if carry is not None:
+            cc = carry.get("choice")
+            if cc == BOUGHT or cc in [o["id"] for o in options]:
+                choice, rule_id = cc, REM_RULE
+                reason = (f"Same as revision {rev_link['source_rev']} ({carry.get('from_label')}): {carry.get('choice_label') or cc}, "
+                          f"carried over and confirmed by {rev_link['confirmed_by']}.")
+            else:
+                carry_note = f"Revision {rev_link['source_rev']} used '{cc}', which is not possible for this body now; proposed again."
+                carry = None
         pf = getattr(p, "process_family", None)
-        if pf == "purchased":
+        if choice is not None:
+            pass
+        elif pf == "purchased":
             choice, reason, rule_id = BOUGHT, "Tagged as purchased by a person.", None
         elif pf:
             t = next((tech[o["id"]] for o in options if tech[o["id"]].process_family == pf), None) or next((t for t in tf.techniques if t.process_family == pf), None)
@@ -234,13 +248,20 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
         if t is not None and t.process_family == "purchased":
             choice, can = BOUGHT, False
         build = None if choice == BOUGHT else ("generate" if can else "as_drawn")
+        if carry is not None and choice != BOUGHT:
+            if carry.get("build") == "as_drawn":
+                build = "as_drawn"
+            elif carry.get("build") == "generate" and not can:
+                carry_note = f"Revision {rev_link['source_rev']} built it with DroneCAD; that is not possible now ({why_not}), so it is made as drawn."
         rows.append({"index": i, "label": bd["label"], "name": name, "part_no": p.part_no, "role": role, "role_label": ROLE_LABEL.get(role, role),
                      "part_class": cls, "shape_class": scls, "class_source": csrc, "material_id": p.material_id, "material_family": mfam,
                      "body_status": bd["status"], "extents_mm": [round(x, 1) for x in ext], "volume_cm3": bd.get("volume_cm3"),
                      "choice": choice, "process_family": "purchased" if choice == BOUGHT else t.process_family,
                      "choice_label": "Bought" if choice == BOUGHT else t.label, "build": build, "can_generate": can,
                      "generate_note": why_not if choice != BOUGHT and not can else "", "reason": reason, "rule_id": rule_id,
-                     "options": [o["id"] for o in options], "generator_options": [o["id"] for o in options if o["generator"]]})
+                     "options": [o["id"] for o in options], "generator_options": [o["id"] for o in options if o["generator"]],
+                     "carried_from": None if carry is None else {"rev": rev_link["source_rev"], "upload_id": rev_link["source_upload_id"], "label": carry.get("from_label")},
+                     "carry_note": carry_note})
     counts = {"bodies": len(A["bodies"]), "parts": len(rows), "generate": sum(r["build"] == "generate" for r in rows),
               "as_drawn": sum(r["build"] == "as_drawn" for r in rows), "bought": sum(r["choice"] == BOUGHT for r in rows),
               "skipped": len(skipped), "deleted": len(deleted)}
@@ -248,6 +269,7 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
             "techniques": [{"id": t.id, "label": t.label, "process_family": t.process_family, "rule_id": t.rule_id,
                             "generator_method": t.generator_method} for t in tf.techniques],
             "parts": rows, "skipped": skipped, "deleted": deleted, "counts": counts,
+            "revision": rev_link and {**rev_link, "carried": sum(1 for r in rows if r["carried_from"])},
             "plan_hash": _inputs_hash(up, vpm, rows, skipped, deleted), "disclaimer": DISCLAIMER}
 
 
@@ -784,7 +806,7 @@ def install_assembly_make(app, st, sm, rules, db, get_upload, runner) -> None:
         actor, role = who(request, body.confirmed_by)
         n = next_design_number(s, up.project_id)
         keep = ("index", "label", "name", "part_no", "role", "part_class", "shape_class", "material_id", "choice", "choice_label", "process_family",
-                "build", "reason", "rule_id", "changed_by_person")
+                "build", "reason", "rule_id", "changed_by_person", "carried_from")
         opts = {"components": [], "control_surfaces": [], "technique_id": None, "volume_per_month": plan["volume_per_month"],
                 "assembly_make": {"confirmed_by": actor, "volume_per_month": plan["volume_per_month"], "plan_hash": plan["plan_hash"],
                                   "parts": [{k: e.get(k) for k in keep} for e in entries], "skipped": plan["skipped"], "deleted": plan["deleted"]}}
