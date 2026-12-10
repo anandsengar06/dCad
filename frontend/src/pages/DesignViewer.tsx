@@ -22,7 +22,7 @@ function Checks({ d }: { d: Design }) {
       <div className="muted" style={{ fontSize: 12 }}>Checks (pass / review / fail)</div>
       <div><span className="badge PASS">{c.PASS}</span> <span className="badge WARN">{c.WARN}</span> <span className="badge FAIL">{c.FAIL}</span>{" "}
         <span className="muted" style={{ fontSize: 12 }}>{bc?.error ? `design checks only (balance not checked: ${bc.code ?? "UNKNOWN"})` : "design + balance"}</span></div>
-      {(bc?.findings ?? []).filter((f) => f.status !== "PASS").map((f, i) => <div key={i} className={"alert " + (f.status === "FAIL" ? "bad" : "warn")} style={{ marginTop: 6 }}><b>{f.rule_id}</b> {f.message}</div>)}
+      {(bc?.findings ?? []).filter((f) => f.status !== "PASS").map((f, i) => <div key={i} className={"alert finding " + (f.status === "FAIL" ? "bad" : "warn")} style={{ marginTop: 6 }}><b>{f.rule_id}</b> {f.message}</div>)}
       <p className="muted" style={{ fontSize: 11, margin: "6px 0 0" }}>Rule-checked, not structural analysis or airworthiness certification.</p>
     </div>
   );
@@ -45,7 +45,7 @@ function Info({ part, findings }: { part: DesignPart | undefined; findings: { ch
         {o && <><dt>Print</dt><dd>{o.build_direction}, {o.size_mm.map((v) => v.toFixed(0)).join(" x ")} mm<br />{o.supports_needed ? "supports needed" : "no supports"}</dd></>}
       </dl>
       <h3 style={{ marginTop: 16 }}>Checks</h3>
-      {mine.length === 0 ? <p className="muted">No part-specific findings.</p> : mine.map((f, i) => <div key={i} className={"alert " + (f.status === "FAIL" ? "bad" : "warn")}><b>{f.check}</b> {f.message}</div>)}
+      {mine.length === 0 ? <p className="muted">No part-specific findings.</p> : mine.map((f, i) => <div key={i} className={"alert finding " + (f.status === "FAIL" ? "bad" : "warn")}><b>{f.check}</b> {f.message}</div>)}
       <h3 style={{ marginTop: 16 }}>Generated features</h3>
       <div className="muted">{Object.entries(part.features.reduce<Record<string, number>>((a, f) => { a[`${f.kind} (${f.rule_id})`] = (a[`${f.kind} (${f.rule_id})`] ?? 0) + 1; return a; }, {})).map(([k, n]) => <div key={k}>{k}{n > 1 ? ` x${n}` : ""}</div>)}</div>
     </div>
