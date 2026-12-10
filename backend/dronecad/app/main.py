@@ -182,11 +182,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.access = access
     app.router.dependencies.append(Depends(make_guard(access)))
     app.add_middleware(AccessMiddleware, access=access)
-    # Compress text answers (JSON, JS, CSS): the app's JS and the larger JSON lists shrink 3-6x over a network. Already-compressed and binary
-    # downloads (zip packages, GLB models, images, fonts) are passed through untouched so the desktop app does not spend CPU on them.
-    from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
-    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
-                       exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + ("model/gltf-binary", "application/octet-stream", "application/step", "model/step"))
     install_auth(app, access)
     release_svc = install_release(app, st, sm, rules, runner)
     from dronecad.variants.api import install_variants      # product variants from one source design (docs/VARIANTS.md)
@@ -1125,6 +1120,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return _FR(f)
             return _FR(static / "index.html", headers={"Cache-Control": "no-cache"})
 
+    # Added LAST so it is the outermost middleware: every other middleware (e.g. the DEMO stamp) sees the plain body first.
+    # Compress text answers (JSON, JS, CSS): the app's JS and the larger JSON lists shrink 3-6x over a network. Already-compressed and binary
+    # downloads (zip packages, GLB models, images, fonts) are passed through untouched so the desktop app does not spend CPU on them.
+    from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
+                       exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + ("model/gltf-binary", "application/octet-stream", "application/step", "model/step"))
     return app
 
 
