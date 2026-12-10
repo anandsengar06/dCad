@@ -12,7 +12,7 @@ certification.** Every release record carries that warning.
 |---|---|---|
 | `on` (default) | server / Docker deployments | Every `/api` call needs a signed-in user. The first account created (web page or `POST /api/auth/bootstrap`) becomes **admin**; the admin adds the others on the **Users** page. |
 | `local` | Windows desktop app (the launcher sets it) | One **owner** account works without a password, trusted only for requests from this computer's own DroneCAD window (loopback client, loopback `Host`, same `Origin`). Its display name is `DRONECAD_LOCAL_USER` or the Windows user name; it is recorded as the author (`created_by`) and in the audit trail. Other people get accounts with passwords and sign in on the same computer. |
-| `off` | development and tests only | No identity; every permission. Actions are audited as `anonymous`. **The release sign-off refuses to run** (`RELEASE_NEEDS_IDENTITY`), because it needs named people. The test suite runs in this mode unless a test asks for `on`/`local` (`tests/conftest.py`). |
+| `off` | development and tests only | No identity; every permission. Actions are audited as `anonymous`; a design release is recorded under the optional typed name, else `not named (authentication off)`. The test suite runs in this mode unless a test asks for `on`/`local` (`tests/conftest.py`). |
 
 Sessions: `POST /api/auth/login` returns a token and sets an HttpOnly, SameSite=Strict cookie (`dronecad_session`).
 API clients send `Authorization: Bearer <token>`. A token is `base64(payload).base64(HMAC-SHA256)` signed with a
@@ -62,6 +62,18 @@ JSON bodies with the user name.
 
 ## 3. Release workflow
 
+**Shipped policy: one person.** `REL-SOD-001` in `roles.yaml` ships with `required_reviews_count: 0`,
+`required_approvals_count: 1` and `author_may_review`, `author_may_approve`, `submitter_may_approve` all `true`. The
+Release panel then shows one **Release** button: `POST /api/designs/{id}/release/now` (`approve_release`; body: optional
+`comment`, optional `name`, `waivers: [{blocker, reason}]`) records submit, each waiver (reason of at least
+`min_waiver_reason_length_count`), approve and release in one transaction: all or nothing, with every blocking check,
+waiver rule, package refresh and manifest check below. It works in every auth mode. Recorded as: the signed-in user name;
+`Desktop owner` (or the typed name) in `local` mode; the typed name or `not named (authentication off)` with `off`. If a
+company edits the policy to ask for other people, `release/now` answers 409 `RELEASE_POLICY_NOT_ONE_PERSON` and the panel
+shows the separate steps below, with separation of duties enforced as configured.
+
+The separate steps (used with such a company policy, and kept for API clients):
+
 ```
 DRAFT --(generated)--> READY --submit--> IN_REVIEW --approve(s)--> APPROVED --release--> RELEASED --(newer version released)--> SUPERSEDED
                          ^                  |  reject / recall          | recall                      \--withdraw--> WITHDRAWN
@@ -71,14 +83,14 @@ DRAFT --(generated)--> READY --submit--> IN_REVIEW --approve(s)--> APPROVED --re
 | Step | Who (permission) | Rules |
 |---|---|---|
 | submit | designer (`generate_design`) | version READY; opens a review round; optional note |
-| review approve / reject | reviewer (`review`) | comment required (`min_comment_length_count`); not the author (`author_may_review: false`); one review per person per round; reject returns to READY |
-| waiver | approver (`approve_release`) | only for a blocker that is currently blocking and listed in `waivable_blockers`; reason required (`min_waiver_reason_length_count`); same separation of duties as approval |
-| approve | approver | `required_reviews_count` review approvals; no unwaived blocker; **not the author** (`author_may_approve: false`) and **not the submitter** (`submitter_may_approve: false`); each approver counts once; APPROVED when `required_approvals_count` is reached |
-| release | approver | everything re-checked (rules may have changed since approval); package verified against its manifest; same separation of duties |
+| review approve / reject | reviewer (`review`) | comment required (`min_comment_length_count`); not the author if `author_may_review` is false; one review per person per round; reject returns to READY |
+| waiver | approver (`approve_release`) | only for a blocker that is currently blocking and listed in `waivable_blockers`; reason required (`min_waiver_reason_length_count`); same separation of duties as approval (if configured) |
+| approve | approver | `required_reviews_count` review approvals; no unwaived blocker; not the author if `author_may_approve` is false and not the submitter if `submitter_may_approve` is false; each approver counts once; APPROVED when `required_approvals_count` is reached |
+| release | approver | everything re-checked (rules may have changed since approval); package verified against its manifest; same separation of duties (if configured) |
 | recall | submitter, author or an approver | IN_REVIEW/APPROVED -> READY; the round's reviews and approvals no longer count |
 | withdraw | approver | RELEASED -> WITHDRAWN, reason required; record and files are kept |
 
-Separation of duties compares user names and display names case-insensitively (so a design whose author was typed as
+When configured, separation of duties compares user names and display names case-insensitively (so a design whose author was typed as
 "Alex" before logins existed still counts as Alex's). Admins have every permission but are bound by the same rules.
 
 **Blocking checks** (shown in the Release panel and the inbox): `fail_findings` (FAIL in the rule checks or the balance
@@ -126,15 +138,15 @@ python -m dronecad.app.audit verify [--db DATABASE_URL]      # exit 0 = intact, 
 It reports `AUDIT_HASH_MISMATCH` (entry altered), `AUDIT_CHAIN_BROKEN` (link broken) and `AUDIT_SEQ_GAP` (entries
 deleted). The rule manager's own propose/approve/activate log (`rules_state/audit.jsonl`) is unchanged.
 
-## 5. Desktop app: adding the second approver
+## 5. Desktop app: releasing alone, or adding other people
+
+With the shipped policy the owner releases their own designs; the record says `Desktop owner` unless a name is typed in
+the Release panel. To let other people work under their own names:
 
 1. In DroneCAD open the user menu (top right) -> **Users**.
-2. **Add a user**: user name (e.g. `sam`), display name, role **approver** (or **reviewer**), an initial password.
-3. When Sam reviews or approves: user menu -> **Sign in as another person** -> Sam signs in on this computer. The header
-   shows Sam's name; everything Sam does is recorded as Sam.
+2. **Add a user**: user name (e.g. `sam`), display name, a role, an initial password.
+3. User menu -> **Sign in as another person** -> Sam signs in on this computer. Everything Sam does is recorded as Sam.
 4. User menu -> **Sign out (back to <owner>)** returns to the owner.
-
-The owner (author of the design) cannot approve or release it; the panel says so and links to the Users page.
 
 ## 6. Limitations (not built)
 

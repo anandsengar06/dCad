@@ -33,7 +33,7 @@ from dronecad.rules.values import (PLACEHOLDER, RuleValueError, bump, catalogue,
                                    rewrite, same_value)
 
 from . import audit
-from .access import current, http_error
+from .access import current, http_error, who
 from .db import Base, Design, now
 
 DISCLAIMER = ("Rule-checked only: DroneCAD checks designs against these rule values. It is not a structural analysis and not an "
@@ -112,19 +112,6 @@ def issue_out(i: dict) -> dict:
     return {"code": ISSUE_CODES.get(i["source"], "RULE_INVALID"), "message": f"{where}: {i['message']}", "hint": hint,
             "severity": i.get("severity", "ERROR"), "file": i["file"], "path": i.get("path", ""), "line": i.get("line"),
             "rule_id": i.get("rule_id")}
-
-
-def who(p, typed: str = "") -> tuple[str, str]:
-    """(name recorded with the values, role). Signed-in users are recorded by their user name (a typed name cannot override it);
-    the desktop owner as 'Desktop owner' (or the typed name); with authentication off the typed name, else 'not named'."""
-    typed = " ".join((typed or "").split())[:100]
-    if p is None:
-        return typed or "not named", ""
-    if p.anonymous:
-        return typed or "not named (authentication off)", ""
-    if p.source == "local_owner":
-        return typed or "Desktop owner", p.role
-    return p.username, p.role
 
 
 class RuleValuesService:

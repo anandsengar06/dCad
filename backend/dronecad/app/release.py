@@ -7,12 +7,15 @@ States:  DRAFT -> READY (generated) -> IN_REVIEW -> APPROVED -> RELEASED -> SUPE
 * review (review)           approve or reject with a mandatory comment; reject sends the version back to READY.
 * waive (approve_release)   documents why a blocking check (FAIL findings, stale rules, placeholder rules) is accepted
                             for this round; mandatory reason; listed on the release record.
-* approve (approve_release) needs the reviews, no unwaived blockers, and a person who is neither the author nor the
-                            submitter (REL-SOD-001 in roles.yaml); APPROVED when required_approvals_count is reached.
+* approve (approve_release) needs the reviews and no unwaived blockers; whether the author / submitter may approve is
+                            policy REL-SOD-001 in roles.yaml (shipped: yes, one person may release their own design).
 * release (approve_release) same checks again (rules may have changed), verifies the package against its manifest,
                             freezes a copy, writes the immutable release record (JSON + Markdown) and the RELEASED zip,
                             and marks the previously released version of the same part SUPERSEDED.
 * withdraw (approve_release) RELEASED -> WITHDRAWN with a reason.
+* now (approve_release)     the one-person Release button: submit + waivers (each with its reason) + approve + release in one
+                            transaction, all or nothing; the same blockers, waiver rules and package checks as the steps above.
+                            Recorded as the signed-in user, 'Desktop owner' (or a typed name) on the desktop, the typed name with auth off.
 
 Every step is a ReleaseEvent plus a hash-chained audit entry. The server enforces all of it; the UI only mirrors it.
 """
@@ -24,6 +27,7 @@ import shutil
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from dataclasses import replace
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -33,7 +37,7 @@ from pydantic import BaseModel, Field
 from dronecad.rules.roles import roles_of
 
 from . import audit
-from .access import Principal, current, http_error
+from .access import Principal, current, http_error, who
 from .accounts_db import ReleaseEvent, ReleaseRecord, User
 from .db import Design, Project, Upload, next_design_number
 
@@ -80,6 +84,12 @@ class ApproveIn(BaseModel):
 
 class ReasonIn(BaseModel):
     reason: str = Field("", max_length=4000)
+
+
+class ReleaseNowIn(BaseModel):
+    comment: str = Field("", max_length=4000)
+    name: str = Field("", max_length=100, description="optional name recorded when nobody is signed in (auth off, desktop owner)")
+    waivers: list[WaiverIn] = Field(default_factory=list, max_length=3)
 
 
 def _now() -> datetime:
@@ -180,14 +190,14 @@ class ReleaseService:
         if pol.block_on_fail_findings and fails:
             keys = sorted({_fkey(f) for f in fails})
             add("fail_findings", f"{len(fails)} FAIL finding(s) in the rule checks.",
-                "Fix them in a new design version, or an approver records a waiver with the engineering justification.",
+                "Fix them in a new design version, or waive them with the engineering justification.",
                 "fail_findings" in pol.waivable_blockers,
                 [{"check": f.get("check"), "rule_id": f.get("rule_id"), "part_no": f.get("part_no"), "message": f.get("message")} for f in fails],
                 lambda w: set(keys) <= set(w.get("fail_keys", [])))
         act = self.rules.active
         if pol.block_on_stale_rules and d.ruleset_id and d.ruleset_id != act.ruleset_id:
             add("stale_rules", f"The rules changed since this version was generated (design {d.ruleset_id}, active {act.ruleset_id}).",
-                "Generate a new version with the active rules, or an approver waives it with a reason.",
+                "Generate a new version with the active rules, or waive it with a reason.",
                 "stale_rules" in pol.waivable_blockers, [{"design_ruleset_id": d.ruleset_id, "active_ruleset_id": act.ruleset_id}],
                 lambda w: w.get("active_ruleset_id") == act.ruleset_id and w.get("design_ruleset_id") == d.ruleset_id)
         rs, note = self._design_rules(d)
@@ -196,7 +206,7 @@ class ReleaseService:
         ph = list(rs.placeholder_files)
         if pol.block_on_placeholder_rules and ph:
             add("placeholder_rules", f"{len(ph)} rule file(s) of rule set {rs.ruleset_id} are still PLACEHOLDER examples, not approved engineering data.",
-                "Engineers fill in real values with their sources on the Rule values page (/rule-values) and release each file once every value is confirmed. Or an approver waives it.",
+                "Engineers fill in real values with their sources on the Rule values page (/rule-values) and release each file once every value is confirmed. Or waive it with a reason.",
                 "placeholder_rules" in pol.waivable_blockers, [{"file": f} for f in ph],
                 lambda w: set(ph) <= set(w.get("placeholder_files", [])))
         if rnd:
@@ -250,12 +260,13 @@ class ReleaseService:
                                 "released_by": rec.record.get("released_by")} if rec else None),
             "warning": STANDING_WARNING,
             "frozen": state in ("APPROVED",) + RELEASED_LIKE,
+            "you": {"recorded_as": who(p)[0], "name_field": p is None or p.anonymous or p.source == "local_owner"},
         }
         out["actions"] = self.actions(s, d, p, state, evs, rnd, blk)
         from dronecad.demo.guard import demo_reason, is_demo_design
         if is_demo_design(s, d):                                    # demo: every release action disabled with the reason
             out["demo"] = True
-            for k in ("submit", "review", "waive", "approve", "release"):
+            for k in ("submit", "review", "waive", "approve", "release", "release_now"):
                 out["actions"][k] = {"allowed": False, "reason": demo_reason()}
         return out
 
@@ -278,6 +289,7 @@ class ReleaseService:
             "waive": chk(lambda: self._can_waive(p, d, state, evs, rnd, None, blk)),
             "approve": chk(lambda: self._can_approve(p, d, state, evs, rnd, blk)),
             "release": chk(lambda: self._can_release(s, p, d, state, evs, rnd, blk)),
+            "release_now": chk(lambda: self._can_release_now(s, p, d, state, blk)),
             "withdraw": chk(lambda: self._can_withdraw(p, d, state)),
             "new_version": chk(lambda: self._need(p, "generate_design")),
         }
@@ -286,10 +298,6 @@ class ReleaseService:
     def _need(self, p: Principal | None, perm: str):
         if p is None:
             raise http_error(401, "AUTH_REQUIRED", "sign in to take part in the release sign-off.", "Sign in.")
-        if p.anonymous:
-            raise http_error(403, "RELEASE_NEEDS_IDENTITY", "the release sign-off records named people and enforces separation of "
-                             "duties, so it is not available while authentication is off (DRONECAD_AUTH=off).",
-                             "Run the server with DRONECAD_AUTH=on (or local on the desktop) and sign in.")
         if perm not in p.permissions:
             raise http_error(403, "PERMISSION_DENIED", f"'{p.username}' (role '{p.role}') lacks the '{perm}' permission.",
                              f"Ask an administrator for a role with '{perm}'.")
@@ -365,6 +373,24 @@ class ReleaseService:
         self._state(d, state, ("APPROVED",), "released")
         self._sod(p, d, evs, rnd, "release")
         bad = self._unwaived(blk, skip=())
+        if bad:
+            self._blocked(d, bad, "released")
+        newer = (s.query(Design).filter(Design.project_id == d.project_id, Design.upload_id == d.upload_id, Design.number > d.number,
+                                        Design.state == "RELEASED").first())
+        if newer:
+            raise http_error(409, "NEWER_RELEASE_EXISTS", f"design v{newer.number} of the same part is already RELEASED; releasing the "
+                             f"older v{d.number} would not supersede it.", f"Withdraw v{newer.number} first, or release a new version.")
+
+    def _can_release_now(self, s, p, d, state, blk):
+        """The one-person Release button: waivable blockers are waived in the same request (with reasons), others refuse."""
+        self._need(p, "approve_release")
+        self._state(d, state, ("READY", "IN_REVIEW", "APPROVED"), "released")
+        pol = self.policy
+        if pol.required_reviews_count > 0 or pol.required_approvals_count > 1 or not (pol.author_may_approve and pol.submitter_may_approve):
+            raise http_error(409, "RELEASE_POLICY_NOT_ONE_PERSON", f"policy {pol.rule_id} asks for reviews or approvals by other people, so "
+                             "the one-step Release is not available.", "Use Submit, Review and Approve, or set the policy in roles.yaml to "
+                             "required_reviews_count 0, required_approvals_count 1, author_may_approve and submitter_may_approve true.")
+        bad = [b for b in blk if not b["waived"] and not b["waivable"] and not b["kind"].startswith("missing")]
         if bad:
             self._blocked(d, bad, "released")
         newer = (s.query(Design).filter(Design.project_id == d.project_id, Design.upload_id == d.upload_id, Design.number > d.number,
@@ -568,6 +594,44 @@ class ReleaseService:
         tmp.rename(rdir)
         get_store().sync_up(rdir, f"releases/{d.id}")
 
+    def release_now(self, s, did, p, body: ReleaseNowIn):
+        """One person: submit (if READY), record the given waivers, approve and release, in one transaction (all or nothing)."""
+        d = self._load(s, did)
+        self._demo_block(s, d)
+        if p is not None and (p.anonymous or p.source == "local_owner"):     # recorded name: 'Desktop owner', typed name, ...
+            name = who(p, body.name)[0]
+            p = replace(p, username=name, display_name=name)
+        evs, state = self.events(s, did), effective_state(d)
+        rnd = self.round_of(evs)
+        in_round = state in ("IN_REVIEW", "APPROVED")
+        self._can_release_now(s, p, d, state, self.blockers(s, d, evs, rnd if in_round else 0)[0])
+        pol = self.policy
+        try:
+            if state == "READY":
+                rnd += 1
+                self._event(s, d, p, "submit", rnd, state, "IN_REVIEW", comment=body.comment.strip(), data={"one_person": True})
+                d.state = state = "IN_REVIEW"
+            for w in {w.blocker: w for w in body.waivers}.values():
+                evs = self.events(s, did)
+                blk, _ = self.blockers(s, d, evs, rnd)
+                self._can_waive(p, d, state, evs, rnd, w.blocker, blk)
+                self._min_text(w.reason, pol.min_waiver_reason_length_count, "A waiver reason")
+                self._event(s, d, p, "waiver", rnd, state, state, comment=w.reason.strip(), data=self._waiver_data(s, d, w.blocker))
+            if state == "IN_REVIEW":
+                evs = self.events(s, did)
+                blk, _ = self.blockers(s, d, evs, rnd)
+                bad = self._unwaived(blk, skip=("missing_reviews", "missing_approvals"))
+                if bad:
+                    self._blocked(d, bad, "released")
+                self._event(s, d, p, "approve", rnd, state, "APPROVED", comment=body.comment.strip(),
+                            data={"approval_no": 1, "required_approvals_count": pol.required_approvals_count, "one_person": True})
+                d.state = "APPROVED"
+            s.flush()
+            self.release(s, did, p)
+        except Exception:
+            s.rollback()
+            raise
+
     def released_zip(self, d: Design) -> Path | None:
         from .storage import get_store
         rdir = self.release_dir(d.id)
@@ -681,6 +745,10 @@ def install_release(app, settings, sm, rules, runner) -> ReleaseService:
     @router.post("/api/designs/{did}/release/release")
     def release(did: int, request: Request):
         return act(svc.release, did, request)
+
+    @router.post("/api/designs/{did}/release/now")
+    def release_now(did: int, body: ReleaseNowIn, request: Request):
+        return act(svc.release_now, did, request, body)
 
     @router.post("/api/designs/{did}/release/withdraw")
     def withdraw(did: int, body: ReasonIn, request: Request):

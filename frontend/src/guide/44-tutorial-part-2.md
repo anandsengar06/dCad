@@ -1,6 +1,6 @@
 # Tutorial, part 2: bay, harness, mounts, checks, export and release
 
-You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, the release workflow with a named second person, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](/guide/tutorial) if you have not made a design yet.
+You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, releasing a design yourself, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](/guide/tutorial) if you have not made a design yet.
 
 > **Warning:** Everything here is a rule check on PLACEHOLDER values, not structural analysis, not RF analysis, not electrical design and not airworthiness certification. The demo project's numbers are illustrative, not datasheet data. Open **Demo project** in the top bar (or [/demo](/demo)) and press **Show me** to see each screen with the demo data.
 
@@ -59,20 +59,20 @@ On the design page click **Download package** (header), or open the **Export** t
 
 For a printed wing the zip holds, among others: `README.txt` and `manifest.json` (sha256 of every file); `parts/` (a STEP and an STL per part); `print/` and `plates/*.3mf` (open in Bambu Studio or OrcaSlicer); `assembly.step`; `bom.csv` and `bom.xlsx`; `findings.csv` (every check with its rule id); `design_document.md`; `balance.json`; the production, moulding, CNC, work-instruction and quality files; and `fai_form.html`. A harness, keep-out, mount or recovery input adds its own tables. The full list is in [The export package](/guide/export-package). DroneCAD does not slice or print: the 3MF goes to your slicer.
 
-## 14. Release needs a named second person
+## 14. Release a design yourself
 
-A design moves **DRAFT, READY, IN REVIEW, APPROVED, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: 1 review, 1 approval, the author may not approve and the submitter may not approve), **Checks before release**, **Sign-off** and **History**.
+A design moves **DRAFT, READY, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: one person may release their own design; the checks still block), **Checks before release**, **Release** and **History**.
 
-1. **Submit for review**: the designer adds a note and clicks **Submit**. Point masses freeze.
-2. **Review: approve** (or **Reject**): a **different** person opens **Approvals** (top bar) and reviews with a comment.
-3. **Waive...** : for each blocking check an approver accepts, with a written reason of at least 20 characters. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files, or an approver waives it. FAIL findings (including balance) block too.
-4. **Approve release**, then **Release**: an approver who is neither the author nor the submitter. The server writes the release record (sha256 of the record and the package) and freezes the package.
+1. Read **Checks before release**. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files; FAIL findings (including balance) and rules changed since generation block too.
+2. For each blocking check you accept, type the reason in the box next to it (at least 20 characters). Until every blocking check has a reason, **Release** stays disabled and says which ones are missing.
+3. Optional: **Your name** (desktop app or sign-in off; otherwise your user name is used) and a **Note**.
+4. Click **Release**. The server checks everything again, records the waivers, freezes the version and writes the release record (sha256 of the record and the package). If anything fails, nothing is recorded.
 
-![After Submit for review: the panel shows IN REVIEW, the blocker, and why the author's own buttons are disabled.](/guide/tut-release-review.png)
+![One-person release: the placeholder-rules check with its waiver reason typed next to it, and the Release button.](/guide/tut-release-one-person.png)
 
-**Why the app blocks you:** release records who checked and who approved, so one person cannot do both. In the run above, the author's own **Review: approve** is disabled with the reason `SEPARATION_OF_DUTIES: 'root' is the author of design v1 and cannot review it (policy REL-SOD-001...)`. This is enforced by the server on every request, not only by hiding buttons, and it applies to administrators too. With sign-in switched off the release refuses with `RELEASE_NEEDS_IDENTITY`. On the desktop app a second person is added on the **Users** page and uses **Sign in as another person** in the user menu on the same PC. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
+**Why the app can still block you:** the checks are enforced by the server on every request, not only by hiding buttons. A viewer cannot release (`PERMISSION_DENIED`). If your company edits `roles.yaml` to ask for a second person, the panel shows the separate steps instead and refuses a step that breaks that policy with `SEPARATION_OF_DUTIES`. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
 
-> **Note:** A release is a record that named people approved this version under this rule set. It is not an airworthiness certification. See [Release sign-off](/guide/release) and [Users, roles and audit](/guide/users-and-audit).
+> **Note:** A release is a record of who released this version, with which waivers, under this rule set. It is not an airworthiness certification. See [Release sign-off](/guide/release) and [Users, roles and audit](/guide/users-and-audit).
 
 ## 15. Delete, the Trash and restore
 
@@ -110,11 +110,10 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 | `POINT_MASS_INVALID` | Balance | A point-mass row has a missing name or a non-number. |
 | `BAY_SHELL_DOES_NOT_FIT` | Bay generator | The printed shell is larger than the fuselage section: see the shortfall in the message. |
 | `RELEASE_BLOCKED` | Release | A blocking check is not fixed or waived: the message lists them. |
-| `SEPARATION_OF_DUTIES` | Release | You are the author or submitter: another person must do this step. |
+| `SEPARATION_OF_DUTIES` | Release | Only with a company policy asking for a second person: another person must do this step. |
 | `PERMISSION_DENIED` | Anywhere | Your role does not allow this step. |
 | `COMMENT_REQUIRED` | Review, waiver | Type a longer comment or reason. |
 | `DESIGN_FROZEN` | Edit | In review, approved or released versions cannot change: create a new version. |
-| `RELEASE_NEEDS_IDENTITY` | Release | Sign-in is off: use a server with logins, or the desktop app. |
 | `DEMO_PROJECT_NOT_RELEASABLE` | Demo | By design: the demo can never be released. |
 | `ITEM_IN_TRASH` | Any link | The item is in the Trash: restore it. |
 | `DELETE_BLOCKED_RELEASED` | Delete | Reviewed or released versions are never removed: withdraw first. |

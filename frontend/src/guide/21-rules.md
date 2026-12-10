@@ -45,7 +45,7 @@ The **Rule values** page (Advanced mode: **Rule values** in the top bar; also th
 5. Click **Apply**. DroneCAD checks the values again, writes the file (comments and order kept), bumps its `file_version`, records each value's source, who entered it, the date and the change id (`RVC-...`) in the file (`meta.value_confirmations`), writes an audit entry and activates the new rule set: the **Rules** chip shows a new id and new designs record it. An invalid value is never written.
 6. When every value of a file is confirmed, click **Release this file**: its status becomes **RELEASED** (and its version goes to 1.0.0). Once every file is released, the *Placeholder rule values* release blocker goes away.
 
-This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. The design release sign-off is separate and still needs a second person.
+This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. Releasing a design is also a one-person step (see [Release sign-off](/guide/release)).
 
 Only numbers (and PLACEHOLDER number slots) are counted as values; texts, choices and yes/no flags are not. A value someone later changes by hand in the file is no longer counted as confirmed. Every applied change is listed under **History** on the page.
 

@@ -1,4 +1,5 @@
-"""Release sign-off: states, separation of duties, blocking checks and waivers, frozen versions, the release record and
+"""Release sign-off: the one-person Release (shipped policy REL-SOD-001) in auth on / off / desktop local mode, and the
+multi-step flow with a company-configured two-person policy (separation of duties): blocking checks and waivers, frozen versions, the release record and
 its hashes, supersede/withdraw, the approvals inbox, and the hash-chained audit trail (verification + tamper detection).
 
 Most tests use stored design rows with a small package on disk (fast). test_release_of_a_generated_design builds a real
@@ -23,11 +24,25 @@ FAIL = {"check": "print.wall", "status": "FAIL", "rule_id": "STR-SKN-001", "rule
 PASS = {**FAIL, "status": "PASS", "check": "print.fit", "message": "fits"}
 
 
-@pytest.fixture()
-def env(tmp_path):
+SHIPPED_POLICY = ("  required_reviews_count: 0\n", "  author_may_review: true\n", "  author_may_approve: true\n", "  submitter_may_approve: true\n")
+
+
+def two_person_policy(cfg):
+    """A company that configures separation of duties in its own roles.yaml (the shipped policy is one person)."""
+    p = cfg / "rules" / "roles.yaml"
+    t = p.read_text()
+    for line in SHIPPED_POLICY:
+        assert line in t, line
+        t = t.replace(line, line.replace("true", "false").replace(": 0", ": 1"))
+    p.write_text(t)
+
+
+def make_env(tmp_path, *, strict: bool):
     import shutil
     cfg = tmp_path / "config"
     shutil.copytree(CONFIG, cfg)
+    if strict:
+        two_person_policy(cfg)
     st = Settings.from_env(state_dir=tmp_path / "state", config_dir=cfg, job_backend="inline",
                            database_url=f"sqlite:///{tmp_path}/t.db", auth="on")
     c = TestClient(create_app(st))
@@ -41,6 +56,18 @@ def env(tmp_path):
     c.H, c.st = H, st
     c.pid = c.post("/api/projects", json={"name": "Wing"}, headers=H["dan"]).json()["id"]
     return c
+
+
+@pytest.fixture()
+def env(tmp_path):
+    """Auth on, with a company-configured two-person policy: the multi-step submit / review / approve / release flow."""
+    return make_env(tmp_path, strict=True)
+
+
+@pytest.fixture()
+def one(tmp_path):
+    """Auth on, shipped policy: one person releases their own design."""
+    return make_env(tmp_path, strict=False)
 
 
 def fake_design(c, *, author="dan", findings=(PASS,), ruleset_id=None, upload_id=None, files=None):
@@ -159,7 +186,7 @@ def test_full_sign_off_and_release_record(env):
     assert v["ok"] and v["entries"] > 10
 
 
-# ---------------------------------------------------------------- separation of duties
+# ---------------------------------------------------------------- separation of duties (company-configured two-person policy)
 def test_author_cannot_review_or_approve_and_submitter_cannot_approve(env):
     c = env
     did, _ = fake_design(c, author="root")                     # root is admin: has every permission, still bound by SoD
@@ -360,8 +387,106 @@ def test_audit_cli_ok(tmp_path, capsys):
     assert audit.main(["verify", "--db", url]) == 0 and "audit chain OK: 3 entries" in capsys.readouterr().out
 
 
-# ---------------------------------------------------------------- desktop: two named people are still needed
-def test_desktop_mode_needs_a_second_named_user(tmp_path):
+# ---------------------------------------------------------------- one person (shipped policy REL-SOD-001)
+def now(c, did, body=None, headers=None):
+    return c.post(f"/api/designs/{did}/release/now", json=body or {}, headers=headers or {})
+
+
+def design_steps(c, did, headers=None):
+    ent = c.get("/api/audit", params={"entity_type": "design", "entity_id": did}, headers=headers or {}).json()["entries"]
+    return [(e["action"], e["actor"], e["from_state"], e["to_state"]) for e in reversed(ent) if e["action"].startswith("design.")]
+
+
+def test_shipped_policy_is_one_person():
+    from dronecad.rules.roles import default_roles
+    pol = default_roles().release_policy
+    assert pol.rule_id == "REL-SOD-001" and pol.required_reviews_count == 0 and pol.required_approvals_count == 1
+    assert pol.author_may_review and pol.author_may_approve and pol.submitter_may_approve
+    assert pol.block_on_fail_findings and pol.block_on_stale_rules and pol.block_on_placeholder_rules
+
+
+def test_one_person_releases_own_design_auth_on(one):
+    c = one
+    did, _ = fake_design(c, author="root")
+    st = status(c, did, "root")
+    assert st["actions"]["release_now"]["allowed"] and st["you"] == {"recorded_as": "root", "name_field": False}
+    assert not status(c, did, "vic")["actions"]["release_now"]["allowed"]
+    assert now(c, did, headers=c.H["vic"]).status_code == 403                                  # viewers still cannot release
+    # blockers still block: without the placeholder waiver nothing is written
+    r = now(c, did, {"comment": "go"}, c.H["root"])
+    assert r.status_code == 409 and "RELEASE_BLOCKED" in r.json()["detail"] and "placeholder_rules" in r.json()["detail"]
+    r = now(c, did, {"waivers": [{"blocker": "placeholder_rules", "reason": "too short"}]}, c.H["root"])
+    assert r.status_code == 422 and "COMMENT_REQUIRED" in r.json()["detail"]
+    st = status(c, did, "root")
+    assert st["state"] == "READY" and st["timeline"] == [] and design_steps(c, did, c.H["vic"]) == []    # all or nothing
+    r = now(c, did, {"comment": "Own design, checked.", "waivers": [WAIVE_PH]}, c.H["root"])
+    assert r.status_code == 200, r.text
+    st = r.json()
+    assert st["state"] == "RELEASED" and st["release_record"]["released_by"]["username"] == "root"
+    R = c.get(f"/api/designs/{did}/release/record", headers=c.H["vic"]).json()["record"]
+    assert R["design"]["author"]["username"] == "root" and R["submitted"]["by"]["username"] == "root"
+    assert [x["by"]["username"] for x in R["approvals"]] == ["root"] and R["reviews"] == []
+    assert R["waivers"][0]["blocker"] == "placeholder_rules" and R["waivers"][0]["by"]["username"] == "root"
+    assert R["release_policy"]["author_may_approve"] is True and "airworthiness certification" in R["warning"]
+    assert design_steps(c, did, c.H["vic"]) == [("design.submit", "root", "READY", "IN_REVIEW"), ("design.waiver", "root", "IN_REVIEW", "IN_REVIEW"),
+                                               ("design.approve", "root", "IN_REVIEW", "APPROVED"), ("design.release", "root", "APPROVED", "RELEASED")]
+    assert c.get("/api/audit/verify", headers=c.H["vic"]).json()["ok"]
+    # the separate steps work for one person too (no separation of duties): the author submits, approves and releases
+    d2, _ = fake_design(c, author="dan")
+    assert post(c, "root", d2, "submit").status_code == 200
+    assert post(c, "root", d2, "waivers", WAIVE_PH).status_code == 200
+    assert post(c, "root", d2, "approve").json()["state"] == "APPROVED"
+    assert post(c, "root", d2, "release").json()["state"] == "RELEASED"
+
+
+def test_one_person_blockers_still_block(one):
+    c = one
+    did, _ = fake_design(c, author="root", findings=(PASS, FAIL), ruleset_id="rs-000000000000")
+    r = now(c, did, {"waivers": [WAIVE_PH]}, c.H["root"])
+    assert r.status_code == 409 and "fail_findings" in r.json()["detail"] and "stale_rules" in r.json()["detail"]
+    assert status(c, did)["state"] == "READY"
+    r = now(c, did, {"waivers": [WAIVE_PH, {"blocker": "fail_findings", "reason": "Skin wall FAIL accepted: non-flying fit check article."},
+                                 {"blocker": "stale_rules", "reason": "Rule change since generation only touched unrelated files."}]}, c.H["root"])
+    assert r.status_code == 200 and r.json()["state"] == "RELEASED", r.text
+    R = c.get(f"/api/designs/{did}/release/record", headers=c.H["vic"]).json()["record"]
+    assert {w["blocker"] for w in R["waivers"]} == {"placeholder_rules", "fail_findings", "stale_rules"}
+    assert R["fail_findings"][0]["rule_id"] == "STR-SKN-001"
+    # a design that was not generated cannot be released at all, and a tampered package is refused
+    with c.app.state.sm() as s:
+        up = s.get(Design, did).upload_id
+    d2, _ = fake_design(c, author="root", upload_id=up)
+    with c.app.state.sm() as s:
+        s.get(Design, d2).status = "FAILED"; s.commit()
+    r = now(c, d2, {"waivers": [WAIVE_PH]}, c.H["root"])
+    assert r.status_code == 409 and "RELEASE_WRONG_STATE" in r.json()["detail"] and "DRAFT" in r.json()["detail"]   # not generated: never releasable
+    d3, _ = fake_design(c, author="root")
+    (c.st.state_dir / "designs" / str(d3) / "package" / "bom.csv").write_text("edited by hand")
+    r = now(c, d3, {"waivers": [WAIVE_PH]}, c.H["root"])
+    assert r.status_code == 409 and "PACKAGE_INTEGRITY_FAILED" in r.json()["detail"]
+    assert status(c, d3)["state"] == "READY" and status(c, d3)["timeline"] == []
+
+
+def test_one_person_release_with_auth_off_records_the_typed_name(tmp_path):
+    import shutil
+    cfg = tmp_path / "config"
+    shutil.copytree(CONFIG, cfg)
+    st = Settings.from_env(state_dir=tmp_path / "state", config_dir=cfg, job_backend="inline",
+                           database_url=f"sqlite:///{tmp_path}/t.db", auth="off")
+    c = TestClient(create_app(st))
+    c.st, c.pid = st, c.post("/api/projects", json={"name": "W"}).json()["id"]
+    did, _ = fake_design(c, author="a")
+    s0 = c.get(f"/api/designs/{did}/release").json()
+    assert s0["actions"]["release_now"]["allowed"] and s0["you"] == {"recorded_as": "not named (authentication off)", "name_field": True}
+    r = now(c, did, {"name": "Ana Engineer", "waivers": [WAIVE_PH]})
+    assert r.status_code == 200 and r.json()["state"] == "RELEASED", r.text
+    R = c.get(f"/api/designs/{did}/release/record").json()["record"]
+    assert R["released_by"]["username"] == "Ana Engineer" and R["approvals"][0]["by"]["username"] == "Ana Engineer"
+    assert [a for a, who, *_ in design_steps(c, did) if who == "Ana Engineer"] == ["design.submit", "design.waiver", "design.approve", "design.release"]
+    d2, _ = fake_design(c, author="a")
+    assert now(c, d2, {"waivers": [WAIVE_PH]}).json()["release_record"]["released_by"]["username"] == "not named (authentication off)"
+
+
+def test_one_person_release_on_the_desktop_records_desktop_owner(tmp_path):
     import shutil
     cfg = tmp_path / "config"
     shutil.copytree(CONFIG, cfg)
@@ -370,21 +495,22 @@ def test_desktop_mode_needs_a_second_named_user(tmp_path):
     c = TestClient(create_app(st))
     c.st, c.pid = st, c.post("/api/projects", json={"name": "W"}).json()["id"]
     owner = c.get("/api/auth/me").json()["user"]["username"]
-    c.H = {"owner": {}}
     did, _ = fake_design(c, author=owner)
-    assert c.post(f"/api/designs/{did}/release/submit", json={}).status_code == 200
-    r = c.post(f"/api/designs/{did}/release/review", json={"decision": "approve", "comment": "self review"})
-    assert r.status_code == 403 and "add a second user" not in r.json()["detail"]          # review: author_may_review false
-    r = c.post(f"/api/designs/{did}/release/approve", json={})
-    assert r.status_code == 403 and "add a second user" in r.json()["detail"]
-    c.post("/api/users", json={"username": "sam", "display_name": "Sam", "role": "approver", "password": PW})
-    h = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"username": "sam", "password": PW}).json()["token"]}
-    c.cookies.clear()
-    assert c.post(f"/api/designs/{did}/release/review", json={"decision": "approve", "comment": "Checked."}, headers=h).status_code == 200
-    assert c.post(f"/api/designs/{did}/release/waivers", json=WAIVE_PH, headers=h).status_code == 200
-    assert c.post(f"/api/designs/{did}/release/approve", json={}, headers=h).json()["state"] == "APPROVED"
-    r = c.post(f"/api/designs/{did}/release/release", headers=h)
-    assert r.status_code == 200 and r.json()["state"] == "RELEASED"
+    s0 = c.get(f"/api/designs/{did}/release").json()
+    assert s0["actions"]["release_now"]["allowed"] and s0["you"] == {"recorded_as": "Desktop owner", "name_field": True}
+    r = now(c, did, {"waivers": [WAIVE_PH]})
+    assert r.status_code == 200 and r.json()["state"] == "RELEASED", r.text
+    assert r.json()["release_record"]["released_by"]["username"] == "Desktop owner"
+    assert all(who == "Desktop owner" for _, who, *_ in design_steps(c, did))
+
+
+def test_two_person_policy_still_works_and_refuses_the_one_step_release(env):
+    c = env
+    did, _ = fake_design(c, author="root")
+    st = status(c, did, "root")
+    assert not st["actions"]["release_now"]["allowed"] and "RELEASE_POLICY_NOT_ONE_PERSON" in st["actions"]["release_now"]["reason"]
+    r = now(c, did, {"waivers": [WAIVE_PH]}, c.H["root"])
+    assert r.status_code == 409 and "RELEASE_POLICY_NOT_ONE_PERSON" in r.json()["detail"]
 
 
 # ---------------------------------------------------------------- heavy: a real generated design (CAD)

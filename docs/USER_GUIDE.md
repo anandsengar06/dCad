@@ -187,7 +187,7 @@ DroneCAD runs a small local server on your PC and opens it in its own window (Mi
 
 #### Working as two people on one PC
 
-On the desktop app you are the **owner** and need no password. A release needs a **second named person** to review and approve (nobody may approve their own design). See [Users, roles and audit](#add-a-person) to add that person and let them **Sign in as another person** on the same PC.
+On the desktop app you are the **owner** and need no password. You can release your own designs (the release record says **Desktop owner** unless you type your name). To let other people work under their own names, see [Users, roles and audit](#add-a-person); they use **Sign in as another person** on the same PC.
 
 ### Open DroneCAD on a company server
 
@@ -208,7 +208,7 @@ Your role decides which buttons you see. The shipped roles (placeholder policy, 
 | reviewer | checker | review a submitted version (approve or reject with a comment), download |
 | approver | release authority, quality lead | review, record waivers, approve the release, release or withdraw, download |
 | rule_admin | rule owner | maintain rule files, download |
-| admin | DroneCAD administrator | everything, including users; still cannot approve their own design |
+| admin | DroneCAD administrator | everything, including users and releasing designs |
 
 Production engineers, machinists and quality staff usually work as **designer** (to save plan choices and accept work instructions) or **viewer** (read and download only). Ask your administrator which role you have: it is shown under your name in the user menu.
 
@@ -1435,27 +1435,26 @@ Uploads have no generated features, so no hole stacks (interfaces come from touc
 
 ## 19. Release sign-off
 
-You will: take a design version from READY to RELEASED with named people: submit it for review, review it, record waivers, approve it and release it, then download the frozen package and its release record.
+You will: release a design version yourself: check what blocks it, waive what your company accepts (with a reason), click **Release**, then download the frozen package and its release record.
 
 ### The states
 
-DRAFT → **READY** (generated) → **IN REVIEW** (submitted) → **APPROVED** → **RELEASED** → SUPERSEDED (when a newer version of the same part is released) or WITHDRAWN.
+DRAFT → **READY** (generated) → **RELEASED** → SUPERSEDED (when a newer version of the same part is released) or WITHDRAWN.
 
-A reviewer can **reject** (back to READY). The submitter, the author or an approver can **recall** a version in review or approved (back to READY; that round's reviews and approvals no longer count).
+With the shipped policy one click takes a READY version to RELEASED. The steps in between (IN REVIEW, APPROVED) are still recorded in **History**, and they show on the state line only when your company's policy asks for reviews or approvals by other people (see below).
 
 ![The Release sign-off panel: state line, checks before release, sign-off and the buttons for your next step.](../frontend/public/guide/release.png)
 
-### The rules (separation of duties)
+### The rules (policy REL-SOD-001)
 
 With the shipped placeholder policy `REL-SOD-001`:
 
-- 1 review and 1 approval are needed.
-- The **author** may not review, approve or release their own design.
-- The **submitter** may not approve it either.
-- These rules apply to administrators too.
-- Comments: at least 3 characters for reviews; waiver reasons at least 20 characters.
+- **One person** may release their own design: no second person, no separate review or approval. This works signed in, on the desktop app and with sign-in switched off.
+- Every blocking check below still blocks. A waiver needs a reason of at least 20 characters and is kept on the release record.
+- Your role needs the **approve_release** permission (admin and approver; everybody on the desktop app and with sign-in off). Viewers cannot release.
+- Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in off, the typed name or *not named*.
 
-The panel shows the policy at the top right, and **Why a button is disabled** under the buttons. Buttons that are not your step are hidden.
+The panel shows the policy at the top right. A company can still ask for a second person by editing `release_policy` in `roles.yaml` (reviews, approvals, whether the author or submitter may approve); the panel then shows the steps **Submit for review**, **Review**, **Approve release** and **Release**, and the server refuses a step that breaks the policy with `SEPARATION_OF_DUTIES`.
 
 ### Checks before release
 
@@ -1463,32 +1462,20 @@ These **block** approval and release until fixed or waived:
 
 | Blocker | Meaning | How to clear it |
 |---|---|---|
-| **FAIL findings** | The design or its balance check has FAIL findings (listed) | Fix the design in a new version, or an approver waives with a reason |
+| **FAIL findings** | The design or its balance check has FAIL findings (listed) | Fix the design in a new version, or waive it with a reason |
 | **Rules changed since generation** | The rule set changed after this version was made | Generate a new version with the current rules, or waive |
 | **Placeholder rule values** | The rule set still has PLACEHOLDER files | Your engineers fill in real values and release the files on [Rule values](#fill-in-real-rule-values), or an approver waives |
 
-With the rule files shipped with DroneCAD, **Placeholder rule values** is always there: a release needs a waiver until real rule values are released. **Review** and **Release approval** show as "pending" until they are done.
+With the rule files shipped with DroneCAD, **Placeholder rule values** is always there: a release needs a waiver until real rule values are released on the Rule values page.
 
 A waiver is tied to exactly what it waived (those FAIL findings, that rule set, those placeholder files). If they change, the waiver no longer applies.
 
 ### Step by step
 
-**Designer (author):**
-
-1. Open the design version and check the tabs.
-2. In **Release sign-off**, click **Submit for review**, add an optional note for the reviewers, click **Submit**. Point masses are now frozen. Reviewers and approvers see it in **Approvals**.
-
-**Reviewer (another person):**
-
-3. Open **Approvals** in the top bar (the number shows how many need you) and click the design.
-4. Check the BOM, the findings, the plates, the balance...
-5. Click **Review: approve** and say what you checked, or **Reject** and say what must change.
-
-**Approver (another person, not the author or submitter):**
-
-6. For each blocking check you accept, click **Waive...**, type the reason (at least 20 characters) and click **Record waiver**. The waiver appears with your name on the release record.
-7. Click **Approve release** (optional comment). The version is now frozen: point masses, components and control surfaces can no longer change.
-8. Click **Release**. DroneCAD checks everything again, verifies every package file against its manifest, and writes the **release record**.
+1. Open the design version and check the tabs (BOM, findings, plates, balance...).
+2. In **Release sign-off**, read **Checks before release**. For each blocking check you accept, type the reason in the box next to it (at least 20 characters). A check that cannot be waived must be fixed in a new version.
+3. Optional: type **Your name** (desktop app or sign-in off) and a **Note**.
+4. Click **Release**. DroneCAD checks everything again, records your waivers, freezes the version (point masses, components and control surfaces can no longer change), verifies every package file against its manifest and writes the **release record**. If anything fails, nothing is recorded and the message says why with its code.
 
 ### After release
 
@@ -1496,13 +1483,11 @@ A waiver is tied to exactly what it waived (those FAIL findings, that rule set, 
 - The released package is frozen: downloads give exactly the same files every time. The documents inside were generated before sign-off and still say DRAFT; the release record is what makes exactly these files released.
 - **History** lists every step with who, when, the comment and the state change.
 - To change a frozen version, click **Create new version**: it copies the options (point masses, components, control surfaces) into a new version and regenerates it.
-- **Withdraw release** (approver, with a reason) marks it WITHDRAWN everywhere; the record and files stay.
+- **Withdraw release** (with a reason) marks it WITHDRAWN everywhere; the record and files stay.
 
 ### On the desktop app
 
-You work as the owner. A second named person must review and approve. Add them on the **Users** page (role **approver** or **reviewer**), then they use **Sign in as another person** in the user menu on the same PC (see [Users, roles and audit](#add-a-person)). When they finish, **Sign out (back to ...)** returns to you.
-
-> **Note:** In a development setup with logins switched off ("auth off" in the top bar), release is refused with `RELEASE_NEEDS_IDENTITY`, because sign-off needs named people.
+You work as the owner and release your own designs; the record says **Desktop owner** unless you type your name. Other people are only needed if your company changes the policy (see [Users, roles and audit](#add-a-person)).
 
 ### What to check
 
@@ -1514,15 +1499,15 @@ You work as the owner. A second named person must review and approve. Add them o
 | Code | Meaning and fix |
 |---|---|
 | `RELEASE_BLOCKED` | A blocking check is not fixed or waived. The message lists them. |
-| `SEPARATION_OF_DUTIES` | You are the author or submitter. Another person must do this step. |
-| `PERMISSION_DENIED` | Your role does not allow this step (for example a designer approving). |
+| `SEPARATION_OF_DUTIES` | Only with a company policy that asks for a second person: you are the author or submitter, so another person must do this step. |
+| `RELEASE_POLICY_NOT_ONE_PERSON` | Your company's policy asks for reviews or approvals by other people, so the one-click **Release** is off. Use the separate steps. |
+| `PERMISSION_DENIED` | Your role does not allow this step (for example a viewer releasing). |
 | `COMMENT_REQUIRED` | Type a longer comment or reason. |
 | `NOT_WAIVABLE`, `NOTHING_TO_WAIVE` | That check cannot be waived, or it is not blocking now. |
 | `ALREADY_REVIEWED`, `ALREADY_APPROVED` | You already did this step in this round. |
 | `DESIGN_FROZEN` | Approved and released versions cannot change. Create a new version. |
 | `NEWER_RELEASE_EXISTS` | A newer version of the same part is released. Withdraw it first, or release a new version. |
 | `PACKAGE_INTEGRITY_FAILED` | A package file does not match its manifest. Regenerate the design and try again; tell your administrator. |
-| `RELEASE_NEEDS_IDENTITY` | Logins are switched off. Use a server with logins, or the desktop app. |
 
 ---
 
@@ -1638,7 +1623,7 @@ The **Rule values** page (Advanced mode: **Rule values** in the top bar; also th
 5. Click **Apply**. DroneCAD checks the values again, writes the file (comments and order kept), bumps its `file_version`, records each value's source, who entered it, the date and the change id (`RVC-...`) in the file (`meta.value_confirmations`), writes an audit entry and activates the new rule set: the **Rules** chip shows a new id and new designs record it. An invalid value is never written.
 6. When every value of a file is confirmed, click **Release this file**: its status becomes **RELEASED** (and its version goes to 1.0.0). Once every file is released, the *Placeholder rule values* release blocker goes away.
 
-This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. The design release sign-off is separate and still needs a second person.
+This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. Releasing a design is also a one-person step (see [Release sign-off](#19-release-sign-off)).
 
 Only numbers (and PLACEHOLDER number slots) are counted as values; texts, choices and yes/no flags are not. A value someone later changes by hand in the file is no longer counted as confirmed. Every applied change is listed under **History** on the page.
 
@@ -1736,7 +1721,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 6. **Components** and **Control surfaces**: install servos, ESC, strobe; add ailerons ([Components](#10-install-components), [Control surfaces](#11-add-control-surfaces)).
 7. **Balance**: enter the battery and payload, save, get the CG green ([Balance](#12-check-the-balance-cg)).
 8. Optionally create **Variants** for other build methods ([Variants](#13-build-variants)).
-9. **Submit for review** in the Release panel ([Release sign-off](#19-release-sign-off)).
+9. **Release** it in the Release panel, waiving with a reason what your company accepts ([Release sign-off](#19-release-sign-off)).
 
 ### Production engineer
 
@@ -1781,7 +1766,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 1. Server: create the first account (it becomes the administrator) ([Install and open](#2-install-and-open)).
 2. **Users**: add people with the lowest role that fits their job ([Users and audit](#20-users-roles-and-the-audit-trail)).
-3. Desktop: add a second person (approver) so releases can be signed off.
+3. Desktop: the owner releases designs alone; add other people only if your company wants them to sign in under their own names.
 4. Reset passwords and unlock accounts when asked.
 5. Back up the data folder or server database.
 6. Plan the replacement of PLACEHOLDER rule files with your engineers ([Rules](#21-rules-and-the-rule-set)).
@@ -1863,12 +1848,10 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 ### 8. Release
 
-1. Designer: **Submit for review** in the Release sign-off panel.
-2. Reviewer (another person): **Approvals**, open the design, **Review: approve** with a comment saying what was checked.
-3. Approver (another person): the shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release. If your company accepts a prototype release on example values, the approver clicks **Waive...** and writes why (for example "Prototype for ground tests only; rule values to be released before series production"). Then **Approve release** and **Release**.
+1. Open the Release sign-off panel of the design. The shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release.
+2. If your company accepts a prototype release on example values, type why in the box next to that check (for example "Prototype for ground tests only; rule values to be released before series production").
+3. Click **Release**. One person does this; the release record keeps your name, the waiver and its reason.
 4. Download the **released package** and the **Release record (.md)**.
-
-On the desktop app the second and third person sign in with **Sign in as another person** (see [Users, roles and audit](#add-a-person)).
 
 ### What to check
 
@@ -1967,9 +1950,9 @@ The first time you open a large assembly (dozens of bodies) the app reads the fi
 | Code | Fix |
 |---|---|
 | `RELEASE_BLOCKED` | Fix or waive each blocking check ([Release sign-off](#19-release-sign-off)) |
-| `SEPARATION_OF_DUTIES` | Another person must do this step (not the author or submitter) |
+| `SEPARATION_OF_DUTIES` | Only with a company policy asking for a second person: another person must do this step |
+| `RELEASE_POLICY_NOT_ONE_PERSON` | Your company's policy asks for other people, so use the separate release steps |
 | `PERMISSION_DENIED` | Your role does not allow it; ask an administrator |
-| `RELEASE_NEEDS_IDENTITY` | Logins are switched off; sign-off needs named people |
 | `NEWER_RELEASE_EXISTS` | A newer version is released; withdraw it first or release a new version |
 | `PACKAGE_INTEGRITY_FAILED` | A package file changed; regenerate and tell your administrator |
 | `COMMENT_REQUIRED` | Write a longer comment or reason |
@@ -2785,7 +2768,7 @@ You will: follow the whole path once, with real screens and the real button name
 
 > **Warning:** DroneCAD **rule-checks** your design against a configured rule set. It is **not a structural analysis** (no FEA, no CFD, no flutter or stiffness check) and **not an airworthiness certification** or a permit to fly. A PASS means "meets the rule", never "is strong enough" or "is safe to fly". Every rule value that ships with DroneCAD is a **PLACEHOLDER** (an example) until your engineers release real ones, so every number in this tutorial is a demonstration. The grey line under the menu bar says so on every page.
 
-DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. A release needs a **named second person**, and the server enforces that (step 14 in [part 2](#14-release-needs-a-named-second-person)).
+DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. One person can release their own design, but only when every blocking check is fixed or waived with a written reason, and the server enforces that (step 14 in [part 2](#14-release-a-design-yourself)).
 
 ### How to follow along
 
@@ -2800,7 +2783,7 @@ Screens below come from a real run on a throw-away server (guide screenshots use
 
 - **Windows desktop app:** start **DroneCAD** from the Start menu. It opens in its own window and you work as the **owner**, without a password.
 - **Company server:** open the address from your IT team and sign in. On a brand-new server the first page says **Create the administrator**; the first account becomes the administrator.
-- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` the release workflow is refused with `RELEASE_NEEDS_IDENTITY`, because a release records named people.
+- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` a release is recorded under the name you type, or as *not named*.
 
 The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Approvals, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](#2-install-and-open).
 
@@ -2906,7 +2889,7 @@ Continue with [part 2: bay, harness, mounts, checks, export and release](#44-tut
 
 ## 44. Tutorial, part 2: bay, harness, mounts, checks, export and release
 
-You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, the release workflow with a named second person, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) if you have not made a design yet.
+You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, releasing a design yourself, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) if you have not made a design yet.
 
 > **Warning:** Everything here is a rule check on PLACEHOLDER values, not structural analysis, not RF analysis, not electrical design and not airworthiness certification. The demo project's numbers are illustrative, not datasheet data. Open **Demo project** in the top bar (or [/demo](/demo)) and press **Show me** to see each screen with the demo data.
 
@@ -2965,20 +2948,20 @@ On the design page click **Download package** (header), or open the **Export** t
 
 For a printed wing the zip holds, among others: `README.txt` and `manifest.json` (sha256 of every file); `parts/` (a STEP and an STL per part); `print/` and `plates/*.3mf` (open in Bambu Studio or OrcaSlicer); `assembly.step`; `bom.csv` and `bom.xlsx`; `findings.csv` (every check with its rule id); `design_document.md`; `balance.json`; the production, moulding, CNC, work-instruction and quality files; and `fai_form.html`. A harness, keep-out, mount or recovery input adds its own tables. The full list is in [The export package](#22-the-export-package). DroneCAD does not slice or print: the 3MF goes to your slicer.
 
-### 14. Release needs a named second person
+### 14. Release a design yourself
 
-A design moves **DRAFT, READY, IN REVIEW, APPROVED, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: 1 review, 1 approval, the author may not approve and the submitter may not approve), **Checks before release**, **Sign-off** and **History**.
+A design moves **DRAFT, READY, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: one person may release their own design; the checks still block), **Checks before release**, **Release** and **History**.
 
-1. **Submit for review**: the designer adds a note and clicks **Submit**. Point masses freeze.
-2. **Review: approve** (or **Reject**): a **different** person opens **Approvals** (top bar) and reviews with a comment.
-3. **Waive...** : for each blocking check an approver accepts, with a written reason of at least 20 characters. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files, or an approver waives it. FAIL findings (including balance) block too.
-4. **Approve release**, then **Release**: an approver who is neither the author nor the submitter. The server writes the release record (sha256 of the record and the package) and freezes the package.
+1. Read **Checks before release**. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files; FAIL findings (including balance) and rules changed since generation block too.
+2. For each blocking check you accept, type the reason in the box next to it (at least 20 characters). Until every blocking check has a reason, **Release** stays disabled and says which ones are missing.
+3. Optional: **Your name** (desktop app or sign-in off; otherwise your user name is used) and a **Note**.
+4. Click **Release**. The server checks everything again, records the waivers, freezes the version and writes the release record (sha256 of the record and the package). If anything fails, nothing is recorded.
 
-![After Submit for review: the panel shows IN REVIEW, the blocker, and why the author's own buttons are disabled.](../frontend/public/guide/tut-release-review.png)
+![One-person release: the placeholder-rules check with its waiver reason typed next to it, and the Release button.](../frontend/public/guide/tut-release-one-person.png)
 
-**Why the app blocks you:** release records who checked and who approved, so one person cannot do both. In the run above, the author's own **Review: approve** is disabled with the reason `SEPARATION_OF_DUTIES: 'root' is the author of design v1 and cannot review it (policy REL-SOD-001...)`. This is enforced by the server on every request, not only by hiding buttons, and it applies to administrators too. With sign-in switched off the release refuses with `RELEASE_NEEDS_IDENTITY`. On the desktop app a second person is added on the **Users** page and uses **Sign in as another person** in the user menu on the same PC. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
+**Why the app can still block you:** the checks are enforced by the server on every request, not only by hiding buttons. A viewer cannot release (`PERMISSION_DENIED`). If your company edits `roles.yaml` to ask for a second person, the panel shows the separate steps instead and refuses a step that breaks that policy with `SEPARATION_OF_DUTIES`. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
 
-> **Note:** A release is a record that named people approved this version under this rule set. It is not an airworthiness certification. See [Release sign-off](#19-release-sign-off) and [Users, roles and audit](#20-users-roles-and-the-audit-trail).
+> **Note:** A release is a record of who released this version, with which waivers, under this rule set. It is not an airworthiness certification. See [Release sign-off](#19-release-sign-off) and [Users, roles and audit](#20-users-roles-and-the-audit-trail).
 
 ### 15. Delete, the Trash and restore
 
@@ -3016,11 +2999,10 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 | `POINT_MASS_INVALID` | Balance | A point-mass row has a missing name or a non-number. |
 | `BAY_SHELL_DOES_NOT_FIT` | Bay generator | The printed shell is larger than the fuselage section: see the shortfall in the message. |
 | `RELEASE_BLOCKED` | Release | A blocking check is not fixed or waived: the message lists them. |
-| `SEPARATION_OF_DUTIES` | Release | You are the author or submitter: another person must do this step. |
+| `SEPARATION_OF_DUTIES` | Release | Only with a company policy asking for a second person: another person must do this step. |
 | `PERMISSION_DENIED` | Anywhere | Your role does not allow this step. |
 | `COMMENT_REQUIRED` | Review, waiver | Type a longer comment or reason. |
 | `DESIGN_FROZEN` | Edit | In review, approved or released versions cannot change: create a new version. |
-| `RELEASE_NEEDS_IDENTITY` | Release | Sign-in is off: use a server with logins, or the desktop app. |
 | `DEMO_PROJECT_NOT_RELEASABLE` | Demo | By design: the demo can never be released. |
 | `ITEM_IN_TRASH` | Any link | The item is in the Trash: restore it. |
 | `DELETE_BLOCKED_RELEASED` | Delete | Reviewed or released versions are never removed: withdraw first. |
@@ -3069,7 +3051,7 @@ You will: go from a CAD file to a downloaded production pack in three clicks, us
 
 Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you: the advice is for you to act on in your CAD file, and then you drop the file again. When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
 
-- **Release:** one line with the real release state, for example "Waiting for a second person to approve". The author may not approve their own design, and placeholder rule values block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
+- **Release:** one line with the real release state, for example "Not released yet. You can release it yourself once nothing blocks it.". Placeholder rule values and failed checks block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
 - **More** has Print plan, work instructions, the production plan, the full 3D viewer and the full design page with every tab.
 
 ### Whole assemblies

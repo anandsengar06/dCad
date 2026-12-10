@@ -83,9 +83,9 @@ The first time you open a large assembly (dozens of bodies) the app reads the fi
 | Code | Fix |
 |---|---|
 | `RELEASE_BLOCKED` | Fix or waive each blocking check ([Release sign-off](/guide/release)) |
-| `SEPARATION_OF_DUTIES` | Another person must do this step (not the author or submitter) |
+| `SEPARATION_OF_DUTIES` | Only with a company policy asking for a second person: another person must do this step |
+| `RELEASE_POLICY_NOT_ONE_PERSON` | Your company's policy asks for other people, so use the separate release steps |
 | `PERMISSION_DENIED` | Your role does not allow it; ask an administrator |
-| `RELEASE_NEEDS_IDENTITY` | Logins are switched off; sign-off needs named people |
 | `NEWER_RELEASE_EXISTS` | A newer version is released; withdraw it first or release a new version |
 | `PACKAGE_INTEGRITY_FAILED` | A package file changed; regenerate and tell your administrator |
 | `COMMENT_REQUIRED` | Write a longer comment or reason |

@@ -379,7 +379,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
           <button className="primary sm-go huge" data-testid="download-pack" aria-describedby="pack-status" onClick={pack.download} disabled={pack.waiting}>{pack.waiting ? "Will download when ready..." : "Download production pack"}</button>
           <div id="pack-status" className="muted" role="status" aria-live="polite" data-testid="pack-status">
             {pk.phase === "preparing" && <span title={pk.text}>Getting the pack ready... {pk.seconds} s. You can click now; it downloads when ready.</span>}
-            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until a second person approves it." : ""}</>}
+            {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until it is released." : ""}</>}
           </div></>}
       </section>
       <section className="ws-rel" data-testid="sec-release" aria-label="Release">

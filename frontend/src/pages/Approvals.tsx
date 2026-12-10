@@ -12,10 +12,10 @@ export default function Approvals() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Release sign-off</div><h1>Approvals inbox</h1>
-        <p>Design versions submitted for review or approved and waiting for release. {me?.user ? <>Signed in as <b>{me.user.display_name}</b> ({me.user.role}).</> : null}</p></div>
+        <p>Design versions submitted for review or approved and waiting for release. With the shipped release policy one person releases a design from its own page, so this list is normally empty; it fills only when your company's roles.yaml asks for reviews or approvals by other people. {me?.user ? <>Signed in as <b>{me.user.display_name}</b> ({me.user.role}).</> : null}</p></div>
         <span className="chip">{mine.length} need you / {data?.length ?? 0} open</span></div>
       {error && <div className="alert bad">{(error as Error).message}</div>}
-      {data && data.length === 0 && <div className="card soft"><b>Nothing is waiting.</b><p className="muted" style={{ marginBottom: 0 }}>When a designer submits a design version for review it shows up here.</p></div>}
+      {data && data.length === 0 && <div className="card soft"><b>Nothing is waiting.</b><p className="muted" style={{ marginBottom: 0 }}>Release a design from its page (Release). A version only shows up here when your company's policy asks someone else to review or approve it.</p></div>}
       {data && data.length > 0 && (
         <div className="card" style={{ padding: 4 }}>
           <table aria-label="Approvals inbox"><thead><tr><th>Design</th><th>State</th><th>Author / submitted</th><th className="num">Reviews</th><th className="num">Approvals</th><th>Blocking</th><th>You can</th></tr></thead>
