@@ -269,7 +269,8 @@ def generator_findings(rs, hinge_a, hinge_b, horn_hole, servo: dict, deflection_
     if horn_params is not None and material_id:
         ed = next((e for e in rs.joints.edge_distance_rules if e.material == material_id), None)
         if ed is not None:
-            edge = {"edge_mm": float(horn_params.horn_height_mm - horn_params.hole_from_surface_mm), "need_mm": ed.min_edge_distance_diameters * float(horn_params.hole_diameter_mm), "rule_id": ed.rule_id}
+            edge = {"edge_mm": float(horn_params.horn_width_mm) / 2,   # hole centred in the full-round tip (generate/horn.py)
+                     "need_mm": ed.min_edge_distance_diameters * float(horn_params.hole_diameter_mm), "rule_id": ed.rule_id}
     fs = evaluate(res, R, horn_edge=edge)
     out = [{"check": "linkage.kinematics", "status": "PASS", "code": "LINKAGE_SUMMARY", "rule_id": R.rule_id, "hint": "",
             "message": f"Kinematic check with the rule default {R.servo_arm_length_mm:g} mm arm and a vertical servo shaft at the centre of the arm sweep zone: horn hole {res['horn_radius_mm']:.1f} mm from the hinge axis, "

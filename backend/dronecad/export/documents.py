@@ -101,7 +101,7 @@ def write_wireframe(out: Path, edges: dict, kinds: dict, bbox: np.ndarray, title
 
 def explode_offsets(centres: dict, centre: np.ndarray, kinds: dict | None = None, factor: float = 1.0, k: float = 1.9) -> dict:
     """Parts move only along their own mating axis, never sideways, so the spar, pins and holes stay collinear:
-    in-line parts along the assembly's long axis; hatch covers, components and cross pins vertically."""
+    in-line parts along the assembly's long axis; hatch covers, control horns, components and cross pins vertically."""
     allc = np.array(list(centres.values())) if centres else np.zeros((1, 3))
     span = allc.max(0) - allc.min(0)
     main = int(np.argmax(span))
@@ -110,9 +110,10 @@ def explode_offsets(centres: dict, centre: np.ndarray, kinds: dict | None = None
     for no, c in centres.items():
         off = np.zeros(3)
         d = c - centre
-        vertical = bool(re.search(r"-HCH|-QR\d|-SCR$|-RSC$", no)) or (kinds or {}).get(no) == "component"
+        horn = bool(re.search(r"-CS\d+-HRN$", no)) or (kinds or {}).get(no) == "control_horn"      # bonded to the lower skin: drops off it
+        vertical = horn or bool(re.search(r"-HCH|-QR\d|-SCR$|-RSC$", no)) or (kinds or {}).get(no) == "component"
         if vertical:
-            sign = -1.0 if "-HCH" in no else (1.0 if d[2] >= 0 else -1.0)
+            sign = -1.0 if ("-HCH" in no or horn) else (1.0 if d[2] >= 0 else -1.0)
             off[2] = sign * max(abs(d[2]) * k, size * 0.22) * factor
         else:
             off[main] = d[main] * k * factor

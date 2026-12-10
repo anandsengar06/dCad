@@ -13,7 +13,7 @@ export const CLASS_COLOR: Record<string, string> = {
   fuselage: "#e0b341", component: "#e5534b", unknown: "#9aa4b2",
   print_segment: "#5b8cff", spar_tube: "#2b2f3a", dowel_pin: "#ff8a3d", fastener: "#9aa4b2", spar_sleeve: "#c9b037",
   foam_core: "#e8dcc4", skin: "#7fb2ff", spar_cap: "#2b2f3a", spar_web: "#5a6b8f", rib: "#35b37e",
-  rib_plate: "#35b37e", core: "#e8dcc4", hardware: "#ff8a3d", block: "#c9b037", complex: "#e5534b",
+  rib_plate: "#35b37e", core: "#e8dcc4", hardware: "#ff8a3d", block: "#c9b037", complex: "#e5534b", control_horn: "#e8663a",
 };
 // Directions are camera positions in aircraft axes (X aft, Y starboard, Z up). "front" looks at the nose.
 const DIRS: Record<ViewName, [number, number, number]> = {

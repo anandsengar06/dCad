@@ -28,7 +28,7 @@ $defs:
     enum: [printed, foam_moulded, injection_moulded, composite, plate_cut, purchased, hardware, component, unknown]
   category:
     description: Assembly category used by the precedence rules and the tie-breaker.
-    enum: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, hinge_pin, horn_pushrod,
+    enum: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, horn_pushrod,
            hatch, fastener, quick_release, other]
   pcts:
     type: array

@@ -73,10 +73,19 @@ export function buildSteps(boxes: Map<string, PartBox>, centre: THREE.Vector3, t
   add("Lift off hatch covers and remove their screws", down);
   add("Pull components and quick-release pins out", up);
   // 5. control surfaces: swing off aft, pull the hinge pin out along its own axis
-  const cs = names.filter((n) => isCS(n) && !/-PIN$/.test(n) && !used.has(n));
+  // the control horn (own part ...-CSnn-HRN, bonded to the surface's lower skin) travels aft with its surface, then drops off its bond pad
+  const isHorn = (n: string) => /-CS\d+-HRN$/.test(n);
+  const cs = names.filter((n) => isCS(n) && !/-PIN$/.test(n) && !isHorn(n) && !used.has(n));
   const csPins = names.filter((n) => isCS(n) && /-PIN$/.test(n));
   add("Pull the hinge pins out along the hinge line", new Map(csPins.map((n) => [n, ax.clone().multiplyScalar(get(n).size.getComponent(main) * 0.5 + gap)])));
-  add("Slide the control surfaces aft off their hinge lugs", new Map(cs.map((n) => [n, new THREE.Vector3(get(n).size.x * 0.9 + gap, 0, 0)])));
+  const csShift = new Map(cs.map((n) => [n, new THREE.Vector3(get(n).size.x * 0.9 + gap, 0, 0)]));
+  add("Slide the control surfaces aft off their hinge lugs", csShift);
+  const horns = names.filter((n) => isHorn(n) && !used.has(n));
+  add("Lower the control horns off their bond pads", new Map(horns.map((n) => {
+    const host = n.replace(/-HRN$/, "");
+    const base = csShift.get(host) ?? csShift.get([...csShift.keys()].find((k) => k.startsWith(host + "-SKL")) ?? "") ?? new THREE.Vector3();
+    return [n, base.clone().add(new THREE.Vector3(0, 0, -(get(n).size.z * 1.6 + gap * 0.5)))];
+  })));
   // skins wrap the structure: upper lifts up, lower drops down; the rear spar web and caps lift/drop/aft away from the structure
   const wrap = new Map<string, THREE.Vector3>();
   names.forEach((n) => {
