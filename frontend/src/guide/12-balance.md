@@ -40,7 +40,7 @@ A real example from a demo wing with a 180 g battery at x = 60 mm:
 
 > Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 216.5 g ballast at x 0.9 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
 
-Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save.
+Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save. Or use **Fix it** on the centre-of-gravity problem: it adds a point mass **Ballast (suggested)** with exactly the suggested mass and x position to a corrected copy (a new version); the version you are on is not changed. It is still a suggestion: check that the ballast fits and can be fixed in place. See [Fix it](/guide/fix-it).
 
 ## Optional: a design CG target
 

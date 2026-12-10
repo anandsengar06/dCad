@@ -55,6 +55,7 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 43. [Tutorial, part 1: from CAD file to a rule-checked design](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design)
 44. [Tutorial, part 2: bay, harness, mounts, checks, export and release](#44-tutorial-part-2-bay-harness-mounts-checks-export-and-rele)
 45. [Quick start (Simple mode)](#45-quick-start-simple-mode)
+46. [Fix it: let DroneCAD make a corrected copy](#46-fix-it-let-dronecad-make-a-corrected-copy)
 
 ---
 
@@ -702,6 +703,7 @@ If generation fails, the page says **Design could not be generated** with a red 
    - the message with the measured values,
    - **Fix:** a suggested change (for WARN and FAIL),
    - **Show in 3D** when the finding belongs to one part: it opens the viewer with that part selected.
+   - **Fix it** when DroneCAD can make the change itself; it previews the change and makes a corrected copy as a new version (see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy)). **Fix all that can be fixed (N)** is next to the filter buttons.
 3. Decide for each FAIL: change the design (options, components, a new upload) or, if your approver agrees, it can be waived at release with a written reason.
 
 > **Note:** Every design has one WARN that never goes away: "Structural strength and deflection are NOT analysed". It is there on purpose, because DroneCAD checks rules only.
@@ -1077,7 +1079,7 @@ A real example from a demo wing with a 180 g battery at x = 60 mm:
 
 > Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 216.5 g ballast at x 0.9 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
 
-Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save.
+Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save. Or use **Fix it** on the centre-of-gravity problem: it adds a point mass **Ballast (suggested)** with exactly the suggested mass and x position to a corrected copy (a new version); the version you are on is not changed. It is still a suggestion: check that the ballast fits and can be fixed in place. See [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy).
 
 ### Optional: a design CG target
 
@@ -3096,7 +3098,7 @@ You will: go from a CAD file to a downloaded production pack in three clicks, us
 
 ### Reading the issues
 
-Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you: the advice is for you to act on in your CAD file, and then you drop the file again. When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
+Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you unless you ask: the advice is for you to act on in your CAD file, and then you drop the file again. Where DroneCAD can make the change itself (accept print supports, add the suggested ballast) the problem has a **Fix it** button: it shows a preview and then makes a corrected copy as a new version, see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy). When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
 
 - **Release:** one line with the real release state, for example "Waiting for a second person to approve". The author may not approve their own design, and placeholder rule values block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
 - **More** has Print plan, work instructions, the production plan, the full 3D viewer and the full design page with every tab.
@@ -3112,3 +3114,48 @@ Every message starts with a plain sentence, then the error CODE (for example `NO
 ### Advanced mode
 
 The **Advanced** switch in the header shows every page and tab exactly as before. Your choice is remembered in this browser. Add `?advanced=1` or `?simple=1` to the address to force a mode. The [tutorial](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) covers Advanced mode in depth. Library (Materials, Techniques, Sourcing, Rules) and **Advanced tools** (Bay, Fit-check, Checks, Changes, Audit, Trash, Users, Demo project) are in the Simple header menus.
+
+---
+
+## 46. Fix it: let DroneCAD make a corrected copy
+
+You will: use the **Fix it** button on a problem DroneCAD can fix itself, read the preview, make a corrected copy as a new version, and read the result.
+
+### What Fix it does
+
+Many problems come with a **What to do** line. For some of them the change is a setting of DroneCAD's own generator or of the design record, so DroneCAD can make it for you. Those problems get a **Fix it** button next to What to do.
+
+Fix it never changes your file or the version you are looking at. It makes a **corrected copy**: the next version number, made by the normal generation job, and **every check runs again** with the same rules. The new version says at the top what it is, for example "Corrected copy of v1: Accept supports on Segment 2 (WNG-001-S02) (PRC-PRINT-001)", and the audit trail records who made it and what changed.
+
+These are rule checks, not a structural analysis or an airworthiness certification. That stays true for a corrected copy.
+
+### Which problems have a Fix it button
+
+| Problem | Rule | What Fix it changes |
+|---|---|---|
+| A printed part needs supports | `PRC-PRINT-001` | Records that this part is printed with supports (tree supports). No geometry changes; the print notes and the check say "supports accepted". |
+| The centre of gravity is outside the allowed range (or inside the warn margin) | `BAL-CG-001` | Adds a point mass named **Ballast (suggested)** with exactly the mass and x position the balance suggestion computed, on the centre line at the current CG height. |
+| A printed design could not be made because the segments do not fit the printer (`SEGMENTS_DO_NOT_FIT`) | printer rule, for example `PRN-H2S-001` | Sets the number of segments to automatic: the generator picks the fewest segments that fit the printer. |
+
+Everything else keeps its What to do line and has no button, because DroneCAD would have to change the shape you drew or invent a value. For example a foam wall that is too thin comes from the outer shape you drew, so you thicken it in your CAD; parts of a whole-airframe Make that are made **as drawn** are never edited.
+
+### Use it
+
+1. Open the design. In the problem list, click **Fix it** next to What to do.
+2. The preview shows what will change: the setting, the old value crossed out and the new value with its unit, the rule that asked for it, and where the value comes from. For ballast it also says: suggestion only, check that it physically fits.
+3. Click **Make corrected copy**, or **Cancel** to change nothing.
+4. The workspace switches to the new version while it is made. When it is ready, the top line says for example "Corrected copy of v1: 1 problem fixed, 3 left". If a fix did not clear its problem, it says so plainly with the check that is still open.
+
+**Fix all that can be fixed (N)** at the top of the problem list shows every fix that can go into one corrected copy, in one preview, and makes one new version. A ballast is left out of Fix all when another fix changes the parts, because the ballast is computed from this version's masses; apply it on the corrected copy, where it is computed again.
+
+The full design page (Advanced mode) has the same **Fix it** button on each finding of the **Validation** tab, and **Fix all that can be fixed (N)** next to the filter buttons.
+
+### When something goes wrong
+
+- `FIX_STALE`: the version changed after you opened the preview (for example someone edited the point masses). Open the preview again.
+- `FIX_NOT_AVAILABLE`: that fix is not offered on this version (any more). Follow the What to do line.
+- `FIX_ALREADY_MADE`: the same corrected copy already exists; the message names the version to open.
+- `FIX_CONFLICT`: a ballast and a fix that changes the parts were chosen together. Apply the other fix first.
+- `FIX_NOT_READY`: the version is still being made. Wait until it is ready.
+
+Every message has the CODE, the detail and how to fix it.

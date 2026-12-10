@@ -46,6 +46,7 @@ If generation fails, the page says **Design could not be generated** with a red 
    - the message with the measured values,
    - **Fix:** a suggested change (for WARN and FAIL),
    - **Show in 3D** when the finding belongs to one part: it opens the viewer with that part selected.
+   - **Fix it** when DroneCAD can make the change itself; it previews the change and makes a corrected copy as a new version (see [Fix it](/guide/fix-it)). **Fix all that can be fixed (N)** is next to the filter buttons.
 3. Decide for each FAIL: change the design (options, components, a new upload) or, if your approver agrees, it can be waived at release with a written reason.
 
 > **Note:** Every design has one WARN that never goes away: "Structural strength and deflection are NOT analysed". It is there on purpose, because DroneCAD checks rules only.

@@ -94,6 +94,8 @@ Two tables, created with the other tables by `create_all` (new tables: no ALTER 
 
 No table. Per design version, inside `designs.options` (JSON, like the point masses): `harness` (nodes, channels, links, pinouts), `keepout` (antennas, sources, point_mass_kinds, antenna_kinds), with `harness_updated` / `keepout_updated` (who, when) and `harness_log` / `keepout_log`. Copied to a new version. Reports are computed on the fly; the package and the release record carry the results.
 
+Fix-it (docs/FIX_IT.md): `designs.options.supports_accepted` (list of part numbers whose printing supports were accepted; read by the print checks) and, on a corrected copy, `designs.options.corrected_copy` `{of_design_id, of_number, fix_ids, fixes[{fix_id, rule_id, changes}], basis, note, by, at, before}` plus `previous_design_id`. The ballast fix adds a point mass named "Ballast (suggested)" to `point_masses`. Audit action `design.corrected_copy`.
+
 ## Bay check cache (docs/BAY_CHECK.md)
 
 No database table. Results are cached in memory and as `<state_dir>/bay_cache/<sha256>.json`, keyed by the hash of the normalised request, the ruleset id and a fingerprint of the design or assembly context. Nothing in a design or upload is changed by a check.
