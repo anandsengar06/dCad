@@ -1,0 +1,30 @@
+/* Remember decisions across revisions: summary, filters, highlighted rows to answer. Theme tokens only (dark + light); no horizontal scroll at 390 px. */
+.rm { border-left: 6px solid var(--ok); }
+.rm h2 { margin-bottom: 6px; }
+.rm-sum { font-size: 17px; margin: 0 0 4px; overflow-wrap: anywhere; }
+.rm-sum .rm-w { color: var(--warn); font-weight: 600; }
+.rm-sum .rm-n { color: var(--accent-ink); font-weight: 600; }
+.rm-src { font-size: 13px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.rm-src select { max-width: 100%; font-size: 13px; }
+.rm-facts { margin-bottom: 12px; }
+.rm-facts dd { font-size: 14px; }
+.rm-ask { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rm-ask .chk { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.rm-filter { margin: 4px 0 10px; }
+.rm-row { border-left-width: 4px; }
+.rm-row.rm-same { border-left-color: var(--ok); }
+.rm-row.rm-changed { border-left-color: var(--warn); background: var(--warn-soft); }
+.rm-row.rm-new { border-left-color: var(--accent-ink); background: var(--accent-soft); }
+.rm-row.rm-removed { opacity: .75; border-style: dashed; }
+.rm-row.rm-open { outline: 2px solid var(--warn); outline-offset: -2px; }
+.rm-row .chip { justify-self: end; white-space: nowrap; }
+.rm-pick .chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; white-space: nowrap; }
+.rm-pick select { flex: 1 1 140px; }
+.rm-note { font-size: 13px; margin: 8px 0 0; }
+.rm-note small { display: block; margin-top: 4px; }
+.rm-carried { font-size: 13px; margin: 0 0 10px; }
+@media (max-width: 520px) {
+  .rm .sm-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .rm .sm-facts dd { margin-bottom: 8px; }
+  .rm-row .chip { grid-column: 1 / -1; justify-self: start; }
+}

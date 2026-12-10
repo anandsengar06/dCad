@@ -26,6 +26,8 @@ import PartsPanel, { Row } from "./PartsPanel";
 import Issues from "./IssuesPanel";
 import { PlainErrorBox, RULE_NOTE } from "./shared";
 import { MakePlanCard, MakeStatusList } from "./AssemblyMake";
+import { diffWords } from "./revWords";
+import "./remember.css";
 import "./simple.css";
 import "./workspace.css";
 
@@ -94,6 +96,23 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const recClass = confirming ? cls || a?.part_class || null : up?.confirm?.part_class ?? a?.part_class ?? null;
   const rec = useRecommend(up && !design ? up.id : null, !!upReady && !confirming, recClass);
   const [showWhy, setShowWhy] = useState(false); const [showChange, setShowChange] = useState(false);
+  // ---- remember decisions across revisions (single part): the earlier revision's answers, used only when the person confirms them
+  const { data: rm } = useQuery({ queryKey: ["revision-match", uid, null], queryFn: () => api.revisionMatch(uid!), retry: false,
+    enabled: !!up && !isAsm && up.status === "AWAITING_CONFIRMATION" && !design });
+  const rmBody = rm?.source && rm.can_confirm ? rm.bodies[0] : undefined;
+  const rmSame = !!rmBody && rmBody.status === "same" && rm!.units?.status === "same" && rm!.orientation?.status === "same";
+  const ear = rmBody?.earlier;
+  useEffect(() => { if (rmSame && ear) { setCls(ear.part_class ?? ""); setScale(ear.unit_scale ?? 1); setOrient(!!ear.apply_orientation); setMaterial(ear.material_id ?? ""); } }, [rm?.match_hash]); // eslint-disable-line
+  const asCarried = rmSame && !!ear && cls === ear.part_class && scale === ear.unit_scale && orient === !!ear.apply_orientation && (material || null) === (ear.material_id ?? null);
+  const startCarry = async () => {
+    if (!up || !rm?.source || !rm.match_hash) return;
+    setRunErr(null); setRun("confirm"); created.current = false;
+    try {
+      await api.revisionConfirm(up.id, { confirmed_by: confirmedBy, source_upload_id: rm.source.upload_id, match_hash: rm.match_hash });
+      qc.invalidateQueries({ queryKey: ["upload", up.id] }); qc.invalidateQueries({ queryKey: ["dashboard"] });
+      setRun("build");
+    } catch (e) { setRunErr(parseError(e, "The carried-over answers could not be saved.")); setRun(null); }
+  };
 
   // ---- "Looks right, make it": confirm, wait for the model, start the recommended technique
   const [run, setRun] = useState<null | "confirm" | "build" | "start">(null);
@@ -217,12 +236,18 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
       <div data-testid="simple-confirm">
         <h1 className="ws-h">{upReady ? "Check again" : "Does this look right?"}</h1>
         <p className="muted" style={{ margin: "0 0 10px", fontSize: 13 }}>Nothing is used until you press the button. Your file is never changed.</p>
+        {rmBody && (rmSame ? <div className="sm-note rm-carried" data-testid="remember-single">
+            <b>Same part as revision {rm!.source!.rev}</b> ({rm!.source!.filename}). The part type, units, orientation and material are carried over and marked
+            “same as rev {rm!.source!.rev}”. Press the button once to confirm them.</div>
+          : <div className="alert warn" data-testid="remember-single-changed"><b>Changed since revision {rm!.source!.rev}</b> ({rm!.source!.filename}): {rmBody.diffs.map(diffWords).join(", ") || "please check"}.
+            Nothing is carried over: check the answers below.</div>)}
         {up!.ingest!.changes.some((c) => c.requires_confirmation) && <div className="alert warn">Some automatic repairs are larger than usual. They are listed below.</div>}
         <dl className="sm-facts ws-facts" data-testid="detected">
-          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{cls === a!.part_class ? (a!.confidence === "high" ? null : <> <span className="chip warn">please check this</span></>) : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
+          <dt>Part</dt><dd data-testid="det-class">A <b>{partWords(cls || a!.part_class)}</b>{asCarried && <> <span className="chip ok" data-testid="same-chip-class">same as rev {rm!.source!.rev}</span></>}{cls === a!.part_class ? (a!.confidence === "high" ? null : <> <span className="chip warn">please check this</span></>) : <small> (you changed it from {partWords(a!.part_class)})</small>}</dd>
           <dt>Size</dt><dd data-testid="det-size">{sizeBits.length ? sizeBits.join(", ") : sizeText(p.extents_mm, k)}</dd>
-          <dt>Units</dt><dd data-testid="det-units" title={`x ${scale} to millimetres`}>In <b>{unitWords(scale)}</b>.{a!.unit_needs_confirmation && <> <span className="chip warn">please check this</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
-          <dt>Orientation</dt><dd data-testid="det-orient" title={isQuarterTurnMatrix(A) && needsTurn ? describePermutation(A) : undefined}>{orient ? orientText : "Kept exactly as it is in your file."}</dd>
+          <dt>Units</dt><dd data-testid="det-units" title={`x ${scale} to millimetres`}>In <b>{unitWords(scale)}</b>.{asCarried && <> <span className="chip ok" data-testid="same-chip-units">same as rev {rm!.source!.rev}</span></>}{a!.unit_needs_confirmation && <> <span className="chip warn">please check this</span></>}{unitNotes.map((n, i) => <div key={i}><small>{n}</small></div>)}</dd>
+          <dt>Orientation</dt><dd data-testid="det-orient" title={isQuarterTurnMatrix(A) && needsTurn ? describePermutation(A) : undefined}>{orient ? orientText : "Kept exactly as it is in your file."}{asCarried && <> <span className="chip ok" data-testid="same-chip-orient">same as rev {rm!.source!.rev}</span></>}</dd>
+          {asCarried && <><dt>Material</dt><dd data-testid="det-material">{material ? material.toUpperCase() : "none yet"} <span className="chip ok">same as rev {rm!.source!.rev}</span></dd></>}
           {up!.ingest!.changes.length > 0 && <><dt>Repairs</dt><dd><ul style={{ margin: 0, paddingLeft: 18 }}>{up!.ingest!.changes.map((c, i) => <li key={i}>{c.detail}{c.requires_confirmation ? " (larger than the usual tolerance)" : ""}</li>)}</ul></dd></>}
         </dl>
         {heads.length > 0 && <details className="sm-more" data-testid="det-warnings"><summary>Notes from the file ({heads.length})</summary>{heads.map((w, i) => <div key={i} className="alert warn">{w}</div>)}</details>}
@@ -232,7 +257,8 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
             <button onClick={() => setAskScale(false)} data-testid="scale-no">No, go back</button></div></div>}
         {runErr && <PlainErrorBox err={runErr} />}
         <div className="ws-go">
-          <button className="primary sm-go huge" disabled={!ready || askScale} onClick={onLooksRight} data-testid="looks-right">Looks right, make it</button>
+          {asCarried ? <button className="primary sm-go huge" disabled={!ready} onClick={startCarry} data-testid="remember-confirm">Confirm all carried over, make it</button>
+            : <button className="primary sm-go huge" disabled={!ready || askScale} onClick={onLooksRight} data-testid="looks-right">Looks right, make it</button>}
           <button className="sm-link" aria-expanded={change} onClick={() => setChange(!change)} data-testid="change-link">{change ? "Hide changes" : "Something wrong? Change it"}</button>
         </div>
         {techLine()}

@@ -149,13 +149,42 @@ export interface MakePlanPart {
   material_id: string | null; material_family: string | null; body_status: string; extents_mm: number[]; volume_cm3: number | null;
   choice: string; choice_label: string; process_family: string; build: "generate" | "as_drawn" | null; can_generate: boolean; generate_note: string;
   reason: string; rule_id: string | null; options: string[]; generator_options: string[];
+  carried_from?: { rev: number; upload_id: number; label: string | null } | null; carry_note?: string;
 }
 export interface MakePlan {
   upload_id: number; filename: string; ruleset_id: string; volume_per_month: number; plan_hash: string; disclaimer: string;
   techniques: { id: string; label: string; process_family: string; rule_id: string; generator_method: string }[];
   parts: MakePlanPart[]; skipped: { index: number; label: string; name: string; role: string }[]; deleted: { index: number; label: string; name: string }[];
   counts: { bodies: number; parts: number; generate: number; as_drawn: number; bought: number; skipped: number; deleted: number };
+  revision?: { link_id: number; source_upload_id: number; source_rev: number; confirmed_by: string; carried: number } | null;
 }
+
+/** Remember decisions across revisions (docs/REMEMBER_DECISIONS.md, rule CHG-REM-001). */
+export type RevStatus = "same" | "changed" | "new" | "removed";
+export interface RevDiff { what: string; unit: string; source: unknown; new: unknown; tolerance: string; rule_id: string; change_pct?: number; moved_mm?: number; note?: string }
+export interface RevEarlier { role?: string; material_id?: string | null; include?: boolean; deleted?: boolean; process_family?: string | null; name?: string | null;
+  make?: { choice: string; build: string | null; choice_label: string | null } | null; part_class?: string; unit_scale?: number; apply_orientation?: boolean }
+export interface RevBody {
+  index: number; label: string; name: string; status: RevStatus; diffs: RevDiff[]; rule_id: string; proposed_role: string; body_status?: string;
+  extents_mm?: number[]; volume_cm3?: number | null; source_index: number | null; source_label: string | null; source_name: string | null;
+  earlier: RevEarlier | null; carried: (RevEarlier & { material_source?: string | null; notes: string[] }) | null;
+  possible_rename_of: { index: number; label: string; name: string } | null;
+}
+export interface RevCandidate { upload_id: number; rev: number; filename: string; confirmed_by: string | null; confirmed_at: string | null; created_at: string | null }
+export interface RevLink { id: number; upload_id: number; source_upload_id: number; kind: string; rev: number; source_rev: number; picked_by: string; match_hash: string;
+  rule_id: string; rule_version: number; counts: Record<RevStatus, number>; carried: Record<string, unknown>; answered: Record<string, unknown>; confirmed_by: string; confirmed_at: string | null }
+export interface RevisionMatch {
+  upload_id: number; rev: number; kind: "assembly" | "single"; status: string; rule_id: string; rule_version: number; tolerances: Record<string, number>;
+  candidates: RevCandidate[]; can_confirm: boolean; source: (RevCandidate & { picked_by: "latest" | "person" }) | null; reason?: string;
+  units: { status: "same" | "changed"; reason: string; carried: { unit_scale: number; units?: string } | null; evidence: Record<string, unknown> } | null;
+  orientation: { status: "same" | "changed"; reason: string; carried: { apply_orientation: boolean; saved: { steps: string[]; label: string } | null } | null } | null;
+  bodies: RevBody[]; removed: (RevBody | { index: number; label: string; name: string; status: "removed"; earlier: RevEarlier; rule_id: string })[];
+  counts: Record<RevStatus, number>; needs_answer: number[]; match_hash: string | null; summary?: string;
+  make?: { design_id: number; number: number; confirmed_by: string } | null; link: RevLink | null;
+}
+export interface RevAnswer { index: number; role?: string | null; material_id?: string | null; include: boolean; deleted?: boolean | null; process_family?: string | null }
+export interface RevConfirmIn { confirmed_by: string; source_upload_id: number; match_hash: string; answers?: RevAnswer[]; accept_units?: boolean; apply_orientation?: boolean | null;
+  single?: { part_class: string; unit_scale: number; accept_unit_scale: boolean; apply_orientation: boolean; material_id: string | null } | null }
 export interface MakeIn { confirmed_by: string; volume_per_month?: number | null; parts: { part_no: string; choice: string; build?: string | null }[]; plan_hash?: string }
 export type MakeStatus = "ready" | "needs_attention" | "failed" | "bought" | "skipped";
 export interface MakeResultPart {
@@ -169,6 +198,8 @@ export interface MakeResult {
 }
 
 export const api = {
+  revisionMatch: (uid: number, sourceUploadId?: number | null) => req<RevisionMatch>(`/api/uploads/${uid}/revision-match${sourceUploadId ? `?source_upload_id=${sourceUploadId}` : ""}`),
+  revisionConfirm: (uid: number, body: RevConfirmIn) => req<{ link: RevLink; summary: string; counts: Record<RevStatus, number>; upload_id: number; status: string }>(`/api/uploads/${uid}/revision-match/confirm`, json("POST", body)),
   makePlan: (uid: number, volumePerMonth?: number | null) => req<MakePlan>(`/api/uploads/${uid}/make-plan${volumePerMonth ? `?volume_per_month=${volumePerMonth}` : ""}`),
   makeAssembly: (uid: number, body: MakeIn) => req<{ id: number; number: number; status: string }>(`/api/uploads/${uid}/make`, json("POST", body)),
   dashboard: () => req<Dashboard>("/api/dashboard"),

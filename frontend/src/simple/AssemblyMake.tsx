@@ -56,6 +56,7 @@ export function MakePlanCard({ uid, who, onStarted }: { uid: number; who: string
       <div className="sm-status ok ws-verdict"><span className="word">Ready to make</span>
         <span className="why" data-testid="make-plan-summary">{plan.parts.length} part{plan.parts.length === 1 ? "" : "s"}: {n.gen} built by DroneCAD, {n.drawn} made as drawn, {n.bought} bought
           {plan.skipped.length ? `, ${plan.skipped.length} skipped` : ""}. Check how each part is made, then make the pack.</span></div>
+      {plan.revision && plan.revision.carried > 0 && <p className="mk-carried" data-testid="make-carried">{plan.revision.carried} of {plan.parts.length} are made the same way as revision {plan.revision.source_rev} (carried over, confirmed by {plan.revision.confirmed_by}). They are marked “same as rev {plan.revision.source_rev}”.</p>}
       <section className="ws-pack" aria-label="Production pack">
         {err && <PlainErrorBox err={err} />}
         <button className="primary sm-go huge" disabled={busy || !who || !plan.parts.length} onClick={go} data-testid="make-pack-btn">{busy ? "Starting..." : "Make production pack"}</button>
@@ -69,7 +70,9 @@ export function MakePlanCard({ uid, who, onStarted }: { uid: number; who: string
           const c = cur(p); const opts = [...p.options, "bought"];
           return (
             <li key={p.part_no} className="mk-row" data-testid="mk-row" data-label={p.label}>
-              <div className="mk-name"><b>{p.label} {p.name}</b><small>{p.role_label}{p.material_id ? ` · ${p.material_id.toUpperCase()}` : " · no material"}</small></div>
+              <div className="mk-name"><b>{p.label} {p.name}</b><small>{p.role_label}{p.material_id ? ` · ${p.material_id.toUpperCase()}` : " · no material"}</small>
+                {p.carried_from && !picks[p.part_no] && <small><span className="chip ok mk-same" data-testid="mk-same">same as rev {p.carried_from.rev}</span></small>}
+                {p.carry_note && <small className="mk-carry-note">{p.carry_note}</small>}</div>
               <div className="mk-pick">
                 <select aria-label={`How ${p.label} ${p.name} is made`} value={c.choice} onChange={(e) => setChoice(p, e.target.value)} data-testid={`mk-choice-${p.label}`}>
                   {opts.map((o) => <option key={o} value={o}>{o === "bought" ? "Bought (parts list only)" : label[o] ?? o}</option>)}

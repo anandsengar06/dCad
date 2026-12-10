@@ -19,3 +19,6 @@
 .mk-failnote { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: var(--r-sm); background: var(--bad-soft); color: var(--ink); font-size: 13px; }
 .mk-err { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }
 .mk-err code { color: var(--bad); }
+.mk-carried { margin: 0 0 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); border-radius: var(--r-sm); font-size: 13px; color: var(--ink); }
+.mk-same { margin-top: 3px; font-size: 11px; padding: 1px 8px; }
+.mk-carry-note { color: var(--warn); }
