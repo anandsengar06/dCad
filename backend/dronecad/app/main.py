@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from dronecad.geometry.ingest import SUPPORTED
@@ -150,6 +150,17 @@ class AssemblyConfirmIn(BaseModel):
     confirm_dependents: bool = Field(False, description="re-confirming that changes which bodies are included while DRAFT / READY designs depend on the upload")
 
 
+def glb_file(request, f: Path, filename: str):
+    """A 3D model file with validation caching: the browser keeps it and asks "still the same?" (ETag from size + mtime) on the next visit,
+    and gets an empty 304 when it is, instead of downloading the whole model again. Always revalidated, so a changed file is never shown stale."""
+    stt = f.stat()
+    tag = f'"glb-{stt.st_size:x}-{stt.st_mtime_ns:x}"'
+    hdr = {"ETag": tag, "Cache-Control": "no-cache"}
+    if request is not None and tag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=hdr)
+    return FileResponse(f, media_type="model/gltf-binary", filename=filename, headers=hdr)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     st = settings or Settings.from_env()
     engine = make_engine(st.database_url)
@@ -170,6 +181,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.access = access
     app.router.dependencies.append(Depends(make_guard(access)))
     app.add_middleware(AccessMiddleware, access=access)
+    # Compress text answers (JSON, JS, CSS): the app's JS and the larger JSON lists shrink 3-6x over a network. Already-compressed and binary
+    # downloads (zip packages, GLB models, images, fonts) are passed through untouched so the desktop app does not spend CPU on them.
+    from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
+                       exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + ("model/gltf-binary", "application/octet-stream", "application/step", "model/step"))
     install_auth(app, access)
     release_svc = install_release(app, st, sm, rules, runner)
     from dronecad.variants.api import install_variants      # product variants from one source design (docs/VARIANTS.md)
@@ -512,7 +528,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return upload_dict(up)
 
     @app.get("/api/uploads/{uid}/glb")
-    def glb(uid: int, s=Depends(db)):
+    def glb(uid: int, request: Request, s=Depends(db)):
         up = get_upload(s, uid)
         f = upload_dir(st.state_dir, uid) / "model.glb"
         if not f.exists():
@@ -520,9 +536,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status != "READY" or not f.exists():
             pv = upload_dir(st.state_dir, uid) / "preview.glb"            # assembly: body preview (nodes named B001...) before confirmation
             if up.status == "AWAITING_CONFIRMATION" and pv.exists():
-                return FileResponse(pv, media_type="model/gltf-binary", filename=f"{up.filename}.preview.glb")
+                return glb_file(request, pv, f"{up.filename}.preview.glb")
             raise HTTPException(409, f"No model yet (status {up.status}).")
-        return FileResponse(f, media_type="model/gltf-binary", filename=f"{up.filename}.glb")
+        return glb_file(request, f, f"{up.filename}.glb")
 
     @app.get("/api/uploads/{uid}/bodies")
     def upload_bodies(uid: int, s=Depends(db)):
@@ -796,12 +812,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return d
 
     @app.get("/api/designs/{did}/glb")
-    def design_glb(did: int, s=Depends(db)):
+    def design_glb(did: int, request: Request, s=Depends(db)):
         d = get_design(s, did)
         f = design_dir(did) / "model.glb"
         if d.status != "READY" or not f.exists():
             raise HTTPException(409, f"No model yet (status {d.status}).")
-        return FileResponse(f, media_type="model/gltf-binary", filename=f"design-{did}.glb")
+        return glb_file(request, f, f"design-{did}.glb")
 
     @app.get("/api/designs/{did}/export")
     def design_export(did: int, s=Depends(db)):
@@ -1086,14 +1102,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if (static / "index.html").exists():
         from fastapi.responses import FileResponse as _FR
         from fastapi.staticfiles import StaticFiles
-        app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
+
+        class HashedAssets(StaticFiles):
+            """Vite names every built file after its content hash, so a file under /assets never changes: the browser may keep it for a
+            year and never ask again. (index.html is not under /assets and is always revalidated, so a new build is picked up at once.)"""
+            async def get_response(self, path, scope):
+                r = await super().get_response(path, scope)
+                if r.status_code in (200, 304):
+                    r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+                return r
+
+        app.mount("/assets", HashedAssets(directory=static / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):          # client-side routes fall back to index.html; unknown /api paths stay 404
             if path.startswith("api/"):
                 raise HTTPException(404, "not found")
             f = static / path
-            return _FR(f if path and f.is_file() else static / "index.html")
+            if path and f.is_file():
+                return _FR(f)
+            return _FR(static / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

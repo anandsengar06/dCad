@@ -2,19 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
 import { GizmoHelper, GizmoViewport, OrbitControls, OrthographicCamera, PerspectiveCamera, TransformControls, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useTheme, useViewer, ViewName } from "../store";
 import { buildSteps, ExplodeStep, PartBox } from "./explode";
 import { viewMatrix } from "../orientation";
 
-export const GOLD = "#f5b82e";
-export const CLASS_COLOR: Record<string, string> = {
-  wing: "#4f8cff", horizontal_tail: "#35b37e", vertical_tail: "#9b6bff", control_surface: "#ff8f3d",
-  fuselage: "#e0b341", component: "#e5534b", unknown: "#9aa4b2",
-  print_segment: "#5b8cff", spar_tube: "#2b2f3a", dowel_pin: "#ff8a3d", fastener: "#9aa4b2", spar_sleeve: "#c9b037",
-  foam_core: "#e8dcc4", skin: "#7fb2ff", spar_cap: "#2b2f3a", spar_web: "#5a6b8f", rib: "#35b37e",
-  rib_plate: "#35b37e", core: "#e8dcc4", hardware: "#ff8a3d", block: "#c9b037", complex: "#e5534b",
-};
+import { CLASS_COLOR, GOLD } from "./colors";
+import { creasedNormals, simplifyEdges } from "./viewerGeometry";
+export { CLASS_COLOR, GOLD };
 // Directions are camera positions in aircraft axes (X aft, Y starboard, Z up). "front" looks at the nose.
 const DIRS: Record<ViewName, [number, number, number]> = {
   iso: [-1, -1.2, 0.9], front: [-1, 0, 0.0001], back: [1, 0, 0.0001], left: [0, -1, 0.0001], right: [0, 1, 0.0001],
@@ -44,6 +38,10 @@ export interface SceneProps {
 export interface KeepoutBox { min: [number, number, number]; max: [number, number, number]; color: string; role: "antenna" | "zone" | "source"; hit?: boolean }
 export interface KeepoutOverlay { boxes: KeepoutBox[] }
 
+function disposeGroup(g: THREE.Object3D) {
+  g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); (m.material as THREE.Material | undefined)?.dispose?.(); });
+}
+
 function KeepoutMarks({ o }: { o: KeepoutOverlay }) {
   const group = useMemo(() => {
     const g = new THREE.Group();
@@ -59,6 +57,7 @@ function KeepoutMarks({ o }: { o: KeepoutOverlay }) {
     }
     return g;
   }, [o]);
+  useEffect(() => () => disposeGroup(group), [group]);
   return <primitive object={group} />;
 }
 
@@ -90,6 +89,7 @@ function BalanceMarks({ o, r }: { o: BalanceOverlay; r: number }) {
       line([c.clone().addScaledVector(d, -s * 4), c.clone().addScaledVector(d, s * 4)], GOLD);
     return g;
   }, [o, r]);
+  useEffect(() => () => disposeGroup(group), [group]);
   return <primitive object={group} />;
 }
 
@@ -116,20 +116,65 @@ function localBox(o: THREE.Object3D, root: THREE.Object3D): THREE.Box3 {
   return box;
 }
 
+// ---- performance helpers (docs/PERFORMANCE.md)
+// The parsed GLB stays in drei's loader cache while any viewer shows it; when the last one closes it is dropped (after a grace period, so going
+// back and forth between pages reuses it) and its GPU buffers are freed. Without this every design opened stayed in memory until the tab closed.
+const gltfUsers = new Map<string, number>();
+const gltfDrop = new Map<string, ReturnType<typeof setTimeout>>();
+const GLTF_KEEP_MS = 30000;
+function holdGltf(url: string, scene: THREE.Object3D): () => void {
+  gltfUsers.set(url, (gltfUsers.get(url) ?? 0) + 1);
+  const t = gltfDrop.get(url); if (t) { clearTimeout(t); gltfDrop.delete(url); }
+  return () => {
+    const n = (gltfUsers.get(url) ?? 1) - 1;
+    if (n > 0) { gltfUsers.set(url, n); return; }
+    gltfUsers.delete(url);
+    gltfDrop.set(url, setTimeout(() => {
+      gltfDrop.delete(url);
+      if (gltfUsers.has(url)) return;
+      useGLTF.clear(url);
+      scene.traverse((o) => { (o as THREE.Mesh).geometry?.dispose?.(); });
+    }, GLTF_KEEP_MS));
+  };
+}
+const noRaycast = () => { /* edge lines are display only: never hit-tested */ };
+
+
 function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes: Record<string, string>; tint?: Record<string, string>;
   onBounds: (c: THREE.Vector3, r: number) => void; onReady?: (p: string[]) => void }) {
   const gltf = useGLTF(url);
+  const invalidate = useThree((s) => s.invalidate);
   const scene = useMemo(() => {
     const sc = gltf.scene.clone(true);
+    const r0 = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).length() / 2;
+    const minEdge = Math.min(Math.max(r0 * 1e-3, 1e-4), 1e-3);       // 0.1 mm .. 1 mm, about a pixel at full-model zoom
     // Smooth shading only across gentle surfaces; keep real creases sharp so parts do not look warped.
     sc.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && !o.name.endsWith("__edges") && m.geometry?.attributes?.position) {
-        try { m.geometry = toCreasedNormals(m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, THREE.MathUtils.degToRad(32)); } catch { /* keep original */ }
+        try {
+          const orig = m.geometry;
+          m.geometry = creasedNormals(orig, THREE.MathUtils.degToRad(32));  // a non-indexed copy for an indexed original (the cached file stays as is)
+          if (m.geometry !== orig) m.userData.ownGeometry = true;
+        } catch { /* keep original */ }
+      }
+      // Edge overlays are drawn but never ray-cast: a pointer press used to test every one of the (often hundreds of thousands of) edge
+      // segments with a 1 m line threshold, so nearly all of them "hit" and the press froze the page for seconds. Parts are still picked by
+      // their faces, which lie right under their edges.
+      if ((o as THREE.Line).isLine) {
+        o.raycast = noRaycast;
+        const l = o as THREE.LineSegments;
+        if (l.isLineSegments) { const g = simplifyEdges(l.geometry, minEdge); if (g) { l.geometry = g; o.userData.ownGeometry = true; } }
       }
     });
     return sc;
   }, [gltf]);
+  useEffect(() => holdGltf(url, gltf.scene), [url, gltf]);
+  // free the GPU buffers of the per-view geometry (creased normals) when the model changes or the view closes
+  useEffect(() => () => { scene.traverse((o) => { if (o.userData.ownGeometry) (o as THREE.Mesh).geometry.dispose(); }); }, [scene]);
+  // one material per look (colour, selection, opacity, render mode) shared by every part that has that look, disposed with the view
+  const mats = useMemo(() => new Map<string, THREE.Material>(), [scene]);
+  useEffect(() => () => { mats.forEach((m) => m.dispose()); mats.clear(); }, [mats]);
   const { mode, selected, hidden, isolated, select, explode, explodeAxis, moveMode, offsets, setOffset, stepScale, showTrace, sequential, setStepLabels, xray, xrayOpacity, partOpacity, stepOrder } = useViewer();
   const edgeCol = useTheme((t) => t.theme) === "dark" ? "#d9dfea" : "#1b2433";
   const known = useMemo(() => {
@@ -202,12 +247,15 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
       o.position.copy(o.userData.base).add(explodeOff(part));
       if (u) o.position.add(new THREE.Vector3(u[0], u[1], u[2]));          // drag moves made by the user
     });
-  }, [scene, known, explodeOff, offsets, explodeInfo]);
+    invalidate();
+  }, [scene, known, explodeOff, offsets, explodeInfo, invalidate]);
 
   // trace lines + arrowheads from each part's assembled position to where the step takes it (SolidWorks-style explode lines)
   const trace = useMemo(() => new THREE.Group(), []);
   useEffect(() => {
+    trace.traverse((o) => { if (o !== trace) { const m = o as THREE.Mesh; m.geometry?.dispose?.(); (m.material as THREE.Material | undefined)?.dispose?.(); } });
     trace.clear();
+    invalidate();
     if (explodeAxis !== "cad" || !showTrace || explode <= 0) return;
     const unit = explodeInfo.size;
     const mat = new THREE.LineDashedMaterial({ color: new THREE.Color(GOLD), dashSize: unit * 0.012, gapSize: unit * 0.008, depthTest: false, transparent: true, opacity: 0.95 });
@@ -232,7 +280,8 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
     if (!c) return;
     const u = offsets[selected] ?? [0, 0, 0];
     proxy.position.copy(c).add(explodeOff(selected)).add(new THREE.Vector3(u[0], u[1], u[2]));
-  }, [selected, explodeOff, offsets, explodeInfo, proxy]);
+    invalidate();
+  }, [selected, explodeOff, offsets, explodeInfo, proxy, invalidate]);
 
   useEffect(() => {
     scene.traverse((o) => {
@@ -246,18 +295,30 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
         const base = classes[part] ?? "unknown";
         const sel = part === selected;
         const op = partOpacity[part] ?? (xray ? xrayOpacity : 1);          // SolidWorks-style transparency: per part, or the whole assembly (X-ray)
-        m.material = new THREE.MeshStandardMaterial({
-          color: sel ? GOLD : tint?.[part] ?? CLASS_COLOR[base] ?? CLASS_COLOR.unknown, side: THREE.DoubleSide, metalness: 0.1, roughness: 0.6,
-          wireframe: mode === "wireframe", emissive: sel ? new THREE.Color(GOLD) : new THREE.Color("#000000"),
-          emissiveIntensity: sel ? 0.35 : 0, transparent: sel || op < 1, opacity: Math.min(op, sel ? 0.38 : 1), depthWrite: !(sel || op < 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-        });
+        const color = sel ? GOLD : tint?.[part] ?? CLASS_COLOR[base] ?? CLASS_COLOR.unknown;
+        const key = `m|${color}|${sel}|${op}|${mode === "wireframe"}`;
+        let mat = mats.get(key);
+        if (!mat) {
+          mat = new THREE.MeshStandardMaterial({
+            color, side: THREE.DoubleSide, metalness: 0.1, roughness: 0.6,
+            wireframe: mode === "wireframe", emissive: sel ? new THREE.Color(GOLD) : new THREE.Color("#000000"),
+            emissiveIntensity: sel ? 0.35 : 0, transparent: sel || op < 1, opacity: Math.min(op, sel ? 0.38 : 1), depthWrite: !(sel || op < 1), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+          });
+          mats.set(key, mat);
+        }
+        m.material = mat;
         m.visible = visible;
         m.renderOrder = sel ? 2 : 0;
       } else if ((o as THREE.Line).isLine) {
-        (o as THREE.Line).material = new THREE.LineBasicMaterial({ color: part === selected ? GOLD : edgeCol, transparent: true, opacity: part === selected ? 1 : 0.4 });
+        const sel = part === selected;
+        const key = `l|${sel ? GOLD : edgeCol}|${sel}`;
+        let mat = mats.get(key);
+        if (!mat) { mat = new THREE.LineBasicMaterial({ color: sel ? GOLD : edgeCol, transparent: true, opacity: sel ? 1 : 0.4 }); mats.set(key, mat); }
+        (o as THREE.Line).material = mat;
       }
     });
-  }, [scene, mode, selected, hidden, isolated, classes, tint, known, edgeCol, xray, xrayOpacity, partOpacity]);
+    invalidate();
+  }, [scene, mats, mode, selected, hidden, isolated, classes, tint, known, edgeCol, xray, xrayOpacity, partOpacity, invalidate]);
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -284,7 +345,7 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
 
 function CameraRig({ center, radius }: { center: THREE.Vector3; radius: number }) {
   const { view, ortho } = useViewer();
-  const { camera, controls, size } = useThree();
+  const { camera, controls, size, invalidate } = useThree();
   useEffect(() => {
     const d = new THREE.Vector3(...DIRS[view.name]).normalize();
     camera.up.set(0, 0, 1);
@@ -297,13 +358,14 @@ function CameraRig({ center, radius }: { center: THREE.Vector3; radius: number }
     camera.lookAt(center);
     const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
     if (c) { c.target.copy(center); c.update(); }
-  }, [view.n, ortho, center, radius, camera, controls, size.width, size.height]);
+    invalidate();
+  }, [view.n, ortho, center, radius, camera, controls, size.width, size.height, invalidate]);
   return null;
 }
 
 function ZoomRig({ radius }: { radius: number }) {
   const zoom = useViewer((s) => s.zoom);
-  const { camera, controls } = useThree();
+  const { camera, controls, invalidate } = useThree();
   useEffect(() => {
     if (zoom.n === 0) return;
     const c = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
@@ -316,6 +378,7 @@ function ZoomRig({ radius }: { radius: number }) {
       camera.position.copy(c.target).add(v.normalize().multiplyScalar(dist));
     }
     c?.update();
+    invalidate();
   }, [zoom.n]); // eslint-disable-line
   return null;
 }
@@ -335,7 +398,10 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance, keepo
   const pivot = center.current.clone().sub(center.current.clone().applyQuaternion(turn));      // turn about the model centre: the camera target does not move
   return (
     <div style={{ width: "100%", height: "100%" }} onPointerDownCapture={() => hero && setFocus(true)} onPointerLeave={() => hero && setFocus(false)}>
-    <Canvas flat onPointerMissed={() => !hero && select(null)} gl={{ preserveDrawingBuffer: true, antialias: true }} data-testid="viewer-canvas">
+    {/* Render on demand: a frame is drawn only when something changed (orbit, zoom, selection, explode...), not 60 times a second while
+        the model sits still. The dashboard hero keeps the continuous loop only while it spins. The pixel ratio is capped at 1.5: on
+        high-DPI laptop screens (150-200 % scaling) a full-resolution canvas costs up to 4x the pixels for little visible gain. */}
+    <Canvas flat frameloop={hero && spin ? "always" : "demand"} dpr={[1, 1.5]} onPointerMissed={() => !hero && select(null)} gl={{ preserveDrawingBuffer: true, antialias: true, powerPreference: "high-performance" }} data-testid="viewer-canvas">
       {ortho
         ? <OrthographicCamera makeDefault near={0.001} far={100} position={[-1, -1, 1]} up={[0, 0, 1]} />
         : <PerspectiveCamera makeDefault near={0.001} far={100} fov={40} position={[-1, -1, 1]} up={[0, 0, 1]} />}

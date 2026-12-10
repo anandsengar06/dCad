@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CLASS_COLOR } from "../components/Scene";
+import { creasedNormals, simplifyEdges } from "../components/viewerGeometry";
+import { CLASS_COLOR } from "../components/colors";
 import { Cancelled, QueueHandle, Size3, ThemeName, WorkQueue, thumbKey } from "./helpers";
 
 /** Part previews: ONE offscreen WebGL renderer for every thumbnail of the app, one parsed model per GLB url (the same file the viewer loads),
@@ -27,6 +27,7 @@ export class ModelEntry {
   private index = new Map<string, THREE.Object3D[]>();
   private data = new Map<string, PartData | null>();
   disposed = false;
+  private edgeTol: number | null = null;
   constructor(readonly url: string, scene: THREE.Group) {
     this.root = scene;
     scene.updateMatrixWorld(true);
@@ -60,12 +61,18 @@ export class ModelEntry {
         if (EDGE.test(o.name) || EDGE.test(o.parent?.name ?? "") || !m.geometry?.attributes?.position) continue;
         if (!m.userData.creased) {
           m.userData.creased = true;
-          try { const old = m.geometry; m.geometry = toCreasedNormals(old.index ? old.toNonIndexed() : old, THREE.MathUtils.degToRad(32)); if (m.geometry !== old) old.dispose(); } catch { /* keep the original normals */ }
+          try { const old = m.geometry; m.geometry = creasedNormals(old, THREE.MathUtils.degToRad(32)); if (m.geometry !== old) old.dispose(); } catch { /* keep the original normals */ }
         }
         m.geometry.computeBoundingBox();
         box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld));
         items.push({ geometry: m.geometry, matrix: m.matrixWorld.clone(), line: null });
       } else if (m.isLine && m.geometry?.attributes?.position) {
+        if (m.isLineSegments && !m.userData.simplified) {          // same lighter edge overlay as the viewer (display only)
+          m.userData.simplified = true;
+          if (this.edgeTol === null) { const r = new THREE.Box3().setFromObject(this.root).getSize(new THREE.Vector3()).length() / 2; this.edgeTol = Math.min(Math.max(r * 1e-3, 1e-4), 1e-3); }
+          const g = simplifyEdges(m.geometry, this.edgeTol);
+          if (g) { m.geometry.dispose(); m.geometry = g; }
+        }
         items.push({ geometry: m.geometry, matrix: m.matrixWorld.clone(), line: m.isLineSegments ? "segments" : "strip" });
       }
     }
