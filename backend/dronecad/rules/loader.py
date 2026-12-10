@@ -139,6 +139,12 @@ from .vacuum_casting_model import VacuumCastingFile, run_vacuum_casting_crossref
 _MODEL_BY_KIND["vacuum_casting"] = VacuumCastingFile
 OPTIONAL_FILES["vacuum_casting.yaml"] = "the vacuum casting checks, silicone moulds and casting sheets (VCS-* rules) cannot run until it is added"
 
+# Monthly quantity -> manufacturing technique per part class (monthly_quantity.yaml), docs/MONTHLY_QUANTITY.md: without it the
+# quantity recommendation answers QUANTITY_RULES_MISSING and every technique choice works exactly as before
+from .monthly_quantity_model import MonthlyQuantityFile, run_monthly_quantity_crossrefs
+_MODEL_BY_KIND["monthly_quantity"] = MonthlyQuantityFile
+OPTIONAL_FILES["monthly_quantity.yaml"] = "the monthly quantity recommendation of a process per part (QTY-* rules) cannot run until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -283,6 +289,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_remaining_crossrefs(models.get("remaining.yaml"), models.get("materials.yaml"), models.get("joints.yaml"))
     issues += run_vacuum_casting_crossrefs(models.get("vacuum_casting.yaml"), models.get("materials.yaml"), models.get("printers.yaml"),
                                            models.get("joints.yaml"))
+    issues += run_monthly_quantity_crossrefs(models.get("monthly_quantity.yaml"), models.get("techniques.yaml"), models.get("variants.yaml"))
 
     # attach line numbers to cross-file issues (they only know a field path)
     trees = {}
@@ -345,6 +352,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         recovery=models.get("recovery.yaml"),
         remaining=models.get("remaining.yaml"),
         vacuum_casting=models.get("vacuum_casting.yaml"),
+        monthly_quantity=models.get("monthly_quantity.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

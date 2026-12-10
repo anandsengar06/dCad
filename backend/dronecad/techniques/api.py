@@ -62,15 +62,24 @@ def technique_for_design(rs, method: str, technique_id: Optional[str]) -> Option
     return t.id
 
 
-def record_design_choice(s, rs, design, created_by: str) -> Optional[dict]:
-    """Record the technique of a new design version (from its method) with who / when. No techniques.yaml: nothing recorded."""
+def record_design_choice(s, rs, design, created_by: str, project=None, source_class: Optional[str] = None) -> Optional[dict]:
+    """Record the technique of a new design version (from its method) with who / when. No techniques.yaml: nothing recorded.
+    When the project states a monthly quantity (docs/MONTHLY_QUANTITY.md) the row also records whether the technique follows the
+    quantity recommendation or overrides it (never silent); without a quantity the row is exactly as before."""
     tf = rs.techniques
     t = tf.for_method(design.method) if tf else None
     if t is None:
         return None
+    data = {"rule_id": t.rule_id, "rule_version": t.version, "method": design.method}
+    qn = None
+    if project is not None:
+        from dronecad.quantity.api import quantity_note
+        qn = quantity_note(rs, project, source_class, t.id)
+        if qn is not None:
+            data["quantity"] = qn
     s.add(TechniqueChoice(target_kind="design", target_id=design.id, part_no="*", technique_id=t.id, process_family=t.process_family,
-                          data={"rule_id": t.rule_id, "rule_version": t.version, "method": design.method}, created_by=created_by))
-    return {"technique_id": t.id, "rule_id": t.rule_id, "process_family": t.process_family}
+                          data=data, created_by=created_by))
+    return {"technique_id": t.id, "rule_id": t.rule_id, "process_family": t.process_family, **({"quantity": qn} if qn is not None else {})}
 
 
 def _part_and_class(st, s, up, rs, part_no: Optional[str]):
@@ -188,9 +197,13 @@ def install_techniques(app, st, sm, rules) -> None:
                                      f"(makes: {', '.join(t.applies_to)}). Choose another technique or correct the body's role.")
         prev = p.process_family
         p.process_family = t.process_family
+        data = {"rule_id": t.rule_id, "rule_version": t.version, "previous_process_family": prev, "note": body.note, "part_class": cls}
+        from dronecad.quantity.api import quantity_note          # project monthly quantity: follows or overrides (docs/MONTHLY_QUANTITY.md)
+        qn = quantity_note(rs, up.project, p.part_class, t.id)
+        if qn is not None:
+            data["quantity"] = qn
         s.add(TechniqueChoice(target_kind="upload", target_id=uid, part_no=body.part_no, technique_id=t.id, process_family=t.process_family,
-                              data={"rule_id": t.rule_id, "rule_version": t.version, "previous_process_family": prev, "note": body.note,
-                                    "part_class": cls}, created_by=body.accepted_by.strip()))
+                              data=data, created_by=body.accepted_by.strip()))
         s.commit()
         return {"upload_id": uid, **choices_of(s, "upload", uid)}
 

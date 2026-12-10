@@ -1,0 +1,92 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/monthly_quantity.schema.json
+title: monthly_quantity.yaml
+description: >-
+  Monthly quantity -> manufacturing process (QTY-* rules, docs/MONTHLY_QUANTITY.md): the accepted range of the monthly quantity a
+  person states for a project, quantity bands that name one techniques.yaml technique per part class, and the composite-variant rule
+  (variants.yaml). No new processes are defined here. Screening only: not a quote, not a process qualification. Optional file: without
+  it the monthly quantity recommendation answers QUANTITY_RULES_MISSING and validation warns. All values PLACEHOLDER.
+type: object
+additionalProperties: false
+required: [meta, input, bands, composite]
+$defs:
+  count: {type: integer, minimum: 1, maximum: 10000000}
+  part_class: {enum: [wing, tail, fuselage, control_surface, fittings, spar, rib_plate]}
+  sentence: {type: string, minLength: 10, maxLength: 300}
+  technique_id: {type: string, pattern: '^[a-z0-9][a-z0-9_]*$', maxLength: 64}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  input:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_units_per_month_count, max_units_per_month_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_units_per_month_count:
+        description: Smallest monthly quantity a person may state (aircraft per month).
+        $ref: '#/$defs/count'
+      max_units_per_month_count:
+        description: Largest monthly quantity a person may state (aircraft per month).
+        $ref: '#/$defs/count'
+  bands:
+    description: Quantity bands in increasing order; together they cover input.min..input.max with no gap or overlap.
+    type: array
+    minItems: 1
+    maxItems: 20
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, id, label, from_units_per_month_count, to_units_per_month_count, reason, processes]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        id: {$ref: 'common.schema.json#/$defs/ident'}
+        label: {type: string, minLength: 1, maxLength: 60}
+        from_units_per_month_count:
+          description: First monthly quantity of the band (inclusive).
+          $ref: '#/$defs/count'
+        to_units_per_month_count:
+          description: Last monthly quantity of the band (inclusive).
+          $ref: '#/$defs/count'
+        reason:
+          description: Plain-language clause shown after the recommendation (why this process at this quantity).
+          $ref: '#/$defs/sentence'
+        processes:
+          description: Part class -> techniques.yaml technique id. Every part class must be listed.
+          type: object
+          additionalProperties: false
+          required: [wing, tail, fuselage, control_surface, fittings, spar, rib_plate]
+          properties:
+            wing: {$ref: '#/$defs/technique_id'}
+            tail: {$ref: '#/$defs/technique_id'}
+            fuselage: {$ref: '#/$defs/technique_id'}
+            control_surface: {$ref: '#/$defs/technique_id'}
+            fittings: {$ref: '#/$defs/technique_id'}
+            spar: {$ref: '#/$defs/technique_id'}
+            rib_plate: {$ref: '#/$defs/technique_id'}
+  composite:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, variant, technique, part_classes, max_units_per_month_count, reason]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      variant:
+        description: variants.yaml variant id of the composite build (its design_method must be the technique's generator).
+        $ref: 'common.schema.json#/$defs/ident'
+      technique:
+        description: techniques.yaml technique used for the composite units.
+        $ref: '#/$defs/technique_id'
+      part_classes:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {$ref: '#/$defs/part_class'}
+      max_units_per_month_count:
+        description: Largest composite quantity per month this rule recommends composite for; above it the composite units are flagged.
+        $ref: '#/$defs/count'
+      reason: {$ref: '#/$defs/sentence'}

@@ -74,6 +74,7 @@ export const TASKS: { label: string; to: string }[] = [
   { label: "import a whole multi-body assembly", to: "/guide/assembly-import" },
   { label: "import materials and assign them to bodies", to: "/guide/materials-library" },
   { label: "choose how the part will be made", to: "/guide/techniques" },
+  { label: "let the monthly quantity pick the process", to: "/guide/monthly-quantity" },
   { label: "generate a design and read the checks", to: "/guide/generate-and-validate" },
   { label: "add a servo, ESC or strobe", to: "/guide/components" },
   { label: "add an aileron or flap", to: "/guide/control-surfaces" },

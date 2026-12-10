@@ -178,6 +178,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_workinst(app, st, sm, rules)
     from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
     install_techniques(app, st, sm, rules)
+    from dronecad.quantity.api import install_quantity      # project monthly quantity -> process per part (docs/MONTHLY_QUANTITY.md)
+    install_quantity(app, st, sm, rules)
     sourcing_service.install_sourcing(app, st, sm, rules)       # supplier directory, BOM sourcing columns / findings (docs/SOURCING.md)
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
     install_remaining(app, st, sm, rules)
@@ -442,7 +444,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not p:
             raise HTTPException(404, "project not found")
         return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "description": p.description,
-                "cg_target": p.cg_target or None, "demo": bool(p.demo_key), "uploads": [upload_dict(u) for u in p.uploads]}
+                "cg_target": p.cg_target or None, "monthly_quantity": p.monthly_quantity or None, "demo": bool(p.demo_key),
+                "uploads": [upload_dict(u) for u in p.uploads]}
 
     @app.post("/api/projects/{pid}/uploads", status_code=201)
     async def upload(pid: int, file: UploadFile = File(...), part_hint: str = Form("auto"), s=Depends(db)):
@@ -647,7 +650,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces,
                                 "technique_id": tech, **({"volume_per_month": body.volume_per_month, "draft_fix": body.draft_fix} if body.method == "epp_moulded" else {})})
             s.add(d); s.commit()
-            record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+            record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
             runner.enqueue("generate", d.id)
             s.refresh(d)
             return design_dict(d, full=False)
@@ -678,7 +681,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if c.get("component_id") not in rs.components:
                 raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
         s.add(d); s.commit()
-        record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+        record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
         runner.enqueue("generate", d.id)
         s.refresh(d)
         return design_dict(d, full=False)
@@ -943,8 +946,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, "BAD_VOLUME: give either volume (aircraft per year) or volume_per_month, not both.")
         stored = stored_assumptions(s, kind, obj.id)
         st_ = stored or {}
+        proj_q = (s.get(Project, obj.project_id).monthly_quantity or {}).get("units_per_month")     # project monthly quantity (docs/MONTHLY_QUANTITY.md)
         vpm = q.volume_per_month if q.volume_per_month is not None else (q.volume / 12 if q.volume is not None else
-                                                                       st_.get("volume_per_month") or rs.dfm.plant.default_volumes_per_month_count[0])
+                                                                       st_.get("volume_per_month") or proj_q or rs.dfm.plant.default_volumes_per_month_count[0])
+        vol_from_project = q.volume_per_month is None and q.volume is None and not st_.get("volume_per_month") and bool(proj_q)
         pull = q.pull or st_.get("pull") or "auto"
         prefer = q.process if q.process is not None else st_.get("process")
         material = q.material if q.material is not None else st_.get("material")
@@ -968,6 +973,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
+        if vol_from_project:
+            plan["volume_source"] = "project monthly quantity"
+            plan.setdefault("notes", []).append(f"Volume {int(proj_q):,} aircraft per month is the project's monthly quantity (set on the project; "
+                                                "docs/MONTHLY_QUANTITY.md).")
         if kind == "design":
             app.state.sourcing_plan_hook(s, obj, plan)               # adds purchased_parts_cost only when a recorded price exists (sourcing_service.py)
         if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:

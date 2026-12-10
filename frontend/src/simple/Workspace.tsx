@@ -21,6 +21,8 @@ import { designVerdict, fromDesign, fromUpload, parseError, partWords, releaseLi
 import { groupFindings, partLevels, type IssueGroup } from "./issues";
 import { usePack } from "./pack";
 import { useRecommend, writeLast } from "./useRecommend";
+import { QuantityAssembly, QuantityInput, QuantitySentence, useProjectQuantity } from "./Quantity";
+import { overrideWords } from "./qtyWords";
 import { useWho } from "./who";
 import PartsPanel, { Row } from "./PartsPanel";
 import Issues from "./IssuesPanel";
@@ -97,7 +99,8 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
   const confirming = !!up && !design && !!a && (up.status === "AWAITING_CONFIRMATION" || (wantConfirm && upReady));
   const making = !!up && !design && upReady && !confirming;
   const recClass = confirming ? cls || a?.part_class || null : up?.confirm?.part_class ?? a?.part_class ?? null;
-  const rec = useRecommend(up && !design ? up.id : null, !!upReady && !confirming, recClass);
+  const pq = useProjectQuantity(up && !design ? up.project_id : null, recClass);      // project monthly quantity (docs/MONTHLY_QUANTITY.md)
+  const rec = useRecommend(up && !design ? up.id : null, !!upReady && !confirming, recClass, { units: pq.units, rec: pq.rec, loading: pq.loading });
   const [showWhy, setShowWhy] = useState(false); const [showChange, setShowChange] = useState(false);
   // ---- remember decisions across revisions (single part): the earlier revision's answers, used only when the person confirms them
   const { data: rm } = useQuery({ queryKey: ["revision-match", uid, null], queryFn: () => api.revisionMatch(uid!), retry: false,
@@ -212,19 +215,31 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     if (rec.catError) return <PlainErrorBox err={parseError(rec.catError, "The list of ways to make this part could not be loaded.")}><button onClick={() => rec.refetch()}>Try again</button></PlainErrorBox>;
     if (rec.noGenerator) return <PlainErrorBox err={{ lead: "DroneCAD cannot make this kind of part automatically yet.", code: "NO_GENERATOR", message: `No technique that DroneCAD can generate fits a ${rec.cat?.part_class ?? "part"} like this.`, hint: "Open the technique list to see what is available, or check the part type you confirmed." }}>
       <Link className="btn primary" to="/techniques">See all techniques</Link></PlainErrorBox>;
-    if (!s) return <p className="muted ws-tech" role="status">Working out the best way to make it...</p>;
+    if (!s) return <div className="ws-tech">{qtyInput()}<p className="muted" role="status">Working out the best way to make it...</p></div>;
+    const qr = pq.units ? pq.rec : null;
     return (
       <div className="ws-tech" data-testid="tech-line">
+        {qtyInput()}
+        {qr && <QuantitySentence rec={qr} placeholder={pq.placeholder} chosenNote={overrideWords(qr, s.id, s.label)} />}
+        {pq.units && !qr && pq.recError ? <PlainErrorBox err={parseError(pq.recError, "No process could be recommended for this quantity.")} /> : null}
         <span data-testid="tech-name">Made as: <b>{s.label}</b> for {rec.vpm ? rec.vpm.toLocaleString() : "the default"}/month</span>
         <button className="sm-link" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)} data-testid="why-link">Why this way?</button>
         <button className="sm-link" aria-expanded={showChange} onClick={() => setShowChange(!showChange)} data-testid="change-tech-link">Make it another way</button>
         {showWhy && <div className="ws-sub" data-testid="why-panel"><span className={"chip " + (s.verdict === "recommended" ? "ok" : s.verdict === "possible" ? "warn" : "bad")}>{VERDICT_LABEL[s.verdict]}</span>{" "}
           <span className="muted">for {CLASS_LABEL[rec.cat?.part_class ?? ""]?.toLowerCase() ?? rec.cat?.part_class}</span><div className="muted" style={{ fontSize: 13 }}>{s.summary}</div>
-          <Reasons t={s} /><p className="muted" style={{ fontSize: 12 }}>From rule <code>{s.rule_id}</code> v{s.rule_version}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
+          <Reasons t={s} />
+          {qr && qr.tooling.length > 0 && <ul className="qty-tooling" data-testid="qty-tooling">{qr.tooling.map((t) => <li key={t.process}>
+            {qr.technique.label} tooling ({t.process.replace(/_/g, " ")}, <code>{t.rule_id}</code>): {t.tooling_cost_min_eur.toLocaleString()}-{t.tooling_cost_max_eur.toLocaleString()} EUR, about {t.tooling_lead_time_weeks} weeks to make
+            {t.tool_life_months_at_quantity !== null ? `, lasts about ${t.tool_life_months_at_quantity.toLocaleString()} months at ${qr.units_per_month.toLocaleString()} a month` : ""}.</li>)}</ul>}
+          <p className="muted" style={{ fontSize: 12 }}>From rule <code>{s.rule_id}</code> v{s.rule_version}{qr ? <> and <code>{qr.band.rule_id}</code></> : null}. Rule values are PLACEHOLDER until engineers release real ones.</p></div>}
         {showChange && rec.cat && <div className="ws-sub" data-testid="change-tech-panel">
-          <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={rec.vol} aria-label="Aircraft per month" style={{ width: 120 }} onChange={(e) => rec.setVol(e.target.value)} /></label>
+          {pq.units ? <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Listed for the project's {pq.units.toLocaleString()} a month. A way other than the recommended one is kept and recorded with your name.</p>
+            : <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={rec.vol} aria-label="Aircraft per month" style={{ width: 120 }} onChange={(e) => rec.setVol(e.target.value)} /></label>}
           <TechniquePicker cat={rec.cat} value={rec.technique} method={rec.method} onPick={(t) => rec.pick(t.id, t.generator_method)} /></div>}
       </div>);
+  }
+  function qtyInput() {
+    return up ? <QuantityInput pid={up.project_id} view={pq.view} who={who} /> : null;
   }
   function confirmCard() {
     const detectedScale = a!.unit_scale;
@@ -300,6 +315,7 @@ function WorkspaceInner({ uid, did, up, design, wantConfirm }: { uid: number | n
     return (
       <div data-testid="simple-assembly-summary">
         <p className="muted" style={{ fontSize: 13, margin: "0 0 10px" }}>{rows.length} parts from {up!.filename}, confirmed by {(up!.confirm as any)?.confirmed_by ?? "someone"}. {tm === null ? "Some parts have no material yet, so the mass is not complete." : `Total mass about ${g(tm)}.`}</p>
+        <QuantityAssembly pid={up!.project_id} who={who} />
         <MakePlanCard uid={up!.id} who={who} onStarted={(id) => { qc.invalidateQueries({ queryKey: ["dashboard"] }); nav(`/designs/${id}`, { replace: true }); }} />
         <p className="muted" style={{ fontSize: 13 }}>Click a part to see it in 3D. <b>Leave out of the build</b> removes a body from mass and plans (you can include it again). <b>Hide in view</b> only changes the screen.</p>
         <details className="sm-more" data-testid="more"><summary>More</summary><div className="sm-links">

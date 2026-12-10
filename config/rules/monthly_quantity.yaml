@@ -1,0 +1,85 @@
+# PLACEHOLDER EXAMPLE VALUES - NOT ENGINEERING OR COMMERCIAL DATA.
+# Monthly quantity -> manufacturing process (docs/MONTHLY_QUANTITY.md). A person states once how many aircraft the project makes per
+# month; DroneCAD then recommends, per part, one technique from techniques.yaml (no new processes are defined here). The break points
+# below are rough examples of where printing, soft tooling (vacuum casting, hot-wire foam), EPP moulding and injection moulding start
+# to make sense; replace them with your own plant and supplier experience, then set meta.status to RELEASED.
+# Cross-checked when the rule set loads: the bands cover input.min..input.max with no gap or overlap, every part class has a technique
+# in every band, the technique makes that part class (techniques.yaml applies_to) and the technique's own volume window (TEC-SEL-001)
+# does not call it 'not suitable' at either end of the band. A recommendation is a rule-based screening, NOT a quote, NOT a process
+# qualification, NOT a structural analysis and NOT an airworthiness certification.
+meta:
+  schema_version: 1
+  file: monthly_quantity
+  file_version: 0.1.0
+  status: PLACEHOLDER
+  description: Monthly quantity break points that pick a manufacturing technique per part class (placeholder example values).
+  owner: engineering@example.com
+
+input:
+  rule_id: QTY-INP-001
+  version: 1
+  description: Range of the monthly quantity a person may state for a project (placeholder).
+  min_units_per_month_count: 1
+  max_units_per_month_count: 20000
+
+bands:
+  - rule_id: QTY-BND-001
+    version: 1
+    description: Prototype quantities - no tooling; everything printed except plates and the bought spar tube (placeholder break point).
+    id: prototype
+    label: Prototype
+    from_units_per_month_count: 1
+    to_units_per_month_count: 9
+    reason: so few a month do not pay for any tooling, so the part is printed
+    processes: {wing: 3d_printed, tail: 3d_printed, control_surface: 3d_printed, fuselage: 3d_printed, fittings: 3d_printed,
+                rib_plate: cnc_routed_plate, spar: purchased_tube_spar}
+  - rule_id: QTY-BND-002
+    version: 1
+    description: Small series - soft tooling; hot-wire foam cores for lifting surfaces, silicone-mould vacuum casting for shells and fittings (placeholder break point).
+    id: soft_tooling
+    label: Small series (soft tooling)
+    from_units_per_month_count: 10
+    to_units_per_month_count: 99
+    reason: cheap soft tooling made in days beats printing every part, while steel or aluminium tools do not pay off yet
+    processes: {wing: foam_core_hotwire, tail: foam_core_hotwire, control_surface: foam_core_hotwire, fuselage: vacuum_cast_silicone,
+                fittings: vacuum_cast_silicone, rib_plate: cnc_routed_plate, spar: purchased_tube_spar}
+  - rule_id: QTY-BND-003
+    version: 1
+    description: Pre-series - hot-wire foam lifting surfaces, printed (bridge production) shells and fittings while tools are made (placeholder break point).
+    id: pre_series
+    label: Pre-series (bridge)
+    from_units_per_month_count: 100
+    to_units_per_month_count: 299
+    reason: silicone moulds wear out too fast at this rate and hard tools are not yet worth it, so shells and fittings are printed as bridge production
+    processes: {wing: foam_core_hotwire, tail: foam_core_hotwire, control_surface: foam_core_hotwire, fuselage: 3d_printed,
+                fittings: 3d_printed, rib_plate: cnc_routed_plate, spar: purchased_tube_spar}
+  - rule_id: QTY-BND-004
+    version: 1
+    description: Volume - steam-chest moulded EPP for lifting surfaces and fuselage, machined fittings until injection tools pay off (placeholder break point).
+    id: volume
+    label: Volume
+    from_units_per_month_count: 300
+    to_units_per_month_count: 999
+    reason: moulded EPP is minutes per part and its tool is paid back at this rate
+    processes: {wing: epp_moulded, tail: epp_moulded, control_surface: epp_moulded, fuselage: epp_moulded,
+                fittings: cnc_milled_metal_fitting, rib_plate: cnc_routed_plate, spar: purchased_tube_spar}
+  - rule_id: QTY-BND-005
+    version: 1
+    description: Full volume - moulded EPP airframe and injection-moulded plastic fittings (placeholder break point).
+    id: full_volume
+    label: Full volume
+    from_units_per_month_count: 1000
+    to_units_per_month_count: 20000
+    reason: at thousands a month hard tools give the lowest cost per part and the most repeatable parts
+    processes: {wing: epp_moulded, tail: epp_moulded, control_surface: epp_moulded, fuselage: epp_moulded,
+                fittings: injection_moulded_shell, rib_plate: cnc_routed_plate, spar: purchased_tube_spar}
+
+composite:
+  rule_id: QTY-CMP-001
+  version: 1
+  description: Units stated as the composite variant (variants.yaml) get composite lifting surfaces up to the composite layup limit (placeholder).
+  variant: composite
+  technique: composite_layup
+  part_classes: [wing, tail, control_surface]
+  max_units_per_month_count: 1500
+  reason: the project makes part of its monthly quantity as the composite variant

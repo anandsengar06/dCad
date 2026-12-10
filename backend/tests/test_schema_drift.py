@@ -14,6 +14,7 @@ from dronecad.rules import harness_model as HAR
 from dronecad.rules import keepout_model as KOZ
 from dronecad.rules import remaining_model as RMN
 from dronecad.rules import vacuum_casting_model as VCS
+from dronecad.rules import monthly_quantity_model as QTY
 from dronecad.rules.loader import schema_set
 
 
@@ -189,6 +190,11 @@ def test_field_names_match(schema_dir):
         (set(s["vacuum_casting"]["properties"]["undercut"]["properties"]), VCS.VcsUndercut),
         (item_props(s["vacuum_casting"]["properties"]["undercut"], "max_undercut_depth"), VCS.UndercutDepth),
         (set(s["vacuum_casting"]["properties"]["part"]["properties"]), VCS.VcsPart),
+        # monthly_quantity.yaml
+        (set(s["monthly_quantity"]["properties"]["input"]["properties"]), QTY.QtyInput),
+        (item_props(s["monthly_quantity"], "bands"), QTY.QtyBand),
+        (set(s["monthly_quantity"]["properties"]["bands"]["items"]["properties"]["processes"]["properties"]), QTY.QtyProcesses),
+        (set(s["monthly_quantity"]["properties"]["composite"]["properties"]), QTY.QtyComposite),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -201,7 +207,7 @@ def test_field_names_match(schema_dir):
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
            "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile,
-           "vacuum_casting": VCS.VacuumCastingFile}
+           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 
