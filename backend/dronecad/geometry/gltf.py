@@ -24,11 +24,29 @@ class PartGeo:
     extras: dict = field(default_factory=dict)
 
 
+EDGE_STEP_MM = 1.0        # display edges: about one sample per millimetre of a curved edge ...
+EDGE_MAX_PTS = 40         # ... and at most 40 (the old fixed count, used for every curved edge however short it was)
+
+
+def edge_sample_count(geom_type: str, length_mm: float) -> int:
+    """Points to sample along one B-rep edge for the display overlay. A 0.5 mm fillet edge used to get 40 points like a 600 mm spline,
+    which made printed parts carry 100 000+ edge segments and the 3D view slow; the drawn lines look the same at viewing scale."""
+    if geom_type == "LINE":
+        return 2
+    if not np.isfinite(length_mm) or length_mm <= 0:
+        return EDGE_MAX_PTS
+    return int(min(EDGE_MAX_PTS, max(3, np.ceil(length_mm / EDGE_STEP_MM) + 1)))
+
+
 def brep_edge_segments(shape: cq.Shape) -> np.ndarray:
     """(n,2,3) line segments (mm) from the B-rep's real edges (no tessellation artefacts)."""
     segs = []
     for e in shape.Edges():
-        n = 2 if e.geomType() == "LINE" else 40
+        gt = e.geomType()
+        try:
+            n = edge_sample_count(gt, float(e.Length()))
+        except Exception:  # noqa: BLE001 - a degenerate edge: keep the old fixed count
+            n = 2 if gt == "LINE" else EDGE_MAX_PTS
         pts = [e.positionAt(t) for t in np.linspace(0, 1, n)]
         arr = np.array([[p.x, p.y, p.z] for p in pts])
         segs.extend(np.stack([arr[:-1], arr[1:]], axis=1))

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTheme } from "../store";
-import { CLASS_COLOR } from "../components/Scene";
+import { CLASS_COLOR } from "../components/colors";
 import { getCached, requestThumb, retainModel, ThumbResult } from "./service";
 import { pxBucket, thumbKey } from "./helpers";
 import "./previews.css";
