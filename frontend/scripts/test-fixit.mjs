@@ -41,7 +41,9 @@ await t("result sentence: fixed and left, and a fix that did not clear is said p
   const r = { ready: true, of_number: 3, fixed: 2, fixes: [{ fix_id: "a", title: "Accept supports", cleared: true }, { fix_id: "b", title: "Add 8 g ballast", cleared: false, still: ["CG at 35.1% MAC"] }, { fix_id: "c", title: "X", cleared: true }] };
   assert.equal(h.resultLine(r, 1), "Corrected copy of v3: 2 problems fixed, 1 left");
   assert.equal(h.resultLine({ ...r, fixed: 1 }, 4), "Corrected copy of v3: 1 problem fixed, 4 left");
-  assert.deepEqual(h.notCleared(r), ['"Add 8 g ballast" did not clear the problem: CG at 35.1% MAC']);
+  assert.deepEqual(h.notCleared(r), ['"Add 8 g ballast" did not clear the problem. Still open: CG at 35.1% MAC']);
+  const r2 = { ...r, fixes: [{ fix_id: "b", title: "Add 211 g ballast", cleared: false, was: "FAIL", now: "WARN", still: ["CG at 33.0% MAC: inside, but within the warn margin"] }] };
+  assert.deepEqual(h.notCleared(r2), ['"Add 211 g ballast" did not clear the problem. It is now a warning instead of a failure, but still open: CG at 33.0% MAC: inside, but within the warn margin']);
   assert.match(h.resultLine({ ...r, ready: false }, 0), /being made/);
 });
 console.log(`${n} fix-it unit tests passed`);

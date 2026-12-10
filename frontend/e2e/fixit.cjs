@@ -1,10 +1,12 @@
 // Fix-it buttons end-to-end (docs/FIX_IT.md). Usage: node e2e/fixit.cjs <baseUrl> <repoRoot> <outDir>   (run against a FRESH server)
-// Simple mode: drop samples/cad/wing_rough.step, make it 3D printed, then
-//   1. Fix it on a print-supports finding (PRC-PRINT-001)  -> preview -> Make corrected copy -> v2, banner "1 problem fixed"
-//   2. Fix it on the balance finding (BAL-CG-001)          -> preview shows the exact suggested ballast -> v3
-//   3. back on v1: Fix all that can be fixed (2)           -> one copy with both fixes -> v4
-// and checks that the thin / as-drawn kind of finding has NO Fix button (layer direction here), that v1 never changes, the full design page
-// has the same buttons, no horizontal scroll at 390 px, the browser console stays clean. Screenshots: dark + light at 1500 and 390 px.
+// A. Simple mode: drop samples/cad/wing_rough.step, make it 3D printed (Simple defaults: quick-release joints, automatic segments).
+//    That version's only fixable finding is the balance (BAL-CG-001); the layer-direction lines keep only their "What to do" text.
+//    Fix it on balance -> preview shows the exact suggested ballast -> Make corrected copy -> v2, banner "Corrected copy of v1: 1 problem fixed, N left".
+// B. The same upload made with an explicit segment count of 1 (generator defaults, through the API) FAILS with SEGMENTS_DO_NOT_FIT:
+//    the Simple failed card offers Fix it (automatic segments) -> v4 READY. v4 has a print-supports WARN (PRC-PRINT-001) and the balance FAIL:
+//    Fix it on supports -> v5; back on v4 Fix all that can be fixed (2) -> one copy with both -> v6.
+// Checks v1 / v4 never change, the full design page has the same buttons, no horizontal scroll at 390 px, the console stays clean.
+// Screenshots: dark + light at 1500 and 390 px.
 const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
@@ -26,6 +28,15 @@ const assert = require("assert");
   };
   const shot = (page, name) => page.screenshot({ path: path.join(out, name + ".png"), fullPage: true });
   const api = async (page, p) => (await page.context().request.get(new URL(p, base).href)).json();
+  const post = async (page, p, data) => (await page.context().request.post(new URL(p, base).href, { data })).json();
+  const checkBanner = async (page, did, ofNumber) => {
+    const r = await api(page, `/api/designs/${did}/fix-result`);
+    assert(r.ready, "fix result ready");
+    const line = await page.getByTestId("fix-banner-line").innerText();
+    assert.match(line, new RegExp(`^Corrected copy of v${ofNumber}: ${r.fixed} problems? fixed, \\d+ left$`), line);
+    if (r.not_cleared) assert((await page.getByTestId("fix-not-cleared").first().innerText()).includes("did not clear"), "a fix that did not clear is said plainly");
+    return { line, fixes: r.fixes.map((f) => ({ fix_id: f.fix_id, cleared: f.cleared, was: f.was, now: f.now })) };
+  };
   const didOf = (page) => Number(page.url().split("/").pop().split("?")[0]);
   const noHScroll = async (page, what) => {
     const w = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -41,7 +52,7 @@ const assert = require("assert");
     return didOf(page);
   };
 
-  // ---------------------------------------------------------------- dark, 1500 px: the whole flow
+  // ---------------------------------------------------------------- A. dark, 1500 px: Simple make + balance fix
   let { ctx, page } = await ctxFor("dark", 1500);
   await page.goto(base);
   await page.getByTestId("simple-home").waitFor();
@@ -55,75 +66,86 @@ const assert = require("assert");
   const d1 = await api(page, `/api/designs/${v1}`);
   assert.equal(d1.method, "print");
   const fx1 = await api(page, `/api/designs/${v1}/fixes`);
-  const supIds = fx1.fixes.filter((f) => f.kind === "accept_supports").map((f) => f.fix_id);
-  assert(supIds.length >= 1 && fx1.fixes.some((f) => f.fix_id === "ballast:BAL-CG-001"), "v1 offers supports + ballast fixes: " + fx1.fixes.map((f) => f.fix_id));
-  // Fix it buttons only where DroneCAD can apply the fix; the layer-direction and 'no point masses' lines keep only their text
+  assert.deepEqual(fx1.fixes.map((f) => f.fix_id), ["ballast:BAL-CG-001"], "v1 offers the ballast fix");
+  assert(fx1.unavailable.some((u) => u.check === "print.layer_direction" && u.code === "NO_PARAMETER"), "layer direction: no fix, with a reason");
   const btns = await page.$$eval('[data-testid="issue-group"]', (gs) => gs.map((g) => ({ head: g.querySelector('[data-testid="issue-headline"]').textContent, fix: !!g.querySelector('[data-testid="fix-it"]') })));
   assert(btns.some((b) => b.fix) && btns.some((b) => !b.fix), "some lines have Fix it, some do not: " + JSON.stringify(btns));
-  assert(btns.filter((b) => /layers stacked along the span|No point masses/i.test(b.head)).every((b) => !b.fix), "no Fix it on lines DroneCAD cannot fix");
-  assert.equal(await page.getByTestId("fix-all").count(), 1);
-  assert.match(await page.getByTestId("fix-all").innerText(), new RegExp(`Fix all that can be fixed \\(${fx1.fix_all.fix_ids.length}\\)`, "i"));
+  assert.equal(btns.filter((b) => b.fix).length, 1, "only the balance line has Fix it: " + JSON.stringify(btns));
+  assert.equal(await page.getByTestId("fix-all").count(), 0, "Fix all only when 2 or more");
   assert((await page.getByText("not a structural analysis", { exact: false }).count()) >= 1, "the rule-checked note stays");
-  await shot(page, "dark_1500_01_issues_with_fix_buttons");
-
-  // 1. supports
-  await page.locator(`[data-testid="fix-it"][data-fix="${supIds[0]}"]`).click();
+  await shot(page, "dark_1500_01_v1_issues_balance_fix");
+  const bal = fx1.fixes[0].changes[0].new;
+  await page.locator('[data-testid="fix-it"][data-fix="ballast:BAL-CG-001"]').click();
   await page.getByTestId("fix-sheet").waitFor();
   const sheet1 = await page.getByTestId("fix-sheet").innerText();
-  assert(/PRC-PRINT-001/.test(sheet1) && /Parts printed with supports/.test(sheet1) && /corrected copy/i.test(sheet1) && /stay exactly as they are/.test(sheet1), sheet1);
-  await shot(page, "dark_1500_02_preview_supports");
+  assert(sheet1.includes("Ballast (suggested)") && sheet1.includes(`${bal.mass_g} g`) && /BAL-CG-001/.test(sheet1) && /Suggestion only/.test(sheet1), sheet1);
+  await shot(page, "dark_1500_02_preview_ballast");
   await page.getByTestId("fix-cancel").click();
   assert.equal(await page.getByTestId("fix-sheet").count(), 0, "cancel closes the preview, nothing is made");
   assert.equal((await api(page, `/api/projects/${d1.project_id}/designs`)).length, 1);
-  await page.locator(`[data-testid="fix-it"][data-fix="${supIds[0]}"]`).click();
-  const v2 = await makeCopy(page, v1);
-  const b2 = await page.getByTestId("fix-banner-line").innerText();
-  assert.match(b2, /^Corrected copy of v1: 1 problem fixed, \d+ left$/, b2);
-  result.banner_v2 = b2;
-  await shot(page, "dark_1500_03_copy_v2_banner");
-
-  // 2. balance (ballast) on v2
   await page.locator('[data-testid="fix-it"][data-fix="ballast:BAL-CG-001"]').click();
-  await page.getByTestId("fix-sheet").waitFor();
-  const fx2 = await api(page, `/api/designs/${v2}/fixes`);
-  const bal = fx2.fixes.find((f) => f.kind === "ballast").changes[0].new;
-  const sheet2 = await page.getByTestId("fix-sheet").innerText();
-  assert(sheet2.includes("Ballast (suggested)") && sheet2.includes(`${bal.mass_g} g`) && /BAL-CG-001/.test(sheet2) && /Suggestion only/.test(sheet2), sheet2);
-  await shot(page, "dark_1500_04_preview_ballast");
-  const v3 = await makeCopy(page, v2);
-  const b3 = await page.getByTestId("fix-banner-line").innerText();
-  assert.match(b3, /^Corrected copy of v2: \d problems? fixed, \d+ left$/, b3);
-  result.banner_v3 = b3;
-  const d3 = await api(page, `/api/designs/${v3}`);
-  assert.deepEqual(d3.options.point_masses, [bal], "the exact suggested ballast is in v3");
-  await shot(page, "dark_1500_05_copy_v3_banner");
-
-  // 3. Fix all on v1 (v1 itself is unchanged)
-  await page.goto(new URL(`/designs/${v1}`, base).href);
-  await waitResult(page);
+  const v2 = await makeCopy(page, v1);
+  result.banner_v2 = await checkBanner(page, v2, d1.number);
+  assert(result.banner_v2.fixes[0].now !== "FAIL", "the balance FAIL is gone (a CG on the warn-margin boundary stays a WARN)");
+  const d2 = await api(page, `/api/designs/${v2}`);
+  assert.deepEqual(d2.options.point_masses, [bal], "the exact suggested ballast is in v2");
+  assert.equal((await api(page, `/api/designs/${v2}/fixes`)).fixes.filter((f) => f.kind === "ballast").length, 0, "no second ballast (no chains)");
+  await shot(page, "dark_1500_03_copy_v2_banner");
   assert.deepEqual((await api(page, `/api/designs/${v1}`)).options, d1.options, "v1 unchanged");
+
+  // ---------------------------------------------------------------- B. failed version -> Fix it (segments), then supports and Fix all
+  const f3 = await post(page, `/api/uploads/${d1.upload_id}/designs`, { method: "print", segments: 1, created_by: "e2e" });
+  await page.goto(new URL(`/designs/${f3.id}`, base).href);
+  await page.getByTestId("simple-failed").waitFor({ timeout: 900000 });
+  await page.locator('[data-testid="simple-failed"] [data-testid="fix-it"][data-fix="segments:auto"]').click();
+  await page.getByTestId("fix-sheet").waitFor();
+  const sheet3 = await page.getByTestId("fix-sheet").innerText();
+  assert(/segments/i.test(sheet3) && /PRN-/.test(sheet3), sheet3);
+  await shot(page, "dark_1500_04_failed_version_fix_segments");
+  const v4 = await makeCopy(page, f3.id);
+  const d4 = await api(page, `/api/designs/${v4}`);
+  result.banner_v4 = await checkBanner(page, v4, f3.number);
+  assert(result.banner_v4.fixes[0].cleared, "automatic segments: the copy is READY");
+  const fx4 = await api(page, `/api/designs/${v4}/fixes`);
+  const supIds = fx4.fixes.filter((f) => f.kind === "accept_supports").map((f) => f.fix_id);
+  assert(supIds.length >= 1 && fx4.fixes.some((f) => f.fix_id === "ballast:BAL-CG-001"), "v4 offers supports + ballast: " + fx4.fixes.map((f) => f.fix_id));
+  assert.match(await page.getByTestId("fix-all").innerText(), new RegExp(`Fix all that can be fixed \\(${fx4.fix_all.fix_ids.length}\\)`, "i"));
+  await page.locator(`[data-testid="fix-it"][data-fix="${supIds[0]}"]`).scrollIntoViewIfNeeded();
+  await shot(page, "dark_1500_05_v4_issues_with_fix_buttons");
+  await page.locator(`[data-testid="fix-it"][data-fix="${supIds[0]}"]`).click();
+  await page.getByTestId("fix-sheet").waitFor();
+  const sheet4 = await page.getByTestId("fix-sheet").innerText();
+  assert(/PRC-PRINT-001/.test(sheet4) && /Parts printed with supports/.test(sheet4) && /corrected copy/i.test(sheet4) && /stay exactly as they are/.test(sheet4), sheet4);
+  await shot(page, "dark_1500_06_preview_supports");
+  const v5 = await makeCopy(page, v4);
+  result.banner_v5 = await checkBanner(page, v5, d4.number);
+  assert(result.banner_v5.fixes[0].cleared, "supports accepted: print.supports cleared");
+  await shot(page, "dark_1500_07_copy_supports_banner");
+
+  await page.goto(new URL(`/designs/${v4}`, base).href);
+  await waitResult(page);
   await page.getByTestId("fix-all").click();
   await page.getByTestId("fix-sheet").waitFor();
-  assert.equal(await page.getByTestId("fix-preview").count(), fx1.fix_all.fix_ids.length);
-  await shot(page, "dark_1500_06_preview_fix_all");
-  const v4 = await makeCopy(page, v1);
-  const b4 = await page.getByTestId("fix-banner-line").innerText();
-  assert.match(b4, new RegExp(`^Corrected copy of v1: ${fx1.fix_all.fix_ids.length} problems fixed, \\d+ left$`), b4);
-  result.banner_v4 = b4;
-  await shot(page, "dark_1500_07_fix_all_banner");
+  assert.equal(await page.getByTestId("fix-preview").count(), fx4.fix_all.fix_ids.length);
+  await shot(page, "dark_1500_08_preview_fix_all");
+  const v6 = await makeCopy(page, v4);
+  result.banner_v6 = await checkBanner(page, v6, d4.number);
+  assert.equal(result.banner_v6.fixes.length, fx4.fix_all.fix_ids.length, "one copy with every fix");
+  await shot(page, "dark_1500_09_fix_all_banner");
+  assert.deepEqual((await api(page, `/api/designs/${v4}`)).options, d4.options, "v4 unchanged");
 
   // the full design page has the same buttons
-  await page.goto(new URL(`/designs/${v1}?full=1&tab=validation`, base).href);
+  await page.goto(new URL(`/designs/${v4}?full=1&tab=validation`, base).href);
   await page.locator('.finding [data-testid="fix-it"]').first().waitFor({ timeout: 60000 });
   assert(await page.locator('.finding [data-testid="fix-it"]').count() >= 2);
-  await shot(page, "dark_1500_08_full_page_findings");
+  await shot(page, "dark_1500_10_full_page_findings");
   await ctx.close();
 
   // ---------------------------------------------------------------- phone width and the light theme
   for (const [theme, width, h] of [["dark", 390, 844], ["light", 1500, 900], ["light", 390, 844]]) {
     ({ ctx, page } = await ctxFor(theme, width, h));
     const T = `${theme}_${width}`;
-    await page.goto(new URL(`/designs/${v1}`, base).href);
+    await page.goto(new URL(`/designs/${v4}`, base).href);
     await waitResult(page);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
     await page.locator(`[data-testid="fix-it"][data-fix="${supIds[0]}"]`).scrollIntoViewIfNeeded();
@@ -134,7 +156,7 @@ const assert = require("assert");
     await noHScroll(page, T + " sheet");
     await page.screenshot({ path: path.join(out, `${T}_02_preview_ballast.png`) });
     await page.getByTestId("fix-cancel").click();
-    await page.goto(new URL(`/designs/${v4}`, base).href);
+    await page.goto(new URL(`/designs/${v6}`, base).href);
     await waitResult(page);
     await page.getByTestId("fix-banner").waitFor();
     await page.getByTestId("fix-banner").scrollIntoViewIfNeeded();
@@ -143,7 +165,7 @@ const assert = require("assert");
     await ctx.close();
   }
   await browser.close();
-  result.designs = { v1, v2, v3, v4 };
+  result.designs = { v1, v2, failed: f3.id, v4, v5, v6 };
   result.errors = errors;
   fs.writeFileSync(path.join(out, "fixit_result.json"), JSON.stringify(result, null, 2));
   assert.deepEqual(errors, [], "browser console clean");

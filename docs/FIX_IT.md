@@ -60,7 +60,7 @@ Probed on samples/cad/wing_rough.step: a printed wing gives `print.supports` WAR
 |---|---|
 | `GET /api/designs/{id}/fixes` | `{design_id, number, method, state, status, basis, counts, fixes[], unavailable[], fix_all: {fix_ids, left_out[]}, disclaimer}`. Each fix: `fix_id, kind, title, rule_id, rule_version, check, part_no, status, finding, changes[{option, label, old, new, unit, text}], why, value_source, note?, changes_geometry, clears{check, part_no}`. Writes nothing. Works on READY versions and on FAILED versions with a fixable error code. |
 | `POST /api/designs/{id}/fixes/apply` | `{fix_ids, basis, created_by}` -> 201 `{design: {id, number, status, previous_design_id}, note, fixes}`. Creates version N+1 with the old options plus exactly the chosen changes, `previous_design_id`, and `corrected_copy` `{of_design_id, of_number, fix_ids, fixes, basis, note, by, at, before}`; enqueues the normal `generate` job; writes the audit entry `design.corrected_copy` (from / to version, every option old -> new). Permission `generate_design`. |
-| `GET /api/designs/{id}/fix-result` | for a corrected copy: `{ready, of_number, note, fixes[{fix_id, title, rule_id, cleared, still[]}], fixed, not_cleared, before, after}`. `cleared` is computed from the new version's stored checks and its balance report exactly as the release gate evaluates it; a fix that did not clear its finding is reported, never hidden. |
+| `GET /api/designs/{id}/fix-result` | for a corrected copy: `{ready, of_number, note, fixes[{fix_id, title, rule_id, cleared, was, now, still[]}], fixed, not_cleared, before, after}`. `cleared` is computed from the new version's stored checks and its balance report exactly as the release gate evaluates it; a fix that did not clear its finding is reported, never hidden. |
 
 The generation job puts the note "Corrected copy of vN: <fix titles> (<rule ids>)" first in the new version's notes.
 
@@ -88,6 +88,10 @@ one copy, and a copy that already carries "Ballast (suggested)" is offered no se
 
 - Only three fixes exist today, because only those changes are parameters DroneCAD already owns. Thin EPP walls, draft, undercuts and the
   mass budget have no fix: the values would have to be invented or the drawn shape changed.
+- The balance suggestion aims at exactly "limit - warn margin" (e.g. 33.0% MAC for a 35% aft limit with a 2% margin), and the CG check
+  counts a CG on that boundary as inside the warn margin. So the ballast copy typically turns the BAL-CG-001 FAIL into a WARN, and the
+  result says so plainly ("did not clear the problem. It is now a warning instead of a failure, but still open"); fix-result carries
+  `was` / `now` per fix. The mass is not rounded up to get past the boundary: the value is exactly the suggestion's.
 - The ballast position is the suggestion's x on the centre line at the current CG height; whether it physically fits (and how it is held)
   is not checked.
 - Accepting supports is a record (print notes + check status); support structures are not modelled in the CAD.

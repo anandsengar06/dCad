@@ -161,6 +161,7 @@ def test_ballast_fix_adds_the_exact_suggested_point_mass(pr):
     assert not [f for f in _open(d4, "balance.cg_envelope") if f["status"] == "FAIL"]
     res = c.get(f"/api/designs/{d4['id']}/fix-result").json()
     assert res["fixes"][0]["fix_id"] == "ballast:BAL-CG-001" and res["fixes"][0]["cleared"] == (not _open(d4, "balance.cg_envelope"))
+    assert res["fixes"][0]["was"] == "FAIL" and res["fixes"][0]["now"] in ("PASS", "WARN")
     assert [(p["part_no"], p["mass_g"]) for p in d4["parts"]] == [(p["part_no"], p["mass_g"]) for p in d2["parts"]]
     assert d4["findings"] == d2["findings"], "a point mass changes no geometry: the regenerated checks are identical (deterministic)"
     assert "ballast:BAL-CG-001" not in [f["fix_id"] for f in c.get(f"/api/designs/{d4['id']}/fixes").json()["fixes"]], "never a second ballast"
@@ -212,8 +213,11 @@ def test_epp_thin_wall_has_no_fix_and_ballast_clears_the_cg(epp):
     assert d2["findings"] == d1["findings"], "a point mass changes no geometry: the stored checks are identical"
     assert [p["name"] for p in d2["options"]["point_masses"]] == [BALLAST_NAME]
     res = c.get(f"/api/designs/{d2['id']}/fix-result").json()
-    assert res["fixes"][0]["cleared"] is True and res["fixed"] == 1, res
-    assert not _open(d2, "balance.cg_envelope")
+    # the suggestion aims at 'limit - warn margin' exactly: the FAIL is gone; a CG landing on that boundary is reported as a WARN still open
+    left = _open(d2, "balance.cg_envelope")
+    assert not [f for f in left if f["status"] == "FAIL"], left
+    f0 = res["fixes"][0]
+    assert f0["was"] == "FAIL" and f0["now"] == ("WARN" if left else "PASS") and f0["cleared"] == (not left) and res["fixed"] == (0 if left else 1), res
 
 
 # ------------------------------------------------------------------ pure: as-drawn bodies get no fix

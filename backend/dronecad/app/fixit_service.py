@@ -123,7 +123,7 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
             opts["point_masses_updated"] = {"by": who, "at": when}
         note = note_of(d.number, chosen)
         rec = [{"fix_id": f["fix_id"], "kind": f["kind"], "title": f["title"], "rule_id": f["rule_id"], "rule_version": f["rule_version"],
-                "check": f["check"], "part_no": f["part_no"], "changes": f["changes"], "clears": f["clears"], "note": f.get("note", "")} for f in chosen]
+                "check": f["check"], "part_no": f["part_no"], "changes": f["changes"], "clears": f["clears"], "note": f.get("note", ""), "was": f.get("status")} for f in chosen]
         n = next_design_number(s, d.project_id)
         nd = Design(project_id=d.project_id, upload_id=d.upload_id, number=n, method=d.method, created_by=who,
                     options={**opts, "previous_design_id": d.id,
@@ -160,7 +160,8 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
         res = []
         for f in cc["fixes"]:
             left = still_open(f, after, d.status, d.error)
+            now = "FAIL" if any(x.get("status") == "FAIL" for x in left) else ("WARN" if left else "PASS")
             res.append({"fix_id": f["fix_id"], "title": f["title"], "rule_id": f["rule_id"], "cleared": not left,
-                        "still": [x.get("message", "") for x in left][:5]})
+                        "was": f.get("was"), "now": now, "still": [x.get("message", "") for x in left][:5]})
         fixed = sum(1 for r in res if r["cleared"])
         return {**base, "ready": True, "error": d.error if d.status == "FAILED" else None, "fixes": res, "fixed": fixed, "not_cleared": len(res) - fixed, "after": counts(after)}

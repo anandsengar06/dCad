@@ -16,7 +16,7 @@ export interface FixView {
 }
 export interface FixResult {
   design_id: number; number: number; of_design_id: number; of_number: number; note: string; status: string; ready: boolean; disclaimer: string;
-  fixes: { fix_id: string; title: string; rule_id: string | null; cleared: boolean | null; still?: string[] }[];
+  fixes: { fix_id: string; title: string; rule_id: string | null; cleared: boolean | null; was?: string | null; now?: string; still?: string[] }[];
   fixed?: number; not_cleared?: number; before?: { PASS: number; WARN: number; FAIL: number }; after?: { PASS: number; WARN: number; FAIL: number };
   error?: { code: string; message: string; hint: string } | null;
 }
@@ -69,5 +69,8 @@ export function resultLine(r: FixResult, left: number): string {
 
 /** Plain sentences for each fix that did NOT clear its finding (never hidden). */
 export function notCleared(r: FixResult): string[] {
-  return r.fixes.filter((f) => f.cleared === false).map((f) => `"${f.title}" did not clear the problem${f.still && f.still.length ? `: ${f.still[0]}` : "."}`);
+  return r.fixes.filter((f) => f.cleared === false).map((f) => {
+    const moved = f.was && f.now && f.was !== f.now ? ` It is now ${f.now === "WARN" ? "a warning" : f.now} instead of ${f.was === "FAIL" ? "a failure" : f.was}, but still open` : "";
+    return `"${f.title}" did not clear the problem.${moved}${f.still && f.still.length ? `${moved ? "" : " Still open"}: ${f.still[0]}` : moved ? "." : ""}`;
+  });
 }
