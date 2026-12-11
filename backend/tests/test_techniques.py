@@ -39,7 +39,7 @@ def test_rule_files_valid_counted_and_placeholder(rs):
     assert {"techniques.yaml", "epp.yaml"} <= set(rs.placeholder_files)
     # TEC-SEL-001 + the 7 techniques of this module (+ any techniques other modules add, e.g. TEC-CNC-* from cnc.yaml's module)
     assert sum(1 for r in rs.rule_index.values() if r.file == "techniques.yaml") == 1 + 1 + len(rs.techniques.techniques)      # TEC-SEL-001 + TEC-MAKE-001 + one per technique
-    assert sum(1 for r in rs.rule_index.values() if r.file == "epp.yaml") == 6            # SHL SPR BOM PKT FIT CS
+    assert sum(1 for r in rs.rule_index.values() if r.file == "epp.yaml") == 6 + 2        # SHL SPR BOM PKT FIT CS + LNK RJT
     assert [t.id for t in rs.techniques.techniques][:7] == ["3d_printed", "composite_layup", "foam_core_hotwire", "epp_moulded",
                                                              "injection_moulded_shell", "plate_cut_ribs", "purchased_tube_spar"]
     assert rs.techniques.for_method("epp_moulded").rule_id == "TEC-EPP-001" and rs.trace("EPP-SPR-001").file == "epp.yaml"
@@ -55,6 +55,9 @@ def test_rule_files_valid_counted_and_placeholder(rs):
     ("epp.yaml", "  material: epp_30\n", "  material: petg\n", "expected a foam material", "EPP-SHL-001"),
     ("epp.yaml", "  moulded_skin_thickness_mm: 0.5 ", "  moulded_skin_thickness_mm: 9 ", "moulded_skin_thickness_mm must be thinner", None),
     ("epp.yaml", "  fit_allowance_mm: 0.2 ", "  fit_allowance_mm: 5 ", "maximum of 2", "EPP-PKT-001"),
+    ("epp.yaml", "  key_height_mm: 1.5 ", "  key_height_mm: 9 ", "key_height_mm must be smaller", None),
+    ("epp.yaml", "  horn_material: petg ", "  horn_material: epp_30 ", "polymer", "EPP-LNK-001"),
+    ("epp.yaml", "  base_length_mm: 16 ", "  base_length_mm: 2 ", "smaller than the printed horn", "EPP-LNK-001"),
 ])
 def test_invalid_rule_files_are_rejected_with_rule_ids(texts, schema_dir, file, old, new, needle, rule_id):
     assert old in texts[file], old

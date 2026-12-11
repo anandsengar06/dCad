@@ -66,3 +66,25 @@ control_surfaces:
   hinge_type: tape                          # tape | living (living hinges are not generated yet; the generator refuses them)
   hinge_gap_mm: 1.0                         # gap between the wing shells and the control surface
   tape_width_mm: 19                         # hinge tape width (consumable, listed in the BOM notes)
+control_linkage:
+  rule_id: EPP-LNK-001
+  version: 1
+  description: Control horn and linkage for tape-hinged EPP control surfaces - a plastic insert horn seated flush in a moulded recess (placeholder).
+  horn_type: bonded_insert                  # bonded_insert: glued into a recess moulded in the surface | moulded_in_insert: placed in the steam-chest tool before fill
+  horn_material: petg                       # printed for pilot builds; the BOM maps it to injection moulding for volume
+  base_length_mm: 16                        # PLACEHOLDER insert bond plate, chordwise (bigger than the printed JNT-HRN-001 pad: foam bonds weakly)
+  base_width_mm: 24                         # PLACEHOLDER insert bond plate, along the hinge line
+  recess_clearance_mm: 0.2                  # PLACEHOLDER per side between the plate and its moulded recess (applied by the toolmaker)
+  min_foam_above_recess_mm: 3.0             # PLACEHOLDER foam left between the recess floor and the upper surface
+  insert_part_number: ''                    # owner part data: the horn insert part number; empty = a "needs part data" finding
+  max_unsupported_pushrod_mm: 150           # PLACEHOLDER a longer pushrod runs in a guide tube (bare foam gives it no support)
+  guide_tube_clearance_mm: 0.3              # PLACEHOLDER radial clearance between the pushrod and its guide tube
+root_joint:
+  rule_id: EPP-RJT-001
+  version: 1
+  description: Wing-root joint - the plastic root fitting as a moulded-in or bonded insert with anti-rotation keys in the parting plane (placeholder).
+  insert_type: moulded_in                   # moulded_in: placed in the steam-chest tool before the beads fill | bonded: glued into the moulded pocket after moulding
+  anti_rotation_keys_count: 2               # PLACEHOLDER 0, 2 (fore and aft, in the parting plane) or 4 (also above and below)
+  key_width_mm: 4.0                         # PLACEHOLDER key width around the fitting
+  key_height_mm: 1.5                        # PLACEHOLDER key height above the fitting outer surface
+  key_clearance_mm: 0.1                     # PLACEHOLDER per side between a key and its slot in the foam
