@@ -72,10 +72,23 @@ def test_plan_proposes_a_process_for_every_body(env):
     for lab in ("B001", "B002"):
         assert rows[lab]["choice"] == "epp_moulded" and rows[lab]["build"] == "generate" and rows[lab]["rule_id"].startswith("TEC-"), rows[lab]
     assert rows["B002"]["part_class"] == "wing" and rows["B001"]["part_class"] == "fuselage"
-    # small hardware is bought, with the DFM hardware rule as the reason
-    for i in range(7, 25):
+    # ribs and plates are made in-house (owner decision): small flat bodies are rib / plate (ING-CLS-SPLATE), not hardware; ribs get a
+    # plate technique from the catalogue, plates smaller than the hardware size rule are kept in-house by TEC-MAKE-001
+    plate_techs = {"plate_cut_ribs", "cnc_routed_plate"}
+    for i in range(7, 15):
         r = rows[f"B{i:03d}"]
-        assert r["choice"] == "bought" and r["build"] is None and r["rule_id"] == "DFM-ASM-001", r
+        assert r["role"] == "rib_plate" and r["part_class"] == "rib_plate", r
+        assert r["choice"] in plate_techs and r["build"] == "as_drawn" and r["rule_id"] in ("TEC-PLT-001", "TEC-CNC-PLATE"), r
+        assert r["rule_id"] in r["reason"] or "Plate" in r["reason"], r
+    for i in range(22, 25):
+        r = rows[f"B{i:03d}"]
+        assert r["role"] == "rib_plate" and r["choice"] in plate_techs and r["build"] == "as_drawn" and r["rule_id"] == "TEC-MAKE-001", r
+        assert "TEC-MAKE-001" in r["reason"] and "DFM-ASM-001" in r["reason"], r
+    # pins and tubes stay bought, with the DFM hardware rule as the reason
+    for i in range(15, 22):
+        r = rows[f"B{i:03d}"]
+        assert r["role"] == "hardware" and r["choice"] == "bought" and r["build"] is None and r["rule_id"] == "DFM-ASM-001", r
+    assert p["counts"]["bought"] == 7 and p["counts"]["as_drawn"] == 3 + 11
     # every made body says why and offers only techniques that make its part class
     for r in p["parts"]:
         assert r["reason"] and (r["choice"] == "bought" or r["choice"] in r["options"])
@@ -130,7 +143,7 @@ def test_one_failing_part_does_not_stop_the_others(made):
     readme = z.read("README.md").decode()
     assert "FAILED" in readme and "B003" in readme and "SPAR_DOES_NOT_FIT" in readme and "not a structural analysis" in readme
     counts = d["summary"]["assembly_make"]["counts"]
-    assert counts["failed"] == 1 and counts["bought"] == 18 and counts["ready"] + counts["needs_attention"] == 5
+    assert counts["failed"] == 1 and counts["bought"] == 7 and counts["ready"] + counts["needs_attention"] == 16
 
 
 def test_pack_has_every_part_bom_rows_and_work_instructions(made):
@@ -189,3 +202,41 @@ def test_two_runs_give_the_same_pack(env):
         out.append((sorted(n for n in z.namelist()), sorted(x["part_no"] for x in d["parts"]), z.read("bom.csv"), z.read("parts_status.csv"),
                     [(r["label"], r["status"], r["parts"]) for r in st["parts"]]))
     assert out[0] == out[1]
+
+
+# ---------------------------------------------------------------- ribs and plates are made in-house (owner decision)
+def _small(dims, cyl=0.0):
+    from types import SimpleNamespace
+    d1, d2, d3 = dims
+    return SimpleNamespace(kind="solid", box_dims_mm=list(dims), n_faces=6, surface_area_pct={"Cylinder": cyl}, volume_mm3=d1 * d2 * d3,
+                           area_mm2=2 * (d1 * d2 + d1 * d3 + d2 * d3), mesh=None, inertia=None)
+
+
+def test_small_flat_bodies_are_ribs_and_plates_not_hardware():
+    """ING-CLS-SPLATE: small flat bodies with little round surface are rib / plate; pins, tubes, nuts and washers stay hardware.
+    Without the rule (older rule sets) every small body is hardware as before."""
+    from dronecad.geometry.assembly import _defaults, classify
+    T = _defaults()
+    role = lambda dims, cyl=0.0, t=T: classify(_small(dims, cyl), t)          # noqa: E731
+    for dims in ([36.67, 8, 3], [56.67, 8, 3], [10, 10, 2], [10, 10, 4]):
+        r = role(dims)
+        assert r["role"] == "rib_plate" and r["rule_id"] == "ING-CLS-SPLATE" and "ING-CLS-SPLATE" in r["reason"], (dims, r)
+    assert role([12, 5, 5], 82.8)["role"] == "hardware"           # pin
+    assert role([25, 8, 8], 86.2)["role"] == "hardware"           # tube stub
+    assert role([10, 10, 1.5], 37)["role"] == "hardware"          # washer: round surface above the limit
+    assert role([6.4, 5.5, 2.4], 21)["role"] == "hardware"        # small nut: shorter than min_length_mm
+    old = _defaults()
+    del old.small_plate
+    assert role([10, 10, 2], t=old)["role"] == "hardware" and role([36.67, 8, 3], t=old)["rule_id"] == "ING-CLS-HW"
+
+
+def test_a_purchased_tag_still_wins_over_in_house(env):
+    """A person's purchased tag beats the in-house default; the other plates stay made (TEC-MAKE-001)."""
+    c, uid = env
+    r = c.put(f"/api/uploads/{uid}/bodies", json={"confirmed_by": "alice", "confirm_dependents": True,
+                                                       "bodies": [{"index": 21, "process_family": "purchased"}]})
+    assert r.status_code == 200, r.text
+    rows = by_label(plan(c, uid)["parts"])
+    assert rows["B022"]["choice"] == "bought" and rows["B022"]["reason"] == "Tagged as purchased by a person.", rows["B022"]
+    assert rows["B023"]["choice"] != "bought" and rows["B023"]["rule_id"] == "TEC-MAKE-001", rows["B023"]
+    assert rows["B015"]["choice"] == "bought" and rows["B015"]["rule_id"] == "DFM-ASM-001"

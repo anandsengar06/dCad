@@ -68,7 +68,8 @@ From the project page you can now open **Production plan**, **Work instructions*
 
 After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
 
-- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- **Made in-house** for ribs and plates (role Rib / plate), even small ones and even when no technique is in its volume window (rule `TEC-MAKE-001`): a plate technique from the catalogue, made as drawn. A small flat body (a small rib or plate) is proposed as Rib / plate, not as hardware (rule `ING-CLS-SPLATE`); change the role on the confirm page if it really is a bought part, or pick **Bought** in its row.
+- **Bought (parts list only)** for hardware (rods, pins, tubes, nuts, washers), other small parts (within the hardware size rule `DFM-ASM-001`) and spar tubes.
 - A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
 - **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
 

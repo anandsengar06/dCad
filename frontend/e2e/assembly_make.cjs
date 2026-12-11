@@ -40,6 +40,13 @@ const INIT = (theme) => `try { localStorage.setItem("theme", "${theme}"); } catc
   assert(rows >= 10 && rows <= 20, "plan rows on the first page: " + rows);                // paged (20 per page) even for 24 bodies
   assert.match(await p.getByTestId("make-plan-summary").textContent(), new RegExp(`${plan.parts.length} parts`));
   assert.equal(await p.getByRole("button", { name: "Make production pack" }).count(), 1, "exactly one Make button");
+  // owner decision: ribs and plates are made in-house (TEC-MAKE-001 / ING-CLS-SPLATE); only pins and tube stubs are bought (DFM-ASM-001)
+  const ribsPlates = plan.parts.filter((x) => /^(Rib|Plate) /.test(x.name));
+  assert.equal(ribsPlates.length, 11, "8 ribs and 3 plates in the demo");
+  for (const r of ribsPlates) assert(r.role === "rib_plate" && r.choice !== "bought" && r.build === "as_drawn", "made in-house: " + JSON.stringify(r));
+  for (const r of ribsPlates.filter((x) => /^Plate /.test(x.name))) assert(r.rule_id === "TEC-MAKE-001" && r.reason.includes("TEC-MAKE-001"), r.reason);
+  assert.equal(plan.counts.bought, 7, "bought: 4 pins and 3 tube stubs: " + JSON.stringify(plan.counts));
+  assert.notEqual(await p.getByTestId("mk-choice-B007").inputValue(), "bought", "rib 1 shows a made process in the plan");
   await p.locator('[data-testid="mk-row"][data-label="B002"] details summary').click();
   assert((await p.locator('[data-testid="mk-row"][data-label="B002"] details').textContent()).includes("TEC-"), "the reason names the technique rule");
   // change one body: the H tail through the EPP moulded generator (it cannot fit its spar: a real per-part failure the pack must report)
@@ -62,7 +69,7 @@ const INIT = (theme) => `try { localStorage.setItem("theme", "${theme}"); } catc
   const d = await j(base, "GET", `/api/designs/${did}`);
   const c = d.summary.assembly_make.counts;
   assert.equal(c.failed, 1, "one failed part: " + JSON.stringify(c));
-  assert(c.bought >= 10 && c.ready + c.needs_attention >= 4, JSON.stringify(c));
+  assert(c.bought === 8 && c.ready + c.needs_attention >= 14, JSON.stringify(c));            // 7 bought + the strobe the person switched
   assert.match(await p.getByTestId("make-count-failed").textContent(), /Failed 1/);
   assert.match(await p.getByTestId("make-failed-note").textContent(), /not made/);
   await p.getByTestId("make-count-failed").click();

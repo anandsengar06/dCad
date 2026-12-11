@@ -43,6 +43,23 @@ properties:
         type: array
         minItems: 1
         items: {type: string, pattern: '^dfm\.[a-z_]+$'}
+  make_defaults:
+    description: >-
+      Optional. Confirmed body roles the assembly Make plan proposes as made in-house by default: the hardware size rule is not
+      applied to them and, when no technique is in or near its volume window, the nearest made technique is proposed instead of
+      bought. hardware and spar_tube are not allowed (they stay bought). Without it those bodies follow the general rules.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, in_house_roles]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      in_house_roles:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [rib_plate, skin, core, block, complex, unknown]}
   techniques:
     type: array
     minItems: 1

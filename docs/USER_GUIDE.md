@@ -124,7 +124,6 @@ Each change that alters geometry (a component, a control surface) makes a **new 
 
 - **Projects** (the start page): upload panel, project cards, the featured design in 3D, the mission log of recent events, printers and the rule set.
 - **Techniques**: compare every manufacturing technique for a volume and part type.
-- **Approvals**: design versions waiting for review or release. A number shows how many need you.
 - **Users** (administrators only): people and roles.
 - **Audit**: the audit trail (every signed-in user can read it).
 - **Guide**: this guide. Most design tabs also have a small **? Guide** link at the top right that opens the matching page here.
@@ -282,7 +281,7 @@ You do not have to model in aircraft axes. DroneCAD proposes a move to its **air
 | What you upload | What happens |
 |---|---|
 | One closed solid (a wing panel, a tail, a fuselage section) | Single-part flow: **Confirm detected geometry**, then **New design** to generate a manufacturing design. |
-| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
+| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies, ribs and plates included, made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
 
 ### Open surfaces: what they are and how to fix them
 
@@ -535,7 +534,8 @@ From the project page you can now open **Production plan**, **Work instructions*
 
 After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
 
-- **Bought (parts list only)** for hardware, small parts (within the hardware size rule) and spar tubes.
+- **Made in-house** for ribs and plates (role Rib / plate), even small ones and even when no technique is in its volume window (rule `TEC-MAKE-001`): a plate technique from the catalogue, made as drawn. A small flat body (a small rib or plate) is proposed as Rib / plate, not as hardware (rule `ING-CLS-SPLATE`); change the role on the confirm page if it really is a bought part, or pick **Bought** in its row.
+- **Bought (parts list only)** for hardware (rods, pins, tubes, nuts, washers), other small parts (within the hardware size rule `DFM-ASM-001`) and spar tubes.
 - A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
 - **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
 
@@ -1498,6 +1498,8 @@ With the shipped placeholder policy `REL-SOD-001`:
 
 The panel shows the policy at the top right. A company can still ask for a second person by editing `release_policy` in `roles.yaml` (reviews, approvals, whether the author or submitter may approve); the panel then shows the steps **Submit for review**, **Review**, **Approve release** and **Release**, and the server refuses a step that breaks the policy with `SEPARATION_OF_DUTIES`.
 
+There is no separate Approvals page: release (and, with such a policy, review and approval) is done on the design's own page, in the **Release sign-off** panel. An old link to `/approvals` opens the projects page.
+
 ### Checks before release
 
 These **block** approval and release until fixed or waived:
@@ -1809,8 +1811,8 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 ### Reviewer / Approver
 
-1. Open **Approvals**; the number shows how many versions need you ([Release sign-off](#19-release-sign-off)).
-2. Open the design; read **Checks before release**.
+1. Open the design from its project (the designer tells you which version); there is no separate approvals page ([Release sign-off](#19-release-sign-off)).
+2. On the design page read **Checks before release**.
 3. Check the Parts, Validation, Balance and plan tabs; download the package if you want to look at files.
 4. Reviewer: **Review: approve** with what you checked, or **Reject** with what must change.
 5. Approver: **Waive...** each blocker you accept, with a real reason (it is printed on the release record).
@@ -2843,7 +2845,7 @@ Screens below come from a real run on a throw-away server (guide screenshots use
 - **Company server:** open the address from your IT team and sign in. On a brand-new server the first page says **Create the administrator**; the first account becomes the administrator.
 - **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` a release is recorded under the name you type, or as *not named*.
 
-The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Approvals, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](#2-install-and-open).
+The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Rule values, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](#2-install-and-open).
 
 ### 2. Create a project
 

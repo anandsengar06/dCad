@@ -27,7 +27,7 @@ Screens below come from a real run on a throw-away server (guide screenshots use
 - **Company server:** open the address from your IT team and sign in. On a brand-new server the first page says **Create the administrator**; the first account becomes the administrator.
 - **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` a release is recorded under the name you type, or as *not named*.
 
-The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Approvals, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](/guide/install-and-open).
+The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Rule values, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](/guide/install-and-open).
 
 ## 2. Create a project
 

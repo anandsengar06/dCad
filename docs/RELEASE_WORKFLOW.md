@@ -93,7 +93,7 @@ DRAFT --(generated)--> READY --submit--> IN_REVIEW --approve(s)--> APPROVED --re
 When configured, separation of duties compares user names and display names case-insensitively (so a design whose author was typed as
 "Alex" before logins existed still counts as Alex's). Admins have every permission but are bound by the same rules.
 
-**Blocking checks** (shown in the Release panel and the inbox): `fail_findings` (FAIL in the rule checks or the balance
+**Blocking checks** (shown in the Release panel and in `GET /api/release/inbox`): `fail_findings` (FAIL in the rule checks or the balance
 check), `stale_rules` (rule set changed since generation), `placeholder_rules` (the design's rule set still has
 PLACEHOLDER files; true for the shipped examples), plus `missing_reviews` / `missing_approvals` and `not_generated`
 (never waivable). A waiver is bound to what it waived: the exact FAIL findings, the exact active rule-set id, the exact
@@ -113,7 +113,7 @@ files, the release policy, findings summary and FAIL list, blocking checks, waiv
 submitter, reviews, approvals, releaser, timestamps, superseded versions, the sha256 of every package file and the
 standing warning. The record's own sha256 and the zip's sha256 are stored in the `release_records` table and in the audit
 entry. `GET /api/designs/{id}/export` serves the frozen zip for RELEASED / SUPERSEDED / WITHDRAWN versions and never
-regenerates it. `GET /api/designs/{id}/release`, `/release/record`, `/release/record.md`, `GET /api/release/inbox`.
+regenerates it. `GET /api/designs/{id}/release`, `/release/record`, `/release/record.md`, `GET /api/release/inbox` (API only: the Approvals page that showed it was removed; a visit to `/approvals` opens the projects page).
 
 **Supersede.** A version is marked SUPERSEDED only when a newer version of the same part (same project and upload) is
 released. Releasing an older version while a newer one is released is refused (`NEWER_RELEASE_EXISTS`).

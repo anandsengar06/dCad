@@ -52,7 +52,7 @@ You do not have to model in aircraft axes. DroneCAD proposes a move to its **air
 | What you upload | What happens |
 |---|---|
 | One closed solid (a wing panel, a tail, a fuselage section) | Single-part flow: **Confirm detected geometry**, then **New design** to generate a manufacturing design. |
-| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
+| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies, ribs and plates included, made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
 
 ## Open surfaces: what they are and how to fix them
 

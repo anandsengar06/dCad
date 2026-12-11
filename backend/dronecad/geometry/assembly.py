@@ -53,6 +53,7 @@ def _defaults():
         mirror=R("ING-MIR-001", max_volume_diff_pct=0.5, position_tolerance_mm=1.0, extent_tolerance_mm=1.0, inertia_tolerance_pct=2.0),
         interference=R("ING-INT-001", max_pairs_count=25, max_pair_face_count=400, max_total_time_s=30),
         hardware=R("ING-CLS-HW", max_length_mm=60, max_width_mm=15),
+        small_plate=R("ING-CLS-SPLATE", max_thickness_to_width_ratio=0.45, min_length_mm=8, max_cylindrical_area_pct=20),
         tube=R("ING-CLS-TUBE", min_length_to_width_ratio=6, max_cross_section_aspect_ratio=1.5, min_cylindrical_area_pct=50),
         slab=R("ING-CLS-SLAB", max_thickness_to_width_ratio=0.25, min_solidity_ratio=0.5),
         core=R("ING-CLS-CORE", min_thickness_mm=12),
@@ -582,6 +583,11 @@ def classify(b: Body, T) -> dict:
     feats.update({"wall_mm": _r(wall, 3), "fill_ratio": _r(fill, 3)})
     hw, tb, sl, co, sk, cx, bk = T.hardware, T.tube, T.slab, T.core, T.skin, T.complex, T.block
     if d1 <= hw.max_length_mm and d2 <= hw.max_width_mm:
+        sp = getattr(T, "small_plate", None)        # optional rule: older rule sets propose every small body as hardware
+        if sp is not None and d3 / d2 <= sp.max_thickness_to_width_ratio and d1 >= sp.min_length_mm and cyl <= sp.max_cylindrical_area_pct:
+            return out("rib_plate", 0.7, f"small flat body {d1:.1f} x {d2:.1f} x {d3:.1f} mm: thickness/width {d3 / d2:.2f} <= "
+                       f"{sp.max_thickness_to_width_ratio:g}, length >= {sp.min_length_mm:g} mm and {cyl:.0f}% round surface <= "
+                       f"{sp.max_cylindrical_area_pct:g}%: a small rib or plate, not a rod / pin / fastener", sp)
         conf = 0.85 if d1 <= 0.7 * hw.max_length_mm else 0.65
         return out("hardware", conf, f"small body {d1:.1f} x {d2:.1f} x {d3:.1f} mm (length <= {hw.max_length_mm:g} mm, "
                    f"width <= {hw.max_width_mm:g} mm)", hw)

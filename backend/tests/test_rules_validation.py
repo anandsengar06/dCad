@@ -51,15 +51,15 @@ def test_every_rule_is_traceable(schema_dir):
     # 142 = 84 base + 2 balance + 17 ingest classification + 2 materials (EPO, ABS) + 29 DFM + 8 roles/auth/release.
     # Each module's own test asserts its file's count below; update this number when rules are added.
     BGN_RULES = 12      # bay_generator.yaml (wave 3 bay + canopy generator): 10 geometry rules BGN-SHL/TRY/LAT/WIN/CBL/MNT/RET/CAN/FIT/NUM + 2 flags BGN-FLG
-    assert len(rs.rule_index) == 142 + 1 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3 + (13 + 15 + 6 + 6 + 17 + 5 + 2) + 7 + (5 + 2 + 1) + BGN_RULES + (13 + 9) + (18 + 10) + 5 + (11 + 1 + 3 + 1) + 1 + 7      # + 7 monthly_quantity.yaml QTY-* (INP, 5 BND, CMP: monthly quantity -> process per part); + 1 CHG-REM-001 revision_match (changereq.yaml, remember decisions across revisions); + 16 vacuum casting: 11 vacuum_casting.yaml VCS-* + TEC-VCS-001 + 3 MAT-PU-* + PRC-VCS-001; + 5 remaining.yaml RMN-*; + 18 mounts.yaml MNT-* + 10 recovery.yaml RCV-*; + 13 harness.yaml HAR-* + 9 keepout.yaml KOZ-*; + 12 bay_generator.yaml BGN-*; + 2 MAT-AUTO-001/002 in material_import.yaml (auto-assign); + 7 sourcing.yaml SRC-* (supplier directory policy + BOM findings); + 64 change-request roadmap (WP-A): 13 connectors.yaml CON-* + 15 payload_bays.yaml PBY-* + 6 payload_interfaces.yaml PIF-* (4 policy + 2 example interfaces) + 6 changereq.yaml CHG-* + 17 canopy.yaml CNP-* + 5 fitcheck.yaml FIT-* + 2 components (CMP-BAT-002 swappable pack, CMP-PAY-001 generic payload); + 1 BAL-TGT-001 design CG target defaults (balance.yaml) + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
-    assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17
+    assert len(rs.rule_index) == 142 + 1 + 13 + 85 + 65 + 27 + 8 + 6 + 61 + 3 + 3 + (13 + 15 + 6 + 6 + 17 + 5 + 2) + 7 + (5 + 2 + 1) + BGN_RULES + (13 + 9) + (18 + 10) + 5 + (11 + 1 + 3 + 1) + 1 + 7 + 2      # + 2 in-house ribs / plates: ING-CLS-SPLATE (ingest_classification.yaml) + TEC-MAKE-001 (techniques.yaml); + 7 monthly_quantity.yaml QTY-* (INP, 5 BND, CMP: monthly quantity -> process per part); + 1 CHG-REM-001 revision_match (changereq.yaml, remember decisions across revisions); + 16 vacuum casting: 11 vacuum_casting.yaml VCS-* + TEC-VCS-001 + 3 MAT-PU-* + PRC-VCS-001; + 5 remaining.yaml RMN-*; + 18 mounts.yaml MNT-* + 10 recovery.yaml RCV-*; + 13 harness.yaml HAR-* + 9 keepout.yaml KOZ-*; + 12 bay_generator.yaml BGN-*; + 2 MAT-AUTO-001/002 in material_import.yaml (auto-assign); + 7 sourcing.yaml SRC-* (supplier directory policy + BOM findings); + 64 change-request roadmap (WP-A): 13 connectors.yaml CON-* + 15 payload_bays.yaml PBY-* + 6 payload_interfaces.yaml PIF-* (4 policy + 2 example interfaces) + 6 changereq.yaml CHG-* + 17 canopy.yaml CNP-* + 5 fitcheck.yaml FIT-* + 2 components (CMP-BAT-002 swappable pack, CMP-PAY-001 generic payload); + 1 BAL-TGT-001 design CG target defaults (balance.yaml) + 13 variants.yaml (product variants: VAR-DEF/IFC/HW/CMP/BAL/SYNC) + 85 quality.yaml (QLT-*) + 65 workinst.yaml (WI-*) + 27 moulding.yaml (MLD-*) + 8 techniques.yaml (TEC-*) + 6 epp.yaml (EPP-*) + 61 cnc.yaml (CNC-*) + 3 TEC-CNC-* techniques + 3 DFM-PRC-MILL/TURN/ROUTER
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'ingest_classification.yaml') == 17 + 1     # + ING-CLS-SPLATE
     assert sum(1 for r in rs.rule_index.values() if r.file == 'dfm_processes.yaml') == 29 + 3     # DFM-PLANT, DFM-ASM, 17 DFM-MAT-*, 10 DFM-PRC-* + 3 CNC (MILL, TURN, ROUTER)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'roles.yaml') == 9     # roles.yaml ROLE-* (7, incl. engineer) + REL-SOD-001 + SEC-AUTH-001
     assert sum(1 for r in rs.rule_index.values() if r.file == 'variants.yaml') == 13     # 3 VAR-DEF + 5 VAR-IFC + 2 VAR-HW + VAR-CMP + VAR-BAL + VAR-SYNC
     assert sum(1 for r in rs.rule_index.values() if r.file == 'quality.yaml') == 85     # TOL + 34 CHR + GAU-001 + 14 gauges + DAT + 11 STK + 3 SMP + 3 CLS + FAI + 9 INC + 5 TLG + MCG + QC
     assert sum(1 for r in rs.rule_index.values() if r.file == 'workinst.yaml') == 65     # LAB ZONE CLS JNT + 12 PAIR + 11 JOIN + 5 TRQ + 3 ADH + 7 STN + SEQ + 10 PREC + 4 TST + QC PPE + 6 FIX
     assert sum(1 for r in rs.rule_index.values() if r.file == 'moulding.yaml') == 27     # PL + 3 DFT + DCR + INJ + FOAM + COMP + 4 PRS + 9 MAT + 2 EJ + 4 SPI
-    assert sum(1 for r in rs.rule_index.values() if r.file == 'techniques.yaml') == 8 + 3 + 1     # TEC-SEL-001 + 7 techniques + 3 TEC-CNC-* + TEC-VCS-001 (count those 4 in the total with their modules' rules) (added with cnc.yaml; count those 3 in the total with the CNC rules)
+    assert sum(1 for r in rs.rule_index.values() if r.file == 'techniques.yaml') == 8 + 3 + 1 + 1     # + TEC-MAKE-001;    # TEC-SEL-001 + 7 techniques + 3 TEC-CNC-* + TEC-VCS-001 (count those 4 in the total with their modules' rules) (added with cnc.yaml; count those 3 in the total with the CNC rules)
     assert sum(1 for r in rs.rule_index.values() if r.file == 'epp.yaml') == 6     # EPP-SHL, SPR, BOM, PKT, FIT, CS
     for fname, n in (("connectors.yaml", 13), ("payload_bays.yaml", 15), ("payload_interfaces.yaml", 6), ("changereq.yaml", 7), ("canopy.yaml", 17), ("fitcheck.yaml", 5), ("sourcing.yaml", 7), ("material_import.yaml", 5 + 2), ("bay_generator.yaml", BGN_RULES), ("harness.yaml", 13), ("keepout.yaml", 9), ("vacuum_casting.yaml", 11), ("monthly_quantity.yaml", 7)):
         assert sum(1 for r in rs.rule_index.values() if r.file == fname) == n, fname
@@ -280,3 +280,45 @@ def test_unknown_default_printer_and_bad_layer_heights(texts, schema_dir):
     texts["printers.yaml"] = texts["printers.yaml"].replace("min_layer_height_mm: 0.08", "min_layer_height_mm: 0.5", 1)
     _, errs = errors(texts, schema_dir)
     one(errs, source="model", message="min_layer_height_mm must be <= max_layer_height_mm")
+
+
+# ---------------------------------------------------------------- ribs / plates made in-house (TEC-MAKE-001, ING-CLS-SPLATE)
+def test_in_house_roles_refuse_hardware_and_spar(texts, schema_dir):
+    texts["techniques.yaml"] = texts["techniques.yaml"].replace("in_house_roles: [rib_plate]", "in_house_roles: [rib_plate, hardware]", 1)
+    rs, errs = errors(texts, schema_dir)
+    assert rs is None and any(e.file == "techniques.yaml" and "make_defaults" in e.path and "hardware" in e.message for e in errs), errs
+
+
+def test_in_house_roles_must_be_unique_and_present(texts, schema_dir):
+    t = dict(texts)
+    t["techniques.yaml"] = texts["techniques.yaml"].replace("in_house_roles: [rib_plate]", "in_house_roles: []", 1)
+    rs, errs = errors(t, schema_dir)
+    assert rs is None and any(e.file == "techniques.yaml" and "make_defaults" in e.path for e in errs)
+
+
+def test_in_house_role_needs_a_made_technique(texts, schema_dir):
+    import re
+    y = texts["techniques.yaml"]
+    y = re.sub(r"applies_to: \[rib_plate, fittings\]", "applies_to: [fittings]", y)
+    texts["techniques.yaml"] = y
+    rs, errs = errors(texts, schema_dir)
+    one(errs, file="techniques.yaml", path="make_defaults.in_house_roles[0]", source="crossref")
+
+
+def test_small_plate_rule_is_checked(texts, schema_dir):
+    t = dict(texts)
+    t["ingest_classification.yaml"] = texts["ingest_classification.yaml"].replace("  min_length_mm: 8\n", "  min_length_mm: 80\n", 1)
+    rs, errs = errors(t, schema_dir)
+    e = one(errs, file="ingest_classification.yaml", source="model")
+    assert "small_plate.min_length_mm" in e.message
+    t["ingest_classification.yaml"] = texts["ingest_classification.yaml"].replace("  max_cylindrical_area_pct: 20\n", "  max_cylindrical_area_pct: 200\n", 1)
+    rs, errs = errors(t, schema_dir)
+    assert rs is None and any("max_cylindrical_area_pct" in e.path for e in errs)
+
+
+def test_older_rule_sets_without_the_in_house_rules_still_load(texts, schema_dir):
+    import re
+    texts["techniques.yaml"] = re.sub(r"\nmake_defaults:\n(  .*\n)+", "\n", texts["techniques.yaml"])
+    texts["ingest_classification.yaml"] = re.sub(r"\nsmall_plate:\n(  .*\n)+", "\n", texts["ingest_classification.yaml"])
+    rs, errs = errors(texts, schema_dir)
+    assert not errs and rs.techniques.make_defaults is None and rs.ingest_classification.small_plate is None

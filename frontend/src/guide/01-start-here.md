@@ -62,7 +62,6 @@ Each change that alters geometry (a component, a control surface) makes a **new 
 
 - **Projects** (the start page): upload panel, project cards, the featured design in 3D, the mission log of recent events, printers and the rule set.
 - **Techniques**: compare every manufacturing technique for a volume and part type.
-- **Approvals**: design versions waiting for review or release. A number shows how many need you.
 - **Users** (administrators only): people and roles.
 - **Audit**: the audit trail (every signed-in user can read it).
 - **Guide**: this guide. Most design tabs also have a small **? Guide** link at the top right that opens the matching page here.
