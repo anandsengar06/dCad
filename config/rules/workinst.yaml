@@ -38,7 +38,8 @@ classification:
     - {source: part_no_regex, value: '-QR\d+$', category: quick_release, family: hardware, method: quick_release_pin}
     - {source: part_no_regex, value: '-INS\d+$', category: insert, family: hardware, method: heat_set_insert}
     - {source: part_no_regex, value: '-CS\d+-PIN$', category: hinge_pin, family: hardware, method: hinge_pin}
-    - {source: part_no_regex, value: '-CS\d+-(HRN|PRD)$', category: horn_pushrod, family: printed}
+    - {source: part_no_regex, value: '-CS\d+-HRN$', category: control_horn, family: printed}
+    - {source: part_no_regex, value: '-CS\d+-PRD$', category: horn_pushrod, family: printed}
     - {source: part_no_regex, value: '-CS\d+(-.*)?$', category: control_surface, family: printed}
     - {source: part_no_regex, value: '-HF\d+$', category: hinge_fitting, family: printed}
     - {source: part_no_regex, value: '-(HCH[A-Z0-9]*|ACC\d+)$', category: hatch, family: printed}
@@ -323,7 +324,7 @@ sequencing:
   rule_id: WI-SEQ-001
   version: 1
   description: Deterministic tie-breaker for the assembly order - category rank below, then span or length position from the root or nose, then part number.
-  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, hinge_pin, horn_pushrod, hatch, fastener, quick_release, other]
+  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, horn_pushrod, hatch, fastener, quick_release, other]
   hardware_rule_id: WI-PREC-HW
 precedence:
   - rule_id: WI-PREC-HW
@@ -376,6 +377,16 @@ precedence:
     description: "Wing hinge fitting before the control surface that hangs on it."
     before: ["hinge_fitting"]
     after: ["control_surface"]
+  - rule_id: WI-PREC-010
+    version: 1
+    description: "Control surface before its control horn (the horn is a separate printed part bonded to the surface's lower skin)."
+    before: ["control_surface"]
+    after: ["control_horn"]
+  - rule_id: WI-PREC-011
+    version: 1
+    description: "Control horn bonded (and cured) before the pushrod is clipped into it."
+    before: ["control_horn"]
+    after: ["horn_pushrod"]
 tests:
   - rule_id: WI-TST-WEIGH
     version: 1

@@ -101,7 +101,9 @@ properties:
               parameters:
                 type: object
                 additionalProperties: false
-                required: [horn_height_mm, horn_width_mm, horn_thickness_mm, hole_diameter_mm, hole_from_surface_mm, pushrod_diameter_mm, pushrod_material]
+                required: [horn_height_mm, horn_width_mm, horn_thickness_mm, hole_diameter_mm, hole_from_surface_mm, pushrod_diameter_mm, pushrod_material,
+                           base_length_mm, base_width_mm, base_thickness_mm, base_corner_radius_mm, root_fillet_radius_mm, hole_count, hole_pitch_mm,
+                           hole_aft_of_hinge_line_mm]
                 properties:
                   horn_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
                   horn_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
@@ -110,6 +112,14 @@ properties:
                   hole_from_surface_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
                   pushrod_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
                   pushrod_material: {$ref: 'common.schema.json#/$defs/ident'}
+                  base_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  base_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  base_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  base_corner_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  root_fillet_radius_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  hole_count: {type: integer, minimum: 1, maximum: 3}
+                  hole_pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  hole_aft_of_hinge_line_mm: {type: number, minimum: -50, maximum: 50}
         - if: {properties: {joint_type: {const: access_hatch}}, required: [joint_type]}
           then:
             properties:

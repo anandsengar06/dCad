@@ -7,7 +7,8 @@ real wing outline is available from the API; SVG user units are taken as mm.
 What is generated, all from rules (hinge JNT-HNG-001 and the clearance/deflection check AWC-CSC-001):
   * the wing host segment is cut for the surface plus a rule gap, a curved closing web seals the hollow wing, and solid hinge lugs stay on the wing;
   * the control surface is a hollow printed shell with a solid round nose and slots that clear the lugs;
-  * a pin passes through lugs and nose; every part is a normal part, so mass, BOM, documents and exploded view follow;
+  * a pin passes through lugs and nose; a printed control horn (generate/horn.py, rule JNT-HRN-001) is its own part, bonded to the
+    lower skin; every part is a normal part, so mass, BOM, documents and exploded view follow;
   * before anything is built it is checked against the spar, installed components (and their cable channels), joints and the wing outline,
     and after building the surface is swept through the rule's full deflection to prove it does not hit the wing.
 Nothing is moved silently: anything that does not fit raises an actionable GenerationError.
@@ -25,6 +26,7 @@ from shapely.geometry import LineString, Polygon, box as sbox
 from shapely.ops import unary_union
 
 from . import geom
+from .horn import build_control_horn
 from .model import Feature, Finding, GenerationError, GenPart
 
 
@@ -164,6 +166,13 @@ def _cut_all(shape, *tools, what: str = "a control-surface cut"):
     for t_ in tools:
         shape = geom.checked_boolean("cut", shape, t_, "CS_BOOLEAN_CORRUPTED", what, _CS_HINT)
     return shape
+
+
+def _dist_to_axis(p, a, b) -> float:
+    """Distance of point p from the hinge axis through a and b."""
+    a, b, p = (np.asarray(v, float) for v in (a, b, p))
+    u = (b - a) / np.linalg.norm(b - a)
+    return float(np.linalg.norm(np.cross(p - a, u)))
 
 
 def _fuse_checked(shape, tool, what: str):
@@ -354,59 +363,63 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                       features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "material": pin_mat.id})], material_rule_id=pin_mat.rule_id)
         parts.append(pin)
 
-        # ---- control horn (printed, on the lower surface) and pushrod, sized by rule JNT-HRN-001
+        # ---- control horn (its own printed part, bonded to the lower skin) and pushrod, sized by rule JNT-HRN-001 (generate/horn.py)
         hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
+        horn_part = None
         if hr is not None:
             hh = hr.typed_parameters()
             servo = next((c for c in comps if c.get("type") == "servo" and ya <= c["envelope_mm"][0][1] <= yb + 200), None)
             target_y = servo["envelope_mm"][0][1] + (servo["envelope_mm"][1][1] - servo["envelope_mm"][0][1]) / 2 if servo else (ya + yb) / 2
             gaps = [(ys[i] + ys[i + 1]) / 2 for i in range(len(ys) - 1)]
-            yh = min(gaps, key=lambda g_: abs(g_ - target_y)) if gaps else (ya + yb) / 2         # between two hinge lugs
-            xh = line(yh) + r + hh.horn_width_mm
-            zrh = geom.z_range_at_x(geom.slice_polygon(mesh, float(yh)), float(xh))
-            if zrh is None:
-                raise GenerationError("COS_HORN_OUTSIDE", f"'{sp.name}': no wing section at the control-horn position (x {xh:.0f}, y {yh:.0f}).", "Make the control surface deeper in chord.")
-            zl = zrh[0]
-            horn = geom.box_at(xh - hh.horn_width_mm / 2, xh + hh.horn_width_mm / 2, yh - hh.horn_thickness_mm / 2, yh + hh.horn_thickness_mm / 2, zl - hh.horn_height_mm, zl + skin_t)
-            hole_z = zl - hh.hole_from_surface_mm
-            horn = horn.cut(cq.Solid.makeCylinder(hh.hole_diameter_mm / 2, hh.horn_thickness_mm + 2, cq.Vector(xh, yh - hh.horn_thickness_mm / 2 - 1, hole_z), cq.Vector(0, 1, 0)))
-            cs.shape = geom.largest_solid(_fuse_checked(cs.shape, horn, f"adding the control horn to '{sp.name}'").clean())
-            cs.features.append(Feature("control_horn", hr.rule_id, hr.version, {"height_mm": hh.horn_height_mm, "hole_diameter_mm": hh.hole_diameter_mm, "hole_from_hinge_axis_mm": round(((xh - line(yh)) ** 2 + (hole_z - (zr[ya] + (yh - ya) / span * (zr[yb] - zr[ya]))) ** 2) ** 0.5, 2)}, [round(float(xh), 2), round(float(yh), 2), round(float(hole_z), 2)]))
+            yh = float(min(gaps, key=lambda g_: abs(g_ - target_y)) if gaps else (ya + yb) / 2)         # between two hinge lugs
+            w2 = hp.lug_width_mm / 2 + hp.fit_clearance_mm
+            uy = float((Bp - A)[1] / np.linalg.norm((Bp - A)[:2]))
+            hz_ = build_control_horn(hh, hinge_a=A, hinge_b=Bp, y_station=yh, seat_from_hinge_mm=0.0, envelope=Sbox, mesh=mesh, name=sp.name,
+                                     keep_clear_t=[((float(yl) - yh) / uy - w2, (float(yl) - yh) / uy + w2) for yl in ys])
+            xh, yhh, hole_z = hz_.hole_xyz
+            arm_r = _dist_to_axis(hz_.hole_xyz, A, Bp)
+            horn_part = GenPart(f"{cs_no}-HRN", f"Control horn for '{sp.name}' (printed, bonded to {cs_no})", "control_horn", hz_.shape, cs.material_id, "print",
+                                features=[Feature("control_horn", hr.rule_id, hr.version, {**hz_.params, "hole_from_hinge_axis_mm": round(arm_r, 2), "bonded_to": cs_no},
+                                                  [round(float(xh), 2), round(float(yhh), 2), round(float(hole_z), 2)])],
+                                material_rule_id=cs.material_rule_id)
+            parts.append(horn_part)
+            hloc = [round(float(xh), 1), round(float(yhh), 1), round(float(hole_z), 1)]
             pm = rs.material(hh.pushrod_material)
             if servo and servo.get("arm_point_mm"):
-                ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yh, hole_z], float)
+                ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yhh, hole_z], float)
                 rod_len = float(np.linalg.norm(ap - hp_)); stub = min(rod_len, 25.0); dv = (ap - hp_) / max(rod_len, 1e-6)
                 rod = _cyl(hp_ + dv * 0.0, hp_ + dv * stub, hh.pushrod_diameter_mm / 2)
                 vol_m3 = np.pi * (hh.pushrod_diameter_mm / 2000.0) ** 2 * (rod_len / 1000.0)
                 parts.append(GenPart(f"{cs_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin", rod, pm.id, "purchased", standard=True,
                                      features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
                                      mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
-                hz_axis = zr[ya] + (yh - ya) / span * (zr[yb] - zr[ya]); rh = float(((xh - line(yh)) ** 2 + (hole_z - hz_axis) ** 2) ** 0.5); travel = rh * float(np.sin(np.radians(defl)))   # horn hole travel each side at full deflection
+                travel = arm_r * float(np.sin(np.radians(defl)))                                   # horn hole travel each side at full deflection
                 slot = servo.get("arm_slot"); slot_half = (slot["y_max_mm"] - slot["y_min_mm"]) / 2 if slot else 0.0
                 findings.append(Finding("control_surface.linkage", "PASS" if slot and slot_half >= travel else "WARN",
-                                        f"'{sp.name}': control horn at span {yh:.0f} mm (hole {rh:.1f} mm from the hinge axis) and a {rod_len:.0f} mm pushrod to servo '{servo['label']}' (rule {hr.rule_id}). At +/-{defl:g} deg the horn hole travels +/-{travel:.1f} mm; " +
+                                        f"'{sp.name}': control horn {horn_part.part_no} at span {yh:.0f} mm (hole {arm_r:.1f} mm from the hinge axis) and a {rod_len:.0f} mm pushrod to servo '{servo['label']}' (rule {hr.rule_id}). At +/-{defl:g} deg the horn hole travels +/-{travel:.1f} mm; " +
                                         (f"the servo arm slot allows +/-{slot_half:.1f} mm." if slot else "no arm slot exists in the hatch cover.") + " Servo arm length, rotation and pushrod angle at the extremes are not analysed.",
-                                        hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Check arm length, throw and the arm exit slot in your build."))
+                                        hr.rule_id, hr.version, horn_part.part_no, hloc, "Check arm length, throw and the arm exit slot in your build."))
                 from dronecad.remaining.linkage import generator_findings        # kinematic arm / pushrod / horn check (RMN-LNK-001), advisory
-                for kf in generator_findings(rs, A, Bp, [xh, yh, hole_z], servo, defl, hh, R.material.id):
-                    findings.append(Finding("control_surface." + kf["check"].replace(".", "_"), kf["status"], kf["message"], kf["rule_id"], rs.remaining.linkage.version, cs.part_no,
-                                            [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], kf["hint"]))
+                for kf in generator_findings(rs, A, Bp, [xh, yhh, hole_z], servo, defl, hh, R.material.id):
+                    findings.append(Finding("control_surface." + kf["check"].replace(".", "_"), kf["status"], kf["message"], kf["rule_id"], rs.remaining.linkage.version, horn_part.part_no,
+                                            hloc, kf["hint"]))
             else:
-                findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, cs.part_no, [round(float(xh), 1), round(float(yh), 1), round(float(hole_z), 1)], "Install a servo in the Components tab to size the pushrod."))
+                findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn {horn_part.part_no} added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, horn_part.part_no, hloc, "Install a servo in the Components tab to size the pushrod."))
         # ---- sweep through the rule's full deflection against the wing
         ichk = next((c for c in rs.checks.checks if c.check_type == "interference"), None)
         tol = float(ichk.parameters.get("max_interference_mm", 0.05)) if ichk else 0.05
         worst = 0.0                                                   # deepest overlap in mm, estimated as 2V/area like the interference check
         for sgn in (+1, -1):
-            rot = cs.shape.rotate(cq.Vector(*map(float, A)), cq.Vector(*map(float, Bp)), sgn * defl)
-            try:
-                ix = rot.intersect(host.shape)
-                v = ix.Volume()
-                if v > 1e-6:
-                    bb = ix.BoundingBox(); ext = sorted([bb.xlen, bb.ylen, bb.zlen])
-                    worst = max(worst, 2 * v / max(ext[2] * ext[1], 1e-6))
-            except Exception:  # noqa: BLE001
-                pass
+            for mv in [cs] + ([horn_part] if horn_part is not None else []):          # the horn is bonded to the surface and swings with it
+                rot = mv.shape.rotate(cq.Vector(*map(float, A)), cq.Vector(*map(float, Bp)), sgn * defl)
+                try:
+                    ix = rot.intersect(host.shape)
+                    v = ix.Volume()
+                    if v > 1e-6:
+                        bb = ix.BoundingBox(); ext = sorted([bb.xlen, bb.ylen, bb.zlen])
+                        worst = max(worst, 2 * v / max(ext[2] * ext[1], 1e-6))
+                except Exception:  # noqa: BLE001
+                    pass
         ok = worst <= tol
         findings.append(Finding("control_surface.clearance", "PASS" if ok else "FAIL",
                                 (f"'{sp.name}' swings +/-{defl:g} deg about the hinge line without touching the wing (rule AWC-CSC-001; {gap:g} mm gap at rest)." if ok else

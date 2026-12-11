@@ -92,18 +92,26 @@ joint_types:
       tool_free: true
   - rule_id: JNT-HRN-001
     version: 1
-    description: Printed control horn on the lower surface of a control surface, with a straight wire pushrod (placeholder).
+    description: Printed control horn bonded to the lower skin of a control surface (base plate, tapered arm with a full-round tip around the clevis hole, root fillets), with a straight wire pushrod (placeholder).
     id: cs_control_horn
     joint_type: control_horn
     applies_to: wing_control_surface
     parameters:
-      horn_height_mm: 12
-      horn_width_mm: 6
-      horn_thickness_mm: 3
-      hole_diameter_mm: 2
-      hole_from_surface_mm: 9
-      pushrod_diameter_mm: 1.5
+      horn_height_mm: 12               # PLACEHOLDER depth allowed below the skin
+      horn_width_mm: 6                 # PLACEHOLDER arm width at the hole = round tip diameter
+      horn_thickness_mm: 3             # PLACEHOLDER arm thickness along the hinge line
+      hole_diameter_mm: 2              # PLACEHOLDER clevis hole
+      hole_from_surface_mm: 9          # PLACEHOLDER primary (outermost) hole centre below the skin
+      pushrod_diameter_mm: 1.5         # PLACEHOLDER
       pushrod_material: stainless_a2
+      base_length_mm: 16               # PLACEHOLDER base plate, chordwise
+      base_width_mm: 8                 # PLACEHOLDER base plate, along the hinge line
+      base_thickness_mm: 1.2           # PLACEHOLDER base plate thickness
+      base_corner_radius_mm: 2         # PLACEHOLDER base plate plan-view corner radius
+      root_fillet_radius_mm: 1.5       # PLACEHOLDER arm-to-base fillet
+      hole_count: 2                    # PLACEHOLDER clevis holes for throw adjustment
+      hole_pitch_mm: 3                 # PLACEHOLDER hole spacing along the arm
+      hole_aft_of_hinge_line_mm: 0     # PLACEHOLDER primary hole chordwise from the hinge line (0 = in line with the hinge line)
   - rule_id: JNT-SS-002
     version: 1
     description: Section-to-section alignment dowel pins in printed segments (placeholder).

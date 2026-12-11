@@ -1016,7 +1016,7 @@ Starting it a little further out fixed it.
 ### Limits
 
 - Straight hinge lines only; one segment per surface.
-- What the tab's **Linkage** note says depends on the method. On printed wings a **control horn** is printed onto the lower surface of the control surface (rule `JNT-HRN-001`). A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
+- What the tab's **Linkage** note says depends on the method. On printed wings the **control horn** is its own printed part (`...-CSnn-HRN`, listed in the parts and the BOM) that you bond to the lower skin of the control surface: a base plate with rounded corners seated on the skin, an arm that tapers to a round tip, root fillets, and the clevis hole(s) in line with the hinge line so the throw is equal up and down. Every dimension, including the number of clevis holes for throw adjustment, comes from rule `JNT-HRN-001`. A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
 - On **EPP moulded** wings the surface gets a tape hinge only: no control horn or pushrod is generated and the deflection clearance is not checked (WARN `epp.control_surface_motion`). Add the horn in CAD, or use the 3D printed method.
 - On **composite** and **foam core** wings (control surfaces added through the API; the tab is not shown for these methods) a printed horn is bonded to the lower skin and a pushrod is added when a servo is installed nearby; the servo-arm exit through the skin and the arm / horn throw are not modelled.
 - Rule-checked, not structurally analysed.
@@ -1882,7 +1882,7 @@ Back to v1 (project page, **Designs**, v1, **Open**). A second try at 30 % span,
 
 **Control surfaces** tab, **From numbers**: name "Aileron", **Span from %** 55, **to %** 90, **Hinge at chord %** 72, **Generate & check**.
 
-It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 5 WARN / 0 FAIL**. One new WARN says a control horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized.
+It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 6 WARN / 0 FAIL**. The control horn is its own small printed part, `WNG-001-CS01-HRN`, bonded under the aileron. One new WARN says the horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized. Another says the horn needs a little support material when printed (its clevis holes run sideways).
 
 ### 6. Balance
 
@@ -2791,7 +2791,7 @@ You need a role that can upload, generate designs and edit point masses (for exa
 ### What it contains
 
 - A rough wing, a fuselage section and a tail, uploaded and confirmed, plus a 24-body mini assembly with roles and a default material per body.
-- A printed wing with a strobe hatch, an aileron with hinge and horn, and quick-release joints.
+- A printed wing with a strobe hatch, an aileron with a pin hinge and a separate printed control horn bonded under it, and quick-release joints.
 - A printed fuselage with a battery pocket and quick-release pin, a flight-controller point mass, motor and landing-gear mounts, a recovery hatch, a harness plan and an antenna keep-out where a GPS antenna sits too close to a carbon tube (the overlap is flagged).
 - A bay check, a swappable bay with canopy and a fit-check set. Its record has entries that say DEMO: nothing was printed or tried, and they never approve a real design.
 - A thicker sample wing where the generator **refuses** the servo pocket (the sample servo's screw holes lie outside its own opening: the demo shows the refusal and what to fix), and a printed tail with a spar.

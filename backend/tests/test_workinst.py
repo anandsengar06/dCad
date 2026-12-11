@@ -55,7 +55,7 @@ def wing_parts():
         P("WNG-001-HF01", "hinge_fitting", [280, 400, -10, 300, 590, 10], mirrored=True, label="Aileron: hinge fitting"),
         P("WNG-001-CS01", "print_segment", [300, 400, -8, 360, 590, 8], mirrored=True, label="Aileron"),
         P("WNG-001-CS01-PIN", "dowel_pin", [298, 402, -1, 302, 588, 1], mirrored=True, label="Aileron: hinge pin"),
-        P("WNG-001-CS01-HRN", "print_segment", [320, 480, -20, 330, 486, -8], mirrored=True, label="Aileron: control horn"),
+        P("WNG-001-CS01-HRN", "control_horn", [320, 480, -20, 330, 486, -8], mirrored=True, label="Aileron: control horn"),
     ]
 
 
@@ -75,8 +75,8 @@ def test_rule_file_validates_counts_and_traces(rs):
     assert w is not None and "workinst.yaml" in rs.placeholder_files
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 11 methods + 5 torque + 3 adhesives + 7 stations
-    # + 1 sequencing + 10 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures
-    assert n == 65
+    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures
+    assert n == 67
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -148,6 +148,17 @@ def test_precedence_order_on_a_fabricated_graph(rs):
     assert pos["WNG-001-HF01"] < pos["WNG-001-CS01"] < pos["WNG-001-CS01-PIN"] < pos["WNG-001-CS01-HRN"]
     seq = {r["part_no"]: r for r in run(rs)["sequence"]}
     assert {"part_no": "WNG-001-SPAR", "rule_id": "WI-PREC-001"} in seq["WNG-001-S01"]["after"]
+    assert {"part_no": "WNG-001-CS01", "rule_id": "WI-PREC-010"} in seq["WNG-001-CS01-HRN"]["after"]
+
+
+def test_control_horn_gets_its_own_bond_step(rs):
+    """The control horn is a separate printed part (...-CSnn-HRN): its own category and a 'Bond ... to <surface>' step with an adhesive."""
+    p = run(rs)
+    wr = next(s for s in p["stations"] if s["code"] == "WGR")
+    st = next(s for s in wr["steps"] if any(x["part_no"] == "WNG-001-CS01-HRN" for x in s["parts"]))
+    assert st["title"] == "Bond Aileron: control horn to Aileron"
+    assert [x["part_no"] for x in st["parts"]] == ["WNG-001-CS01-HRN"] and st["parts"][0]["category"] == "control_horn"
+    assert "bond" in st["methods"] and st["adhesives"]
 
 
 def test_mirror_station_kitting_and_tests(rs):

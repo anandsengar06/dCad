@@ -299,7 +299,7 @@ STEPS: list[tuple[str, Callable]] = [
     ("Importing the mini assembly and confirming its bodies", s_assembly),
     ("Checking the sample mesh (mesh guard)", s_mesh),
     ("Generating the printed wing (strobe hatch, quick-release)", s_wing_design),
-    ("Adding the aileron with hinge and horn (new design version)", s_aileron),
+    ("Adding the aileron with hinge and a separate control horn (new design version)", s_aileron),
     ("Generating the printed fuselage (battery, quick-release)", s_fus_design),
     ("Adding the flight controller point mass (balance)", s_balance),
     ("Applying motor and landing-gear mounts", s_mounts),

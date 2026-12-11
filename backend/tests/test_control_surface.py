@@ -72,10 +72,11 @@ def test_control_surface_is_cut_from_the_wing_with_hinge_hardware(built, rs):
     cs = w["WNG-001-CS01"]
     assert cs.shape.isValid() and cs.shape.Volume() > 1000
     kinds = {f.kind for f in cs.features} | {f.kind for f in w["WNG-001-S02"].features}
-    assert {"hinge_nose", "hinge_slot", "control_surface_cut", "hinge_lug", "control_horn"} <= kinds
+    assert {"hinge_nose", "hinge_slot", "control_surface_cut", "hinge_lug"} <= kinds
+    assert "control_horn" not in {f.kind for f in cs.features}                 # the horn is its own part now
     lk = next(f for f in built.findings if f.check == "control_surface.linkage")
     assert lk.rule_id == "JNT-HRN-001" and "no servo" in lk.message
-    assert all(f.rule_id in rs.rule_index for p in (cs, w["WNG-001-S02"]) for f in p.features)
+    assert all(f.rule_id in rs.rule_index for p in (cs, w["WNG-001-S02"], w["WNG-001-CS01-HRN"]) for f in p.features)
     assert built.summary["control_surfaces"][0]["hinges"] == 3 and built.summary["control_surfaces"][0]["deflection_checked_deg"] == 30.0
 
 
@@ -142,3 +143,47 @@ def test_strobe_then_aileron_on_a_quick_release_wing_stays_inside_the_wing(rs, w
         geom.check_mesh_matches(p.shape, m, p.part_no)
     s1 = geom.exact_bbox(w["WNG-001-S01"].shape)
     assert 320 < s1[4] - s1[1] < 332 and s1[0] > env[0] - 1.0
+
+
+def test_control_horn_is_its_own_printed_part_not_fused_into_the_surface(built, rs):
+    """Owner report: the horn was a plain block fused into the aileron. It is now part ...-HRN (printed, bonded to the surface), shaped
+    by generate/horn.py, and the control-surface solid has no material below its lower skin at the horn."""
+    import cadquery as cq
+    w = {p.part_no: p for p in built.parts}
+    hr = next(j for j in rs.joints.joint_types if j.joint_type == "control_horn")
+    hh = hr.typed_parameters()
+    cs, horn = w["WNG-001-CS01"], w["WNG-001-CS01-HRN"]
+    assert horn.kind == "control_horn" and horn.process == "print" and horn.material_id == cs.material_id
+    assert horn.name == "Control horn for 'Aileron' (printed, bonded to WNG-001-CS01)"
+    assert horn.mass_kg and horn.mass_kg > 0 and horn.shape.isValid() and len(horn.shape.Solids()) == 1
+    f = next(f for f in horn.features if f.kind == "control_horn")
+    assert f.rule_id == hr.rule_id and f.params["bonded_to"] == "WNG-001-CS01"
+    assert f.params["height_mm"] == hh.horn_height_mm and f.params["hole_diameter_mm"] == hh.hole_diameter_mm and f.params["hole_count"] == hh.hole_count
+    # not fused: no shared volume, but in contact (bonded) with the surface
+    ix = horn.shape.intersect(cs.shape)
+    assert (ix.Volume() if ix.Solids() else 0.0) < 0.05
+    hb, cb = horn.shape.BoundingBox(), cs.shape.BoundingBox()
+    assert hb.zmin < cb.zmin - 5.0                                                # the horn hangs below the surface ...
+    # ... and the surface has nothing below its skin there: the old fused block filled this whole box. The box stops 3 mm under
+    # the base plate so the (curved) skin the plate is seated on stays out of it.
+    top = hb.zmax - hh.base_thickness_mm - 3.0
+    probe = cq.Solid.makeBox(hb.xlen, hb.ylen, top - hb.zmin, cq.Vector(hb.xmin, hb.ymin, hb.zmin))
+    pix = cs.shape.intersect(probe)
+    assert (pix.Volume() if pix.Solids() else 0.0) < 0.05
+    assert horn.shape.intersect(probe).Volume() > 0.25 * horn.shape.Volume()       # the probe does cover the arm
+    gap = horn.shape.distance(cs.shape) if hasattr(horn.shape, "distance") else 0.0
+    assert gap < 0.05                                                              # seated on the skin
+    # hole meaning unchanged: location = primary clevis hole, hole_from_hinge_axis_mm = its distance from the hinge axis,
+    # hole_from_surface_mm below the skin; the hole is in line with the hinge line (rule hole_aft_of_hinge_line_mm = 0)
+    s0 = next(s for s in built.summary["control_surfaces"] if s["part_no"] == "WNG-001-CS01")
+    (ya, yb), (xa, xb) = s0["span_mm"], s0["hinge_line_x_mm"]
+    hx, hy, hz = f.location_mm
+    assert hx == pytest.approx(xa + (hy - ya) / (yb - ya) * (xb - xa) + hh.hole_aft_of_hinge_line_mm, abs=0.05)
+    assert hb.zmax - hz == pytest.approx(hh.hole_from_surface_mm, abs=1.5)
+    # the horn swings with the surface: the clearance sweep covers it and still passes
+    assert next(x for x in built.findings if x.check == "control_surface.clearance").status == "PASS"
+    lk = next(x for x in built.findings if x.check == "control_surface.linkage")
+    assert lk.part_no == "WNG-001-CS01-HRN"
+    # the design envelope allows the horn below the wing because the horn part carries its rule height
+    from dronecad.generate.design import _proud_features
+    assert _proud_features(horn)[2] == hh.horn_height_mm + 2.0 and _proud_features(cs)[2] == 0.0

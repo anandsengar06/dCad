@@ -14,7 +14,7 @@ How the multi-part laminate/foam wing is split at the hinge line (one tool at a 
   * a purchased steel pin through lugs and nose; a printed control horn on the lower skin (JNT-HRN-001), and a pushrod
     when a servo is installed in the wing.
 Bonded contacts follow the skins AS BUILT (lofts of resampled sections, which can differ from the B-rep by a few tenths of a mm):
-the horn is trimmed to the control-surface lower skin, and wing ribs cut short by the surface are trimmed to the wing skins.
+the horn (generate/horn.py) is seated on the control-surface lower skin as built, and wing ribs cut short by the surface are trimmed to the wing skins.
 Why printed fittings: a lugged pin hinge cannot be made from a 0.4-0.5 mm laminate or from foam; JNT-HNG-001 itself
 describes "printed lugs on a straight pin", so the hinge hardware is printed (print process + printer material rules) and
 bonded into the laminate/foam structure. The bond strength is not analysed (reported as WARN).
@@ -37,7 +37,8 @@ from shapely.geometry import box as sbox
 
 from . import geom
 from .composite_wing import laminate
-from .control_surface import CSSpec, _cyl, _front_line  # noqa: F401  (CSSpec re-exported for callers)
+from .control_surface import CSSpec, _cyl, _dist_to_axis, _front_line  # noqa: F401  (CSSpec re-exported for callers)
+from .horn import build_control_horn
 from .model import Feature, Finding, GenerationError, GenPart
 
 HOST_KINDS = ("skin", "rib", "foam_core")
@@ -556,25 +557,12 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
             target_y = (servo["envelope_mm"][0][1] + servo["envelope_mm"][1][1]) / 2 if servo else (ya + yb) / 2
             gaps_ = [(ys_l[i] + ys_l[i + 1]) / 2 for i in range(len(ys_l) - 1)]
             yh = float(min(gaps_, key=lambda g_: abs(g_ - target_y)) if gaps_ else (ya + yb) / 2)
-            xh = line(yh) + r + t + hh.horn_width_mm
-            zrh = geom.z_range_at_x(geom.slice_polygon(mesh, yh), float(xh))
-            if zrh is None:
-                raise GenerationError("COS_HORN_OUTSIDE", f"'{sp.name}': no wing section at the control-horn position (x {xh:.0f}, y {yh:.0f}).", "Make the control surface deeper in chord.")
-            zl = zrh[0]
-            hole_z = zl - hh.hole_from_surface_mm
-            box = geom.box_at(xh - hh.horn_width_mm / 2, xh + hh.horn_width_mm / 2, yh - hh.horn_thickness_mm / 2, yh + hh.horn_thickness_mm / 2, zl - hh.horn_height_mm, zl + skin_t + 2.0)
-            horn, _ = _cut(box, lambda g: solid, f"the control horn of '{sp.name}' (to the lower surface)")
-            # seat the horn on the skin it is bonded to AS BUILT: the lofted skin can lie a few tenths of a mm outside the B-rep
-            horn, seat_mm3 = _cut(horn, lambda g, s=cs_skins["lower"].shape: s, f"the control horn of '{sp.name}' (to the lower control-surface skin {cs_skins['lower'].part_no})")
-            horn, _ = _cut(horn, lambda g: cq.Solid.makeCylinder(hh.hole_diameter_mm / 2 + g, hh.horn_thickness_mm + 2, cq.Vector(xh, yh - hh.horn_thickness_mm / 2 - 1, hole_z), cq.Vector(0, 1, 0)), f"the horn hole of '{sp.name}'")
-            horn = _pieces(horn, f"{cs_no}-HRN", findings, hr.rule_id, hr.version)
-            if horn is None:
-                raise GenerationError("COS_HORN_OUTSIDE", f"'{sp.name}': the control horn could not be built on the lower surface.", "Make the control surface deeper in chord.")
-            ax_x, ax_z = axis_xz(yh)
-            arm_r = ((xh - ax_x) ** 2 + (hole_z - ax_z) ** 2) ** 0.5
-            horn_part = GenPart(f"{cs_no}-HRN", f"Control horn for '{sp.name}' (printed, bonded to {cs_skins['lower'].part_no})", "control_horn", horn, pmat.id, "print",
-                                features=[Feature("control_horn", hr.rule_id, hr.version, {"height_mm": hh.horn_height_mm, "hole_diameter_mm": hh.hole_diameter_mm, "hole_from_hinge_axis_mm": round(arm_r, 2),
-                                                                                           "bonded_to": cs_skins["lower"].part_no, "seated_on_skin_removed_mm3": round(seat_mm3, 3)},
+            hz_ = build_control_horn(hh, hinge_a=A, hinge_b=Bp, y_station=yh, seat_from_hinge_mm=0.0, envelope=solid, mesh=mesh, name=sp.name,
+                                     extra_cutters=[cs_skins["lower"].shape])
+            xh, yh, hole_z = hz_.hole_xyz
+            arm_r = _dist_to_axis(hz_.hole_xyz, A, Bp)
+            horn_part = GenPart(f"{cs_no}-HRN", f"Control horn for '{sp.name}' (printed, bonded to {cs_skins['lower'].part_no})", "control_horn", hz_.shape, pmat.id, "print",
+                                features=[Feature("control_horn", hr.rule_id, hr.version, {**hz_.params, "hole_from_hinge_axis_mm": round(arm_r, 2), "bonded_to": cs_skins["lower"].part_no},
                                                   [round(float(xh), 2), round(yh, 2), round(float(hole_z), 2)]),
                                           Feature("print_material", pmat.rule_id, pmat.version, {"material": pmat.id, "infill": "solid (assumed)"})],
                                 material_rule_id=pmat.rule_id)

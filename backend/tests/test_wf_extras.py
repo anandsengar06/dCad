@@ -144,7 +144,8 @@ def test_component_pocket_and_cable_pass_into_the_fuselage(comp, base, rs):
 
 def test_control_surface_on_the_mounted_wing(full, rs):
     cs = by_no(full)["WNG-001-CS01"]
-    assert {"hinge_nose", "hinge_slot", "control_horn"} <= {f.kind for f in cs.features}
+    assert {"hinge_nose", "hinge_slot"} <= {f.kind for f in cs.features} and "control_horn" not in {f.kind for f in cs.features}
+    assert any(f.kind == "control_horn" for f in by_no(full)["WNG-001-CS01-HRN"].features)   # the horn is its own part
     f = next(f for f in full.findings if f.check == "control_surface.clearance")
     assert f.status == "PASS" and f.rule_id == "AWC-CSC-001"
     host = by_no(full)[f"WNG-001-S0{full.summary['control_surfaces'][0]['segment']}"]

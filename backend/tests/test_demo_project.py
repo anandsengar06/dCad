@@ -89,7 +89,7 @@ def test_fixed_structure_real_rules_and_never_released(on):
         assert d["summary"]["findings"]["FAIL"] == 0, (d["id"], d["method"])
     wing = next(d for d in ds if d["id"] == did_of(c, "wing", H))                                  # version 2 = with the aileron
     parts = {x["part_no"] for x in c.get(f"/api/designs/{wing['id']}", headers=H).json()["parts"]}
-    assert {"WNG-001-CS01", "WNG-001-CS01-PIN", "WNG-001-HCHSTR01"} <= parts           # aileron + hinge pin + strobe hatch were really generated
+    assert {"WNG-001-CS01", "WNG-001-CS01-PIN", "WNG-001-CS01-HRN", "WNG-001-HCHSTR01"} <= parts   # aileron + hinge pin + its own control horn part + strobe hatch were really generated
     assert wing["options"]["quick_release"] is True and wing["options"]["technique_id"] == "3d_printed"
     # the set of things the demo made
     fus = next(d for d in ds if d["id"] == did_of(c, "fuselage", H))
