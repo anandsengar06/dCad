@@ -22,7 +22,7 @@ from dronecad.dfm.geometry import AXES, GeoConfig
 from dronecad.dfm.geometry import analyse as dfm_analyse
 
 from . import DISCLAIMER, MouldingError
-from . import draftfix, ejection, gating, parting
+from . import draftfix, ejection, gating, parting, wallmap
 from .gating import TONNE_N
 
 FAMILIES = ("injection", "foam", "composite")
@@ -249,6 +249,18 @@ def part_report(mesh: trimesh.Trimesh, *, part_no: str, name: str, family: str, 
         g, gf = gating.foam(mesh, part, geo, rules, outline)
         out["foam"] = g
         F += [finding(c, s, m, r, part_no, fx, loc) for c, s, m, r, fx, loc in gf]
+    # wall-thickness map (thin: short shot / bead fill, thick: sink / fusion) and vent notes
+    wall_tri, wall_samples = None, []
+    wrule = rules.wall_rule(family) if family in ("injection", "foam") else None
+    if wrule is not None:
+        wm, wall_tri, wall_samples = wallmap.wall_map(mesh, wrule, rules.mould_pack.wall_map_samples_count, cfg)
+        out["wall_map"] = wm
+        F += [finding(c, s, m, r, part_no, fx, loc) for c, s, m, r, fx, loc in wallmap.wall_findings(wm, wrule, family)]
+    vrule = rules.vent_rule(family) if family in ("injection", "foam") else None
+    if vrule is not None:
+        v = wallmap.vents(vrule, family, pl.get("length_mm") or 0.0, area, (out.get("gating") or {}).get("weld_lines") or [])
+        out["vents"] = v
+        F.append(finding("mould.vents", "PASS", v["note"], vrule, part_no))
     # ejection
     ej_rule = rules.ejection_rule(family)
     if ej_rule is not None:
@@ -310,7 +322,7 @@ def part_report(mesh: trimesh.Trimesh, *, part_no: str, name: str, family: str, 
     out["rule_ids_used"] = sorted({f["rule_id"] for f in F if f["rule_id"]} | {drule.rule_id, P.rule_id, rules.family(family).rule_id}
                                   | ({mat.rule_id} if mat else set()) | ({tl["spi_rule_id"]} if tl.get("spi_rule_id") else set())
                                   | ({tl["press_rule_id"]} if tl.get("press_rule_id") else set()))
-    internals = {"part": part, "outline": outline, "derived": derived, "axis": axis, "mesh": mesh}
+    internals = {"part": part, "outline": outline, "derived": derived, "axis": axis, "mesh": mesh, "wall_tri": wall_tri, "wall_samples": wall_samples}
     return out, internals
 
 

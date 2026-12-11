@@ -59,7 +59,7 @@ def rep(m, rs, **kw):
 # ---------------------------------------------------------------- rules
 def test_moulding_rule_file_valid_and_placeholder(rs, texts, schema_dir):
     assert rs.moulding is not None and "moulding.yaml" in rs.placeholder_files
-    assert sum(1 for r in rs.rule_index.values() if r.file == "moulding.yaml") == 27
+    assert sum(1 for r in rs.rule_index.values() if r.file == "moulding.yaml") == 27 + 5     # + MLD-WALL-INJ/FOAM, MLD-VNT-INJ/FOAM, MLD-PACK-001 (mould pack)
     assert rs.trace("MLD-DFT-INJ").file == "moulding.yaml"
     bad = dict(texts)
     bad["moulding.yaml"] = bad["moulding.yaml"].replace("min_draft_textured_deg: 3.0\n", "min_draft_textured_deg: 0.5\n", 1)
@@ -93,7 +93,8 @@ def test_moulding_schema_matches_models(schema_dir):
     pairs = [(obj("parting"), MM.MldParting), (items("draft"), MM.MldDraft), (obj("draft_correction"), MM.MldDraftCorrection),
              (obj("injection"), MM.MldInjection), (obj("foam"), MM.MldFoam), (obj("composite"), MM.MldComposite),
              (items("presses"), MM.MldPress), (items("materials"), MM.MldMaterial), (items("ejection"), MM.MldEjection),
-             (items("spi_classes"), MM.MldSpi), (set(s["properties"]), MM.MouldingFile)]
+             (items("spi_classes"), MM.MldSpi), (items("wall"), MM.MldWall), (items("vents"), MM.MldVent), (obj("mould_pack"), MM.MldPack),
+             (set(s["properties"]), MM.MouldingFile)]
     for fields, model in pairs:
         assert fields == set(model.model_fields), model.__name__
 
