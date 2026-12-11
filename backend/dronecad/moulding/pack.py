@@ -50,8 +50,17 @@ PLAIN = {
 }
 
 
-def plain(check: str, message: str) -> str:
-    return PLAIN.get(check) or message
+PLAIN_FAMILY = {      # where the plain words differ by moulding family
+    ("mould.wall_thin", "injection"): "Thin wall: the plastic may not fill it (short shot).",
+    ("mould.wall_thin", "foam"): "Thin wall: the foam beads may not fill it.",
+    ("mould.wall_thick", "injection"): "Thick wall: sink marks and voids.",
+    ("mould.wall_thick", "foam"): "Thick wall: poor bead fusion and long cooling.",
+    ("mould.wall_uniformity", "foam"): "The wall thickness varies too much (uneven density and shrink).",
+}
+
+
+def plain(check: str, message: str, family: str | None = None) -> str:
+    return PLAIN_FAMILY.get((check, family)) or PLAIN.get(check) or message
 
 
 def issues(report: dict) -> list[dict]:
@@ -66,7 +75,7 @@ def issues(report: dict) -> list[dict]:
             g = seen.get(k)
             if g is None:
                 seen[k] = {"part_no": p["part_no"], "name": p["name"], "check": f["check"], "rule_id": f["rule_id"], "rule_version": f.get("rule_version"),
-                           "status": f["status"], "plain": plain(f["check"], f["message"]), "message": f["message"],
+                           "status": f["status"], "plain": plain(f["check"], f["message"], p.get("family")), "message": f["message"],
                            "suggested_fix": f.get("suggested_fix") or "", "location_mm": f.get("location_mm"), "count": 1}
             else:
                 g["count"] += 1

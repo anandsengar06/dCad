@@ -45,4 +45,27 @@ engineers release `moulding.yaml` and `epp.yaml`.
 
 ## 3. What was built (see section 5 for limits)
 
-See the bottom of this file, filled in when the item was finished.
+| Gap | Built | Where |
+|---|---|---|
+| 1 draft map | Per-triangle signed draft and required draft sent to the viewer; **Draft map** view bands faces against the rule (undercut / below rule / at rule +1° / above) with the rule id in the legend | `moulding_service.viewer_payload`, `MouldingViewer.tsx`, `mouldBands.ts` |
+| 2 parting display + parting/pull file | **parting line** toggle in the viewer; `<part>/parting_pull.json` (pull, ejection and cavity halves, parting plane or stepped line, undercuts, shut-offs, draft, ejection, vents, shrink) | `moulding/pack.py` |
+| 3 wall map | Inward-ray wall map (thin side raw ray, thick side sphere-capped), min / max / p10 / median / p90 / uniformity against `MLD-WALL-INJ` (short shot, sink) or `MLD-WALL-FOAM` (EPP bead fill), up to 5 thin and 5 thick spots; **Wall map** view; `wall_map.json` | `moulding/wallmap.py`, `tooling.py` |
+| 4 vents | `MLD-VNT-INJ` air vents along the parting line and at weld lines; `MLD-VNT-FOAM` steam vents per tool half; notes only | `wallmap.vents` |
+| 5 mould pack | `mould_pack/` in the design package (manifest hashed) and the tooling export ZIP: per part STEP (byte copy of the package STEP, else STEP from the mesh, else STL with a note), `parting_pull.json`, `wall_map.json`, draft-corrected STL + change record **only after a person accepted it**, `mould_pack.json`, `mould_pack_summary.html` (every finding with rule id, PLACEHOLDER box, rule-checked wording, light / dark, printable to PDF). Deterministic (STEP header pinned). `GET .../moulding/pack` | `moulding/pack.py`, `moulding_service.py` (`MLD-PACK-001`) |
+| 6 Simple card | "Mould pack ready / needs attention (N)", top issues in plain words, rule id under **Why?**; hidden when no part is moulded. Advanced: same card with all issues and the `mould_pack/` file list | `MouldPackCard.tsx`, `simple/Workspace.tsx`, `MouldingTab.tsx` |
+| 7 EPP horn / linkage | Insert horn `...-CSnn-HRN`: printed arm of `JNT-HRN-001` on a larger bond plate glued into a recess moulded into the surface; recess-depth check (`EPP_HORN_RECESS_TOO_DEEP`); "needs part data" WARN while `insert_part_number` is empty; pushrod + guide-tube note when a servo is near | `generate/epp_design.py` (`EPP-LNK-001`) |
+| 8 EPP root joint | Root fitting as a moulded-in insert with anti-rotation keys and matching key slots in both shells (fit checked against the minimum foam wall, else WARN and no keys) | `generate/epp_design.py` (`EPP-RJT-001`) |
+
+New rule ids (all values PLACEHOLDER): `MLD-WALL-INJ`, `MLD-WALL-FOAM`, `MLD-VNT-INJ`, `MLD-VNT-FOAM`, `MLD-PACK-001` (moulding.yaml), `EPP-LNK-001`, `EPP-RJT-001` (epp.yaml). Each has a JSON schema, a strict pydantic model and loader cross-checks (wall max > min; foam min wall >= bead layers x bead diameter and <= foam max thickness; steam vent narrower than a bead; one wall / vent rule per family; vent kind matches the family; horn material is a polymer; insert bond plate not smaller than the printed horn plate; key height below the minimum foam wall). Invalid values refuse to load with the rule id.
+
+## 4. Remaining work
+
+- Standard EPP covers (`epp_design.py`, servo / battery bay covers) and moulded-in locating keys between the shells: not done.
+- Pushrod guide-tube channel geometry in the foam and the servo-arm slot: notes only.
+- The horn insert is a generic shape until a supplier part number is entered (`EPP-LNK-001 insert_part_number`).
+- The two thin-foam checks (`MLD-FOAM-001` p10 wall and `MLD-WALL-FOAM` thin area) can report the same thin area twice; both are kept because they are separate rules.
+- PDF output is via the browser's print of `mould_pack_summary.html`; no server-side PDF.
+
+## 5. Limits
+
+Rule-checked is not a structural analysis, not a mould-flow simulation, not a tool design approval and not an airworthiness certification. The wall map is a sampled estimate (rays and sphere caps on the mesh); vents are counts and notes, not a vent design; straight X / Y / Z pulls only; every rule value is PLACEHOLDER until engineers release `moulding.yaml` and `epp.yaml`.

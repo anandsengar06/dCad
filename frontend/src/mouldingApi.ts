@@ -33,6 +33,7 @@ export interface MouldPart {
   shrink?: { shrink_pct: number; scale_factor: number; rule_id: string; convention: string; key_dimensions: { dimension: string; part_mm: number; cavity_mm: number; change_mm: number }[] };
   warpage?: { ratio: number; limit: number; status: string; rule_id: string; shrink_over_length_mm: number | null };
   tooling: Tooling;
+  wall_map?: WallMap; vents?: Vents;
   draft_correction?: { status: string; code?: string; message: string; hint?: string; change_id?: string; volume_before_mm3?: number; volume_after_mm3?: number;
     volume_delta_mm3?: number; faces_changed_count?: number; max_vertex_move_mm?: number };
   findings: Finding[]; summary: { PASS: number; WARN: number; FAIL: number }; rule_ids_used: string[];
@@ -53,6 +54,25 @@ export interface ViewerData {
   part_no: string; axis: string; core_half: string; legend: Record<string, string>; positions: number[] | null; classes: number[] | null; note: string;
   gates: number[][]; weld_lines: number[][]; fill_guns: number[][]; ejectors: number[][]; parting_segments_mm: number[][]; bbox_mm: number[];
   side_actions: { id: string; centre_mm: number[]; action: string; direction: string }[];
+  draft_rule?: { rule_id: string; required_deg: { polished: number; textured: number } };
+  wall_rule?: { rule_id: string; min_wall_mm: number; max_wall_mm: number; status: string } | null;
+  thin_spots?: number[][]; thick_spots?: number[][];
+  draft_deg?: number[] | null; required_deg?: number[] | null; wall_mm?: number[] | null;
+}
+export interface WallSpot { location_mm: number[]; wall_mm: number }
+export interface WallMap {
+  rule_id: string; rule_version?: string; min_wall_mm: number; max_wall_mm: number; max_wall_variation_ratio: number; samples: number; valid: number;
+  status: "measured" | "unknown"; min_mm: number | null; max_mm: number | null; p10_mm: number | null; median_mm: number | null; p90_mm: number | null;
+  variation_ratio: number | null; thin_pct: number | null; thick_pct: number | null; thin_spots: WallSpot[]; thick_spots: WallSpot[]; note: string; method: string;
+}
+export interface Vents { rule_id: string; kind: string; count: number; size_mm: number; note: string; parting_line_vents?: number; weld_line_vents?: number; per_half?: number; locations_mm: number[][] }
+export interface PackIssue { part_no: string; name: string; check: string; rule_id: string | null; status: "WARN" | "FAIL"; plain: string; message: string;
+  suggested_fix: string; location_mm: number[] | null; count: number }
+export interface MouldPack {
+  status: "ready" | "needs_attention" | "no_moulded_parts"; attention_count: number; fail_count: number; top_issues: PackIssue[]; issues: PackIssue[];
+  parts: { part_no: string; name: string; family: string; status: string; attention_count: number; pull_axis: string; eject: string; parting_planar: boolean | null; draft_accepted: boolean }[];
+  files: string[]; folder: string; placeholder_rules: boolean; placeholder_note: string; disclaimer: string; wording: string; rule_id: string;
+  summary_format: string; written: boolean; notes?: Record<string, string>; rule_ids_used: string[];
 }
 export interface MQuery { part?: string; pull?: string; eject?: string; finish?: string; draft_fix?: boolean; volume_per_month?: number }
 export interface ChoiceIn { part_no: string; pull: string; eject: string; finish: string; process?: string | null; material?: string | null; draft_fix: boolean; note?: string; accepted_by: string }
@@ -87,6 +107,7 @@ export const mouldingApi = {
   viewer: (t: Target, id: number, q: MQuery) => req<ViewerData>(base(t, id) + "/viewer" + qs(q)),
   exportUrl: (t: Target, id: number, q: MQuery, format: "md" | "csv") => base(t, id) + qs(q, format),
   zipUrl: (t: Target, id: number) => base(t, id) + "/export",
+  pack: (t: Target, id: number) => req<MouldPack>(base(t, id) + "/pack"),
   save: (t: Target, id: number, body: ChoiceIn) => req<{ part_no: string; current: Choice; history: Choice[] }>(base(t, id) + "/choices",
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
 };

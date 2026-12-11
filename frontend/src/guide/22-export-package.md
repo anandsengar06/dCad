@@ -32,6 +32,7 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 | `production_plan.md` / `.csv` / `.json` | The production plan | production engineering |
 | `assembly/` | Work instructions (`.md`, `.csv`, `.json`) and station pictures (`stations/*.svg`); fixtures when generated | assembly line |
 | `moulding/` | Moulding report, tooling list, and per part: core and cavity half STL, shrink-scaled cavity, tooling brief | toolmaker |
+| `mould_pack/` | Per moulded part: STEP, parting line and pull direction (`parting_pull.json`), wall map; a draft-corrected copy only if a person accepted it; `mould_pack_summary.html` with every finding and rule id (see Check parts for moulding) | toolmaker |
 | `cnc/` | CNC plan (`.md`, `.csv`, `.json`); DXF sheets and briefs when there are machined parts | machine shop |
 | `inspection_plan.md`, `control_plan.csv`, `characteristics.csv`, `quality_plan.json` | The quality plan | quality |
 | `fai_form.html` / `.md` | First-article inspection form to print | quality inspection |

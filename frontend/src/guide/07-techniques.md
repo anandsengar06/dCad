@@ -33,7 +33,7 @@ A badge is advice, not a lock: you can still select a **Not suitable** technique
 | Technique | Generates a design? | Typical use |
 |---|---|---|
 | 3D printed | Yes (method `print`): printed segments, spar tube, joints, plates for the printer | Prototypes and small batches |
-| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting, push-fit pockets, tape-hinged control surfaces, moulding checks | Series production of foam wings and tails |
+| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting moulded in with anti-rotation keys (`EPP-RJT-001`), push-fit pockets, tape-hinged control surfaces with a bonded insert horn in a moulded recess (`EPP-LNK-001`), moulding checks and mould pack | Series production of foam wings and tails |
 | Composite layup | Yes (method `composite`): glass skins split at the chord line, carbon spar, ribs, ply schedule, mould split | Low volume, high stiffness |
 | Foam core, hot-wire cut | Yes (method `foam_plastic`): foam pieces between laser-cut plywood ribs, glass skins, cut files | Low volume foam wings |
 | Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card names the best technique DroneCAD can generate for this part at the typed volume to use meanwhile |

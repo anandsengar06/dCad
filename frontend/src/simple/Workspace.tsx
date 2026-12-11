@@ -8,6 +8,7 @@ import ViewControls from "../components/ViewControls";
 import OrientationPanel from "../components/OrientationPanel";
 import ProgressBanner from "../components/ProgressBanner";
 import ReleasePanel from "../components/ReleasePanel";
+import MouldPackCard from "../components/MouldPackCard";
 import DownloadPackage from "../components/DownloadPackage";
 import TechniquePicker, { Reasons } from "../components/TechniquePicker";
 import { CLASS_LABEL, VERDICT_LABEL } from "../techniquesApi";
@@ -439,6 +440,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
+      {d.status === "READY" && <section className="ws-mould" aria-label="Mould pack"><MouldPackCard t="design" id={d.id} simple /></section>}
       {d.method === "assembly" && <MakeStatusList d={d} />}
       <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} fixes={fx} onFix={(ids, all) => setSheet({ ids, all: !!all })} />
       {sheet && fx && <FixSheet view={fx} ids={sheet.ids} all={sheet.all} onClose={() => setSheet(null)} />}

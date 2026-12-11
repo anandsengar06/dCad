@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "e2e": "node e2e/smoke.cjs",
-    "test:unit": "node scripts/test-previews.mjs && node scripts/test-skip.mjs && node scripts/test-guide.mjs && node scripts/test-issues.mjs && node scripts/test-checks.mjs && node scripts/test-edges.mjs && node scripts/test-remember.mjs && node scripts/test-fixit.mjs && node scripts/test-quantity.mjs"
+    "test:unit": "node scripts/test-previews.mjs && node scripts/test-skip.mjs && node scripts/test-guide.mjs && node scripts/test-issues.mjs && node scripts/test-checks.mjs && node scripts/test-edges.mjs && node scripts/test-remember.mjs && node scripts/test-fixit.mjs && node scripts/test-quantity.mjs && node scripts/test-mould.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.1.0",

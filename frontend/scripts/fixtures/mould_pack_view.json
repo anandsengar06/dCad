@@ -1,0 +1,197 @@
+{
+ "attention_count": 4,
+ "disclaimer": "Moulding report: rule checks and ESTIMATES against moulding.yaml (and dfm_processes.yaml). Not a mould-flow simulation, not a tool design or toolmaker approval, not a structural analysis and not an airworthiness certification. Rule values marked PLACEHOLDER are examples, not approved engineering data.",
+ "fail_count": 1,
+ "files": [
+  "mould_pack_summary.html",
+  "mould_pack.json",
+  "ASM-001-B001/ASM-001-B001.step",
+  "ASM-001-B001/parting_pull.json",
+  "ASM-001-B001/wall_map.json",
+  "ASM-001-B002/ASM-001-B002.step",
+  "ASM-001-B002/parting_pull.json",
+  "ASM-001-B002/wall_map.json"
+ ],
+ "folder": "mould_pack",
+ "issues": [
+  {
+   "check": "mould.wall_thick",
+   "count": 1,
+   "location_mm": [
+    -30.0,
+    0.0,
+    0.0
+   ],
+   "message": "Thick wall: 79.8% of the surface is above the 4 mm maximum wall (worst 20.01 mm, 5 spots marked): risk of sink marks and voids.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Thick wall: sink marks and voids.",
+   "rule_id": "MLD-WALL-INJ",
+   "rule_version": 1,
+   "status": "FAIL",
+   "suggested_fix": "Core out the thick section to a uniform wall (with ribs for stiffness)."
+  },
+  {
+   "check": "mould.draft",
+   "count": 1,
+   "location_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "message": "DR-01: 800 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "name": "lid",
+   "part_no": "ASM-001-B001",
+   "plain": "Some faces have too little taper (draft) to come out of the mould.",
+   "rule_id": "MLD-DFT-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "count": 1,
+   "location_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "message": "DR-01: 4000 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Some faces have too little taper (draft) to come out of the mould.",
+   "rule_id": "MLD-DFT-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.ejection",
+   "count": 1,
+   "location_mm": null,
+   "message": "Only 1 pin(s) fit (rule minimum 2, smallest diameter 10 mm): add flat ejection pads or use a stripper plate / blade ejectors.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Not enough flat spots to push the part out of the mould.",
+   "rule_id": "MLD-EJ-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add flat ejection pads on the core side or plan stripper / blade ejection."
+  }
+ ],
+ "not_moulded": [],
+ "parts": [
+  {
+   "attention_count": 1,
+   "draft_accepted": false,
+   "eject": "-",
+   "family": "injection",
+   "name": "lid",
+   "part_no": "ASM-001-B001",
+   "parting_planar": true,
+   "pull_axis": "z",
+   "status": "needs_attention"
+  },
+  {
+   "attention_count": 3,
+   "draft_accepted": false,
+   "eject": "-",
+   "family": "injection",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "parting_planar": true,
+   "pull_axis": "z",
+   "status": "needs_attention"
+  }
+ ],
+ "placeholder_note": "Every rule value is PLACEHOLDER until the engineers release moulding.yaml.",
+ "placeholder_rules": true,
+ "rule_id": "MLD-PACK-001",
+ "rule_ids_used": [
+  "DFM-PRC-IM",
+  "MLD-DFT-INJ",
+  "MLD-EJ-INJ",
+  "MLD-INJ-001",
+  "MLD-MAT-ABS",
+  "MLD-PACK-001",
+  "MLD-PL-001",
+  "MLD-PRS-150",
+  "MLD-SPI-104",
+  "MLD-VNT-INJ",
+  "MLD-WALL-INJ"
+ ],
+ "rule_version": 1,
+ "status": "needs_attention",
+ "summary_format": "html",
+ "top_issues": [
+  {
+   "check": "mould.wall_thick",
+   "count": 1,
+   "location_mm": [
+    -30.0,
+    0.0,
+    0.0
+   ],
+   "message": "Thick wall: 79.8% of the surface is above the 4 mm maximum wall (worst 20.01 mm, 5 spots marked): risk of sink marks and voids.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Thick wall: sink marks and voids.",
+   "rule_id": "MLD-WALL-INJ",
+   "rule_version": 1,
+   "status": "FAIL",
+   "suggested_fix": "Core out the thick section to a uniform wall (with ribs for stiffness)."
+  },
+  {
+   "check": "mould.draft",
+   "count": 1,
+   "location_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "message": "DR-01: 800 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "name": "lid",
+   "part_no": "ASM-001-B001",
+   "plain": "Some faces have too little taper (draft) to come out of the mould.",
+   "rule_id": "MLD-DFT-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.draft",
+   "count": 1,
+   "location_mm": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "message": "DR-01: 4000 mm2 on the cavity side (polished) has 0 deg draft, below 1 deg.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Some faces have too little taper (draft) to come out of the mould.",
+   "rule_id": "MLD-DFT-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add >= 1 deg draft (or use the derived draft-corrected variant where offered)."
+  },
+  {
+   "check": "mould.ejection",
+   "count": 1,
+   "location_mm": null,
+   "message": "Only 1 pin(s) fit (rule minimum 2, smallest diameter 10 mm): add flat ejection pads or use a stripper plate / blade ejectors.",
+   "name": "block",
+   "part_no": "ASM-001-B002",
+   "plain": "Not enough flat spots to push the part out of the mould.",
+   "rule_id": "MLD-EJ-INJ",
+   "rule_version": 1,
+   "status": "WARN",
+   "suggested_fix": "Add flat ejection pads on the core side or plan stripper / blade ejection."
+  }
+ ],
+ "volume": {
+  "aircraft_per_month": 1000.0
+ },
+ "wording": "Rule-checked is not a structural analysis, not a mould-flow simulation, not a tool design approval and not an airworthiness certification.",
+ "written": false
+}
