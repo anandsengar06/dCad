@@ -401,6 +401,7 @@ def install_workinst(app, st, sm, rules) -> None:
         return post_choices(s, "design", did, body)
 
     app.state.workinst_package = lambda s, d, pkg: _package_for(s, d, pkg, compute)
+    app.state.workinst_compute = compute          # shop-floor mode reuses the same plan (shopfloor_service.py): no second sequencer
 
 
 def _package_for(s, d, pkg: Path, compute) -> None:

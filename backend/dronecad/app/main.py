@@ -189,6 +189,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_variants(app, st, sm, rules, runner)
     from .workinst_service import install_workinst            # assembly work instructions, torque / cure steps, fixtures (docs/WORK_INSTRUCTIONS.md)
     install_workinst(app, st, sm, rules)
+    from .shopfloor_service import install_shopfloor          # shop-floor mode: picture steps + tick-off checklist per unit (append-only ticks)
+    install_shopfloor(app, st, sm, rules)
     from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
     install_techniques(app, st, sm, rules)
     from dronecad.quantity.api import install_quantity      # project monthly quantity -> process per part (docs/MONTHLY_QUANTITY.md)

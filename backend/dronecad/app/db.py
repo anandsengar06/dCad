@@ -174,6 +174,23 @@ class ChangeRequestEvent(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class ShopFloorTick(Base):
+    """Shop-floor checklist (docs/USER_GUIDE.md, Shop-floor mode): one row per tick or untick of one work-instruction step for one unit or
+    batch. Append-only (UPDATE / DELETE refused by database triggers, shopfloor_service.py); the newest row per (unit, step) is the
+    current state. `by` is the name the person typed; `account` the signed-in user (empty with no sign-in). Never changes the design."""
+    __tablename__ = "shop_floor_ticks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"), index=True)
+    unit: Mapped[str] = mapped_column(String(60), index=True)           # serial number or batch label typed by the person
+    step_id: Mapped[str] = mapped_column(String(20))                    # work-instruction step id, e.g. WGR-03
+    done: Mapped[bool] = mapped_column(Boolean)                         # True = ticked, False = unticked
+    by: Mapped[str] = mapped_column(String(100))
+    account: Mapped[str] = mapped_column(String(100), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    plan_sha: Mapped[str] = mapped_column(String(64))                   # the step list the tick was made against
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 def make_engine(url: str):
     kw = {"connect_args": {"check_same_thread": False, "timeout": 30}} if url.startswith("sqlite") else {}
     return create_engine(url, **kw)
