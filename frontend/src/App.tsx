@@ -17,6 +17,7 @@ const MassPage = lazy(() => import("./pages/Mass"));
 const DesignWorkspace = lazy(() => import("./pages/DesignWorkspace"));
 const DesignResult = lazy(() => import("./pages/DesignResult"));
 const DesignViewer = lazy(() => import("./pages/DesignViewer"));
+const ShopFloor = lazy(() => import("./shopfloor/ShopFloor"));        // shop-floor mode: picture steps + tick-off checklist (same page in Simple and Advanced)
 const VariantSetPage = lazy(() => import("./pages/Variants"));
 const Techniques = lazy(() => import("./pages/Techniques"));
 const Remaining = lazy(() => import("./pages/Remaining"));
@@ -139,6 +140,7 @@ export default function App() {
           <Route path="/fit-check" element={<FitCheck />} />
           <Route path="/fit-check/:sid" element={<FitCheck />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
+          <Route path="/designs/:did/shop-floor" element={<ShopFloor />} />
           <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />

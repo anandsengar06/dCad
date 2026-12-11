@@ -440,6 +440,10 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         <button className="sm" aria-expanded={showRel} onClick={() => setShowRel(!showRel)} data-testid="release-toggle">{showRel ? "Hide approval and release" : "Approval and release"}</button>
         {showRel && <div style={{ marginTop: 12 }}><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>}
       </section>
+      <section className="ws-shop" aria-label="Shop floor" data-testid="sec-shop-floor">
+        <Link className="btn sm-go" to={`/designs/${d.id}/shop-floor`} data-testid="shop-floor-btn">Shop floor: assembly steps</Link>
+        <p className="muted">Picture steps in assembly order with a tick-off checklist per serial number or batch. Printable.{d.state !== "RELEASED" ? " Not released yet: DRAFT steps." : ""}</p>
+      </section>
       {d.status === "READY" && <section className="ws-mould" aria-label="Mould pack"><MouldPackCard t="design" id={d.id} simple /></section>}
       {d.method === "assembly" && <MakeStatusList d={d} />}
       <Issues groups={groups} partName={partName} did={d.id} active={active} onPick={onPick} pass={passed} fixes={fx} onFix={(ids, all) => setSheet({ ids, all: !!all })} />

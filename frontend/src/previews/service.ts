@@ -147,6 +147,8 @@ export function disposeAll() {
   loaded.clear(); models.clear();
   for (const m of mats.values()) m.dispose();
   mats.clear();
+  for (const m of stepMats.values()) m.dispose();
+  stepMats.clear();
   if (gl) {
     const g = gl; gl = null;
     g.renderer.dispose(); g.renderer.forceContextLoss();
@@ -315,4 +317,97 @@ export function requestThumb(q: ThumbRequest): QueueHandle<ThumbResult> & { key:
   });
   return { ...h, key };
 }
+// ---------------------------------------------------------------- step pictures (shop-floor mode)
+/** One fixed, theme-independent palette (the picture is the same on screen, in dark and light, and on paper): the parts of the step in
+ *  gold, every other part of the assembly as a faint grey ghost for context. */
+const STEP_HI = "#f5b82e", STEP_GHOST = "#8d96a3", STEP_EDGE = "#3a2a00";
+const stepMats = new Map<string, THREE.Material>();
+function stepMaterial(kind: "hi" | "ghost" | "edge"): THREE.Material {
+  let m = stepMats.get(kind);
+  if (!m) {
+    m = kind === "edge" ? new THREE.LineBasicMaterial({ color: STEP_EDGE, transparent: true, opacity: 0.55 })
+      : kind === "hi" ? new THREE.MeshStandardMaterial({ color: STEP_HI, side: THREE.DoubleSide, metalness: 0.05, roughness: 0.55, emissive: new THREE.Color("#3d2a00"), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+      : new THREE.MeshStandardMaterial({ color: STEP_GHOST, side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false, metalness: 0, roughness: 0.9 });
+    stepMats.set(kind, m);
+  }
+  return m;
+}
+
+/** Iso extents of several parts together (exact vertices). */
+function isoExtentsOf(pds: PartData[]): [number, number, number, number] {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const pd of pds) { const [a, b, c, d] = isoExtents(pd); x0 = Math.min(x0, a); x1 = Math.max(x1, b); y0 = Math.min(y0, c); y1 = Math.max(y1, d); }
+  return [x0, x1, y0, y1];
+}
+
+/** The whole assembly in the iso view with the step's parts highlighted. Framing is a pure function of the geometry: on the highlighted
+ *  parts with room around them (at least a quarter of the assembly, at most all of it), so a small screw is still visible. */
+function drawStep(g: GL, entry: ModelEntry, highlight: Set<string>, px: number): { found: string[] } {
+  const all = entry.partNos().map((n) => [n, entry.part(n)] as const).filter((x): x is readonly [string, PartData] => !!x[1]);
+  const hi = all.filter(([n]) => highlight.has(n));
+  for (const [n, pd] of all) {
+    const on = highlight.has(n);
+    for (const it of pd.items) {
+      if (it.line && !on) continue;
+      const o = it.line
+        ? (it.line === "segments" ? new THREE.LineSegments(it.geometry, stepMaterial("edge") as THREE.LineBasicMaterial) : new THREE.Line(it.geometry, stepMaterial("edge") as THREE.LineBasicMaterial))
+        : new THREE.Mesh(it.geometry, stepMaterial(on ? "hi" : "ghost"));
+      o.matrixAutoUpdate = false; o.matrix.copy(it.matrix); o.matrixWorldNeedsUpdate = true; o.frustumCulled = false; o.renderOrder = on ? 0 : 1;
+      g.holder.add(o);
+    }
+  }
+  const [X0, X1, Y0, Y1] = isoExtentsOf(all.map((x) => x[1]));
+  const box = new THREE.Box3(); for (const [, pd] of all) box.union(pd.box);
+  const center = box.getCenter(new THREE.Vector3()), radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1e-6);
+  const fullHalf = Math.max(X1 - X0, Y1 - Y0, 1e-6) / 2 * 1.06;
+  let cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2, half = fullHalf;
+  if (hi.length) {
+    const [a, b, c, d] = isoExtentsOf(hi.map((x) => x[1]));
+    half = Math.min(fullHalf, Math.max(Math.max(b - a, d - c) / 2 * 1.8, fullHalf * 0.25));
+    cx = (a + b) / 2; cy = (c + d) / 2;
+  }
+  const ox = center.dot(ISO_BASIS.right), oy = center.dot(ISO_BASIS.up);
+  const cam = g.camera;
+  cam.left = cx - ox - half; cam.right = cx - ox + half; cam.top = cy - oy + half; cam.bottom = cy - oy - half;
+  cam.near = radius * 0.2; cam.far = radius * 8;
+  cam.position.copy(center).addScaledVector(ISO_DIR, radius * 3);
+  cam.quaternion.copy(ISO_BASIS.quat);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  g.renderer.setSize(px, px, false);
+  g.renderer.render(g.scene, cam);
+  g.out.width = px; g.out.height = px;
+  g.ctx.clearRect(0, 0, px, px);
+  g.ctx.drawImage(g.renderer.domElement, 0, 0, px, px);
+  g.holder.clear();
+  return { found: hi.map(([n]) => n) };
+}
+
+export type StepPicture = { ok: true; src: string; px: number; found: string[]; missing: string[] } | { ok: false; kind: "error" | "webgl"; reason: string };
+export interface StepPictureRequest { url: string; highlight: string[]; px: number; priority: number }
+const stepCache = new Map<string, StepPicture>();
+export function stepPictureKey(url: string, highlight: string[], px: number): string { return ["step", url, px, [...highlight].sort().join(",")].join("|"); }
+/** Picture of one assembly step (shop-floor mode); identical requests share one job and one cached image. */
+export function requestStepPicture(q: StepPictureRequest): { key: string; promise: Promise<StepPicture>; cancel: () => void } {
+  const key = stepPictureKey(q.url, q.highlight, q.px);
+  const hit = stepCache.get(key);
+  if (hit) return { key, promise: Promise.resolve(hit), cancel: () => undefined };
+  const h = queue.add(key, q.priority, async () => {
+    try {
+      const entry = await loadModel(q.url);
+      if (entry.disposed) throw new PreviewError("error", "The model was released before the picture was drawn.");
+      const g = ensureGL();
+      const { found } = drawStep(g, entry, new Set(q.highlight), q.px);
+      const blob = await toBlob(g.out);
+      if (!blob) throw new PreviewError("error", "The image could not be encoded.");
+      const r: StepPicture = { ok: true, src: URL.createObjectURL(blob), px: q.px, found, missing: q.highlight.filter((n) => !found.includes(n)) };
+      stepCache.set(key, r);
+      return r as unknown as ThumbResult;
+    } catch (e) {
+      if (e instanceof PreviewError) return { ok: false, kind: e.kind, reason: e.message } as ThumbResult;
+      return { ok: false, kind: "error", reason: `Picture failed: ${(e as Error)?.message ?? e}` } as ThumbResult;
+    }
+  });
+  return { key, promise: h.promise as unknown as Promise<StepPicture>, cancel: h.cancel };
+}
+
 export { Cancelled };

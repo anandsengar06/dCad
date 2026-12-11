@@ -53,6 +53,7 @@ main:has(.ws) { max-width: none; padding: 0; }
 .ws-verdict { padding: 16px; margin-bottom: 12px; } .ws-verdict .word { font-size: clamp(26px, 2.6vw, 34px); }
 .ws-pack { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .ws-pack .sm-go { width: 100%; justify-content: center; }
+.ws-shop { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; } .ws-shop .sm-go { width: 100%; justify-content: center; } .ws-shop p { margin: 0; font-size: 13px; }
 .ws-rel { border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); padding: 12px 0; margin-bottom: 14px; font-size: 14px; }
 
 .ws-issues h2 { font-size: 18px; margin: 0 0 4px; }

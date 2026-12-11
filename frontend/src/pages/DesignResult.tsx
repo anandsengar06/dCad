@@ -237,6 +237,7 @@ export default function DesignResult() {
           {d.status === "READY" && <>
             <Link className="btn" to={`/designs/${d.id}/view`}>Open in 3D</Link>
             <Link className="btn" to={`/designs/${d.id}/payload`}>Payload swap</Link>
+            <Link className="btn" to={`/designs/${d.id}/shop-floor`} data-testid="adv-shop-floor">Shop floor</Link>
             <DownloadPackage url={api.exportUrl(d.id)} /></>}
           {can(me, "trash") && !ACTIVE.has(d.status) && <button onClick={() => setDelOpen(true)}>Delete this version</button>}
         </div>
