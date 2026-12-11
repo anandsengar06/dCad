@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import threading
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -188,6 +189,16 @@ def viewer_payload(rep: dict, internals: dict) -> dict:
 
 
 # ------------------------------------------------------------------ routes
+_LOCKS: dict = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _compute_lock(kind, tid, only) -> threading.Lock:
+    """One lock per (target, part filter): a second identical request waits for the first and then hits the moulding cache."""
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault((kind, tid, only), threading.Lock())
+
+
 def install(app, st, sm, rules, get_upload, get_design, design_dir):
     from dronecad.moulding import MouldingError
     from dronecad.moulding.export import report_markdown, tooling_csv, write_package, write_part_files
@@ -270,10 +281,16 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         obj, rs, glb = target(s, kind, tid)
         rows, ch = part_rows(s, kind, obj, rs, q)
         vpm = volume(s, kind, obj, rs, q)
+        from .production_service import upload_mirror_pairs
+        pairs = upload_mirror_pairs(obj) if kind == "upload" else None
+        _ = obj.id
+        # The analysis below can take tens of seconds on a cold cache: end the read transaction first so this request does not hold
+        # a pooled DB connection meanwhile (expire_on_commit=False keeps obj usable), and let identical concurrent requests share
+        # one computation instead of each running it.
+        s.commit()
         try:
-            from .production_service import upload_mirror_pairs
-            rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only,
-                                     pairs=upload_mirror_pairs(obj) if kind == "upload" else None)
+            with _compute_lock(kind, obj.id, only):
+                rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only, pairs=pairs)
         except MouldingError as e:
             raise HTTPException(409 if e.code == "MOULDING_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         rep = {**rep, "target": {"kind": kind, "id": obj.id}, "choices": ch,
