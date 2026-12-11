@@ -16,6 +16,7 @@ from dronecad.rules import remaining_model as RMN
 from dronecad.rules import vacuum_casting_model as VCS
 from dronecad.rules import monthly_quantity_model as QTY
 from dronecad.rules.loader import schema_set
+from dronecad.rules import techniques_model as TEC
 
 
 def item_props(schema, key):
@@ -56,12 +57,14 @@ def test_field_names_match(schema_dir):
         (set(s["ingest_classification"]["properties"]["mirror"]["properties"]), M.IngMirror),
         (set(s["ingest_classification"]["properties"]["interference"]["properties"]), M.IngInterference),
         (set(s["ingest_classification"]["properties"]["hardware"]["properties"]), M.IngHardware),
+        (set(s["ingest_classification"]["properties"]["small_plate"]["properties"]), M.IngSmallPlate),
         (set(s["ingest_classification"]["properties"]["tube"]["properties"]), M.IngTube),
         (set(s["ingest_classification"]["properties"]["slab"]["properties"]), M.IngSlab),
         (set(s["ingest_classification"]["properties"]["core"]["properties"]), M.IngCore),
         (set(s["ingest_classification"]["properties"]["skin"]["properties"]), M.IngSkin),
         (set(s["ingest_classification"]["properties"]["complex"]["properties"]), M.IngComplex),
         (set(s["ingest_classification"]["properties"]["block"]["properties"]), M.IngBlock),
+        (set(s["techniques"]["properties"]["make_defaults"]["properties"]), TEC.TecMakeDefaults),
         (set(s["dfm_processes"]["properties"]["plant"]["properties"]), M.DfmPlant),
         (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),
         (item_props(s["dfm_processes"], "material_prices"), M.DfmMaterialPrice),

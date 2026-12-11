@@ -153,9 +153,12 @@ def _inputs_hash(up, vpm: float, rows: list[dict], skipped: list, deleted: list)
 def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None) -> dict:
     """The proposal for every body. Order of the reasons (first that applies wins):
     1. the person already tagged a process family for the body (techniques choice / confirm page)
-    2. the confirmed role is hardware, or the body is no larger than the hardware size rule (DFM-ASM-001) -> bought
-    3. the confirmed role is a spar tube -> bought (catalogue tube)
-    4. the technique catalogue for the body's class and the volume, preferring a technique that uses the body's material family."""
+    2. the confirmed role is one the in-house rule lists (TEC-MAKE-001, e.g. rib / plate) and the general rules below would buy it
+       (no larger than the hardware size rule, or no technique in or near its volume window) -> made in-house with the nearest
+       technique for its class that makes parts (never a purchased one)
+    3. the confirmed role is hardware, or the body is no larger than the hardware size rule (DFM-ASM-001) -> bought
+    4. the confirmed role is a spar tube -> bought (catalogue tube)
+    5. the technique catalogue for the body's class and the volume, preferring a technique that uses the body's material family."""
     from dronecad.techniques.catalogue import evaluate
     from dronecad.geometry.assembly import ROLE_LABEL
     from . import body_skip
@@ -173,6 +176,8 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
     rs_eff = effective_rules(s, rs)
     asm_rule = rs.dfm.assembly if rs.dfm else None
     hw_max = asm_rule.hardware_max_dimension_mm if asm_rule else 25.0
+    mk_rule = getattr(tf, "make_defaults", None)
+    in_house = set(mk_rule.in_house_roles) if mk_rule is not None else set()
     A = up.ingest["assembly"]
     st = body_skip.states(up)
     by_index = {_body_index(p.part_no): p for p in up.parts}
@@ -224,6 +229,21 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
             t = next((tech[o["id"]] for o in options if tech[o["id"]].process_family == pf), None) or next((t for t in tf.techniques if t.process_family == pf), None)
             if t is not None:
                 choice, reason, rule_id = t.id, f"Process family '{pf}' chosen by a person for this body.", t.rule_id
+        if choice is None and role in in_house:
+            made = [r for r in ev if cls in tech[r["id"]].applies_to and tech[r["id"]].process_family != "purchased"]
+            ok = [r for r in made if r["verdict"] != "not_suitable"]
+            small = bool(ext) and ext[0] <= hw_max
+            if made and (small or not ok):
+                fit = [r for r in (ok or made) if mfam and mfam in _tech_families(rs, tech[r["id"]])]
+                pick = (fit or ok or made)[0]
+                t = tech[pick["id"]]
+                choice, rule_id = t.id, mk_rule.rule_id
+                why = (f"largest size {ext[0]:.0f} mm is within the hardware size rule ({asm_rule.rule_id if asm_rule else 'DFM-ASM-001'}, "
+                       f"{hw_max:g} mm), which does not apply to this role" if small else
+                       f"no technique is in or near its volume window at {vpm:g} per month, so the nearest one is proposed")
+                reason = (f"{ROLE_LABEL.get(role, role)} is made in-house by default ({mk_rule.rule_id}): {why}. {t.label} ({t.rule_id}): "
+                          f"{pick['verdict'].replace('_', ' ')} for {cls.replace('_', ' ')} parts at {vpm:g} aircraft per month"
+                          + (f", and it uses {mfam} like the body's material" if pick in fit else "") + ".")
         if choice is None and (role == "hardware" or (ext and ext[0] <= hw_max)):
             choice = BOUGHT
             reason = (f"Confirmed role is rod / pin / hardware: a catalogue part." if role == "hardware" else

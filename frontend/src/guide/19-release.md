@@ -21,6 +21,8 @@ With the shipped placeholder policy `REL-SOD-001`:
 
 The panel shows the policy at the top right. A company can still ask for a second person by editing `release_policy` in `roles.yaml` (reviews, approvals, whether the author or submitter may approve); the panel then shows the steps **Submit for review**, **Review**, **Approve release** and **Release**, and the server refuses a step that breaks the policy with `SEPARATION_OF_DUTIES`.
 
+There is no separate Approvals page: release (and, with such a policy, review and approval) is done on the design's own page, in the **Release sign-off** panel. An old link to `/approvals` opens the projects page.
+
 ## Checks before release
 
 These **block** approval and release until fixed or waived:

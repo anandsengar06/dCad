@@ -561,6 +561,14 @@ class IngHardware(Rule):
         return self
 
 
+class IngSmallPlate(Rule):
+    """ING-CLS-SPLATE: a small body (inside the ING-CLS-HW size) that is flat, long enough and has little round surface is a rib / plate,
+    not hardware (assembly Make then proposes it as made in-house, TEC-MAKE-001). Rods, pins, tubes, nuts and washers stay hardware."""
+    max_thickness_to_width_ratio: Annotated[float, Field(gt=0, le=1)]
+    min_length_mm: PosMm
+    max_cylindrical_area_pct: Pct
+
+
 class IngTube(Rule):
     min_length_to_width_ratio: PosRatio
     max_cross_section_aspect_ratio: Annotated[float, Field(ge=1, le=10)]
@@ -603,12 +611,21 @@ class IngestClassificationFile(Strict):
     axes: Rule
     interference: IngInterference
     hardware: IngHardware
+    small_plate: Optional[IngSmallPlate] = None     # optional: older rule sets lack it (small flat bodies are then proposed as hardware)
     tube: IngTube
     slab: IngSlab
     core: IngCore
     skin: IngSkin
     complex: IngComplex
     block: IngBlock
+
+    @model_validator(mode="after")
+    def _check_small_plate(self):
+        sp = self.small_plate
+        if sp is not None and sp.min_length_mm > self.hardware.max_length_mm:
+            raise ValueError(f"small_plate.min_length_mm ({sp.min_length_mm:g}) must be <= hardware.max_length_mm "
+                             f"({self.hardware.max_length_mm:g}): the rule only looks at bodies inside the hardware size")
+        return self
 
 
 # ---------------------------------------------------------------- airworthiness checks

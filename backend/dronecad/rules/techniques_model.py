@@ -31,6 +31,22 @@ class TecSelection(Rule):
     blocking_dfm_checks: Annotated[list[Annotated[str, Field(pattern=r"^dfm\.[a-z_]+$")]], Field(min_length=1)]
 
 
+InHouseRole = Literal["rib_plate", "skin", "core", "block", "complex", "unknown"]     # never hardware or spar_tube: those stay bought
+
+
+class TecMakeDefaults(Rule):
+    """TEC-MAKE-001: confirmed body roles the assembly Make plan proposes as made in-house by default (docs/ASSEMBLY_MAKE.md): the
+    hardware size rule (DFM-ASM-001) is not applied to them, and when no technique for their class is in or near its volume window
+    the nearest made technique is proposed instead of 'bought'. A person's purchased tag and remembered decisions still win."""
+    in_house_roles: Annotated[list[InHouseRole], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if len(set(self.in_house_roles)) != len(self.in_house_roles):
+            raise ValueError("in_house_roles must be unique")
+        return self
+
+
 class Technique(Rule):
     id: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_]*$", max_length=64)]
     label: Annotated[str, Field(min_length=1, max_length=60)]
@@ -75,6 +91,7 @@ class Technique(Rule):
 class TechniquesFile(Strict):
     meta: Meta
     selection: TecSelection
+    make_defaults: Optional[TecMakeDefaults] = None      # optional: older rule sets lack it (small ribs / plates are then proposed as bought)
     techniques: Annotated[list[Technique], Field(min_length=1)]
 
     def technique(self, tid: str) -> Optional[Technique]:
@@ -115,6 +132,17 @@ def run_techniques_crossrefs(tf: TechniquesFile | None, materials, dfm) -> list[
         for j, p in enumerate(t.dfm_processes):
             if dfm_ids is not None and p not in dfm_ids:
                 err(f"techniques[{i}].dfm_processes[{j}]", f"DFM process '{p}' is not defined in dfm_processes.yaml", t.rule_id)
+    md = tf.make_defaults
+    if md is not None:
+        from dronecad.techniques.catalogue import ROLE_CLASS
+        for j, role in enumerate(md.in_house_roles):
+            cls = ROLE_CLASS.get(role, "fittings")
+            if role in ("hardware", "spar_tube") or cls == "spar":
+                err(f"make_defaults.in_house_roles[{j}]", f"role '{role}' is bought (hardware / spar tube); it cannot be made in-house by default",
+                    md.rule_id)
+            elif not any(cls in t.applies_to and t.process_family != "purchased" for t in tf.techniques):
+                err(f"make_defaults.in_house_roles[{j}]", f"no technique in this file makes {cls} parts in-house, so role '{role}' cannot "
+                    "default to made in-house", md.rule_id)
     if dfm is None:
         err("techniques", "dfm_processes.yaml is missing: the envelope check of the technique suitability cannot run", tf.selection.rule_id,
             "WARNING")

@@ -10,7 +10,7 @@ DroneCAD never destroys work in one click. **Delete** moves an item to the **Tra
 | Uploaded part / CAD file | the design versions and variant sets built from it, only after you confirm | Files table on the project page |
 | Design version | itself | design page |
 
-Trashed items disappear from every list, dashboard total, mass / BOM / sourcing view, roll-up, picker, change-request list and approvals inbox. Asking for one by id answers `410 ITEM_IN_TRASH` with a hint to restore it.
+Trashed items disappear from every list, dashboard total, mass / BOM / sourcing view, roll-up, picker, change-request list and release inbox (`GET /api/release/inbox`). Asking for one by id answers `410 ITEM_IN_TRASH` with a hint to restore it.
 
 ## What is refused (409, with the list of blocking items and a hint)
 

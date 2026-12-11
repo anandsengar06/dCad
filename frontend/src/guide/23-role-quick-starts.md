@@ -45,8 +45,8 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 ## Reviewer / Approver
 
-1. Open **Approvals**; the number shows how many versions need you ([Release sign-off](/guide/release)).
-2. Open the design; read **Checks before release**.
+1. Open the design from its project (the designer tells you which version); there is no separate approvals page ([Release sign-off](/guide/release)).
+2. On the design page read **Checks before release**.
 3. Check the Parts, Validation, Balance and plan tabs; download the package if you want to look at files.
 4. Reviewer: **Review: approve** with what you checked, or **Reject** with what must change.
 5. Approver: **Waive...** each blocker you accept, with a real reason (it is printed on the release record).

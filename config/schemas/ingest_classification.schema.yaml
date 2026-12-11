@@ -117,6 +117,20 @@ properties:
       description: {$ref: 'common.schema.json#/$defs/description'}
       max_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       max_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  small_plate:
+    description: >-
+      Optional. A small body inside the hardware size that is flat, at least min_length_mm long and has at most
+      max_cylindrical_area_pct round surface is proposed as rib/plate, not hardware. Without it small flat bodies are hardware.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, max_thickness_to_width_ratio, min_length_mm, max_cylindrical_area_pct]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      max_thickness_to_width_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      min_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_cylindrical_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
   tube:
     type: object
     additionalProperties: false

@@ -25,15 +25,14 @@ export function HeaderMenu({ label, children, right, testid }: { label: React.Re
   );
 }
 
-/** Simple mode top links: exactly four. Projects (the Home), Library (menu), Approvals (with the inbox count), Help. */
-export function SimpleNav({ inbox }: { inbox: React.ReactNode }) {
+/** Simple mode top links: exactly three. Projects (the Home), Library (menu), Help. A design is released from its own page. */
+export function SimpleNav() {
   return (
     <nav className="nav" aria-label="Main" data-testid="simple-nav">
       <NavLink to="/" end>Projects</NavLink>
       <HeaderMenu label="Library" testid="nav-library">
         <Link to="/materials">Materials</Link><Link to="/techniques">Techniques</Link><Link to="/sourcing">Sourcing</Link><Link to="/guide/rules">Rules</Link>
       </HeaderMenu>
-      {inbox}
       <NavLink to="/guide">Help</NavLink>
     </nav>
   );

@@ -39,10 +39,24 @@ First rule that applies wins (each row carries `reason` and `rule_id`):
    when it is still possible for this body (`bought`, or among the body's options). The row carries `carried_from {rev, upload_id, label}`;
    a carried *generate* build that is no longer possible falls back with a `carry_note`.
 1. A process family a person already chose for the body (Techniques choice / confirm page): `purchased` means bought.
-2. Confirmed role *hardware*, or largest size within the hardware size rule (`DFM-ASM-001`, 25 mm in the shipped rules): **bought**.
-3. Confirmed role *spar tube*: **bought** (catalogue tube).
-4. The technique catalogue (`techniques.yaml`, `TEC-*`) for the body's part class and the volume, best verdict first, preferring a
+2. Confirmed role listed in the in-house rule (`TEC-MAKE-001`, `make_defaults.in_house_roles` in `techniques.yaml`; *rib_plate* in
+   the shipped rules, owner decision: ribs and plates are made in-house) **and** the general rules would buy it (largest size within
+   the hardware size rule, or no technique in or near its volume window): **made in-house** with the best technique for its part class
+   that is not a purchased one (same order as step 5, nearest volume window first). The reason names `TEC-MAKE-001`, why the general
+   rule was not applied and the technique's own rule id. A rib or plate larger than the hardware size with a technique in its window
+   simply takes step 5 (for example `TEC-PLT-001` Plate cut). `hardware` and `spar_tube` cannot be listed (validation refuses them).
+   Without the section (older rule sets) step 2 does not exist and small ribs / plates are bought as before.
+3. Confirmed role *hardware*, or largest size within the hardware size rule (`DFM-ASM-001`, 25 mm in the shipped rules): **bought**.
+4. Confirmed role *spar tube*: **bought** (catalogue tube).
+5. The technique catalogue (`techniques.yaml`, `TEC-*`) for the body's part class and the volume, best verdict first, preferring a
    technique whose materials are of the same family as the body's material (for example EPP foam for an EPP body).
+
+Which bodies are ribs and plates: the role proposed at import and confirmed by a person. A small body (inside the hardware size of
+`ING-CLS-HW`, 60 x 15 mm) used to be proposed as hardware whatever its shape, so the small ribs and plates of the demo assembly were
+bought. `ING-CLS-SPLATE` (`ingest_classification.yaml`, `small_plate`) now proposes a small body as *rib_plate* when it is flat
+(thickness / width <= 0.45), at least 8 mm long and has at most 20 % round (cylindrical) surface; rods, pins, tubes, nuts and washers
+stay hardware. All values are PLACEHOLDER. On `samples/demo/mini_uav_assembly.step` this gives 8 ribs (plate cut, `TEC-PLT-001`), 3 plates
+(plate cut, `TEC-MAKE-001`) made as drawn and 7 bought parts (4 pins, 3 tube stubs, `DFM-ASM-001`) instead of 18 bought.
 
 The part class comes from the single-part shape analysis when it recognises a wing, tail, fuselage or control surface, else from the
 confirmed role (`rib_plate`, `spar_tube`, `hardware`, `complex`), else *fittings*. **Build**: *generate* when the technique has a

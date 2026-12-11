@@ -2,7 +2,7 @@
 // Run it against a FRESH server (empty state dir). It drives the production person's path with a clean single part:
 //   Drop -> "Looks right, make it" -> Download   (3 clicks), and checks on the way that the 3D view stays on screen, that the parts panel has
 //   real thumbnails, that clicking a part row highlights it in 3D, that issues are grouped in plain words with their rule ids kept, that a changed
-//   unit scale asks a second time, the 4-link nav, the Advanced switch round trip, a failing file, keyboard, phone width, the WebGL context
+//   unit scale asks a second time, the 3-link nav, the Advanced switch round trip, a failing file, keyboard, phone width, the WebGL context
 //   count and that the browser console stayed clean.
 const { chromium } = require("playwright");
 const path = require("path");
@@ -48,7 +48,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     assert.equal(await page.getByTestId("dropzone").count(), 1);
     assert((await page.getByText("Drop your CAD file").count()) >= 1);
     const navItems = await page.$$eval('[data-testid="simple-nav"] > a, [data-testid="simple-nav"] > .hdrmenu > button', (els) => els.map((e) => e.textContent.replace(/[▾]/g, "").trim().replace(/\d+$/, "").trim()));
-    assert.deepEqual(navItems, ["Projects", "Library", "Approvals", "Help"], "simple nav is exactly four items: " + navItems);
+    assert.deepEqual(navItems, ["Projects", "Library", "Help"], "simple nav is exactly three items (no Approvals page): " + navItems);
     assert.equal(await page.getByTestId("adv-switch").getAttribute("aria-checked"), "false");
     assert((await page.getByText("not a structural analysis", { exact: false }).count()) >= 1, "the warning bar is visible in simple mode");
     // first-run hint on the empty Home: 3 short steps, dismissible and remembered; the demo is a small secondary button

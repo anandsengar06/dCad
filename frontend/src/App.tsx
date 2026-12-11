@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -24,7 +24,6 @@ const Materials = lazy(() => import("./pages/Materials"));
 import { Mark } from "./components/Art";
 import Login from "./pages/Login";
 const Users = lazy(() => import("./pages/Users"));
-const Approvals = lazy(() => import("./pages/Approvals"));
 const Audit = lazy(() => import("./pages/Audit"));
 const Sourcing = lazy(() => import("./pages/Sourcing"));
 const PayloadSwap = lazy(() => import("./pages/PayloadSwap"));           // WP-C swappable payload mode
@@ -72,12 +71,6 @@ function RuleChip() {
   return <Link to="/rule-values" className={"chip " + (ph ? "warn" : "ok")} data-testid="rule-chip" title={"Every design records the rule set it was built with" + (ph ? ". Some rule files are PLACEHOLDER values: click to fill in real values." : ". Click to see the rule values.")}><span className="dotl" />Rules {data.ruleset_id}{ph ? <span className="rc-ph"> - placeholder</span> : ""}</Link>;
 }
 
-function InboxLink() {
-  const { data } = useQuery({ queryKey: ["inbox"], queryFn: authApi.inbox, refetchInterval: 30000 });
-  const n = (data ?? []).filter((x) => x.you_can.length > 0).length;
-  return <NavLink to="/approvals">Approvals{n > 0 && <span className="navcount" aria-label={`${n} waiting for you`}>{n}</span>}</NavLink>;
-}
-
 export default function App() {
   const { data: me, error: meError } = useMe();
   const adv = useMode((m) => m.advanced);
@@ -112,8 +105,8 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink><InboxLink />{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
-            : <SimpleNav inbox={<InboxLink />} />}
+          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink>{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+            : <SimpleNav />}
           <span className="spacer" />
           <ThemeToggle />
           <AdvancedSwitch />
@@ -153,7 +146,8 @@ export default function App() {
           <Route path="/sourcing" element={<Sourcing />} />
           <Route path="/materials" element={<Materials />} />
           <Route path="/change-requests" element={<ChangeRequests />} />
-          <Route path="/approvals" element={<Approvals />} />
+          {/* The Approvals page was removed (owner decision): a design is released from its own page. Old links land on the projects. */}
+          <Route path="/approvals" element={<Navigate to="/" replace />} />
           <Route path="/rule-values" element={<Suspense fallback={<p className="muted">Loading the rule values...</p>}><RuleValues /></Suspense>} />
           <Route path="/users" element={<Users />} />
           <Route path="/audit" element={<Audit />} />

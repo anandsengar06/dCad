@@ -75,7 +75,7 @@ export default function ReleasePanel({ did, exportUrl }: { did: number; exportUr
   const [why, setWhy] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [name, setName] = useState(loadName);
-  const done = (r: ReleaseStatus) => { qc.setQueryData(["release", did], r); qc.invalidateQueries({ queryKey: ["design", did] }); qc.invalidateQueries({ queryKey: ["inbox"] }); setDlg(null); };
+  const done = (r: ReleaseStatus) => { qc.setQueryData(["release", did], r); qc.invalidateQueries({ queryKey: ["design", did] }); setDlg(null); };
   const step = useMutation({ mutationFn: ({ s, body }: { s: Dlg["step"] | "release" | "now"; body?: unknown }) => authApi.releaseStep(did, s, body), onSuccess: done });
   const nv = useMutation({ mutationFn: () => authApi.newVersion(did), onSuccess: (r) => nav(`/designs/${r.id}`) });
   if (error) return <div className="alert bad">{(error as Error).message}</div>;
@@ -149,7 +149,7 @@ export default function ReleasePanel({ did, exportUrl }: { did: number; exportUr
           <div className="row" style={{ marginTop: 14 }}>
             {!onePerson && <>
             <Btn a={A.submit} label="Submit for review" primary onClick={() => open({ title: "Submit for review", label: "Note for the reviewers", min: 0, optional: true, confirm: "Submit", step: "submit", field: "comment",
-              text: "Point masses are frozen while the version is in review. Reviewers and approvers are notified through the Approvals inbox." })} />
+              text: "Point masses are frozen while the version is in review. Reviewers and approvers open the design's own page to review and approve it." })} />
             <Btn a={A.review} label="Review: approve" primary onClick={() => open({ title: "Approve in review", label: "Review comment", min: pol.min_comment_length_count, confirm: "Approve review", step: "review", extra: { decision: "approve" }, field: "comment",
               text: "Say what you checked (BOM, findings, plates, balance...)." })} />
             <Btn a={A.review} label="Reject" onClick={() => open({ title: "Reject and return to the designer", label: "What must change", min: pol.min_comment_length_count, confirm: "Reject", step: "review", extra: { decision: "reject" }, field: "comment",

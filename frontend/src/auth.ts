@@ -24,9 +24,6 @@ export interface ReleaseStatus {
   you: { recorded_as: string; name_field: boolean };
   actions: Record<"submit" | "recall" | "review" | "waive" | "approve" | "release" | "release_now" | "withdraw" | "new_version", Action>;
 }
-export interface InboxRow { design_id: number; number: number; project_id: number; project_name: string; method: string; state: string; author: string;
-  submitted_by: string | null; submitted_at: string | null; reviews: number; approvals: number; policy: { required_reviews_count: number; required_approvals_count: number };
-  blocking: string[]; you_can: string[] }
 export interface AuditRow { seq: number; ts: string; actor: string; actor_role: string; action: string; entity_type: string; entity_id: string; from_state: string; to_state: string; detail: Record<string, any>; prev_hash: string; hash: string }
 export interface AuditVerify { ok: boolean; entries: number; head_hash: string | null; problems: { seq: number; code: string; message: string }[]; checked_at: string }
 
@@ -55,7 +52,6 @@ export const authApi = {
     call<ReleaseStatus>(`/api/designs/${did}/release/${step}`, "POST", body),
   newVersion: (did: number) => call<{ id: number; number: number }>(`/api/designs/${did}/new-version`, "POST", {}),
   recordMdUrl: (did: number) => `/api/designs/${did}/release/record.md`,
-  inbox: () => call<InboxRow[]>("/api/release/inbox"),
   audit: (q: { entity_type?: string; entity_id?: string | number; limit?: number } = {}) => {
     const p = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== "") p.set(k, String(v)); });
