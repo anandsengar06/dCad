@@ -39,6 +39,8 @@ await t("card title: ready, needs attention (N), none", () => {
   assert.equal(h.packTitle({ status: "ready", attention_count: 0 }), "Mould pack ready");
   assert.equal(h.packTitle({ status: "needs_attention", attention_count: 3 }), "Mould pack needs attention (3)");
   assert.equal(h.packTitle({ status: "no_moulded_parts", attention_count: 0 }), "No moulded parts");
+  assert.equal(h.packTitle({ status: "needs_attention", attention_count: 35, problem_count: 29 }, true), "Mould pack needs attention (29)");
+  assert.equal(h.packTitle({ status: "needs_attention", attention_count: 35, problem_count: 29 }), "Mould pack needs attention (35)");
 });
 await t("the fixture is a real answer: the thick block needs attention, every issue has a rule id and plain words", () => {
   assert.equal(fx.status, "needs_attention");

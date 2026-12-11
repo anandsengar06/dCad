@@ -52,7 +52,9 @@ const assert = require("assert");
   assert(!pk.files.some((x) => x.includes("draft_corrected")), "no draft-corrected copy without acceptance");
   for (const g of pk.issues) assert(g.rule_id, "every issue has a rule id: " + JSON.stringify(g));
   result.pack = { status: pk.status, attention: pk.attention_count, files: pk.files.length, top: pk.top_issues.map((g) => `${g.part_no} ${g.rule_id}: ${g.plain}`) };
-  const title = pk.status === "ready" ? "Mould pack ready" : `Mould pack needs attention (${pk.attention_count})`;
+  const title = pk.status === "ready" ? "Mould pack ready" : `Mould pack needs attention (${pk.problem_count})`;
+  const seenTop = new Set(pk.top_issues.map((g) => g.part_no + "|" + g.plain));
+  assert(seenTop.size === pk.top_issues.length, "Simple list shows each problem once per part");
 
   for (const [theme, width] of [["dark", 1500], ["light", 1500], ["light", 390]]) {
     const ctx = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 950 }, deviceScaleFactor: width < 500 ? 2 : 1 });

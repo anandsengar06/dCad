@@ -67,9 +67,9 @@ export interface WallMap {
 }
 export interface Vents { rule_id: string; kind: string; count: number; size_mm: number; note: string; parting_line_vents?: number; weld_line_vents?: number; per_half?: number; locations_mm: number[][] }
 export interface PackIssue { part_no: string; name: string; check: string; rule_id: string | null; status: "WARN" | "FAIL"; plain: string; message: string;
-  suggested_fix: string; location_mm: number[] | null; count: number }
+  suggested_fix: string; location_mm: number[] | null; count: number; also_rule_ids?: string[] }
 export interface MouldPack {
-  status: "ready" | "needs_attention" | "no_moulded_parts"; attention_count: number; fail_count: number; top_issues: PackIssue[]; issues: PackIssue[];
+  status: "ready" | "needs_attention" | "no_moulded_parts"; attention_count: number; fail_count: number; top_issues: PackIssue[]; issues: PackIssue[]; problem_count?: number;
   parts: { part_no: string; name: string; family: string; status: string; attention_count: number; pull_axis: string; eject: string; parting_planar: boolean | null; draft_accepted: boolean }[];
   files: string[]; folder: string; placeholder_rules: boolean; placeholder_note: string; disclaimer: string; wording: string; rule_id: string;
   summary_format: string; written: boolean; notes?: Record<string, string>; rule_ids_used: string[];

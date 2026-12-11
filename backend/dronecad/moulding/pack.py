@@ -86,6 +86,28 @@ def issues(report: dict) -> list[dict]:
     return sorted(out, key=lambda g: (0 if g["status"] == "FAIL" else 1, order[g["part_no"]], g["check"], g["rule_id"] or ""))
 
 
+# Two rules can report the same problem on one part (e.g. MLD-FOAM-001 foam wall and MLD-WALL-FOAM wall map both say "too thin").
+# The full issue list keeps both (each traceable to its rule id); the Simple card shows the problem once and names every rule.
+TOPIC = {"mould.foam_wall": "thin_wall", "mould.wall_thin": "thin_wall",
+         "mould.foam_uniformity": "uniformity", "mould.wall_uniformity": "uniformity"}
+
+
+def top_issues(iss: list[dict], n: int) -> list[dict]:
+    """One line per (part, problem): issues already sorted FAIL first, so the first of a topic is the worst; the others' rule ids are
+    listed under also_rule_ids. Deterministic."""
+    out: list[dict] = []
+    by: dict[tuple, dict] = {}
+    for g in iss:
+        k = (g["part_no"], TOPIC.get(g["check"], g["check"] + "|" + (g["rule_id"] or "")))
+        if k in by:
+            if g["rule_id"] and g["rule_id"] != by[k]["rule_id"] and g["rule_id"] not in by[k]["also_rule_ids"]:
+                by[k]["also_rule_ids"].append(g["rule_id"])
+            continue
+        by[k] = dict(g, also_rule_ids=[])
+        out.append(by[k])
+    return out[:n]
+
+
 def part_files(rep: dict, choices: dict | None) -> list[str]:
     no = rep["part_no"]
     files = [f"{no}/{no}.step", f"{no}/parting_pull.json"]
@@ -115,7 +137,7 @@ def summary(report: dict, rules, choices: dict | None = None) -> dict:
                       "draft_accepted": accepted_draft_fix(p, choices)})
     status = "no_moulded_parts" if not report["parts"] else ("ready" if not iss else "needs_attention")
     return {"status": status, "attention_count": len(iss), "fail_count": sum(1 for g in iss if g["status"] == "FAIL"),
-            "top_issues": iss[:P.top_issues_count], "issues": iss, "parts": parts, "files": files, "folder": "mould_pack",
+            "top_issues": top_issues(iss, P.top_issues_count), "problem_count": len(top_issues(iss, 10**6)), "issues": iss, "parts": parts, "files": files, "folder": "mould_pack",
             "placeholder_rules": report["placeholder_rules"], "placeholder_note": "Every rule value is PLACEHOLDER until the engineers release moulding.yaml."
             if report["placeholder_rules"] else "", "disclaimer": DISCLAIMER, "wording": WORDING, "rule_id": P.rule_id, "rule_version": P.version,
             "summary_format": P.summary_format, "not_moulded": report["not_moulded"],

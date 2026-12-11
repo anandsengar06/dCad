@@ -149,7 +149,8 @@ def test_pack_summary_status_issues_and_files(rs):
     report, _ = _report(rs, [("A-1", trimesh.creation.box([100, 60, 20]), {"pull": "z"})])
     s = pack.summary(report, rs.moulding, {})
     assert s["status"] == "needs_attention" and s["attention_count"] == len(s["issues"]) >= 1 and s["fail_count"] >= 1
-    assert s["top_issues"] == s["issues"][:rs.moulding.mould_pack.top_issues_count]
+    from dronecad.moulding.pack import top_issues
+    assert s["top_issues"] == top_issues(s["issues"], rs.moulding.mould_pack.top_issues_count)
     assert s["issues"][0]["status"] == "FAIL" and all(g["rule_id"] and g["plain"] for g in s["issues"])
     assert s["files"][:2] == ["mould_pack_summary.html", "mould_pack.json"] and "A-1/A-1.step" in s["files"] and "A-1/parting_pull.json" in s["files"]
     assert not any("draft_corrected" in f for f in s["files"])
@@ -273,3 +274,17 @@ def test_upload_export_zip_has_mould_pack(tmp_path):
     assert "mould_pack/mould_pack_summary.html" in names and "moulding/moulding_report.md" in names
     assert "mould_pack/ASM-001-B001/ASM-001-B001.step" in names or "mould_pack/ASM-001-B001/ASM-001-B001.stl" in names
     assert c.get(f"/api/uploads/{uid}/moulding/pack").json()["written"] is True
+
+
+def test_top_issues_merge_same_problem_from_two_rules():
+    from dronecad.moulding.pack import top_issues
+    iss = [
+        {"part_no": "A", "check": "mould.foam_wall", "rule_id": "MLD-FOAM-001", "status": "FAIL"},
+        {"part_no": "A", "check": "mould.wall_thin", "rule_id": "MLD-WALL-FOAM", "status": "FAIL"},
+        {"part_no": "B", "check": "mould.wall_thin", "rule_id": "MLD-WALL-FOAM", "status": "FAIL"},
+        {"part_no": "A", "check": "mould.draft", "rule_id": "MLD-DFT-FOAM", "status": "WARN"},
+    ]
+    top = top_issues(iss, 10)
+    assert [(g["part_no"], g["check"]) for g in top] == [("A", "mould.foam_wall"), ("B", "mould.wall_thin"), ("A", "mould.draft")]
+    assert top[0]["also_rule_ids"] == ["MLD-WALL-FOAM"]
+    assert top_issues(iss, 2) == top[:2]

@@ -19,9 +19,10 @@ export function wallBand(w: number | null | undefined, min: number, max: number)
   return w > max + 1e-9 ? 3 : 2;
 }
 
-export function packTitle(p: Pick<MouldPack, "status" | "attention_count">): string {
+/** Simple mode counts problems (one per part and problem, as the Simple list shows them); Advanced counts every rule finding. */
+export function packTitle(p: Pick<MouldPack, "status" | "attention_count"> & { problem_count?: number }, simple = false): string {
   if (p.status === "ready") return "Mould pack ready";
   if (p.status === "no_moulded_parts") return "No moulded parts";
-  return `Mould pack needs attention (${p.attention_count})`;
+  return `Mould pack needs attention (${simple && p.problem_count != null ? p.problem_count : p.attention_count})`;
 }
 
