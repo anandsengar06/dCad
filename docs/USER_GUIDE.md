@@ -1417,6 +1417,30 @@ Download **assembly_work_instructions.md**, **.csv** or **.json**. There is **no
 
 > **Warning:** A step with **torque missing** says **STOP** in its instructions: there is no torque rule for that thread and material. Do not guess a value on the line; ask your engineers to add the rule.
 
+### Shop-floor mode
+
+For production staff: the same steps as big picture cards in assembly order, with a tick-off checklist for each aircraft or batch. It works on a tablet and a phone, in the light and dark themes, and prints.
+
+**Where:** on a made design in Simple mode, press **Shop floor: assembly steps** (below the download button). In Advanced mode, the **Shop floor** button at the top of the design page. This works for a single-part design and for a whole airframe made with one assembly Make.
+
+1. Each card shows a **picture** (the whole assembly in grey, the parts of this step in gold), the step text, the **parts and quantities**, **tools and consumables** (adhesive with clamp and cure time, threadlocker), **torque**, the **check** to make, protection, and **Why?** with the rule ids the step came from.
+2. Type **Your name** and the **Serial number or batch** (for example `SN-0001` or `BATCH-12A`), then press **Open checklist**.
+3. Press **Tick done** on each step when it is finished. The card turns green and shows who ticked it and when. The bar shows **n of N steps done** and the next step to do.
+4. Ticked by mistake? Press **Done** again to untick. The untick is recorded as well: the **Tick history** keeps every tick and untick, nothing is erased.
+5. **Print steps** prints every step (one card per block, with the rule ids) through the browser. Print with a serial open to get a traveller with the ticks so far.
+
+Ticks are stored on the server with the typed name and time, so another tablet or a reload shows the same checklist. Ticking never changes the design. A design that is not released shows **Not released**: use those steps for pilot builds only. A tick made before the steps changed (for example after a rule change) is marked **ticked against an earlier version of the steps**.
+
+> **Note:** Rule-checked is not structural analysis, not airworthiness. Torque, cure and labour values stay PLACEHOLDER until engineers release real ones.
+
+| Code | Fix |
+|---|---|
+| `SHOP_UNIT_REQUIRED`, `SHOP_BAD_UNIT` | Type a serial or batch label: 1 to 60 letters, digits, spaces or `. _ / # -`. |
+| `SHOP_NAME_REQUIRED` | Type your name before ticking. |
+| `SHOP_ALREADY_TICKED`, `SHOP_NOT_TICKED` | Someone else changed the step: reload the page. |
+| `SHOP_UNKNOWN_STEP` | The steps changed (rule set or joint choices): reload the page. |
+| `SHOP_NOT_READY` | The design is not made yet (or failed). |
+
 ### How DroneCAD builds the sequence
 
 It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing reuses the right wing's part numbers as its mirror image.
