@@ -17,7 +17,7 @@ from shapely.geometry import Polygon
 from dronecad.rules.ruleset import RuleSet
 
 from . import geom
-from .model import Feature, GenPart, GenerationError
+from .model import Feature, GenPart, GenerationError, stock_dowel
 
 # Algorithm constants (not design rules): section sampling and feature search.
 STATION_STEP_MM = 80.0          # spacing of interior cross-sections used to loft each cavity
@@ -298,7 +298,12 @@ def generate_print_lifting_surface(solid: cq.Shape, mesh: trimesh.Trimesh, rs: R
     B = tp.tongue_depth_mm + 2 * rib_t                  # bulkhead thickness at joints
     end_t = 2 * rib_t                                   # closed outer ends (fuselage joint is a later step)
     joints = [plan_joint(c, mesh, R, axis, skin_t) for c in cuts[1:-1]]
-    pin_len = B                                         # embeds B/2 in each segment
+    pin_need = B                                        # at least B/2 into each segment's joint bulkhead
+    pin_len, pin_stock = stock_dowel(rs, R.pin, pin_need, "Segment joint dowel pins") if joints else (pin_need, None)   # rounded UP to a stocked length
+    if joints and pin_len / 2 > B - rib_t:
+        raise GenerationError("DOWEL_TOO_LONG_FOR_BULKHEAD", f"The next stocked dowel length ({pin_len:g} mm, {pin_stock.rule_id}) would need {pin_len / 2:.1f} mm deep "
+                              f"holes, but the {B:.1f} mm joint bulkhead allows at most {B - rib_t:.1f} mm (one rib thickness, {R.rib.rule_id}, stays behind each hole).",
+                              f"Add a stocked length between {pin_need:.1f} and {2 * (B - rib_t):.1f} mm to {pin_stock.rule_id}, or use a deeper tongue ({R.tongue.rule_id}).")
     spar_r = (R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm) if has_spar else 0.0
     notes = ([f"Material {mat.id} ({mat.rule_id}) overrides the rule material '{R.rib.material}' for printed parts."] if mat.id != R.rib.material else []) + [
              (f"Segments: {n}; cut planes at y = {', '.join(f'{c:.0f}' for c in cuts[1:-1])} mm snapped to the rib grid." if cuts[1:-1] else f"Segments: {n}; no cut plane (the part fits one print)."),
@@ -387,8 +392,10 @@ def generate_print_lifting_surface(solid: cq.Shape, mesh: trimesh.Trimesh, rs: R
     for j in joints:
         for p in j["pins"]:
             pin = cq.Solid.makeCylinder(pp.pin_diameter_mm / 2, pin_len, cq.Vector(p["x"], j["y"] - pin_len / 2, p["z"]), cq.Vector(0, 1, 0))
-            parts.append(GenPart(f"{base_no}-PIN{idx:02d}", f"Dowel pin {pp.pin_diameter_mm:g} x {pin_len:.1f} mm", "dowel_pin", pin, pm.id, "purchased",
-                                 standard=True, features=[Feature("dowel_pin", R.pin.rule_id, R.pin.version, {"diameter_mm": pp.pin_diameter_mm, "length_mm": pin_len})],
+            parts.append(GenPart(f"{base_no}-PIN{idx:02d}", f"Dowel pin {pp.pin_diameter_mm:g} x {pin_len:g} mm", "dowel_pin", pin, pm.id, "purchased",
+                                 standard=True, features=[Feature("dowel_pin", R.pin.rule_id, R.pin.version, {"diameter_mm": pp.pin_diameter_mm, "length_mm": pin_len,
+                                                                                                           "required_length_mm": round(pin_need, 2), "stock_rule_id": pin_stock.rule_id}),
+                                                          Feature("dowel_standard_length", pin_stock.rule_id, pin_stock.version, {"length_mm": pin_len, "required_length_mm": round(pin_need, 2)})],
                                  material_rule_id=pm.rule_id))
             idx += 1
     return parts, notes, {"cuts": cuts, "segments": n, "axis": [axis.p0.tolist(), axis.p1.tolist()] if has_spar else None, "bulkhead_mm": B, "rules": R}

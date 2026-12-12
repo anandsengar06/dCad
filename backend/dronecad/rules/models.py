@@ -427,11 +427,32 @@ class JointType(Rule):
         return _JOINT_PARAMS[self.joint_type].model_validate(self.parameters)
 
 
+class DowelPinStock(Rule):
+    """Standard (stocked) lengths of one dowel pin diameter + material. Generated dowel pins are rounded UP to the next listed length."""
+    diameter_mm: PosMm
+    material: Ident
+    standard_lengths_mm: Annotated[list[PosMm], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check_lengths(self):
+        if any(b <= a for a, b in zip(self.standard_lengths_mm, self.standard_lengths_mm[1:])):
+            raise ValueError("standard_lengths_mm must be strictly ascending")
+        return self
+
+    def length_for(self, need_mm: float) -> Optional[float]:
+        """Shortest stocked length >= need_mm (1 micrometre tolerance), or None when none is long enough."""
+        return next((float(L) for L in self.standard_lengths_mm if L >= need_mm - 1e-3), None)
+
+
 class JointsFile(Strict):
     meta: Meta
     fastener_library: Annotated[list[Fastener], Field(min_length=1)]
     edge_distance_rules: Annotated[list[EdgeDistanceRule], Field(min_length=1)]
     joint_types: Annotated[list[JointType], Field(min_length=1)]
+    dowel_pin_stock: Optional[list[DowelPinStock]] = None
+
+    def dowel_stock(self, diameter_mm: float, material: str) -> Optional[DowelPinStock]:
+        return next((d for d in self.dowel_pin_stock or [] if abs(d.diameter_mm - diameter_mm) < 1e-6 and d.material == material), None)
 
 
 # ---------------------------------------------------------------- mass budget

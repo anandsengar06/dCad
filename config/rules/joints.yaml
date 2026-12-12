@@ -2,7 +2,7 @@
 meta:
   schema_version: 1
   file: joints
-  file_version: 0.1.1
+  file_version: 0.1.2
   status: PLACEHOLDER
   description: Joint standards, fastener library and edge-distance rules (placeholder).
   owner: engineering@example.com
@@ -12,6 +12,8 @@ fastener_library:
   - {rule_id: FST-M2-8, version: 1, description: ISO 4762 M2x8 socket head cap screw (placeholder mass and pilot hole), id: m2_socket_8, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 2.0, length_mm: 8, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, tool: 1.5 mm hex key, pilot_hole_diameter_mm: 1.6}   # pilot_hole_diameter_mm PLACEHOLDER
   - {rule_id: FST-QRP-3, version: 1, description: Ball-lock quick-release pin 3 mm (placeholder mass), id: qr_pin_3, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 24, head_diameter_mm: 8.0, head_height_mm: 3.0, mass_g: 1.5, tool: None (hand release)}
   - {rule_id: FST-INS-M3, version: 1, description: M3 threaded insert for printed parts (placeholder mass), id: m3_insert, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 5.7, head_diameter_mm: 4.6, head_height_mm: 0, mass_g: 0.3, tool: Soldering iron with insert tip}
+dowel_pin_stock:   # PLACEHOLDER stocked lengths - the owner replaces them with the lengths actually bought (no supplier data assumed)
+  - {rule_id: JNT-DWL-001, version: 1, description: Stocked lengths of 3 mm stainless alignment dowel pins (placeholder list - replace with the lengths you buy), diameter_mm: 3, material: stainless_a2, standard_lengths_mm: [4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 24, 30]}   # standard_lengths_mm PLACEHOLDER
 edge_distance_rules:
   - {rule_id: JNT-ED-001, version: 1, description: Fastener edge distance in carbon laminate (placeholder), material: cfrp_ud_prepreg, min_edge_distance_diameters: 3.0, min_spacing_diameters: 4.0}
   - {rule_id: JNT-ED-002, version: 1, description: Fastener edge distance in glass laminate (placeholder), material: gfrp_fabric_prepreg, min_edge_distance_diameters: 3.0, min_spacing_diameters: 4.0}

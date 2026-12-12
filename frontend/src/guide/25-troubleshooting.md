@@ -36,6 +36,8 @@ You will: find what an error code means and what to do about it. Every error in 
 | `MATERIAL_NOT_ON_PRINTER` | The material is not allowed on that printer | Pick an allowed material |
 | `WING_OUTSIDE_FUSELAGE`, `BOLTS_DO_NOT_FIT`, `PINS_DO_NOT_FIT` | The wing-to-fuselage joint does not fit | Change the wing x position or the fuselage |
 | `LOFT_FAILED`, `SKIN_FAILED`, `CAVITY_FAILED`, `EPP_BOOLEAN_FAILED`, `EPP_CUT_FAILED` | The CAD kernel could not build a shape | Check the source geometry (twist, very thin tips); try slightly different options |
+| `DOWEL_LENGTH_NOT_STOCKED`, `DOWEL_TOO_LONG_FOR_BULKHEAD`, `DOWEL_STOCK_MISSING` | No stocked dowel length (`JNT-DWL-001`) fits the joint | Ask your rule administrator to add the length named in the hint to the dowel stock list |
+| `PILOT_HOLE_RULE_MISSING` | A hatch screw's fastener rule has no pilot hole size | Ask your rule administrator to add `pilot_hole_diameter_mm` to that fastener |
 | `RULE_MISSING`, `RULE_UNSUPPORTED` | A rule the generator needs is missing or unusable | Tell your rule administrator the rule named in the message |
 | `EPP_LIVING_HINGE_NOT_SUPPORTED` | The EPP rule asks for a living hinge, which is not built | Ask your rule administrator to use the tape hinge |
 

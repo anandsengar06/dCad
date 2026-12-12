@@ -39,9 +39,10 @@ from dronecad.rules.ruleset import RuleSet
 
 from . import geom
 from .design import finish_design, generate_parts, solid_mass
-from .model import Feature, Finding, GenPart, GenerationError, pilot_hole_mm
+from .model import Feature, Finding, GenPart, GenerationError, pilot_hole_mm, stock_dowel
 from .print_wing import PrintOptions, SCAN_STEP, _scan, pick_rules
 
+WING_PIN_DEPTH_MM = 6.0      # minimum alignment dowel engagement in the wing root bulkhead (the stocked length can make it deeper)
 SEAT_MARGIN_MM = 6.0         # pad extends this far beyond the wing root outline
 CLEAR_FRAME_MM = 1.5         # keep holes this far from fuselage frames
 HEAD_CLEARANCE_MM = 1.0
@@ -412,6 +413,17 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
         dpt = min(pi.pin_diameter_mm * 2.0, tpad(x, z) + skin_t)
         pin_f.append((x, z, dpt))
         fcuts.append(_cyl((x, y_seat - dpt, z), (x, y_seat + 0.01, z), pr))
+    # dowel length: the fuselage pad depth + at least WING_PIN_DEPTH_MM in the wing root bulkhead, rounded UP to a stocked length (dowel_pin_stock);
+    # the extra length goes into the wing root bulkhead, which must keep one rib thickness behind the hole
+    pin_stock = []
+    for x, z, dpt in pin_f:
+        L_, st_ = stock_dowel(rs, jp, dpt + WING_PIN_DEPTH_MM, "Wing-to-fuselage alignment dowels")
+        wd_ = L_ - dpt
+        if wd_ > B - rib_t + 1e-6:
+            raise GenerationError("DOWEL_TOO_LONG_FOR_BULKHEAD", f"The next stocked dowel length ({L_:g} mm, {st_.rule_id}) would need a {wd_:.1f} mm deep hole in the "
+                                  f"{B:.1f} mm wing root bulkhead, which allows at most {B - rib_t:.1f} mm (one rib thickness, {R.rib.rule_id}, stays behind the hole).",
+                                  f"Add a stocked length between {dpt + WING_PIN_DEPTH_MM:.1f} and {dpt + B - rib_t:.1f} mm to {st_.rule_id}.")
+        pin_stock.append((L_, wd_, st_))
     ccuts = [_cyl((cx, y_seat - tpad(cx, cz) - skin_t - 3.0, cz), (cx, y_seat + 0.01, cz), r) for cx, cz, r, *_ in cables]
     cuts = fus_info["cuts"]
     for k, seg in enumerate([p for p in fus_parts if p.process == "print"]):
@@ -467,12 +479,12 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
     root_seg = next(p for p in wing_parts if p.process == "print")
     depths = [max(ins.length_mm + 0.8, e + 0.5) for _, e, _ in chosen]
     wcuts = [_cyl((x, y_seat - 0.01, z), (x, y_seat + dpt, z), ins.head_diameter_mm / 2) for (x, z), dpt in zip(bolts, depths)]
-    wcuts += [_cyl((x, y_seat - 0.01, z), (x, y_seat + 6.0, z), pr) for x, z in pins]
+    wcuts += [_cyl((x, y_seat - 0.01, z), (x, y_seat + wd, z), pr) for (x, z), (_, wd, _) in zip(pins, pin_stock)]
     root_seg.shape = geom.largest_solid(_cut_seq(root_seg.shape, *wcuts))
     for (x, z), dpt in zip(bolts, depths):
         root_seg.features.append(Feature("insert_hole", jb.rule_id, jb.version, {"insert": ins.id, "diameter_mm": ins.head_diameter_mm, "depth_mm": round(dpt, 2)}, [round(x, 2), round(y_seat, 2), round(z, 2)]))
-    for x, z in pins:
-        root_seg.features.append(Feature("pin_hole", jp.rule_id, jp.version, {"diameter_mm": round(2 * pr, 2), "depth_mm": 6.0}, [round(x, 2), round(y_seat, 2), round(z, 2)]))
+    for (x, z), (_, wd, _) in zip(pins, pin_stock):
+        root_seg.features.append(Feature("pin_hole", jp.rule_id, jp.version, {"diameter_mm": round(2 * pr, 2), "depth_mm": round(wd, 2)}, [round(x, 2), round(y_seat, 2), round(z, 2)]))
 
     # --- purchased hardware (named under the wing so it is mirrored with it)
     hw_parts: list[GenPart] = []
@@ -507,9 +519,12 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
         hw_parts.append(GenPart(f"{wing_no}-INS{i:02d}", f"Heat-set insert {ins.id}", "fastener", insert, im.id, "purchased",
                                 standard=True, features=[Feature("insert", ins.rule_id, ins.version, {"fastener_id": ins.id, "length_mm": ins.length_mm})], material_rule_id=im.rule_id))
     pm = rs.material(pi.pin_material)
-    for i, (x, z, dpt) in enumerate(pin_f, 1):
-        hw_parts.append(GenPart(f"{wing_no}-DWL{i:02d}", f"Dowel pin {pi.pin_diameter_mm:g} x {dpt + 6:.1f} mm", "dowel_pin", _cyl((x, y_seat - dpt, z), (x, y_seat + 6.0, z), pi.pin_diameter_mm / 2),
-                                pm.id, "purchased", standard=True, features=[Feature("dowel_pin", jp.rule_id, jp.version, {"length_mm": round(dpt + 6, 2)})], material_rule_id=pm.rule_id))
+    for i, ((x, z, dpt), (L_, wd, st_)) in enumerate(zip(pin_f, pin_stock), 1):
+        hw_parts.append(GenPart(f"{wing_no}-DWL{i:02d}", f"Dowel pin {pi.pin_diameter_mm:g} x {L_:g} mm", "dowel_pin", _cyl((x, y_seat - dpt, z), (x, y_seat + wd, z), pi.pin_diameter_mm / 2),
+                                pm.id, "purchased", standard=True,
+                                features=[Feature("dowel_pin", jp.rule_id, jp.version, {"length_mm": L_, "required_length_mm": round(dpt + WING_PIN_DEPTH_MM, 2), "stock_rule_id": st_.rule_id}),
+                                          Feature("dowel_standard_length", st_.rule_id, st_.version, {"length_mm": L_, "required_length_mm": round(dpt + WING_PIN_DEPTH_MM, 2)})],
+                                material_rule_id=pm.rule_id))
     if qr is not None:
         qm = rs.material(qpin.material)
         x, y, zs = qr["x"], qr["y"], qr["z_seat"]
