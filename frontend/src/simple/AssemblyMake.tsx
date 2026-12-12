@@ -72,7 +72,8 @@ export function MakePlanCard({ uid, who, onStarted }: { uid: number; who: string
             <li key={p.part_no} className="mk-row" data-testid="mk-row" data-label={p.label}>
               <div className="mk-name"><b>{p.label} {p.name}</b><small>{p.role_label}{p.material_id ? ` · ${p.material_id.toUpperCase()}` : " · no material"}</small>
                 {p.carried_from && !picks[p.part_no] && <small><span className="chip ok mk-same" data-testid="mk-same">same as rev {p.carried_from.rev}</span></small>}
-                {p.carry_note && <small className="mk-carry-note">{p.carry_note}</small>}</div>
+                {p.carry_note && <small className="mk-carry-note">{p.carry_note}</small>}
+                {p.control_surface_of && <small className="mk-carry-note" data-testid="mk-cs-of">Control surface of {p.control_surface_of.label}: made with it in the same Make.</small>}</div>
               <div className="mk-pick">
                 <select aria-label={`How ${p.label} ${p.name} is made`} value={c.choice} onChange={(e) => setChoice(p, e.target.value)} data-testid={`mk-choice-${p.label}`}>
                   {opts.map((o) => <option key={o} value={o}>{o === "bought" ? "Bought (parts list only)" : label[o] ?? o}</option>)}
@@ -115,7 +116,7 @@ export function MakeStatusList({ d }: { d: Design }) {
           <li key={x.label} className="mk-row" data-testid="mk-status-row" data-label={x.label} data-status={x.status}>
             <div className="mk-name"><b>{x.label} {x.name}</b>
               <small>{"build" in x ? `${x.choice_label ?? ""}${x.choice_label ? ", " : ""}${BUILD_WORD[x.status === "failed" ? "failed" : x.build] ?? x.build}` : "not in the pack"}
-                {"warn" in x && x.warn ? ` · ${x.warn} to review` : ""}</small></div>
+                {"warn" in x && x.warn ? ` · ${x.warn} to review` : ""}{"made_with" in x && x.made_with ? ` · made with ${x.made_with.label}` : ""}</small></div>
             <span className={"chip " + STATUS_TONE[x.status]}>{STATUS_WORD[x.status]}</span>
             {"error" in x && x.error && <p className="mk-err" data-testid="mk-error"><code>{x.error.code}</code> {x.error.message}{x.error.hint ? <><br /><b>What to do:</b> {x.error.hint}</> : null}</p>}
           </li>))}

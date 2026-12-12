@@ -643,6 +643,14 @@ class IngSmallPlate(Rule):
     max_cylindrical_area_pct: Pct
 
 
+class IngControlSurfaceBody(Rule):
+    """ING-CLS-CSB: in an assembly Make, a smaller lifting body touching a larger one (same technique) and fusing with it into one solid is
+    its control surface, made with it in the same generator pass."""
+    contact_tolerance_mm: Annotated[float, Field(ge=0, le=10)]
+    max_span_ratio: Annotated[float, Field(gt=0, le=1)]
+    max_chord_ratio: Annotated[float, Field(gt=0, le=1)]
+
+
 class IngTube(Rule):
     min_length_to_width_ratio: PosRatio
     max_cross_section_aspect_ratio: Annotated[float, Field(ge=1, le=10)]
@@ -686,6 +694,7 @@ class IngestClassificationFile(Strict):
     interference: IngInterference
     hardware: IngHardware
     small_plate: Optional[IngSmallPlate] = None     # optional: older rule sets lack it (small flat bodies are then proposed as hardware)
+    control_surface_body: Optional[IngControlSurfaceBody] = None   # optional: without it every lifting body is made on its own
     tube: IngTube
     slab: IngSlab
     core: IngCore

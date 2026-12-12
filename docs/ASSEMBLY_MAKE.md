@@ -102,8 +102,14 @@ usable. Generated sections take the generator's time (for example about 20 s for
 
 ## Limits
 
-- Sections built by a generator use the generator's defaults (no components, control surfaces or quick-release options per body yet);
+- Sections built by a generator use the generator's defaults (no components or quick-release options per body yet);
   change them by making that section as its own design if needed.
+- Control surfaces modelled as their own bodies are made with their wing / tail in the same Make (rule ING-CLS-CSB in
+  ingest_classification.yaml: same technique, both built by a generator, bounding boxes touching within contact_tolerance_mm, length
+  and width within max_span_ratio / max_chord_ratio of the host, and the two solids fuse into one). The host is generated from the
+  fused solid with a control surface whose outline (span y, aft x) is the body as drawn: its front edge is the hinge line. The control
+  surface parts are listed on the control surface body's own row (made_with). A pair that does not fuse is made separately with a
+  WARN asm.control_surface.
 - As-drawn parts are checked (DFM), never modified; a needed change goes back to CAD.
 - Bought parts have no supplier or price data unless a sourcing directory provides it.
 - The bay check refuses an assembly-Make design (`ASSEMBLY_NOT_SUPPORTED`): run it on the upload.

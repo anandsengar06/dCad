@@ -157,6 +157,8 @@ export interface MakePlanPart {
   choice: string; choice_label: string; process_family: string; build: "generate" | "as_drawn" | null; can_generate: boolean; generate_note: string;
   reason: string; rule_id: string | null; options: string[]; generator_options: string[];
   carried_from?: { rev: number; upload_id: number; label: string | null } | null; carry_note?: string;
+  /** a control surface modelled as its own body: made with its wing / tail in the same Make (rule ING-CLS-CSB) */
+  control_surface_of?: { index: number; label: string; part_no: string; rule_id: string; rule_version: number; text: string } | null;
 }
 export interface MakePlan {
   upload_id: number; filename: string; ruleset_id: string; volume_per_month: number; plan_hash: string; disclaimer: string;
@@ -198,6 +200,7 @@ export interface MakeResultPart {
   index: number; label: string; name: string; part_no: string; choice: string; choice_label: string | null; build: string; process_family: string | null;
   material_id: string | null; status: MakeStatus; fail: number; warn: number; parts: string[]; error: { code: string; message: string; hint: string } | null;
   dfm?: { process: string; status: string } | null; files?: string[];
+  made_with?: { label: string; part_no: string; rule_id: string } | null;
 }
 export interface MakeResult {
   counts: { ready: number; needs_attention: number; failed: number; bought: number; skipped: number; deleted: number };

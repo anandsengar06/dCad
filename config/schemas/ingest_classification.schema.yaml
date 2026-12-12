@@ -131,6 +131,22 @@ properties:
       max_thickness_to_width_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
       min_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       max_cylindrical_area_pct: {$ref: 'common.schema.json#/$defs/pct'}
+  control_surface_body:
+    description: >-
+      Optional. Assembly Make: a lifting body (wing / tail class) whose bounding box touches a larger lifting body made by the same
+      technique within contact_tolerance_mm, whose length and width are at most max_span_ratio / max_chord_ratio of that body's, and
+      which fuses with it into one solid, is that body's control surface: the generator makes both in one pass (hinge, horn from the
+      joint rules). Without it every lifting body is made on its own.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, contact_tolerance_mm, max_span_ratio, max_chord_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      contact_tolerance_mm: {type: number, minimum: 0, maximum: 10}
+      max_span_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      max_chord_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
   tube:
     type: object
     additionalProperties: false

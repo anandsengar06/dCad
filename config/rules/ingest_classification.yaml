@@ -5,7 +5,7 @@
 meta:
   schema_version: 1
   file: ingest_classification
-  file_version: 0.1.0
+  file_version: 0.1.1
   status: PLACEHOLDER
   description: Thresholds for multi-body import, body diagnosis and role proposals (placeholder).
   owner: engineering@example.com
@@ -82,6 +82,13 @@ small_plate:
   max_thickness_to_width_ratio: 0.45
   min_length_mm: 8
   max_cylindrical_area_pct: 20
+control_surface_body:   # PLACEHOLDER ratios and tolerance - the owner confirms them
+  rule_id: ING-CLS-CSB
+  version: 1
+  description: In an assembly Make, a lifting body that touches a larger lifting body made with the same technique, is shorter and narrower than it and fuses with it into one solid (shared hinge face) is its control surface and is made with it in the same Make.
+  contact_tolerance_mm: 0.5          # PLACEHOLDER bounding boxes must touch within this
+  max_span_ratio: 0.9                # PLACEHOLDER control surface length / host span
+  max_chord_ratio: 0.6               # PLACEHOLDER control surface width / host chord
 tube:
   rule_id: ING-CLS-TUBE
   version: 1

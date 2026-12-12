@@ -151,6 +151,41 @@ def _inputs_hash(up, vpm: float, rows: list[dict], skipped: list, deleted: list)
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
 
 
+LIFTING = ("wing", "horizontal_tail", "vertical_tail", "control_surface")
+
+
+def pair_control_surfaces(rows: list[dict], bodies: list[dict], rule) -> dict[int, int]:
+    """{control surface body index: host body index} by rule ING-CLS-CSB (ingest_classification.yaml control_surface_body), from the
+    bounding boxes only (cheap: also used by the plan). Candidates are lifting bodies built by a generator; a body is the control surface
+    of the LARGEST touching lifting body made with the same technique that is longer and wider by the rule's ratios. The final check
+    (the two solids fuse into one: a shared hinge face) is made by the Make itself. Deterministic: bodies are taken largest first."""
+    if rule is None:
+        return {}
+    by_i = {b["index"]: b for b in bodies}
+    cand = [r for r in rows if r.get("build") == "generate" and (r.get("shape_class") or "") in LIFTING and by_i.get(r["index"], {}).get("bbox_mm")]
+    cand.sort(key=lambda r: (-(_extents(by_i[r["index"]]) or [0])[0], r["index"]))
+    tol = float(rule.contact_tolerance_mm)
+    out: dict[int, int] = {}
+    for k, r in enumerate(cand):
+        e = _extents(by_i[r["index"]])
+        b = by_i[r["index"]]["bbox_mm"]
+        for h in cand[:k]:
+            if h["index"] in out or h.get("choice") != r.get("choice") or (h.get("shape_class") == "control_surface"):
+                continue
+            eh, bh = _extents(by_i[h["index"]]), by_i[h["index"]]["bbox_mm"]
+            if not (e[0] <= rule.max_span_ratio * eh[0] + 1e-9 and e[1] <= rule.max_chord_ratio * eh[1] + 1e-9):
+                continue
+            if all(b[a] <= bh[a + 3] + tol and bh[a] <= b[a + 3] + tol for a in range(3)):
+                out[r["index"]] = h["index"]
+                break
+    return out
+
+
+def _cs_rule(rs):
+    ic = getattr(rs, "ingest_classification", None)
+    return getattr(ic, "control_surface_body", None) if ic is not None else None
+
+
 def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None) -> dict:
     """The proposal for every body. Order of the reasons (first that applies wins):
     1. the person already tagged a process family for the body (techniques choice / confirm page)
@@ -283,6 +318,15 @@ def propose(s, state_dir: Path, up, rs, volume_per_month: Optional[float] = None
                      "options": [o["id"] for o in options], "generator_options": [o["id"] for o in options if o["generator"]],
                      "carried_from": None if carry is None else {"rev": rev_link["source_rev"], "upload_id": rev_link["source_upload_id"], "label": carry.get("from_label")},
                      "carry_note": carry_note})
+    csr = _cs_rule(rs)
+    pairs = pair_control_surfaces(rows, A["bodies"], csr)
+    by_idx = {r["index"]: r for r in rows}
+    for r in rows:
+        h = by_idx.get(pairs.get(r["index"], -1))
+        r["control_surface_of"] = None if h is None else {
+            "index": h["index"], "label": h["label"], "part_no": h["part_no"], "rule_id": csr.rule_id, "rule_version": csr.version,
+            "text": f"Control surface of {h['label']} ({h['name']}): made with it in the same Make (hinge and horn from the joint rules) if the two "
+                    f"bodies share the hinge face ({csr.rule_id})."}
     counts = {"bodies": len(A["bodies"]), "parts": len(rows), "generate": sum(r["build"] == "generate" for r in rows),
               "as_drawn": sum(r["build"] == "as_drawn" for r in rows), "bought": sum(r["choice"] == BOUGHT for r in rows),
               "skipped": len(skipped), "deleted": len(deleted)}
@@ -474,7 +518,38 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
         n = part_mass(mi, rs_eff)
         return n.mass_kg, n.note, n.material_rule_id
 
-    for k, e in enumerate(progress.each(entries, "Making the parts"), 1):
+    # control surfaces modelled as their own bodies are made WITH their wing / tail (ING-CLS-CSB): hosts first, their control surfaces after
+    csr = _cs_rule(rs)
+    cs_of = pair_control_surfaces(entries, A["bodies"], csr)
+    host_cs: dict[int, list[dict]] = {}
+    for e_ in entries:
+        if e_["index"] in cs_of:
+            host_cs.setdefault(cs_of[e_["index"]], []).append(e_)
+    made_cs: dict[int, dict] = {}       # control surface body index -> {"host": host entry, "parts": [...], "error": ...}
+    order = sorted(entries, key=lambda e_: (e_["index"] in cs_of, e_["index"]))
+
+    def one_solid(i: int, label: str):
+        rb = raw_body(i)
+        sh = cq.Shape.cast(rb.shape)
+        sols = sh.Solids() if rb.source_type == "SOLID" else []
+        if not sols:
+            b = asm.analyse_body(i, rb, asm.thresholds(rs))
+            sols = cq.Shape.cast(b.shape).Solids() if getattr(b, "shape", None) is not None else []
+        if len(sols) != 1:
+            raise GenerationError("MAKE_NOT_ONE_SOLID", f"{label} is not one closed solid ({len(sols)} solids).",
+                                  "Make it as drawn, or fix the body in CAD.")
+        return sols[0]
+
+    def cs_spec(cs_n, name: str) -> dict:
+        """Control surface outline (span y, aft x) in the host's generator frame, from the body as drawn: its front edge is the hinge line."""
+        from dronecad.generate import geom as _g
+        m = tessellate(cs_n, 0.05)
+        y0, y1 = float(m.bounds[0][1]), float(m.bounds[1][1])
+        dy = min(1.0, 0.01 * (y1 - y0))                               # slice just inside each end (a slice exactly on the end face can miss)
+        a, b = _g.slice_polygon(m, y0 + dy).bounds, _g.slice_polygon(m, y1 - dy).bounds
+        return {"name": name, "polygon_mm": [[round(y0, 3), round(a[0], 3)], [round(y1, 3), round(b[0], 3)], [round(y1, 3), round(b[2], 3)], [round(y0, 3), round(a[2], 3)]]}
+
+    for k, e in enumerate(progress.each(order, "Making the parts"), 1):
         i, label, pno = e["index"], e["label"], e["part_no"]
         build = e.get("build") or ("bought" if e["choice"] == BOUGHT else "as_drawn")
         if e["choice"] == BOUGHT:
@@ -483,6 +558,19 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
         base = {"index": i, "label": label, "name": e["name"], "part_no": pno, "choice": e["choice"], "choice_label": e.get("choice_label"),
                 "build": build, "process_family": e.get("process_family"), "material_id": e.get("material_id"), "parts": [], "error": None}
         try:
+            if i in cs_of and i in made_cs:                           # made with its wing / tail in the host's generator pass
+                mc = made_cs[i]
+                base["made_with"] = {"label": mc["host"]["label"], "part_no": mc["host"]["part_no"], "rule_id": csr.rule_id}
+                if mc.get("error"):
+                    raise GenerationError("MAKE_HOST_FAILED", f"{label} is the control surface of {mc['host']['label']} and is made with it, which failed "
+                                          f"({mc['error']['code']}).", "Fix the wing / tail first; see its line.")
+                base["parts"] = list(mc["parts"])
+                base["files"] = [f"parts/{mc['host']['part_no']}/"]
+                findings.append(_finding("asm.control_surface", "PASS", f"{label} ({e['name']}) is the control surface of {mc['host']['label']} and was made "
+                                         f"with it in the same Make as {', '.join(mc['parts'][:1]) or '-'}: hinge line at its front edge as drawn, hinge gap, "
+                                         f"hinge and horn from the joint rules ({csr.rule_id}).", pno, csr.rule_id, csr.version))
+                status_rows.append(base)
+                continue
             p = parts_by_no.get(pno)
             if p is None:
                 raise GenerationError("PART_GONE", f"{label} is no longer a part of the upload (skipped, deleted or re-published).",
@@ -526,21 +614,45 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
                                                  pno, fix="Repair it in CAD and import again."))
                     as_drawn_dfm.append((pno, t, base))
             else:   # generate
-                rb = raw_body(i)
-                sh = cq.Shape.cast(rb.shape)
-                sols = sh.Solids() if rb.source_type == "SOLID" else []
-                if not sols:
-                    b = asm.analyse_body(i, rb, asm.thresholds(rs))
-                    sols = cq.Shape.cast(b.shape).Solids() if getattr(b, "shape", None) is not None else []
-                if len(sols) != 1:
-                    raise GenerationError("MAKE_NOT_ONE_SOLID", f"{label} is not one closed solid ({len(sols)} solids).",
-                                          "Make it as drawn, or fix the body in CAD.")
-                sol = sols[0]
+                sol = one_solid(i, label)
                 single_cls = e.get("shape_class") or None
                 an = analyse(tessellate(sol, 0.05), single_cls, unit_scale=1.0)
                 nsol = _transform_shape(sol, 1.0, np.array(an.rotation), np.array(an.translation_mm))
                 o = _section_options(rs, t.generator_method, vpm or 0)
-                res = build_section(t.generator_method, nsol, tessellate(nsol, 0.05), rs, pno, single_cls or "wing", o)
+                specs, joined = [], []
+                for ce in host_cs.get(i, []):                         # its control surface bodies: fused into the section, cut again by the generator
+                    try:
+                        cs_n = _transform_shape(one_solid(ce["index"], ce["label"]), 1.0, np.array(an.rotation), np.array(an.translation_mm))
+                        fused = nsol.fuse(cs_n).clean()
+                        fs = fused.Solids()
+                        if len(fs) != 1:
+                            raise GenerationError("CS_BODY_NOT_JOINED", f"{ce['label']} touches {label} but the two bodies do not share a hinge face "
+                                                  f"(they fuse into {len(fs)} solids).", "Model the control surface touching the wing along its hinge line, or make it on its own.")
+                        spec = cs_spec(cs_n, f"{ce['label']} {ce['name']}")
+                        nsol = fs[0]
+                        specs.append(spec)
+                        joined.append(ce)
+                    except GenerationError as cx:                     # made on its own instead (as before), with the reason
+                        cs_of.pop(ce["index"], None)
+                        findings.append(_finding("asm.control_surface", "WARN", f"{ce['label']} ({ce['name']}) looks like a control surface of {label} but is made on its "
+                                                 f"own: {cx.code}: {cx.message}", ce["part_no"], csr.rule_id if csr else None, csr.version if csr else None, cx.hint))
+                if specs:
+                    o["control_surfaces"] = specs
+                try:
+                    res = build_section(t.generator_method, nsol, tessellate(nsol, 0.05), rs, pno, single_cls or "wing", o)
+                except GenerationError as gx:
+                    for n_, ce in enumerate(joined, 1):
+                        made_cs[ce["index"]] = {"host": e, "parts": [], "error": gx.to_dict()}
+                    raise
+                cs_parts: set[str] = set()
+                for n_, ce in enumerate(joined, 1):
+                    cno = f"{pno}-CS{n_:02d}"
+                    own = sorted(gp.part_no for gp in res.parts if gp.part_no == cno or gp.part_no.startswith(cno + "-"))
+                    made_cs[ce["index"]] = {"host": e, "parts": own}
+                    cs_parts |= set(own)
+                if joined:
+                    notes.append(f"{label}: {len(joined)} control surface bod{'y' if len(joined) == 1 else 'ies'} ({', '.join(c['label'] for c in joined)}) made with it "
+                                 f"in the same Make ({csr.rule_id}).")
                 sub = pkg / "parts" / pno
                 write_section_package(t.generator_method, sub, res, rs, {**meta, "design_label": f"{meta['design_label']} - {label} {e['name']}",
                                                                           "method": t.generator_method}, o, need_spar=single_cls != "fuselage")
@@ -559,7 +671,7 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
                     fd["message"] = f"{label}: {fd['message']}"
                     findings.append(fd)
                 notes += [f"{label}: {n}" for n in res.notes]
-                base["parts"] = [gp.part_no for gp in res.parts]
+                base["parts"] = [gp.part_no for gp in res.parts if gp.part_no not in cs_parts]   # the control surface parts are listed on their own body
                 base["files"] = [f"parts/{pno}/"]
         except GenerationError as ex:
             base["error"] = ex.to_dict()
@@ -577,6 +689,8 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
             findings.append(_finding("assembly.make_failed", "FAIL", f"{label} ({e['name']}) was not made - {er['code']}: {er['message']}", pno,
                                      t.rule_id if t else None, t.version if t else None, er.get("hint", "")))
         status_rows.append(base)
+
+    status_rows.sort(key=lambda r: r["index"])                       # file order, whatever order the bodies were made in
 
     # ---- DFM of the as-drawn parts against their technique's processes (measured from the model, cached by mesh)
     progress.stage("Checking the as-drawn parts")
@@ -677,7 +791,7 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
                "printer_id": None, "material_id": None,
                "assembly_make": {"counts": counts, "volume_per_month": vpm,
                                  "parts": [{k: r.get(k) for k in ("index", "label", "name", "part_no", "choice", "choice_label", "build", "process_family",
-                                                                  "material_id", "status", "fail", "warn", "parts", "error", "dfm", "files")} for r in status_rows],
+                                                                  "material_id", "status", "fail", "warn", "parts", "error", "dfm", "files", "made_with")} for r in status_rows],
                                  "skipped": sk, "deleted": plan.get("deleted") or []},
                "joints": joint_list(gen_parts)}       # joints the generators of the made bodies created (generate/model.py)
     d.summary, d.findings, d.notes, d.plates = summary, findings, notes, []

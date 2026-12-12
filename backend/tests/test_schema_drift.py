@@ -60,6 +60,7 @@ def test_field_names_match(schema_dir):
         (set(s["ingest_classification"]["properties"]["mirror"]["properties"]), M.IngMirror),
         (set(s["ingest_classification"]["properties"]["interference"]["properties"]), M.IngInterference),
         (set(s["ingest_classification"]["properties"]["hardware"]["properties"]), M.IngHardware),
+        (set(s["ingest_classification"]["properties"]["control_surface_body"]["properties"]), M.IngControlSurfaceBody),
         (set(s["ingest_classification"]["properties"]["small_plate"]["properties"]), M.IngSmallPlate),
         (set(s["ingest_classification"]["properties"]["tube"]["properties"]), M.IngTube),
         (set(s["ingest_classification"]["properties"]["slab"]["properties"]), M.IngSlab),
