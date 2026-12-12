@@ -75,8 +75,8 @@ def test_rule_file_validates_counts_and_traces(rs):
     assert w is not None and "workinst.yaml" in rs.placeholder_files
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
-    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
-    assert n == 70
+    # + 1 sequencing + 13 precedence (WI-PREC-012 hinge pin before its snap cap) + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
+    assert n == 71
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -140,6 +140,24 @@ def test_joint_graph_methods_and_rule_ids(rs):
     assert J[("WNG-001-PAD", "WNG-001-S01")]["receiving"] == "heat_set_insert"          # the bolt sits in the insert
     assert all(j["rule_ids"] and j["id"].startswith("J") for j in p["joints"])
     assert all(s["rule_ids"] for st in p["stations"] for s in st["steps"])
+
+
+def test_hinge_pin_snap_cap_is_seated_in_its_host_and_fitted_after_the_pin(rs):
+    """The printed snap cap (JNT-HNG-001) that retains the hinge pin is hardware seated only in the part its feature names (it also
+    sits within the contact gap of the control surface, which must not be joined through it), snap-fitted after the pin (WI-PREC-012)."""
+    parts = wing_parts() + [P("WNG-001-CS01-CAP", "hinge_cap", [298, 398.2, -2, 302, 400.4, 2], mirrored=True, label="Aileron: hinge pin snap cap",
+                              features=[{"kind": "hinge_cap", "rule_id": "JNT-HNG-001", "params": {"seated_in": "WNG-001-HF01", "retains": "WNG-001-CS01-PIN"}}])]
+    p = run(rs, parts)
+    caps = [j for j in p["joints"] if "WNG-001-CS01-CAP" in (j["a"], j["b"]) or "WNG-001-CS01-CAP" in j["hardware"]]
+    assert len(caps) == 1 and (caps[0]["a"], caps[0]["b"]) == ("WNG-001-HF01", "WNG-001-CS01-CAP") and caps[0]["method"] == "snap_fit"
+    assert next(j for j in p["joints"] if {j["a"], j["b"]} == {"WNG-001-HF01", "WNG-001-CS01"})["method"] != "snap_fit"
+    pos = {n: i for i, n in enumerate(order_of(p, "WGR"))}
+    assert pos["WNG-001-CS01-PIN"] < pos["WNG-001-CS01-CAP"]
+    seq = {r["part_no"]: r for r in p["sequence"]}
+    assert {"part_no": "WNG-001-CS01-PIN", "rule_id": "WI-PREC-012"} in seq["WNG-001-CS01-CAP"]["after"]
+    st = next(s for s in p["stations"] if s["code"] == "WGR")
+    step = next(s for s in st["steps"] if any(x["part_no"] == "WNG-001-CS01-CAP" for x in s["parts"]))
+    assert any("blind bore" in i and "WNG-001-CS01-PIN" in i and "JNT-HNG-001" in i for i in step["instructions"])
 
 
 def test_precedence_order_on_a_fabricated_graph(rs):

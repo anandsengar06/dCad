@@ -120,6 +120,11 @@ def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | 
             if mat_ids is not None and d.material not in mat_ids:
                 err("joints.yaml", f"dowel_pin_stock[{i}].material", f"material '{d.material}' is not defined in materials.yaml", d.rule_id)
         for i, jt in enumerate(j.joint_types):
+            if jt.joint_type == "pin_hinge" and jt.applies_to == "wing_control_surface" and isinstance(jt.parameters, dict):
+                miss = [k for k in ("cap_head_thickness_mm", "cap_head_overhang_mm", "cap_barb_undercut_mm", "cap_barb_length_mm") if jt.parameters.get(k) is None]
+                if miss:
+                    err("joints.yaml", f"joint_types[{i}].parameters", f"wing control surface pin hinge has no snap cap ({', '.join(miss)} missing): "
+                        "the pin bore is blind at the tip end and a printed snap cap retains the pin at the root end", jt.rule_id)
             if jt.joint_type == "alignment_pins" and isinstance(jt.parameters, dict):
                 dia, pmat = jt.parameters.get("pin_diameter_mm"), jt.parameters.get("pin_material")
                 if isinstance(dia, (int, float)) and j.dowel_stock(float(dia), str(pmat)) is None:

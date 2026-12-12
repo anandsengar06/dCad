@@ -68,7 +68,7 @@ def test_bad_inputs_are_explained(wing):
 
 def test_control_surface_is_cut_from_the_wing_with_hinge_hardware(built, rs):
     w = {p.part_no: p for p in built.parts}
-    assert {"WNG-001-CS01", "WNG-001-CS01-PIN"} <= set(w)
+    assert {"WNG-001-CS01", "WNG-001-CS01-PIN", "WNG-001-CS01-CAP"} <= set(w)
     cs = w["WNG-001-CS01"]
     assert cs.shape.isValid() and cs.shape.Volume() > 1000
     kinds = {f.kind for f in cs.features} | {f.kind for f in w["WNG-001-S02"].features}
@@ -78,6 +78,44 @@ def test_control_surface_is_cut_from_the_wing_with_hinge_hardware(built, rs):
     assert lk.rule_id == "JNT-HRN-001" and "no servo" in lk.message
     assert all(f.rule_id in rs.rule_index for p in (cs, w["WNG-001-S02"], w["WNG-001-CS01-HRN"]) for f in p.features)
     assert built.summary["control_surfaces"][0]["hinges"] == 3 and built.summary["control_surfaces"][0]["deflection_checked_deg"] == 30.0
+
+
+def test_hinge_pin_sits_in_a_blind_bore_and_is_retained_by_a_printed_snap_cap(built, rs):
+    """JNT-HNG-001: the pin bore is open through the root end wall and blind in the tip end wall; a printed snap cap (own part number)
+    closes the root end, seated in the wing segment, and the work instructions fit it after the pin."""
+    import cadquery as cq
+    w = {p.part_no: p for p in built.parts}
+    hj = next(j for j in rs.joints.joint_types if j.rule_id == "JNT-HNG-001")
+    hp = hj.typed_parameters()
+    pin, cap, host = w["WNG-001-CS01-PIN"], w["WNG-001-CS01-CAP"], w["WNG-001-S02"]
+    assert cap.process == "print" and cap.kind == "hinge_cap" and cap.shape.isValid() and len(cap.shape.Solids()) == 1 and cap.mass_kg and cap.mass_kg > 0
+    fc = next(f for f in cap.features if f.kind == "hinge_cap")
+    assert fc.rule_id == "JNT-HNG-001" and fc.rule_version == hj.version and fc.params["seated_in"] == host.part_no and fc.params["retains"] == pin.part_no
+    assert fc.params["barb_length_mm"] == hp.cap_barb_length_mm < built.summary["control_surfaces"][0]["gap_mm"]
+    assert next(f for f in pin.features if f.kind == "hinge_pin").params["retained_by"] == cap.part_no
+    # no overlap: cap vs host, cap vs pin, pin vs host (the pin rides in the bore, the cap in its counterbore)
+    for a, b in ((cap, host), (cap, pin), (pin, host), (cap, w["WNG-001-CS01"])):
+        assert a.shape.intersect(b.shape).Volume() < 1e-3, (a.part_no, b.part_no)
+    # blind at the tip: the bore stops inside the tip end wall, so the pin's tip end is enclosed by the host there
+    ends = sorted((f.Center() for f in pin.shape.Faces() if f.geomType() == "PLANE"), key=lambda c: c.y)
+    axis = (ends[-1] - ends[0]).normalized()
+    assert host.shape.isInside(ends[-1] + axis * 0.3), "the pin bore must be blind (closed) at the tip end"
+    assert not host.shape.isInside(ends[0] - axis * 1.0), "the bore must be open at the root end (where the cap goes)"
+    h = next(f for f in built.findings if f.check == "control_surface.hinge")
+    assert "snap cap WNG-001-CS01-CAP" in h.message and "blind" in h.message
+
+
+def test_hinge_cap_rule_problems_fail_loudly(rs):
+    from dronecad.generate.control_surface import hinge_cap_check
+    hj = next(j for j in rs.joints.joint_types if j.rule_id == "JNT-HNG-001")
+    hp = hj.typed_parameters()
+    hinge_cap_check(hp, hj, 1.0, 1.0, "A")
+    for bad, gap, t, code in ((hp.model_copy(update={"cap_barb_length_mm": None}), 1.0, 1.0, "HINGE_CAP_RULE_MISSING"),
+                              (hp, hp.cap_barb_length_mm, 1.0, "HINGE_CAP_BARB_TOO_LONG"),
+                              (hp, 1.0, hp.cap_head_thickness_mm + 0.1, "HINGE_CAP_WALL_TOO_THIN")):
+        with pytest.raises(GenerationError) as e:
+            hinge_cap_check(bad, hj, gap, t, "A")
+        assert e.value.code == code and e.value.hint
 
 
 def test_the_wing_and_surface_do_not_interfere_and_clear_full_deflection(built):

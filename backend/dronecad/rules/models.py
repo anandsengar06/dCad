@@ -6,7 +6,7 @@ drift between those schemas and these models.
 """
 from __future__ import annotations
 
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -354,6 +354,16 @@ class PinHinge(Strict):
     lug_width_mm: PosMm
     fit_clearance_mm: NonNegMm
     end_margin_mm: NonNegMm
+    # pin retention for wing control surfaces: the bore is blind at the tip end and a printed snap cap closes the root end
+    cap_head_thickness_mm: Optional[PosMm] = None       # cap head (flange) outside the root end wall
+    cap_head_overhang_mm: Optional[PosMm] = None        # radial overhang of the head beyond the bore
+    cap_barb_undercut_mm: Optional[PosMm] = None        # radial barb overlap that snaps past the inner face of the root end wall
+    cap_barb_length_mm: Optional[PosMm] = None          # barb length beyond the wall; must stay inside the hinge gap
+
+    CAP_FIELDS: ClassVar[tuple] = ("cap_head_thickness_mm", "cap_head_overhang_mm", "cap_barb_undercut_mm", "cap_barb_length_mm")
+
+    def missing_cap_fields(self) -> list[str]:
+        return [k for k in self.CAP_FIELDS if getattr(self, k) is None]
 
 
 class HatchRetention(Strict):

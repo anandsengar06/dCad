@@ -179,6 +179,12 @@ class StepBuilder:
                     instr.append("STOP - hinge tape not defined (no hinge_tape rule in workinst.yaml): ask engineering (see finding WI_TAPE_RULE_MISSING). Do not glue the hinge.")
                 if t.get("free_across_gap"):
                     instr.append(f"Do not tape or glue {', '.join(t['free_across_gap'])} to the surface: it stays free across the hinge gap.")
+            for cap in (x for x in hw if x.category == "hinge_cap"):     # hinge pin retention: blind bore + snap cap (JNT-HNG-001)
+                ft = next((f for f in cap.features if f.get("kind") == "hinge_cap"), None)
+                pin = (ft or {}).get("params", {}).get("retains")
+                instr.append(f"Check the hinge pin{' ' + pin if pin else ''} is pushed fully home in its blind bore, then push the snap cap {cap.part_no} into the open "
+                             f"root end of the bore until its barb clicks past the inner wall face ({(ft or {}).get('rule_id') or 'JNT-HNG-001'}). Pull on the cap: "
+                             "it must not come out, and the pin must not slide.")
             m = w.method(j["method"])
             if j["method"] == "screw":                 # per screw, each screw counted once in the step
                 new = [x for x in hw if x.category == "fastener" and x.part_no not in counted]

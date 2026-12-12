@@ -22,7 +22,7 @@ Method = Literal["screw", "heat_set_insert", "snap_fit", "press_fit", "alignment
                  "quick_release_pin", "hinge_pin", "place", "tape_hinge"]
 Family = Literal["printed", "foam_moulded", "injection_moulded", "composite", "plate_cut", "purchased", "hardware", "component", "unknown"]
 Category = Literal["spar", "sleeve", "rib", "core", "segment", "insert", "pin", "component", "cable", "skin", "hinge_fitting", "control_surface",
-                   "control_horn", "hinge_pin", "horn_pushrod", "hatch", "fastener", "quick_release", "other"]
+                   "control_horn", "hinge_pin", "hinge_cap", "horn_pushrod", "hatch", "fastener", "quick_release", "other"]
 StationId = Literal["kitting", "wing_right", "wing_left", "fuselage", "tail", "final", "test"]
 Pcts = Annotated[list[Annotated[float, Field(ge=0, le=100)]], Field(min_length=1, max_length=12)]
 
