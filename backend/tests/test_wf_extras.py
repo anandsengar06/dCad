@@ -226,6 +226,8 @@ def test_root_pin_access_hatch_parts_are_valid_traced_and_in_the_documents(full,
     assert screws.qty == ap.fastener_count == 4 and screws.mass_kg == pytest.approx(scr_lib.mass_g / 1000) and screws.features[0].rule_id == scr_lib.rule_id
     host = w[full.summary["root_pin_access"]["host_part_no"]]
     assert {"access_opening", "hatch_frame"} <= {f.kind for f in host.features if f.rule_id == "JNT-ACC-001"}
+    hf = next(f for f in host.features if f.kind == "hatch_frame")     # pilot holes sized from the fastener rule, which is cited
+    assert hf.params["pilot_diameter_mm"] == pytest.approx(scr_lib.pilot_hole_diameter_mm) and hf.params["pilot_rule_id"] == scr_lib.rule_id
     assert host.shape.isValid() and len(host.shape.Solids()) == 1
     # opening size from the rules: pin head (fastener library) + 2 x hand clearance (JNT-ACC-001)
     pin = rs.fastener("qr_pin_3")

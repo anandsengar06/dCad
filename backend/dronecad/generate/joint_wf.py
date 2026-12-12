@@ -39,7 +39,7 @@ from dronecad.rules.ruleset import RuleSet
 
 from . import geom
 from .design import finish_design, generate_parts, solid_mass
-from .model import Feature, Finding, GenPart, GenerationError
+from .model import Feature, Finding, GenPart, GenerationError, pilot_hole_mm
 from .print_wing import PrintOptions, SCAN_STEP, _scan, pick_rules
 
 SEAT_MARGIN_MM = 6.0         # pad extends this far beyond the wing root outline
@@ -219,6 +219,7 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
             raise GenerationError("RULE_UNSUPPORTED", f"{qa.rule_id}: fastener '{acc_f.id}' has no head, so it cannot hold the hatch cover.", "Choose a screw with a head (e.g. a socket head cap screw).")
         if 2 * qap.fit_clearance_mm >= skin_t:
             raise GenerationError("RULE_UNSUPPORTED", f"{qa.rule_id}: fit_clearance_mm {qap.fit_clearance_mm:g} leaves no cover flange in a {skin_t:g} mm skin recess.", f"Use a fit clearance below {skin_t / 2:g} mm.")
+        pilot_hole_mm(acc_f, f"{qa.rule_id} root-pin access hatch screws")      # fail before any CAD work when the rule has no pilot size
         hand = qap.hand_clearance_mm
         efac_a, ed_a = _edge_factor(rs, mat.id, 2.5)
         _fchk = next((c for c in rs.checks.checks if c.check_type == "fastener_count"), None)
@@ -853,7 +854,7 @@ def _build_access_hatch(shape, fus_solid, ac: dict, qa, hole_clr: float):
     rf = ac["fastener"]
     for sc in ac["screws"]:
         z0 = sc["z_head"] - rf.length_mm - 0.5
-        host = cut(host, cq.Solid.makeCylinder(rf.thread_diameter_mm / 2, sc["z_skin"] + 1.0 - z0, cq.Vector(sc["x"], sc["y"], z0), cq.Vector(0, 0, 1)), "a retention screw pilot hole")
+        host = cut(host, cq.Solid.makeCylinder(pilot_hole_mm(rf, f"{qa.rule_id} root-pin access hatch screws") / 2, sc["z_skin"] + 1.0 - z0, cq.Vector(sc["x"], sc["y"], z0), cq.Vector(0, 0, 1)), "a retention screw pilot hole")
     # cover: the skin plug (fit clearance all round) + a flange in the recess (fit clearance at its edge and under it)
     plug = inter(shape, geom.box_at(ox0 + clr, ox1 - clr, oy0 + clr, oy1 - clr, ac["col_bot"] - 1.0, zt), "the cover plug")
     fl_outer = inter(fus_solid, geom.box_at(rx0 + clr, rx1 - clr, ry0 + clr, ry1 - clr, zb, zt), "the cover flange region")
@@ -878,7 +879,7 @@ def _access_parts(ac: dict, qa, rs, R, fus_no: str, wing_no: str, host: GenPart,
     host.features.append(Feature("access_opening", qa.rule_id, qa.version, {"opening_mm": [round(ox1 - ox0, 2), round(oy1 - oy0, 2)], "for": f"{wing_no}-QR00",
                                                                             "pin_head_diameter_mm": round(2 * ac["head_r"], 2), "hand_clearance_mm": ac["hand"]}, loc))
     host.features.append(Feature("hatch_frame", qa.rule_id, qa.version, {"lip_mm": round(ac["lip"], 2), "frame_depth_mm": round(ac["frame_t"], 2), "recess_depth_mm": ac["depth"],
-                                                                         "pilot_diameter_mm": rf.thread_diameter_mm, "pilot_holes": n}, loc))
+                                                                         "pilot_diameter_mm": pilot_hole_mm(rf, f"{qa.rule_id} root-pin access hatch screws"), "pilot_rule_id": rf.rule_id, "pilot_holes": n}, loc))
     cover = GenPart(f"{fus_no}-ACC01", f"Access hatch cover over the wing root pin {wing_no}-QR00", "print_segment", cover_shape, R.material.id, "print",
                     features=[Feature("hatch_cover", qa.rule_id, qa.version, {"for": f"{wing_no}-QR00", "opening_mm": [round(ox1 - ox0, 2), round(oy1 - oy0, 2)],
                                                                              "fit_clearance_mm": ac["fit"]}, loc),
@@ -886,7 +887,8 @@ def _access_parts(ac: dict, qa, rs, R, fus_no: str, wing_no: str, host: GenPart,
                                                                                  "edge_distance_mm": round(ac["edge_mm"], 2)}, loc)],
                     material_rule_id=R.material.rule_id)
     sc = ac["screws"][0]
-    shaft = cq.Solid.makeCylinder(rf.thread_diameter_mm / 2, rf.length_mm, cq.Vector(sc["x"], sc["y"], sc["z_head"] - rf.length_mm), cq.Vector(0, 0, 1))
+    # drawn at the pilot (thread core) diameter: the thread the screw cuts into its pilot hole is not modelled as an overlap
+    shaft = cq.Solid.makeCylinder(pilot_hole_mm(rf, f"{fus_no}-ACC01 hatch screws") / 2, rf.length_mm, cq.Vector(sc["x"], sc["y"], sc["z_head"] - rf.length_mm), cq.Vector(0, 0, 1))
     head = cq.Solid.makeCylinder(rf.head_diameter_mm / 2, rf.head_height_mm, cq.Vector(sc["x"], sc["y"], sc["z_head"]), cq.Vector(0, 0, 1))
     fm = rs.material(rf.material)
     screws = GenPart(f"{fus_no}-ACC01-SCR", f"Hatch screw {rf.id} for {fus_no}-ACC01", "fastener", geom.largest_solid(shaft.fuse(head)), fm.id, "purchased", qty=n, standard=True,

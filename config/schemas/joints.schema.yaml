@@ -27,6 +27,11 @@ properties:
         head_height_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
         mass_g: {$ref: 'common.schema.json#/$defs/positive_g'}
         tool: {type: string, minLength: 1, description: Tool shown in assembly animation and instructions.}
+        pilot_hole_diameter_mm:
+          description: >-
+            Pilot / tap-drill hole a screw cuts its thread into (printed hatch frames, laminate hatch doublers). Must be smaller than
+            thread_diameter_mm. Required for a screw used as a hatch retention screw (the generator fails with PILOT_HOLE_RULE_MISSING otherwise).
+          $ref: 'common.schema.json#/$defs/positive_mm'
   edge_distance_rules:
     type: array
     minItems: 1

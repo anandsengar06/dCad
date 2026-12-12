@@ -322,3 +322,26 @@ def test_older_rule_sets_without_the_in_house_rules_still_load(texts, schema_dir
     texts["ingest_classification.yaml"] = re.sub(r"\nsmall_plate:\n(  .*\n)+", "\n", texts["ingest_classification.yaml"])
     rs, errs = errors(texts, schema_dir)
     assert not errs and rs.techniques.make_defaults is None and rs.ingest_classification.small_plate is None
+
+
+def test_hatch_screw_without_pilot_hole_is_refused(texts, schema_dir):
+    """Hatch screw pilot holes are sized from the fastener rule (pilot_hole_diameter_mm): a hatch fastener without it is refused."""
+    texts["joints.yaml"] = texts["joints.yaml"].replace("tool: 1.5 mm hex key, pilot_hole_diameter_mm: 1.6}", "tool: 1.5 mm hex key}", 1)
+    rs, errs = errors(texts, schema_dir)
+    e = one(errs, file="joints.yaml", source="crossref")
+    assert "pilot_hole_diameter_mm" in e.message and "m2_socket_8" in e.message
+
+
+def test_pilot_hole_not_smaller_than_thread_is_refused(texts, schema_dir):
+    texts["joints.yaml"] = texts["joints.yaml"].replace("pilot_hole_diameter_mm: 1.6", "pilot_hole_diameter_mm: 2.0", 1)
+    rs, errs = errors(texts, schema_dir)
+    assert any("pilot_hole_diameter_mm" in e.message for e in errs), "\n".join(e.format() for e in errs)
+
+
+def test_pilot_hole_helper_fails_loudly_without_the_rule_field():
+    from types import SimpleNamespace
+    from dronecad.generate.model import GenerationError, pilot_hole_mm
+    with pytest.raises(GenerationError) as ei:
+        pilot_hole_mm(SimpleNamespace(id="x", rule_id="FST-X", pilot_hole_diameter_mm=None), "test hatch")
+    assert ei.value.code == "PILOT_HOLE_RULE_MISSING" and ei.value.hint
+    assert pilot_hole_mm(SimpleNamespace(id="x", rule_id="FST-X", pilot_hole_diameter_mm=1.6), "test hatch") == 1.6

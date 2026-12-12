@@ -2,14 +2,14 @@
 meta:
   schema_version: 1
   file: joints
-  file_version: 0.1.0
+  file_version: 0.1.1
   status: PLACEHOLDER
   description: Joint standards, fastener library and edge-distance rules (placeholder).
   owner: engineering@example.com
 fastener_library:
-  - {rule_id: FST-M3-12, version: 1, description: ISO 4762 M3x12 socket head cap screw (placeholder mass), id: m3_socket_12, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 12, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 0.8, tool: 2.5 mm hex key}
-  - {rule_id: FST-M3-16, version: 1, description: ISO 4762 M3x16 socket head cap screw (placeholder mass), id: m3_socket_16, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 16, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 1.0, tool: 2.5 mm hex key}
-  - {rule_id: FST-M2-8, version: 1, description: ISO 4762 M2x8 socket head cap screw (placeholder mass), id: m2_socket_8, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 2.0, length_mm: 8, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, tool: 1.5 mm hex key}
+  - {rule_id: FST-M3-12, version: 1, description: ISO 4762 M3x12 socket head cap screw (placeholder mass and pilot hole), id: m3_socket_12, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 12, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 0.8, tool: 2.5 mm hex key, pilot_hole_diameter_mm: 2.5}   # pilot_hole_diameter_mm PLACEHOLDER
+  - {rule_id: FST-M3-16, version: 1, description: ISO 4762 M3x16 socket head cap screw (placeholder mass and pilot hole), id: m3_socket_16, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 16, head_diameter_mm: 5.5, head_height_mm: 3.0, mass_g: 1.0, tool: 2.5 mm hex key, pilot_hole_diameter_mm: 2.5}   # pilot_hole_diameter_mm PLACEHOLDER
+  - {rule_id: FST-M2-8, version: 1, description: ISO 4762 M2x8 socket head cap screw (placeholder mass and pilot hole), id: m2_socket_8, standard: ISO 4762, material: stainless_a2, thread_diameter_mm: 2.0, length_mm: 8, head_diameter_mm: 3.8, head_height_mm: 2.0, mass_g: 0.3, tool: 1.5 mm hex key, pilot_hole_diameter_mm: 1.6}   # pilot_hole_diameter_mm PLACEHOLDER
   - {rule_id: FST-QRP-3, version: 1, description: Ball-lock quick-release pin 3 mm (placeholder mass), id: qr_pin_3, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 24, head_diameter_mm: 8.0, head_height_mm: 3.0, mass_g: 1.5, tool: None (hand release)}
   - {rule_id: FST-INS-M3, version: 1, description: M3 threaded insert for printed parts (placeholder mass), id: m3_insert, standard: Manufacturer, material: stainless_a2, thread_diameter_mm: 3.0, length_mm: 5.7, head_diameter_mm: 4.6, head_height_mm: 0, mass_g: 0.3, tool: Soldering iron with insert tip}
 edge_distance_rules:
