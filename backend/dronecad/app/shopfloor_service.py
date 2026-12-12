@@ -122,6 +122,44 @@ def unit_state(rows, step_ids: list[str], plan_sha: str) -> dict:
                          "at": r.at.isoformat(), "stale": r.plan_sha != plan_sha} for r in reversed(rows)]}
 
 
+def board_progress(s, design_ids: list[int], ruleset_id: str) -> dict[int, dict]:
+    """Shop-floor progress per design for the batch status board, read-only and cheap: one query for the ticks, one for the stored
+    work-instruction choices. 'units' = serials / batches with at least one step ticked now. 'complete' (every step ticked) needs the step
+    list: it is taken from the shop-floor cache when the design's shop-floor page was opened since the server started, else None
+    ('not checked yet'): the step list is never computed here (it loads the model meshes)."""
+    from .db import ProductionAssumption, ShopFloorTick
+    out: dict[int, dict] = {i: {"units": 0, "complete": None, "steps_total": None, "last_at": None} for i in design_ids}
+    if not design_ids:
+        return out
+    rows = s.query(ShopFloorTick).filter(ShopFloorTick.design_id.in_(design_ids)).order_by(ShopFloorTick.id).all()
+    last_wi: dict[int, int] = {}
+    for pid, tid in (s.query(ProductionAssumption.id, ProductionAssumption.target_id)
+                     .filter(ProductionAssumption.target_kind == "wi_design", ProductionAssumption.target_id.in_(design_ids))):
+        last_wi[tid] = max(pid, last_wi.get(tid, 0))
+    by: dict[int, dict[str, list]] = {}
+    for r in rows:
+        by.setdefault(r.design_id, {}).setdefault(r.unit, []).append(r)
+    for did in design_ids:
+        hit = _PLANS.get((did, ruleset_id, last_wi.get(did)))
+        ids = [x["id"] for x in hit["steps"]] if hit else None
+        o = out[did]
+        o["steps_total"] = len(ids) if ids is not None else None
+        complete = 0
+        for u, rr in sorted(by.get(did, {}).items()):
+            newest: dict[str, bool] = {}
+            for r in rr:
+                newest[r.step_id] = bool(r.done)
+            ticked = sum(1 for v in newest.values() if v)
+            done = unit_state(rr, ids, hit["plan_sha"])["done"] if ids is not None else None
+            if ticked:
+                o["units"] += 1
+            if ids is not None and ids and done == len(ids):
+                complete += 1
+            o["last_at"] = max(o["last_at"] or "", rr[-1].at.isoformat())
+        o["complete"] = complete if (ids is not None or o["units"] == 0) else None
+    return out
+
+
 def check_unit(unit: str) -> str:
     u = (unit or "").strip()
     if not u:

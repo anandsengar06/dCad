@@ -78,6 +78,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
     ("POST", "/api/designs/{did}/release/now"): "approve_release",        # one person: submit + waivers + approve + release
     ("POST", "/api/designs/{did}/shop-floor/ticks"): "view",       # shop-floor checklist: production staff tick steps; never changes the design (append-only ticks)
+    ("GET", "/api/board"): "view",                                 # batch status board: read-only (CSV export included; it changes nothing)
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
     ("POST", "/api/designs/{did}/bay-sets"): "generate_design",    # printable bay / canopy / fit-check set (baygen_service.py); a NEW part set, the design is not changed
     ("POST", "/api/bay-sets/{sid}/point-masses"): "edit_point_masses",   # adds the set's masses to the design on an explicit action only

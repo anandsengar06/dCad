@@ -94,10 +94,41 @@ def latest_choices(s, kind: str, tid: int) -> dict[str, dict]:
     return out
 
 
+_GLB_HASH: dict[tuple, object] = {}        # (path, inode, size, mtime) -> sha256 state after the GLB bytes: re-hash only a changed file
+
+
+def _glb_hasher(glb: Path):
+    st_ = glb.stat()
+    k = (str(glb), st_.st_ino, st_.st_size, st_.st_mtime_ns)
+    h = _GLB_HASH.get(k)
+    if h is None:
+        h = hashlib.sha256(glb.read_bytes())
+        if len(_GLB_HASH) >= 256:
+            _GLB_HASH.pop(next(iter(_GLB_HASH)))
+        _GLB_HASH[k] = h
+    return h.copy()
+
+
 def _cache_key(glb: Path, rs, items: list, vpm: float) -> str:
-    h = hashlib.sha256(glb.read_bytes())
+    h = _glb_hasher(glb)
     h.update(json.dumps([CACHE_VERSION, rs.ruleset_id, items, vpm], sort_keys=True, default=str).encode())
     return h.hexdigest()[:24]
+
+
+def cached_report(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], pairs: Optional[list[list[str]]] = None) -> Optional[dict]:
+    """The moulding report of exactly these rows if it was already computed (memory or disk cache), else None. Never computes: the
+    batch status board uses it to show a mould status without running the (slow, tens of seconds) analysis."""
+    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix")} for p in parts]
+    key = _cache_key(glb, rs, items + [{"mirror_pairs": pairs}], vpm)
+    rep = _MEM.get(key)
+    if rep is None and cache_dir is not None:
+        f = cache_dir / f"{key}.json"
+        if f.exists():
+            try:
+                rep = json.loads(f.read_text())
+            except ValueError:
+                return None
+    return rep
 
 
 def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], only: Optional[str] = None,
@@ -188,6 +219,62 @@ def viewer_payload(rep: dict, internals: dict) -> dict:
             "wall_mm": wt.tolist() if wt is not None else None, "note": ""}
 
 
+def target_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
+    """The parts of an upload / design as moulding rows (family None = not moulded, with the reason) and the stored choices.
+    Shared by the moulding routes and the batch status board (the board reads the cached report of exactly these rows)."""
+    from .db import Upload
+    ch = latest_choices(s, kind, obj.id)
+    rows = []
+    if kind == "upload":
+        src = [(p.part_no, p.name, getattr(p, "process_family", None), p.material_id, 1, False, p.part_class) for p in obj.parts]
+    else:
+        from .balance_service import mirrored_fn
+        up = s.get(Upload, obj.upload_id)
+        mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
+        from .assembly_make import as_drawn_tag             # assembly Make: bodies carried as drawn keep their confirmed process family as the tag
+        src = [(p.part_no, p.name, as_drawn_tag(p), p.material_id or None, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+    sel = q.get("part")
+    excl = {}
+    if kind == "upload":
+        from .production_service import upload_exclusions
+        excl = upload_exclusions(obj)                 # open surfaces / unaccepted invalid bodies: no volume to mould
+    for no, name, tag, mat, qty, std, kind_ in src:
+        c = ch.get(no, {})
+        ov = q if (sel is None or sel == no) else {}
+        mat2 = ov.get("material") or c.get("material") or mat
+        proc = ov.get("process") or c.get("process")
+        if no in excl:
+            fam, why = None, excl[no].replace("not costed", "not moulded", 1)
+        elif proc == "none":
+            fam, why = None, "excluded by choice"
+        elif proc:
+            fam, why = proc, "chosen process"
+        else:
+            fam, why = family_of(rs, tag, mat2, std, kind_ or "")
+        rows.append({"part_no": no, "name": name, "family": fam, "material_id": mat2, "qty": qty, "reason": why,
+                     "pull": ov.get("pull") or c.get("pull") or "auto", "eject": ov.get("eject") or c.get("eject") or "auto",
+                     "finish": ov.get("finish") or c.get("finish") or "polished",
+                     "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False))})
+    if sel is not None and sel not in {r["part_no"] for r in rows}:
+        raise HTTPException(404, f"PART_NOT_FOUND: part '{sel}' is not in {kind} {obj.id}.")
+    return rows, ch
+
+
+def target_volume(s, kind, obj, rs, q) -> float:
+    """Aircraft per month of the moulding report: the query value, else the stored production assumption, else the rule default."""
+    from .db import ProductionAssumption
+    if q.get("volume_per_month") is not None:
+        v = float(q["volume_per_month"])
+        if not (0 < v <= 10_000_000):
+            raise HTTPException(422, "BAD_VOLUME: volume_per_month must be > 0 and <= 10,000,000 aircraft per month.")
+        return v
+    a = (s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == obj.id)
+         .order_by(ProductionAssumption.id.desc()).first())
+    if a is not None and a.data.get("volume_per_month"):
+        return float(a.data["volume_per_month"])
+    return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
+
+
 # ------------------------------------------------------------------ routes
 _LOCKS: dict = {}
 _LOCKS_GUARD = threading.Lock()
@@ -202,7 +289,6 @@ def _compute_lock(kind, tid, only) -> threading.Lock:
 def install(app, st, sm, rules, get_upload, get_design, design_dir):
     from dronecad.moulding import MouldingError
     from dronecad.moulding.export import report_markdown, tooling_csv, write_package, write_part_files
-    from .db import ProductionAssumption, Upload
     from .pipeline import ensure_upload_files, upload_dir
 
     def db():
@@ -228,53 +314,10 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         return obj, rs, glb
 
     def part_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
-        ch = latest_choices(s, kind, obj.id)
-        rows = []
-        if kind == "upload":
-            src = [(p.part_no, p.name, getattr(p, "process_family", None), p.material_id, 1, False, p.part_class) for p in obj.parts]
-        else:
-            from .balance_service import mirrored_fn
-            up = s.get(Upload, obj.upload_id)
-            mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
-            from .assembly_make import as_drawn_tag             # assembly Make: bodies carried as drawn keep their confirmed process family as the tag
-            src = [(p.part_no, p.name, as_drawn_tag(p), p.material_id or None, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
-        sel = q.get("part")
-        excl = {}
-        if kind == "upload":
-            from .production_service import upload_exclusions
-            excl = upload_exclusions(obj)                 # open surfaces / unaccepted invalid bodies: no volume to mould
-        for no, name, tag, mat, qty, std, kind_ in src:
-            c = ch.get(no, {})
-            ov = q if (sel is None or sel == no) else {}
-            mat2 = ov.get("material") or c.get("material") or mat
-            proc = ov.get("process") or c.get("process")
-            if no in excl:
-                fam, why = None, excl[no].replace("not costed", "not moulded", 1)
-            elif proc == "none":
-                fam, why = None, "excluded by choice"
-            elif proc:
-                fam, why = proc, "chosen process"
-            else:
-                fam, why = family_of(rs, tag, mat2, std, kind_ or "")
-            rows.append({"part_no": no, "name": name, "family": fam, "material_id": mat2, "qty": qty, "reason": why,
-                         "pull": ov.get("pull") or c.get("pull") or "auto", "eject": ov.get("eject") or c.get("eject") or "auto",
-                         "finish": ov.get("finish") or c.get("finish") or "polished",
-                         "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False))})
-        if sel is not None and sel not in {r["part_no"] for r in rows}:
-            raise HTTPException(404, f"PART_NOT_FOUND: part '{sel}' is not in {kind} {obj.id}.")
-        return rows, ch
+        return target_rows(s, kind, obj, rs, q)
 
     def volume(s, kind, obj, rs, q) -> float:
-        if q.get("volume_per_month") is not None:
-            v = float(q["volume_per_month"])
-            if not (0 < v <= 10_000_000):
-                raise HTTPException(422, "BAD_VOLUME: volume_per_month must be > 0 and <= 10,000,000 aircraft per month.")
-            return v
-        a = (s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == obj.id)
-             .order_by(ProductionAssumption.id.desc()).first())
-        if a is not None and a.data.get("volume_per_month"):
-            return float(a.data["volume_per_month"])
-        return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
+        return target_volume(s, kind, obj, rs, q)
 
     @progress.tracked("moulding", kind_arg="kind", id_arg="tid")
     def run(s, kind, tid, q, only=None):
