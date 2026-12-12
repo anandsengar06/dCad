@@ -108,7 +108,7 @@ def describe(parts, port_of: dict | None = None) -> dict[str, Named]:
             nm = cs_label.get((pre, idx), f"Control surface {int(idx)}")
             sub, rank = nm, 70 + int(idx)
             sx = m.group(2) or ("HF" if m.group(3) else None)
-            names = {"PIN": "hinge pin", "CAP": "hinge pin snap cap", "PRD": "pushrod", "HRN": "control horn", "NOS": "round nose", "SKU": "upper skin", "SKL": "lower skin"}
+            names = {"PIN": "hinge pin", "CAP": "hinge pin snap cap", "PRD": "pushrod", "PGT": "pushrod guide tube", "HRN": "control horn", "NOS": "round nose", "SKU": "upper skin", "SKL": "lower skin"}
             if sx is None:
                 label = nm
             elif sx in names:
@@ -121,7 +121,7 @@ def describe(parts, port_of: dict | None = None) -> dict[str, Named]:
                 label = f"{nm}: end rib {int(sx[2:] or 0)}"
             else:
                 label = f"{nm}: {sx.lower()}"
-            key = ({None: 0, "SKU": 1, "SKL": 2, "NOS": 3, "HF": 4, "PIN": 5, "CAP": 6, "HRN": 7, "PRD": 8}.get(sx, 4 if (sx or "").startswith("HF") else 9), sx or ""),
+            key = ({None: 0, "SKU": 1, "SKL": 2, "NOS": 3, "HF": 4, "PIN": 5, "CAP": 6, "HRN": 7, "PRD": 8, "PGT": 8.5}.get(sx, 4 if (sx or "").startswith("HF") else 9), sx or ""),
         elif (m := re.fullmatch(r"(?:HCH|HDB)?([A-Z]{3}\d+)(?:-(SCR|RSC))?", rest)) and (pre, m.group(1)) in comp_label:
             tag, nm = m.group(1), comp_label[(pre, m.group(1))]
             sub, rank = nm, 20 + sum(ord(c) for c in tag) % 40
