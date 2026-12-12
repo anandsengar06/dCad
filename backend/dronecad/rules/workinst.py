@@ -233,6 +233,19 @@ class WiDrillTemplate(Rule):
     material: Text
 
 
+class WiSleeveDrillJig(Rule):
+    """WI-FIX-SDJ: printed drill jig for the quick-release cross hole in a bought spar sleeve (shop aid, made from the generated feature)."""
+    bore_clearance_mm: Annotated[float, Field(ge=0, le=5)]
+    wall_mm: PosMm
+    stop_thickness_mm: PosMm
+    stop_lip_mm: PosMm
+    guide_length_mm: NonNegMm
+    drill_clearance_mm: Annotated[float, Field(ge=0, le=5)]
+    margin_mm: NonNegMm
+    drill_time_s: Annotated[float, Field(gt=0)]
+    material: Text
+
+
 class WiFixtures(Strict):
     wing_cradle: WiCradle
     fuselage_clamp: WiCradle
@@ -240,6 +253,7 @@ class WiFixtures(Strict):
     hinge_alignment: WiFixtureDef
     drill_template: WiDrillTemplate
     test_fixture: WiFixtureDef
+    sleeve_drill_jig: Optional[WiSleeveDrillJig] = None
 
 
 class WorkInstFile(Strict):

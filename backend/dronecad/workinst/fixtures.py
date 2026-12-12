@@ -430,6 +430,22 @@ def fixture_definitions(parts, stations: dict, hosts: dict, rs, w, takt_s: Optio
         fx["generated"] = True
         fx["parts"] = [tpl["spar"]] + [h["for"] for h in tpl["holes"]]
         out.append(fx)
+    sj = getattr(F, "sleeve_drill_jig", None)
+    if sj is not None:
+        from .shop_aids import sleeve_jig_geometry, sleeve_jig_id
+        for g in sleeve_jig_geometry(parts, sj):
+            fx = base(sleeve_jig_id(g), "sleeve drill jig", sj, "kitting",
+                      f"Printed jig: drills the quick-release cross hole in {g['sleeve_label']} {g['hole_s_mm']:g} mm from its outboard end, square to its axis, "
+                      "so every sleeve is identical (located from the generated sleeve geometry).")
+            fx["quantity"], fx["quantity_basis"] = 1, "one per drilling station (cycle in seconds)"
+            fx["datums"] = [{"datum": "A", "kind": "face", "what": "end stop = sleeve outboard end (s = 0)", "at_mm": None},
+                            {"datum": "B", "kind": "axis", "what": f"sleeve axis along {g['axis'].upper()} (jig bore)"},
+                            {"datum": "C", "kind": "axis", "what": f"drill axis along {g['drill_axis'].upper()} at s = {g['hole_s_mm']:g} mm", "at_mm": g["aircraft_mm"]}]
+            fx["geometry"] = g
+            fx["generated"] = True
+            fx["printed"] = True
+            fx["parts"] = [g["sleeve"]]
+            out.append(fx)
     rule = F.test_fixture
     fx = base("FX-TEST", "end-of-line test stand", rule, "test",
               "Balance (CG) stand with supports at the CG limits, servo test box and control-surface travel gauges.")
@@ -472,6 +488,9 @@ def write_fixture_files(fixtures: list[dict], out: Path, w) -> None:
         d = out / fx["id"]
         if fx["kind"] == "drilling template":
             fx["files"] = write_drill_template(fx["geometry"], d, fx["id"], w.fixtures.drill_template.kerf_mm)
+        elif fx["kind"] == "sleeve drill jig":
+            from .shop_aids import write_sleeve_jig
+            fx["files"] = write_sleeve_jig(fx["geometry"], w.fixtures.sleeve_drill_jig, d, fx["id"])
         else:
             rule = w.fixtures.wing_cradle if fx["station"] in ("wing_right", "wing_left") else w.fixtures.fuselage_clamp
             fx["files"] = write_cradle_files(fx["geometry"], d, fx["id"], rule.kerf_mm)

@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.5
+  file_version: 0.1.6
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -541,6 +541,19 @@ fixtures:
     drill_clearance_mm: 0.1
     kerf_mm: 0.2
     material: 6 mm aluminium or steel strip with hardened drill bushes; V-block for the tube.
+  sleeve_drill_jig:
+    rule_id: WI-FIX-SDJ
+    version: 1
+    description: Printed drill jig for the quick-release cross hole in a bought spar sleeve - bore over the sleeve, end stop at its outboard end, drill guide at the generated hole position (placeholder).
+    bore_clearance_mm: 0.15         # PLACEHOLDER radial clearance of the jig bore over the sleeve
+    wall_mm: 4.0                    # PLACEHOLDER printed wall around the bore and the drill guide
+    stop_thickness_mm: 4.0          # PLACEHOLDER end stop thickness
+    stop_lip_mm: 1.5                # PLACEHOLDER radial lip of the end stop the sleeve end rests on
+    guide_length_mm: 8.0            # PLACEHOLDER extra drill guide length above the jig
+    drill_clearance_mm: 0.1         # PLACEHOLDER drill guide over the hole diameter
+    margin_mm: 6.0                  # PLACEHOLDER jig length past the hole
+    drill_time_s: 60                # PLACEHOLDER time to drill one sleeve with the jig
+    material: Printed PETG or PA-CF block; press a hardened steel drill bush into the guide for production runs.
   test_fixture:
     rule_id: WI-FIX-TEST
     version: 1

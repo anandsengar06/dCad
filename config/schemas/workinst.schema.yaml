@@ -392,3 +392,21 @@ properties:
           drill_clearance_mm: {type: number, minimum: 0, maximum: 5}
           kerf_mm: {type: number, minimum: 0, maximum: 5}
           material: {$ref: '#/$defs/text'}
+      sleeve_drill_jig:
+        description: Optional. Printed sleeve drill jig made from the generated sleeve cross-hole feature (no jig without this rule).
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, bore_clearance_mm, wall_mm, stop_thickness_mm, stop_lip_mm, guide_length_mm, drill_clearance_mm, margin_mm, drill_time_s, material]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          bore_clearance_mm: {type: number, minimum: 0, maximum: 5}
+          wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          stop_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          stop_lip_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          guide_length_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          drill_clearance_mm: {type: number, minimum: 0, maximum: 5}
+          margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          drill_time_s: {type: number, exclusiveMinimum: 0}
+          material: {$ref: '#/$defs/text'}
