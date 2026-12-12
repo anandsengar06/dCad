@@ -48,7 +48,7 @@ const COUNT = `(rgb) => { const cv = document.querySelector('[data-testid="ws-st
     assert.equal(await page.getByTestId("dropzone").count(), 1);
     assert((await page.getByText("Drop your CAD file").count()) >= 1);
     const navItems = await page.$$eval('[data-testid="simple-nav"] > a, [data-testid="simple-nav"] > .hdrmenu > button', (els) => els.map((e) => e.textContent.replace(/[▾]/g, "").trim().replace(/\d+$/, "").trim()));
-    assert.deepEqual(navItems, ["Projects", "Library", "Help"], "simple nav is exactly three items (no Approvals page): " + navItems);
+    assert.deepEqual(navItems, ["Projects", "Batch board", "Library", "Help"], "simple nav is exactly four items (no Approvals page): " + navItems);
     assert.equal(await page.getByTestId("adv-switch").getAttribute("aria-checked"), "false");
     assert((await page.getByText("not a structural analysis", { exact: false }).count()) >= 1, "the warning bar is visible in simple mode");
     // first-run hint on the empty Home: 3 short steps, dismissible and remembered; the demo is a small secondary button
