@@ -28,6 +28,8 @@ Installing a component creates a **new design version**. DroneCAD regenerates ev
    - **Snap-fit**: flexible beams in the cover click into grooves. DroneCAD checks the beam strain against the material's allowable strain (rule `JNT-SNP-001`).
 7. Click **Install & regenerate**. You are taken to the new version when it is built.
 
+A **servo's hatch cover gets a slot** so the servo arm can swing through it. Its size comes from rule `RMN-SAS-001` (remaining.yaml `servo_arm_slot`, placeholder values), not from fixed numbers: width = arm thickness + clearance on each side; length = how far the arm tip swings (arm length from `RMN-LNK-001`, swing angle) + a margin at each end, with a little cover left to the edge of the opening. The check `component.arm_slot` gives the sizes. If the opening is too short for the full swing, it is a **FAIL** that says by how much the arm would hit the cover; make the opening larger (`keep_out.margin_mm` of the servo) or change the rule.
+
 To remove a component, click **Remove & regenerate** on its row. That also makes a new version.
 
 > **Note:** The battery, flight controller and whip antenna are fuselage components, so they are not offered for a wing. Enter the battery and other heavy items as **point masses** in the [Balance](/guide/balance) tab.

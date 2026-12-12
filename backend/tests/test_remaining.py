@@ -34,6 +34,29 @@ def test_rule_file_is_placeholder_and_complete(rs, R):
     assert R.mesh_guard.warn_flagged_pct < R.mesh_guard.fail_flagged_pct
 
 
+def test_servo_arm_slot_is_sized_from_the_rule(rs, R):
+    """RMN-SAS-001: width = arm thickness + 2 x clearance; length = 2 x arm (RMN-LNK-001) x sin(swing / 2) + 2 x margin, on the arm axis."""
+    import copy
+    import math
+
+    import numpy as np
+    from dronecad.generate.components import arm_slot_plan
+    from dronecad.generate.model import GenerationError
+    comp = rs.component("servo_micro_9g")
+    zb = lambda zn: (np.array(zn.min_mm, float), np.array(zn.max_mm, float))
+    sp = arm_slot_plan(rs, comp, 100.0, 200.0, zb, "s")
+    S = R.servo_arm_slot
+    assert S.rule_id == "RMN-SAS-001" and S.rule_id in rs.rule_index
+    assert sp["w"] == pytest.approx(S.arm_thickness_mm + 2 * S.side_clearance_mm)
+    assert sp["y1"] - sp["y0"] == pytest.approx(2 * R.linkage.servo_arm_length_mm * math.sin(math.radians(S.swing_angle_deg / 2)) + 2 * S.length_margin_mm)
+    assert (sp["y0"] + sp["y1"]) / 2 == pytest.approx(200.0) and sp["x"] == pytest.approx(100.0)
+    rs2 = copy.deepcopy(rs)
+    object.__setattr__(rs2.remaining, "servo_arm_slot", None)
+    with pytest.raises(GenerationError) as e:
+        arm_slot_plan(rs2, comp, 0, 0, zb, "s")
+    assert e.value.code == "ARM_SLOT_RULE_MISSING" and "remaining.yaml" in e.value.hint
+
+
 # ------------------------------------------------------------------ linkage kinematics
 def test_linkage_long_rod_matches_the_small_angle_hand_value(R):
     # Servo 1000 mm away, horn 15 mm, arm 10 mm, 5 deg: the rod is nearly parallel to the layout x axis, so the arm tip must move

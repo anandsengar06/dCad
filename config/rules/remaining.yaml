@@ -4,7 +4,7 @@
 meta:
   schema_version: 1
   file: remaining
-  file_version: 0.1.0
+  file_version: 0.1.1
   status: PLACEHOLDER
   description: Servo linkage limits, living-hinge option, fuselage quick-release, mesh sliver guard and snapshot parity (placeholder example values).
   owner: engineering@example.com
@@ -22,6 +22,16 @@ linkage:
   max_arm_to_horn_ratio: 1.5
   min_rod_length_mm: 15.0
   sweep_step_deg: 2.5
+
+servo_arm_slot:
+  rule_id: RMN-SAS-001
+  version: 1
+  description: Slot for the servo arm / pushrod end through the servo hatch cover - width = arm thickness + side clearance, length = chord of the arm tip swing (RMN-LNK-001 arm length) + end margins (placeholder).
+  arm_thickness_mm: 3.0        # PLACEHOLDER thickness of the arm / pushrod end that passes through the slot
+  side_clearance_mm: 0.2       # PLACEHOLDER clearance each side of the arm
+  swing_angle_deg: 90.0        # PLACEHOLDER total arm swing the slot must allow (+/- half about neutral)
+  length_margin_mm: 2.0        # PLACEHOLDER extra length at each end of the swing
+  edge_margin_mm: 1.0          # PLACEHOLDER minimum cover material between the slot and the hatch opening edge
 
 living_hinge:
   rule_id: RMN-LHG-001

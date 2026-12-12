@@ -249,17 +249,30 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
                         material_rule_id=R.material.rule_id)
         arm_slot = None
         if comp.component_type == "servo" and comp.keep_out.zones:
-            zlo_, zhi_ = zone_box(comp.keep_out.zones[0]); cen_ = (zlo_ + zhi_) / 2
-            ax_, ay0_, ay1_ = float(xc + cen_[0]), float(yc + zlo_[1]), float(yc + zhi_[1])        # the arm sweeps along the span inside its keep-out zone
-            sw_ = 3.0 + 2 * R.proc.hole_clearance_mm                                            # slot width: a 3 mm pushrod plus clearance
-            if env[0][0] + 1.0 <= ax_ - sw_ / 2 and ax_ + sw_ / 2 <= env[1][0] - 1.0:
-                cover.shape = _safe_cut(cover.shape, geom.box_at(ax_ - sw_ / 2, ax_ + sw_ / 2, max(ay0_, env[0][1] + 1.0), min(ay1_, env[1][1] - 1.0), zlo_all - 1, floor_z + 1), "the servo arm slot in the hatch cover")
-                arm_slot = {"x_mm": round(ax_, 2), "y_min_mm": round(max(ay0_, env[0][1] + 1.0), 2), "y_max_mm": round(min(ay1_, env[1][1] - 1.0), 2), "width_mm": round(sw_, 2)}
-                cover.features.append(Feature("arm_slot", comp.rule_id, comp.version, {"width_mm": round(sw_, 2), "length_mm": round(arm_slot["y_max_mm"] - arm_slot["y_min_mm"], 2)}, [round(ax_, 2), round(float(yc), 2), round(float(floor_z), 2)]))
-                findings.append(Finding("component.arm_slot", "PASS", f"'{label}': a {sw_:.1f} x {arm_slot['y_max_mm'] - arm_slot['y_min_mm']:.1f} mm slot in the hatch cover lets the pushrod leave the arm sweep zone (rule {comp.rule_id}).",
-                                        comp.rule_id, comp.version, cover.part_no, [round(ax_, 1), round(float(yc), 1), round(float(floor_z), 1)]))
+            sp_ = arm_slot_plan(rs, comp, xc, yc, zone_box, label)
+            sr_, em_, ax_, sw_ = sp_["rule"], sp_["edge"], sp_["x"], sp_["w"]
+            loc_ = [round(ax_, 1), round(float(yc), 1), round(float(floor_z), 1)]
+            if env[0][0] + em_ <= ax_ - sw_ / 2 and ax_ + sw_ / 2 <= env[1][0] - em_:
+                y0c, y1c = max(sp_["y0"], env[0][1] + em_), min(sp_["y1"], env[1][1] - em_)
+                cover.shape = _safe_cut(cover.shape, geom.box_at(ax_ - sw_ / 2, ax_ + sw_ / 2, y0c, y1c, zlo_all - 1, floor_z + 1), "the servo arm slot in the hatch cover")
+                arm_slot = {"x_mm": round(ax_, 2), "y_min_mm": round(y0c, 2), "y_max_mm": round(y1c, 2), "width_mm": round(sw_, 2), "rule_id": sr_.rule_id,
+                            "required_length_mm": round(sp_["y1"] - sp_["y0"], 2)}
+                cover.features.append(Feature("arm_slot", sr_.rule_id, sr_.version, {"width_mm": round(sw_, 2), "length_mm": round(y1c - y0c, 2), "required_length_mm": round(sp_["y1"] - sp_["y0"], 2),
+                                                                                     "arm_length_mm": sp_["arm_mm"], "swing_angle_deg": sr_.swing_angle_deg, "length_rule_id": sp_["lnk"].rule_id},
+                                              [round(ax_, 2), round(float(yc), 2), round(float(floor_z), 2)]))
+                short = (sp_["y1"] - sp_["y0"]) - (y1c - y0c)
+                why = (f"{sr_.arm_thickness_mm:g} mm arm + 2 x {sr_.side_clearance_mm:g} mm clearance wide; {sp_['arm_mm']:g} mm arm ({sp_['lnk'].rule_id}) swinging "
+                       f"{sr_.swing_angle_deg:g} deg + 2 x {sr_.length_margin_mm:g} mm margin long")
+                if short > 1e-6:
+                    findings.append(Finding("component.arm_slot", "FAIL", f"'{label}': the servo arm slot needs {sp_['y1'] - sp_['y0']:.1f} mm ({why}, rule {sr_.rule_id}) but the hatch opening "
+                                            f"leaves only {y1c - y0c:.1f} mm with {em_:g} mm of cover at each end: the arm would hit the cover by {short:.1f} mm.",
+                                            sr_.rule_id, sr_.version, cover.part_no, loc_, "Enlarge keep_out.margin_mm in the component rule (a larger opening) or reduce swing_angle_deg / the arm length through the rule approval flow."))
+                else:
+                    findings.append(Finding("component.arm_slot", "PASS", f"'{label}': a {sw_:.1f} x {y1c - y0c:.1f} mm slot in the hatch cover lets the servo arm swing ({why}, rule {sr_.rule_id}).",
+                                            sr_.rule_id, sr_.version, cover.part_no, loc_))
             else:
-                findings.append(Finding("component.arm_slot", "WARN", f"'{label}': the arm sweep zone does not lie inside the hatch opening, so no arm slot was cut.", comp.rule_id, comp.version, cover.part_no, None, "Widen keep_out.margin_mm or move the zone in the component rule."))
+                findings.append(Finding("component.arm_slot", "WARN", f"'{label}': the {sw_:.1f} mm wide servo arm slot (rule {sr_.rule_id}) does not lie inside the hatch opening with {em_:g} mm of cover each side, so no arm slot was cut.",
+                                        sr_.rule_id, sr_.version, cover.part_no, None, "Widen keep_out.margin_mm or move the zone in the component rule."))
         parts.append(cover)
         if retention:
             rf, lip, depth = retention["fastener"], retention["lip"], retention["depth"]
@@ -381,6 +394,24 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
 _BARB_LAND_MM = 0.3            # a flat on the barb tip so it is not a knife edge (about one extrusion line); geometry, not a rule value
 
 
+def arm_slot_plan(rs, comp, xc: float, yc: float, zone_box, label: str) -> dict:
+    """The servo arm slot through the hatch cover, sized by RMN-SAS-001 (never hard-coded): width = arm thickness + 2 x side clearance,
+    length = 2 x arm length (RMN-LNK-001) x sin(swing / 2) + 2 x length margin, centred on the arm axis (the centre of the arm sweep zone).
+    Returns x (arm axis), width, y0 / y1 (full required length, not yet clipped to the opening) and the rule."""
+    rm = getattr(rs, "remaining", None)
+    sr = getattr(rm, "servo_arm_slot", None) if rm is not None else None
+    if sr is None:
+        raise GenerationError("ARM_SLOT_RULE_MISSING", f"'{label}': a servo needs a slot for its arm in the hatch cover, but rule set {rs.ruleset_id} has no "
+                              "servo_arm_slot rule (RMN-SAS-001), so the slot cannot be sized.",
+                              "Add servo_arm_slot to config/rules/remaining.yaml through the rule approval flow (a placeholder copy is shipped).")
+    arm = float(rm.linkage.servo_arm_length_mm)
+    zlo_, zhi_ = zone_box(comp.keep_out.zones[0]); cen_ = (zlo_ + zhi_) / 2
+    half = arm * float(np.sin(np.radians(sr.swing_angle_deg / 2))) + sr.length_margin_mm
+    w = sr.arm_thickness_mm + 2 * sr.side_clearance_mm
+    return {"x": float(xc + cen_[0]), "y_axis": float(yc + cen_[1]), "w": w, "y0": float(yc + cen_[1]) - half, "y1": float(yc + cen_[1]) + half,
+            "half": half, "arm_mm": arm, "rule": sr, "edge": float(sr.edge_margin_mm), "lnk": rm.linkage}
+
+
 def _rect_dist(r, q) -> float:
     """Gap between two axis-aligned rectangles (x0, x1, y0, y1); 0 if they touch or overlap."""
     dx = max(q[0] - r[1], r[0] - q[1], 0.0)
@@ -454,11 +485,11 @@ def _plan_snap(comp, pl, R, rs, mesh, env, floor_z, xc, yc, seg, spar_xz, spar_r
         hu, hv = (h.v_mm, h.u_mm) if pl.rotate_90 else (h.u_mm, h.v_mm)
         holes.append((xc + hu, yc + hv, h.diameter_mm / 2 + hc + mw))
     keep = []
-    if comp.component_type == "servo" and comp.keep_out.zones:        # the arm slot the hatch cover will get (same rule as the arm slot code below)
-        zlo_, zhi_ = zone_box(comp.keep_out.zones[0]); cen_ = (zlo_ + zhi_) / 2
-        ax_, sw_ = float(xc + cen_[0]), 3.0 + 2 * hc
-        if X0 + 1.0 <= ax_ - sw_ / 2 and ax_ + sw_ / 2 <= X1 - 1.0:
-            keep.append(("the servo arm slot", (ax_ - sw_ / 2, ax_ + sw_ / 2, max(float(yc + zlo_[1]), Y0 + 1.0), min(float(yc + zhi_[1]), Y1 - 1.0))))
+    if comp.component_type == "servo" and comp.keep_out.zones:        # the arm slot the hatch cover will get (same rule RMN-SAS-001 as the slot code)
+        sp_ = arm_slot_plan(rs, comp, xc, yc, zone_box, label)
+        ax_, sw_, em_ = sp_["x"], sp_["w"], sp_["edge"]
+        if X0 + em_ <= ax_ - sw_ / 2 and ax_ + sw_ / 2 <= X1 - em_:
+            keep.append(("the servo arm slot", (ax_ - sw_ / 2, ax_ + sw_ / 2, max(sp_["y0"], Y0 + em_), min(sp_["y1"], Y1 - em_))))
     span = L + s
     depth = c + t + s
     first_err = None

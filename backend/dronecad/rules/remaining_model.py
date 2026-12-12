@@ -1,6 +1,7 @@
 """remaining.yaml: rules for the REMAINING-SCOPE items (docs/REMAINING_SCOPE.md). All values PLACEHOLDER.
 
 RMN-LNK-001 servo linkage / control horn kinematic limits (arm length, servo rotation, pushrod angle),
+RMN-SAS-001 servo arm slot through the servo hatch cover (arm thickness, clearance, swing, margins),
 RMN-LHG-001 living-hinge option for printed and EPP control surfaces (thickness, flex length, per-material allowable strain),
 RMN-FQR-001 tool-free quick-release at fuselage section joints (cross pin through both joint bulkheads),
 RMN-MSH-001 mesh sliver guard for uploaded mesh-based wings (STL / OBJ),
@@ -41,6 +42,15 @@ class RmnLinkage(Rule):
         if len(set(self.arm_length_options_mm)) != len(self.arm_length_options_mm):
             raise ValueError("arm_length_options_mm must be unique")
         return self
+
+
+class RmnServoArmSlot(Rule):
+    """RMN-SAS-001: slot for the servo arm / pushrod end through a servo hatch cover, sized from the arm swing (not hard-coded)."""
+    arm_thickness_mm: PosMm
+    side_clearance_mm: NonNegMm
+    swing_angle_deg: Annotated[float, Field(gt=0, le=180)]
+    length_margin_mm: NonNegMm
+    edge_margin_mm: NonNegMm
 
 
 class HingeMaterial(Strict):
@@ -107,6 +117,7 @@ class RmnSnapshot(Rule):
 class RemainingFile(Strict):
     meta: Meta
     linkage: RmnLinkage
+    servo_arm_slot: Optional[RmnServoArmSlot] = None
     living_hinge: RmnLivingHinge
     fuselage_quick_release: RmnFuselageQr
     mesh_guard: RmnMeshGuard
