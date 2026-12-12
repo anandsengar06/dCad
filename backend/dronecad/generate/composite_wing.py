@@ -19,7 +19,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from dronecad.rules.ruleset import RuleSet
 
 from . import geom
-from .model import Feature, GenPart, GenerationError
+from .model import Feature, GenJoint, GenPart, GenerationError
 from .print_wing import _lightening_holes, _spar_axis, STATION_STEP_MM
 
 MIN_PIECE_AREA_MM2 = 5.0
@@ -216,6 +216,19 @@ def generate_composite_lifting_surface(solid, mesh: trimesh.Trimesh, rs: RuleSet
         cq.Solid.makeCylinder(R.tube.outer_diameter_mm / 2 - R.tube.wall_thickness_mm, L, cq.Vector(*map(float, axis.p0)), cq.Vector(*map(float, d))))
     parts.append(GenPart(f"{base_no}-SPAR", f"Spar tube {R.tube.outer_diameter_mm:g} x {R.tube.wall_thickness_mm:g} x {L:.0f} mm", "spar_tube", tube, R.tube_mat.id, "purchased", standard=True,
                          features=[Feature("spar_tube", R.tube.rule_id, R.tube.version, {"length_mm": round(L, 2)})], material_rule_id=R.tube_mat.rule_id))
+
+    # --- explicit joint list (generate/model.py GenJoint): what this generator bonds to what
+    by = {p.part_no: p for p in parts}
+    sku, skl, spar_no = f"{base_no}-SKU", f"{base_no}-SKL", f"{base_no}-SPAR"
+    by[skl].joints.append(GenJoint("skin_closeout_bond", sku, skl, R.skin.rule_id, R.skin.version, method="bond"))
+    for cap, skin in ((f"{base_no}-CPU", sku), (f"{base_no}-CPL", skl)):
+        by[cap].joints.append(GenJoint("spar_cap_to_skin", skin, cap, R.web.rule_id, R.web.version, method="bond"))
+        by[f"{base_no}-WEB"].joints.append(GenJoint("shear_web_to_cap", cap, f"{base_no}-WEB", R.web.rule_id, R.web.version, method="bond"))
+    for p in parts:
+        if p.kind == "rib":
+            p.joints += [GenJoint("rib_to_skin", skin, p.part_no, R.rib.rule_id, R.rib.version, method="bond") for skin in (sku, skl)]
+            if any(f.kind == "spar_hole" for f in p.features):
+                p.joints.append(GenJoint("spar_in_part", p.part_no, spar_no, R.tube.rule_id, R.tube.version, params={"through": "rib spar hole"}))
 
     # --- ply schedule per laminated part
     layup = []

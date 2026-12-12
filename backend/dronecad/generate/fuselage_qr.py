@@ -18,7 +18,7 @@ import cadquery as cq
 import numpy as np
 
 from . import geom
-from .model import Feature, Finding, GenerationError, GenPart
+from .model import GenJoint, Feature, Finding, GenerationError, GenPart
 
 
 def _occupied_x(parts, c: float, B: float) -> list[tuple[float, float]]:
@@ -116,6 +116,8 @@ def integrate_fuselage_quick_release(parts: list[GenPart], solid, mesh, rs, R, i
             parts.append(GenPart(no, f"Quick-release pin {pin.id} (fuselage joint {i})", "fastener", body, fm.id, "purchased", standard=True,
                                  features=[Feature("fastener", pin.rule_id, pin.version, {"fastener_id": pin.id, "tool_free": Q.tool_free, "role": "fuselage section quick-release"})],
                                  mass_kg=pin.mass_g / 1000.0, mass_note=f"Mass from fastener rule {pin.rule_id}", material_rule_id=fm.rule_id))
+            parts[-1].joints.append(GenJoint("quick_release_pin", lo.part_no, hi.part_no, Q.rule_id, Q.version, hardware=[no],
+                                             params={"pin": pin.id, "joint": i, "hole_diameter_mm": round(2 * r_h, 2), "depth_mm": round(depth, 1)}))
             findings.append(Finding("joint.fuselage_quick_release", "PASS",
                                     f"Fuselage joint {i} (y={c:.0f} mm): tool-free {pin.id} in the joint plane at x={x:.0f} mm, blind from the top skin ({depth:.0f} mm), through both {B:.1f} mm bulkheads; "
                                     f"edge distance {B:.1f} mm >= {e_req:.1f} mm ({ef:g} x {d:g} mm, rule {ed.rule_id if ed else 'default'}); clear of the tongue, dowels and cables by {Q.min_feature_gap_mm:g} mm. "

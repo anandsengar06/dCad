@@ -86,7 +86,8 @@ def validate_overrides(w, overrides: Optional[dict]) -> dict:
 
 
 def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overrides: Optional[dict] = None, meshes: Optional[dict] = None,
-                      balance: Optional[dict] = None, title: str = "", contact_cache: Optional[dict] = None) -> dict:
+                      balance: Optional[dict] = None, title: str = "", contact_cache: Optional[dict] = None,
+                      gen_joints: Optional[list] = None) -> dict:
     w = rs.workinst
     if w is None:
         raise WorkInstError("WORKINST_RULES_MISSING", f"Rule set {rs.ruleset_id} has no workinst.yaml, so joining methods, torque values, "
@@ -109,7 +110,7 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
     hand_rule = apply_handedness(parts, rs)
     by_no = {p.part_no: p for p in parts}
     findings: list[dict] = []
-    joints, jf, hosts = build_joints(parts, w, ov, meshes, contact_cache, getattr(rs, "cnc", None))
+    joints, jf, hosts = build_joints(parts, w, ov, meshes, contact_cache, getattr(rs, "cnc", None), gen_joints)
     findings += jf
     # hardware joining two zones moves to final assembly; joints between zones are made there
     for p in parts:
@@ -321,7 +322,13 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
                            "identical": [{"part_no": p.part_no, "basis": p.hand_basis} for p in parts if p.hand == "identical"],
                            "note": ("Only the starboard wing panel is modelled; a handed port part is its mirror image with its own part number."
                                     if hand_rule is not None else "No handedness rule (WI-HAND-001): port copies keep the starboard part number.")},
-            "joints": joints, "sequence": seq, "stations": ordered, "fixtures": fixtures, "checkpoints": checkpoints,
+            "joints": joints,
+            "generator_joints": [dict(g, wi_joint=next((j["id"] for j in joints if g["id"] in j.get("generator_joints", [])), None)) for g in (gen_joints or [])],
+            "joint_source": ("joints marked 'generator' are the explicit joint list of the generator that made the parts (type, parts, sizing rule, hardware); "
+                             "the rest are inferred from touching parts" if gen_joints else
+                             "no generator joint list (an upload, or a design made before joint lists): every joint is inferred from touching parts")
+                            + f" ({w.joint_inference.rule_id}).",
+            "sequence": seq, "stations": ordered, "fixtures": fixtures, "checkpoints": checkpoints,
             "checkpoint_scheme": f"{q.prefix}-<station code>-<nn> per bond / torque / snap / insert / pin / test step, {q.prefix}-<station code>-00 station gate "
                                  f"({q.rule_id}); same format as the quality plan (regex {CHECKPOINT_ID_REGEX}, docs/QUALITY_PLAN.md 6). The assembly station "
                                  "codes (KIT WGR WGL FUS TAL FAS TST) do not collide with the quality-plan stations; quality_station names the quality-plan "

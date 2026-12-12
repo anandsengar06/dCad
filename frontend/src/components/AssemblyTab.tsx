@@ -199,9 +199,10 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
 
       <div className="card" style={{ padding: 4 }}>
         <h2 style={{ padding: "12px 12px 0" }}>Joints <span className="muted" style={{ fontSize: 13, fontWeight: 400 }}>({data.contact_basis})</span></h2>
+        {data.joint_source && <p className="muted" style={{ fontSize: 12, padding: "0 12px" }}>{data.joint_source}</p>}
         {data.handedness && data.handedness.pairs.length > 0 && <p className="muted" style={{ fontSize: 12, padding: "0 12px" }} data-testid="handedness">
           Left / right parts ({data.handedness.rule_id}): {data.handedness.pairs.map((p) => `${p.starboard} (right) / ${p.port} (left)`).join(", ")}. {data.handedness.note}</p>}
-        <table><thead><tr><th>Joint</th><th>Parts</th><th>Method (accepted choice)</th><th>Hardware</th><th>Basis</th><th>Step</th></tr></thead><tbody>
+        <table><thead><tr><th>Joint</th><th>Parts</th><th>Method (accepted choice)</th><th>Hardware</th><th>From</th><th>Basis</th><th>Step</th></tr></thead><tbody>
           {data.joints.map((j) => (
             <tr key={j.id}>
               <td className="mono">{j.id}</td>
@@ -211,6 +212,12 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
                 {data.methods.map((m) => <option key={m.method} value={m.method}>{METHOD_LABEL[m.method] ?? m.method}</option>)}</select>
                 {j.adhesive && <div className="muted" style={{ fontSize: 11 }}>{j.adhesive}</div>}</td>
               <td className="mono" style={{ fontSize: 11 }}>{j.hardware.join(", ") || "-"}</td>
+              <td style={{ fontSize: 12 }}>{j.source === "generator"
+                ? <><span className="chip ok" title={`Generator joint ${(j.generator_joints ?? []).join(", ")}`}>generator</span>
+                  <div className="muted">{(j.joint_type ?? "").replace(/_/g, " ")}</div>
+                  {(j.sized_by ?? []).length > 0 && <div className="mono muted" style={{ fontSize: 11 }}>{(j.sized_by ?? []).join(", ")}</div>}
+                  {j.locating_keys && <div className="muted" style={{ fontSize: 11 }}>{j.locating_keys.count} locating keys ({j.locating_keys.rule_id})</div>}</>
+                : <span className="chip">inferred</span>}</td>
               <td style={{ fontSize: 12 }}>{j.basis}</td><td className="mono">{j.step ?? "-"}</td>
             </tr>))}
         </tbody></table>

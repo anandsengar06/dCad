@@ -40,7 +40,7 @@ from . import geom
 from .composite_wing import laminate
 from .control_surface import CSSpec, _cyl, _dist_to_axis, _front_line, hinge_cap_check, hinge_cap_counterbore, hinge_cap_feature, hinge_cap_solid  # noqa: F401  (CSSpec re-exported for callers)
 from .horn import build_control_horn
-from .model import Feature, Finding, GenerationError, GenPart
+from .model import Feature, Finding, GenerationError, GenJoint, GenPart
 
 HOST_KINDS = ("skin", "rib", "foam_core")
 SPAR_KINDS = ("spar_tube", "spar_web", "spar_cap")
@@ -603,6 +603,12 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         for np_ in new_parts:
             if np_.process == "print":
                 _printed_mass(np_, pmat)
+        nose_part.joints.append(GenJoint("hinge_pin", fitting.part_no, nose_part.part_no, hj.rule_id, hj.version, hardware=[pin.part_no, cap.part_no],
+                                         params={"pin_diameter_mm": hp.pin_diameter_mm, "hinge_lugs": len(s_l), "gap_mm": gap}))
+        if horn_part is not None:
+            horn_part.joints.append(GenJoint("bonded", cs_skins["lower"].part_no, horn_part.part_no, hr.rule_id, hr.version, method="bond"))
+        if rod_part is not None:
+            rod_part.joints.append(GenJoint("pushrod_linkage", horn_part.part_no, rod_part.part_no, hr.rule_id, hr.version, params={"length_mm": round(rod_len, 1), "to_servo": servo["label"]}))
         parts.extend(new_parts)
         parts.append(pin)
         parts.append(cap)

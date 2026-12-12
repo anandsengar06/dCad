@@ -36,7 +36,7 @@ from shapely.geometry import box as sbox
 from . import geom
 from .components import FACE_AXES, Placement, _cable_axes
 from .components_cf import _bb_overlap
-from .model import DesignResult, Feature, Finding, GenerationError, GenPart
+from .model import DesignResult, Feature, Finding, GenJoint, GenerationError, GenPart
 from .print_wing import STATION_STEP_MM, _spar_axis
 
 OFFSET_MM = 0.05          # tools of parts that will touch other parts are this much larger: no coplanar faces between neighbours
@@ -262,6 +262,7 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     else:
         raise GenerationError("UNSUPPORTED_PART_CLASS", f"The EPP moulded method builds wings, tails, control surfaces and fuselage sections; this part is '{part_class}'.",
                               "Components are installed into a wing or tail; upload the section they go in.")
+    _epp_joints(parts, R, info)
     # --- mass (EPP density rule for foam, material density for plastic and the tube, rule mass for purchased components)
     for p in parts:
         if p.mass_kg is not None:
@@ -484,6 +485,55 @@ def _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info):
         findings.append(Finding("epp.root_joint", "WARN", f"Root fitting {base_no}-RFT is an insert {how} with no anti-rotation keys ({RJ.rule_id}): only the "
                                 "bond or the foam grip stops it turning.", RJ.rule_id, RJ.version, f"{base_no}-RFT", [round(float(v), 2) for v in f0],
                                 "Set anti_rotation_keys_count to 2 in epp.yaml."))
+
+
+def _epp_joints(parts, R, info) -> None:
+    """Explicit joint list (generate/model.py GenJoint) of the EPP part set, from what this generator made."""
+    by = {p.part_no: p for p in parts}
+    names = [n for n in (info.get("shells") or []) if n in by]
+    feats = lambda p, k: [f for f in p.features if f.kind == k]          # noqa: E731
+    if len(names) == 2:
+        prm = {"parting": info["parting"]["kind"]}
+        if info.get("locating_keys"):
+            lk = info["locating_keys"]
+            prm["locating_keys"] = {"count": lk["count"], "rule_id": lk["rule_id"], "male_on": lk["male_on"], "female_on": lk["female_on"]}
+        by[names[1]].joints.append(GenJoint("shell_parting", names[0], names[1], R.shell.rule_id, R.shell.version, params=prm))
+    spar = next((p for p in parts if p.kind == "spar_tube"), None)
+    rft = next((p for p in parts if p.kind == "root_fitting"), None)
+    for n in names:
+        if spar is not None and feats(by[n], "spar_channel"):
+            spar.joints.append(GenJoint("spar_in_part", n, spar.part_no, R.spar.rule_id, R.spar.version, params={"retention": R.spar.retention}))
+        if rft is not None and feats(by[n], "fitting_pocket"):
+            rft.joints.append(GenJoint("root_fitting_socket", n, rft.part_no, R.rjt.rule_id, R.rjt.version,
+                                       params={"insert_type": R.rjt.insert_type, "fitting_rule_id": R.fit.rule_id}))
+    if rft is not None and spar is not None:
+        spar.joints.append(GenJoint("tube_in_fitting", rft.part_no, spar.part_no, R.fit.rule_id, R.fit.version))
+    for p in parts:
+        if p.kind == "hatch_cover":
+            label = next((f.params.get("for") for f in feats(p, "pocket_cover")), None)
+            host = next((n for n in names if n.endswith("-SHL")), names[-1] if names else None)
+            if host:
+                p.joints.append(GenJoint("pocket_cover", host, p.part_no, R.pk.rule_id, R.pk.version, params={"for": label, "retention": R.pk.cover_retention}))
+        elif p.kind == "component":
+            label = next((f.params.get("label") for f in feats(p, "component")), None)
+            hosts = [n for n in names if any(f.params.get("component") == next((g.params.get("component") for g in feats(p, "component")), None)
+                                             for f in feats(by[n], "push_fit_pocket"))]
+            for h in hosts:
+                p.joints.append(GenJoint("component_in_pocket", h, p.part_no, R.pk.rule_id, R.pk.version, params={"fit": "push_fit", "label": label}))
+        elif p.kind == "control_surface":
+            nm = next((f.params.get("name") for f in feats(p, "epp_control_surface")), None)
+            hosts = [n for n in names if any(f.params.get("for") == nm for f in feats(by[n], "hinge_cut"))]
+            up = [n for n in hosts if n.endswith("-SHU")] or hosts[:1]          # the tape is on the upper surface: taped to that shell
+            for h in up:
+                p.joints.append(GenJoint("tape_hinge", h, p.part_no, R.cs.rule_id, R.cs.version, params={"tape_width_mm": R.cs.tape_width_mm}, method="tape_hinge"))
+        elif p.kind == "control_horn":
+            to = next((f.params.get("bonded_to") for f in feats(p, "control_horn")), None)
+            if to in by:
+                p.joints.append(GenJoint("horn_insert", to, p.part_no, R.lnk.rule_id, R.lnk.version, params={"horn_type": R.lnk.horn_type}))
+        elif p.kind == "dowel_pin" and feats(p, "pushrod"):
+            horn = f"{p.part_no[:-4]}-HRN"
+            if horn in by:
+                p.joints.append(GenJoint("pushrod_linkage", horn, p.part_no, feats(p, "pushrod")[0].rule_id, feats(p, "pushrod")[0].rule_version))
 
 
 # ------------------------------------------------------------------ fuselage sections

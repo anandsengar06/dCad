@@ -60,6 +60,48 @@ class Feature:
 
 
 @dataclass
+class GenJoint:
+    """One joint a generator CREATED, explicit (not inferred from touching geometry): its type, the two parts it joins, the rule
+    that sized it and the hardware (fasteners, pins, inserts) used. Kept on the GenPart that owns it (usually the part made second
+    or the hardware) and collected with joint_list(); the work instructions and the BOM read this list instead of guessing.
+    part_b may be the hardware itself for a 'fit into' joint (an insert into its boss, a snap cap into its bore)."""
+    joint_type: str                 # segment_tongue_dowel | spar_in_part | quick_release_pin | shell_parting | root_fitting_socket | ...
+    part_a: str
+    part_b: str
+    rule_id: str | None
+    rule_version: int | None = None
+    hardware: list[str] = field(default_factory=list)       # part numbers of the fasteners / pins / inserts used
+    params: dict = field(default_factory=dict)              # sizes, counts, retention ... as the generator decided them
+    method: str | None = None                               # joining method when the generator decides it (tape hinge, spar retention)
+
+    def key(self) -> tuple:
+        a, b = sorted((self.part_a, self.part_b))
+        return (a, b, self.joint_type, tuple(sorted(self.hardware)))
+
+
+def joint_list(parts) -> list[dict]:
+    """The explicit joints of a generated part set, deterministic order and ids GJ-001 ... Joints that name a part no longer in the
+    set (a part removed by a later generator step) are left out; the same joint recorded twice is listed once."""
+    have = {p.part_no for p in parts}
+    seen: dict[tuple, GenJoint] = {}
+    params: dict[tuple, dict] = {}
+    for p in sorted(parts, key=lambda q: q.part_no):            # part order of the input does not change the list
+        for j in getattr(p, "joints", None) or []:
+            if j.part_a in have and j.part_b in have and all(h in have for h in j.hardware) and j.part_a != j.part_b:
+                k = j.key()
+                seen.setdefault(k, j)
+                for pk, pv in j.params.items():                 # the same joint recorded twice: first value of each parameter kept
+                    params.setdefault(k, {}).setdefault(pk, pv)
+    out = []
+    for i, k in enumerate(sorted(seen), 1):
+        j = seen[k]
+        a, b = sorted((j.part_a, j.part_b))
+        out.append({"id": f"GJ-{i:03d}", "joint_type": j.joint_type, "part_a": a, "part_b": b, "rule_id": j.rule_id, "rule_version": j.rule_version,
+                    "hardware": sorted(j.hardware), "params": dict(params.get(k, {})), "method": j.method})
+    return out
+
+
+@dataclass
 class GenPart:
     part_no: str
     name: str
@@ -76,6 +118,7 @@ class GenPart:
     material_rule_id: str | None = None
     orientation: dict | None = None  # filled by orientation.py for printed parts
     infill_zones: list = field(default_factory=list)   # solids marking thick regions that get an infilled core (bulkheads)
+    joints: list = field(default_factory=list)         # GenJoint records this part owns (joint_list collects them)
 
 
 @dataclass
@@ -101,3 +144,8 @@ class DesignResult:
     summary: dict
     plates: list[dict] = field(default_factory=list)
     extra: dict = field(default_factory=dict)      # bulky generator output for the package writer (cut paths, flat patterns)
+
+    @property
+    def joints(self) -> list[dict]:
+        """The explicit list of joints the generators created (see GenJoint / joint_list)."""
+        return joint_list(self.parts)

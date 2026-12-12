@@ -161,6 +161,12 @@ class StepBuilder:
             hw = [self.by_no[x] for x in j["hardware"]]
             hwt = f" using {_labels(hw)}" if hw else ""
             instr.append(f"Join {a.label or a.name} ({a.part_no}) to {b.label or b.name} ({b.part_no}): {METHOD_TITLE.get(j['method'], j['method'])}{hwt}.")
+            lk = j.get("locating_keys")
+            if lk:                                          # moulded locating keys on EPP shells (epp.yaml locating_keys)
+                instr.append(f"Register {a.part_no} on {b.part_no} on the {lk.get('count')} moulded locating keys ({lk.get('rule_id')}): every key fully seated in "
+                             "its socket, shells flush all round the parting line, before the joint is closed.")
+                if lk.get("rule_id"):
+                    rule_ids.add(lk["rule_id"])
             cj = j.get("cnc_joint")
             if cj:                                          # machined part joint (cnc.yaml CNC-JNT-*)
                 instr.append(f"{cj['joint']} ({cj['rule_id']}): {cj['instruction']}")

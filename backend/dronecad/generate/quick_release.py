@@ -14,7 +14,7 @@ import cadquery as cq
 import numpy as np
 
 from . import geom
-from .model import Feature, Finding, GenPart
+from .model import Feature, Finding, GenJoint, GenPart
 
 
 def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict, base_no: str):
@@ -72,6 +72,9 @@ def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict
         parts.append(GenPart(f"{base_no}-QR{i:02d}", f"Quick-release pin {pin.id} (joint {i})", "fastener", pn, fm.id, "purchased", standard=True,
                              features=[Feature("fastener", pin.rule_id, pin.version, {"fastener_id": pin.id, "tool_free": qp.tool_free})], mass_kg=pin.mass_g / 1000.0,
                              mass_note=f"Mass from fastener rule {pin.rule_id}", material_rule_id=fm.rule_id))
+        if tube is not None:                                         # explicit joint: the cross pin retains the segment on the drilled tube
+            parts[-1].joints.append(GenJoint("quick_release_pin", host.part_no, tube.part_no, qj.rule_id, qj.version, hardware=[parts[-1].part_no],
+                                             params={"pin": pin.id, "joint": i, "hole_diameter_mm": round(2 * hole_r, 2), "edge_distance_mm": round(e, 2)}))
         drill = round(float(y_h) - tube_y0, 1)
         e_ok = e >= ef * d - 1e-9
         findings.append(Finding("joint.quick_release", "PASS" if e_ok else "FAIL",

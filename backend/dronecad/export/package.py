@@ -80,6 +80,23 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
     for col, w in zip("ABCDEFGH", (20, 16, 12, 12, 6, 34, 13, 12)):
         fs.column_dimensions[col].width = w
 
+    # the generator's explicit joint list (generate/model.py joint_list): which parts it joined, how, sized by which rule, with what hardware
+    from dronecad.generate.model import joint_list
+    jrows = [[j["id"], j["joint_type"], j["part_a"], j["part_b"], j["rule_id"] or "", " ".join(j["hardware"]), j["method"] or "",
+              json.dumps(j["params"], sort_keys=True)] for j in joint_list(result.parts)]
+    jcols = ["joint_id", "joint_type", "part_a", "part_b", "sized_by_rule_id", "hardware", "method", "params"]
+    with (path.parent / "joints.csv").open("w", newline="") as f:
+        cw = csv.writer(f)
+        cw.writerow(jcols)
+        cw.writerows(jrows)
+    js = wb.create_sheet("Joints")
+    js.append(jcols)
+    for r in jrows:
+        js.append(r)
+    for c in js[1]:
+        c.font, c.fill = head_font, head_fill
+    js.freeze_panes = "A2"
+
     sm = wb.create_sheet("Summary")
     rows = [("Design", meta["design_label"]), ("State", "DRAFT - UNRELEASED (not approved)"), ("Rule set", meta["ruleset_id"]),
             ("Placeholder rule files", ", ".join(meta["placeholder_files"]) or "none"), ("Method", meta.get("method", "")),

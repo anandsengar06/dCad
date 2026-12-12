@@ -28,7 +28,7 @@ from shapely.ops import unary_union
 
 from . import geom
 from .horn import build_control_horn
-from .model import Feature, Finding, GenerationError, GenPart
+from .model import Feature, Finding, GenerationError, GenJoint, GenPart
 
 
 # ------------------------------------------------------------------ sketch input
@@ -416,6 +416,8 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
         if not cap.shape.isValid():
             raise GenerationError("CS_BOOLEAN_CORRUPTED", f"The hinge pin snap cap of '{sp.name}' is not a valid solid.", _CS_HINT)
         parts.append(cap)
+        cs.joints.append(GenJoint("hinge_pin", host.part_no, cs_no, hj.rule_id, hj.version, hardware=[pin.part_no, cap.part_no],
+                                  params={"pin_diameter_mm": hp.pin_diameter_mm, "hinge_slots": len(slots), "gap_mm": gap}))
 
         # ---- control horn (its own printed part, bonded to the lower skin) and pushrod, sized by rule JNT-HRN-001 (generate/horn.py)
         hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
@@ -438,6 +440,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                                 material_rule_id=cs.material_rule_id)
             parts.append(horn_part)
             hloc = [round(float(xh), 1), round(float(yhh), 1), round(float(hole_z), 1)]
+            horn_part.joints.append(GenJoint("bonded", cs_no, horn_part.part_no, hr.rule_id, hr.version, method="bond"))
             pm = rs.material(hh.pushrod_material)
             if servo and servo.get("arm_point_mm"):
                 ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yhh, hole_z], float)
@@ -447,6 +450,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                 parts.append(GenPart(f"{cs_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin", rod, pm.id, "purchased", standard=True,
                                      features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
                                      mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
+                parts[-1].joints.append(GenJoint("pushrod_linkage", horn_part.part_no, parts[-1].part_no, hr.rule_id, hr.version, params={"length_mm": round(rod_len, 1), "to_servo": servo["label"]}))
                 travel = arm_r * float(np.sin(np.radians(defl)))                                   # horn hole travel each side at full deflection
                 slot = servo.get("arm_slot"); slot_half = (slot["y_max_mm"] - slot["y_min_mm"]) / 2 if slot else 0.0
                 findings.append(Finding("control_surface.linkage", "PASS" if slot and slot_half >= travel else "WARN",

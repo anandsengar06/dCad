@@ -17,7 +17,7 @@ from shapely.geometry import Polygon
 from dronecad.rules.ruleset import RuleSet
 
 from . import geom
-from .model import Feature, GenPart, GenerationError, stock_dowel
+from .model import GenJoint, Feature, GenPart, GenerationError, stock_dowel
 
 # Algorithm constants (not design rules): section sampling and feature search.
 STATION_STEP_MM = 80.0          # spacing of interior cross-sections used to loft each cavity
@@ -386,10 +386,18 @@ def generate_print_lifting_surface(solid: cq.Shape, mesh: trimesh.Trimesh, rs: R
         parts.append(GenPart(f"{base_no}-SPAR", f"Spar tube {od:g} x {wall:g} x {L:.0f} mm", "spar_tube", tube, sm.id, "purchased",
                              standard=True, features=[Feature("spar_tube", R.spar.rule_id, R.spar.version, {"length_mm": round(L, 2), "od_mm": od, "wall_mm": wall})],
                              material_rule_id=sm.rule_id))
+        for seg in parts:                               # explicit joints: the tube runs through every segment's spar hole
+            if seg.kind == "print_segment":
+                seg.joints.append(GenJoint("spar_in_part", seg.part_no, f"{base_no}-SPAR", R.spar.rule_id, R.spar.version,
+                                           params={"hole_diameter_mm": round(2 * spar_r, 3), "tube_od_mm": od}))
     pp = R.pin.typed_parameters()
     pm = rs.material(pp.pin_material)
     idx = 1
-    for j in joints:
+    for k, j in enumerate(joints, 1):                    # explicit joints: segment k to k+1 by the tongue + its dowel pins
+        pins_j = [f"{base_no}-PIN{idx + q:02d}" for q in range(len(j["pins"]))]
+        parts[k].joints.append(GenJoint("segment_tongue_dowel", f"{base_no}-S{k:02d}", f"{base_no}-S{k + 1:02d}", R.tongue.rule_id, R.tongue.version,
+                                        hardware=pins_j, params={"y_mm": round(float(j["y"]), 2), "dowel_rule_id": R.pin.rule_id,
+                                                                 "dowel_length_mm": pin_len, "dowel_count": len(pins_j)}))
         for p in j["pins"]:
             pin = cq.Solid.makeCylinder(pp.pin_diameter_mm / 2, pin_len, cq.Vector(p["x"], j["y"] - pin_len / 2, p["z"]), cq.Vector(0, 1, 0))
             parts.append(GenPart(f"{base_no}-PIN{idx:02d}", f"Dowel pin {pp.pin_diameter_mm:g} x {pin_len:g} mm", "dowel_pin", pin, pm.id, "purchased",

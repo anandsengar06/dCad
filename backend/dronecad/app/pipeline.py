@@ -348,7 +348,9 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                                  bbox_mm=[round(v, 3) for v in (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)],
                                  features=[f.to_dict() for f in p.features], orientation=p.orientation))
                 s.add(stored[-1])
-            d.summary, d.findings, d.notes, d.plates = res.summary, [f.to_dict() for f in res.findings], res.notes, res.plates
+            # the generator's explicit joint list (generate/model.py joint_list) rides with the summary: work instructions, BOM and the
+            # Assembly tab read it instead of inferring joints from touching parts
+            d.summary, d.findings, d.notes, d.plates = {**res.summary, "joints": res.joints}, [f.to_dict() for f in res.findings], res.notes, res.plates
             if (o.get("corrected_copy") or {}).get("note"):          # fix-it: "Corrected copy of vN: <fixes> (rule ids)" (docs/FIX_IT.md)
                 d.notes = [o["corrected_copy"]["note"]] + list(d.notes or [])
             # files

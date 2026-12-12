@@ -39,7 +39,7 @@ from dronecad.rules.ruleset import RuleSet
 
 from . import geom
 from .design import finish_design, generate_parts, solid_mass
-from .model import Feature, Finding, GenPart, GenerationError, pilot_hole_mm, stock_dowel
+from .model import Feature, Finding, GenJoint, GenPart, GenerationError, pilot_hole_mm, stock_dowel
 from .print_wing import PrintOptions, SCAN_STEP, _scan, pick_rules
 
 WING_PIN_DEPTH_MM = 6.0      # minimum alignment dowel engagement in the wing root bulkhead (the stocked length can make it deeper)
@@ -580,6 +580,37 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
         root_qr_sum = {"joint": 0, "location": "wing root (fuselage sleeve boss)", "y_mm": round(qr["y"], 1), "tube_drill_from_root_end_mm": qr["tube_drill_mm"],
                        "sleeve_drill_from_outboard_end_mm": qr["sleeve_drill_mm"], "hole_diameter_mm": round(2 * qr["hole_r"], 2), "pin": qpin.id,
                        "edge_distance_mm": round(qr["d_e"], 2), "part_no": f"{wing_no}-QR00", "rule_id": qj2.rule_id}
+
+    # --- explicit joint list (generate/model.py GenJoint): the wing root to the fuselage segment(s) under each fixing
+    fprint = [p for p in fus_parts if p.process == "print"]
+
+    def fseg_at(x):
+        return next((p.part_no for k, p in enumerate(fprint) if cuts[k] - 1 <= x <= cuts[k + 1] + 1), None)
+    tube_no = next((p.part_no for p in wing_parts if p.kind == "spar_tube"), None)
+    sleeve_segs = sorted({p.part_no for p in fprint if any(f.kind == "sleeve_bore" for f in p.features)})
+    for fs in sleeve_segs:
+        if tube_no:
+            hw_parts[0].joints.append(GenJoint("spar_sleeve_socket", fs, tube_no, jl.rule_id, jl.version, hardware=[f"{wing_no}-SLV"],
+                                               params={"sleeve_length_mm": sl.sleeve_length_mm, "tube_engagement_mm": round(float(engage), 1)}))
+    by_seg: dict = {}
+    for i, ((x, z), _c) in enumerate(zip(bolts, chosen), 1):
+        by_seg.setdefault(fseg_at(x), []).append(i)
+    for fs, ii in sorted((k, v) for k, v in by_seg.items() if k):
+        root_seg.joints.append(GenJoint("wing_root_bolted", fs, root_seg.part_no, jb.rule_id, jb.version,
+                                        hardware=[f"{wing_no}-BLT{i:02d}" for i in ii] + [f"{wing_no}-INS{i:02d}" for i in ii],
+                                        params={"bolts": len(ii), "fastener": fast.id, "insert": ins.id, "seat_plane_y_mm": round(y_seat, 2)}))
+    by_seg = {}
+    for i, (x, z, _d) in enumerate(pin_f, 1):
+        by_seg.setdefault(fseg_at(x), []).append(i)
+    for fs, ii in sorted((k, v) for k, v in by_seg.items() if k):
+        root_seg.joints.append(GenJoint("alignment_dowel", fs, root_seg.part_no, jp.rule_id, jp.version, hardware=[f"{wing_no}-DWL{i:02d}" for i in ii],
+                                        params={"dowels": len(ii), "pin_diameter_mm": pi.pin_diameter_mm}))
+    if qr is not None and tube_no and fseg_at(qr["x"]):
+        root_seg.joints.append(GenJoint("quick_release_pin", fseg_at(qr["x"]), tube_no, qj2.rule_id, qj2.version, hardware=[f"{wing_no}-QR00"],
+                                        params={"pin": qpin.id, "through": [f"{wing_no}-SLV", tube_no]}))
+    if ac is not None and acc_parts:
+        acc_parts[0].joints.append(GenJoint("hatch_screwed", hseg.part_no, acc_parts[0].part_no, qa.rule_id, qa.version, hardware=[acc_parts[1].part_no],
+                                            params={"screws": len(ac["screws"]), "fastener": ac["fastener"].id}))
 
     parts = fus_parts + acc_parts + wing_parts + hw_parts
     notes = fus_notes + wing_notes + extra_notes + [

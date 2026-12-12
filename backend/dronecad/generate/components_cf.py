@@ -29,7 +29,7 @@ from shapely.geometry import box as sbox
 from . import geom
 from .components import FACE_AXES, Placement, _cable_axes
 from .composite_wing import laminate
-from .model import Feature, Finding, GenerationError, GenPart, pilot_hole_mm
+from .model import Feature, Finding, GenJoint, GenerationError, GenPart, pilot_hole_mm
 
 CUTTABLE_KINDS = ("skin", "rib", "foam_core")
 SPAR_KINDS = ("spar_tube", "spar_web", "spar_cap")
@@ -380,6 +380,7 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
                                         Feature("layup", ply.rule_id, ply.version, {"plies": dlam["plies"], "angles_deg": dlam["angles_deg"]})],
                               material_rule_id=dmat.rule_id)
             parts.append(doubler)
+            doubler.joints.append(GenJoint("bonded", lower.part_no, dno, jr.rule_id, jr.version, params={"for": label, "bond_width_mm": plan["bond"]}, method="bond"))
             info["layup"].append({"part_no": dno, "name": doubler.name, "material": dmat.id, "material_rule_id": dmat.rule_id, "process_rule_id": ply.rule_id,
                                   "target_thickness_mm": t_d, "area_mm2_per_ply": round(doubler.shape.Volume() / t_d, 1), **dlam})
             fm_ = rs.material(rf.material)
@@ -407,6 +408,11 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
                               "target_thickness_mm": skin_t, "area_mm2_per_ply": round(cover.shape.Volume() / skin_t, 1), **lam})
         cover.features.append(Feature("layup", ply.rule_id, ply.version, {"plies": lam["plies"], "angles_deg": lam["angles_deg"]}))
         parts.append(cover)
+        if built is not None:
+            cover.joints.append(GenJoint("hatch_screwed", f"{base_no}-HDB{tag}", cover.part_no, jr.rule_id, jr.version, hardware=[f"{base_no}-{tag}-RSC"],
+                                         params={"screws": 4, "fastener": rf.id, "for": label, "tapped_into": f"{base_no}-HDB{tag}"}))
+        else:
+            cover.joints.append(GenJoint("hatch_plug", lower.part_no, cover.part_no, comp.rule_id, comp.version, params={"for": label}))
 
         # --- the component itself and its screws (purchased)
         body = cq.Workplane("XY").box(Lx, Wy, Hz).translate((xc, yc, zc)).val()
@@ -417,6 +423,11 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
         fids: dict[str, int] = {}
         for *_x, fid in holes:
             fids[fid] = fids.get(fid, 0) + 1
+        comp_part = parts[-1]
+        comp_part.joints.append(GenJoint("component_in_pocket", lower.part_no, comp_part.part_no, comp.rule_id, comp.version, params={"component": comp.id}))
+        if fids:
+            comp_part.joints.append(GenJoint("component_screwed", cover.part_no, comp_part.part_no, comp.rule_id, comp.version, hardware=[f"{base_no}-{tag}-SCR"],
+                                             params={"fasteners": dict(sorted(fids.items()))}))
         for fid, cnt in fids.items():
             f = rs.fastener(fid)
             fm = rs.material(f.material)

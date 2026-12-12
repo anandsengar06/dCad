@@ -24,7 +24,7 @@ from dronecad.rules.ruleset import RuleSet
 
 from . import geom
 from .composite_wing import _largest, laminate, skin_halves
-from .model import Feature, GenPart, GenerationError
+from .model import Feature, GenJoint, GenPart, GenerationError
 from .print_wing import _lightening_holes, _spar_axis, STATION_STEP_MM
 
 PATH_POINTS = 240
@@ -183,6 +183,21 @@ def generate_foam_lifting_surface(solid, mesh: trimesh.Trimesh, rs: RuleSet, bas
         cq.Solid.makeCylinder(R.tube.outer_diameter_mm / 2 - R.tube.wall_thickness_mm, L, cq.Vector(*map(float, axis.p0)), cq.Vector(*map(float, d))))
     parts.append(GenPart(f"{base_no}-SPAR", f"Spar tube {R.tube.outer_diameter_mm:g} x {R.tube.wall_thickness_mm:g} x {L:.0f} mm", "spar_tube", tube, R.tube_mat.id, "purchased", standard=True,
                          features=[Feature("spar_tube", R.tube.rule_id, R.tube.version, {"length_mm": round(L, 2)})], material_rule_id=R.tube_mat.rule_id))
+
+    # --- explicit joint list (generate/model.py GenJoint): skins, ribs and foam cores bonded; the tube through rib holes and core channels
+    sku, skl, spar_no = f"{base_no}-SKU", f"{base_no}-SKL", f"{base_no}-SPAR"
+    parts[1].joints.append(GenJoint("skin_closeout_bond", sku, skl, R.skin.rule_id, R.skin.version, method="bond"))
+    ribs = sorted((p for p in parts if p.kind == "rib"), key=lambda q: q.part_no)
+    for p in parts:
+        if p.kind in ("rib", "foam_core"):
+            p.joints += [GenJoint("rib_to_skin" if p.kind == "rib" else "core_to_skin", skin, p.part_no, R.skin.rule_id, R.skin.version, method="bond") for skin in (sku, skl)]
+            p.joints.append(GenJoint("spar_in_part", p.part_no, spar_no, R.tube.rule_id, R.tube.version,
+                                     params={"through": "rib spar hole" if p.kind == "rib" else "foam core spar channel"}))
+    for p in (q for q in parts if q.kind == "foam_core"):    # each core sits between the two ribs whose faces bound it
+        fc = next(f.params for f in p.features if f.kind == "foam_core")
+        for i, ry in enumerate(rib_ys):
+            if min(abs(ry + rib_t / 2 - fc["y_from_mm"]), abs(ry - rib_t / 2 - fc["y_to_mm"])) < 0.05 and i < len(ribs):
+                p.joints.append(GenJoint("core_to_rib", ribs[i].part_no, p.part_no, R.core.rule_id, R.core.version, method="bond"))
 
     layup = []
     for p in parts:

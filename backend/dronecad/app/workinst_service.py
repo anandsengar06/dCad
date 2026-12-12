@@ -269,7 +269,8 @@ def install_workinst(app, st, sm, rules) -> None:
         try:
             plan = work_instructions(parts, rs, volume_per_month=float(vpm), overrides=sc.get("joint_choices") and
                                      {k: {**v, "by": sc.get("by")} for k, v in sc["joint_choices"].items()},
-                                     meshes=meshes, balance=balance_of(s, kind, obj), title=title, contact_cache=contact_cache)
+                                     meshes=meshes, balance=balance_of(s, kind, obj), title=title, contact_cache=contact_cache,
+                                     gen_joints=((obj.summary or {}).get("joints") or None) if kind == "design" else None)
         except WorkInstError as e:
             raise HTTPException(409 if e.code == "WORKINST_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "stored_choices": stored})

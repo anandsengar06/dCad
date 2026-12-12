@@ -224,6 +224,61 @@ def test_epp_control_surface_is_tape_hinged_not_glued(rs):
     assert not any(f["code"] == "WI_TAPE_WIDTH_MISMATCH" for f in p["findings"])
 
 
+def _gj(i, jt, a, b, rule, hardware=(), **params):
+    return {"id": f"GJ-{i:03d}", "joint_type": jt, "part_a": a, "part_b": b, "rule_id": rule, "rule_version": 1, "hardware": list(hardware),
+            "params": params, "method": None}
+
+
+def test_joint_list_is_deterministic_deduplicated_and_drops_missing_parts():
+    from dronecad.generate.model import DesignResult, GenJoint, GenPart
+    a, b, h = (GenPart(n, n, k, None, "petg", "print") for n, k in (("X-S02", "print_segment"), ("X-S01", "print_segment"), ("X-PIN01", "dowel_pin")))
+    b.joints.append(GenJoint("segment_tongue_dowel", "X-S02", "X-S01", "JNT-TNG-001", 1, hardware=["X-PIN01"], params={"dowel_count": 1}))
+    a.joints.append(GenJoint("segment_tongue_dowel", "X-S01", "X-S02", "JNT-TNG-001", 1, hardware=["X-PIN01"]))      # same joint again
+    a.joints.append(GenJoint("bonded", "X-S02", "X-GONE", "R-1"))                                                     # part not in the set
+    res = DesignResult(parts=[a, b, h], findings=[], notes=[], summary={}, plates=[])
+    assert res.joints == [{"id": "GJ-001", "joint_type": "segment_tongue_dowel", "part_a": "X-S01", "part_b": "X-S02", "rule_id": "JNT-TNG-001",
+                           "rule_version": 1, "hardware": ["X-PIN01"], "params": {"dowel_count": 1}, "method": None}]
+    assert DesignResult(parts=[h, b, a], findings=[], notes=[], summary={}, plates=[]).joints == res.joints
+
+
+def test_generator_joint_list_is_used_and_annotated(rs):
+    """The generator's explicit joint list (design summary 'joints'): joints it made are marked 'generator' with their type and sizing rule,
+    methods stay rule-decided (same plan where the contact inference was right), a pair it joined that does not touch and hardware the
+    inference could not place are taken from the list, and EPP locating keys reach the step."""
+    keys = {"count": 4, "rule_id": "EPP-KEY-001", "male_on": "WNG-001-SHL", "female_on": "WNG-001-SHU"}
+    gj = [_gj(1, "shell_parting", "WNG-001-SHL", "WNG-001-SHU", "EPP-SHL-001", locating_keys=keys),
+          _gj(2, "spar_in_part", "WNG-001-SHL", "WNG-001-SPAR", "EPP-SPR-001", retention="bond"),
+          _gj(3, "horn_insert", "WNG-001-CS01", "WNG-001-CS01-HRN", "EPP-LNK-001"),
+          _gj(9, "ghost", "WNG-001-NOPE", "WNG-001-SHU", "EPP-SHL-001")]                    # a part not in this assembly: ignored
+    base, p = run(rs, epp_wing_parts()), run(rs, epp_wing_parts(), gen_joints=gj)
+    plain = lambda pl: [(j["key"], j["method"], j["adhesive"], j["hardware"], j["basis"]) for j in pl["joints"]]      # noqa: E731
+    assert plain(p) == plain(base)
+    J = {j["key"]: j for j in p["joints"]}
+    sh = J["WNG-001-SHL|WNG-001-SHU"]
+    assert sh["source"] == "generator" and sh["generator_joints"] == ["GJ-001"] and sh["joint_type"] == "shell_parting"
+    assert sh["sized_by"] == ["EPP-SHL-001"] and sh["locating_keys"] == keys
+    assert J["WNG-001-SHL|WNG-001-SPAR"]["sized_by"] == ["EPP-SPR-001"] and J["WNG-001-CS01|WNG-001-SHU"]["source"] == "inferred"
+    assert all(j["source"] == "inferred" and j["generator_joints"] == [] for j in base["joints"])
+    st = next(s for st in p["stations"] for s in st["steps"] if sh["id"] in s["joints"])
+    assert any("on the 4 moulded locating keys (EPP-KEY-001)" in t for t in st["instructions"]) and "EPP-KEY-001" in st["rule_ids"]
+    G = {g["id"]: g for g in p["generator_joints"]}
+    assert G["GJ-001"]["wi_joint"] == sh["id"] and G["GJ-009"]["wi_joint"] is None
+    assert not any(f["code"] == "WI_GENERATOR_JOINT_UNUSED" for f in p["findings"]) and "explicit joint list" in p["joint_source"]
+    assert "inferred from touching parts" in base["joint_source"]
+    # a tip the generator screwed on, not touching the shell in the model, with a screw the contact inference cannot place
+    far = epp_wing_parts() + [P("WNG-001-TIP", "print_segment", [0, 700, -10, 300, 760, 10], label="Tip"),
+                              P("WNG-001-TIP-SCR", "fastener", [500, 900, 0, 505, 905, 5], label="Tip screw",
+                                features=[{"kind": "fastener", "rule_id": "FST-M3-16", "params": {"fastener_id": "m3_socket_16"}}])]
+    b2 = run(rs, far)
+    assert "WNG-001-SHU|WNG-001-TIP" not in {j["key"] for j in b2["joints"]}
+    assert any(f["code"] == "WI_HARDWARE_NOT_LOCATED" and f["part_no"] == "WNG-001-TIP-SCR" for f in b2["findings"])
+    p2 = run(rs, far, gen_joints=gj + [_gj(4, "tip_screwed", "WNG-001-SHU", "WNG-001-TIP", "EPP-SHL-001", hardware=["WNG-001-TIP-SCR"])])
+    tj = next(j for j in p2["joints"] if j["key"] == "WNG-001-SHU|WNG-001-TIP")
+    assert tj["method"] == "screw" and tj["hardware"] == ["WNG-001-TIP-SCR"] and tj["source"] == "generator"
+    assert tj["basis"].startswith("joined by the generator (GJ-004 tip_screwed)") and "EPP-SHL-001" in tj["rule_ids"]
+    assert not any(f["code"] == "WI_HARDWARE_NOT_LOCATED" for f in p2["findings"])
+
+
 def test_tape_width_mismatch_and_missing_tape_rule_warn(rs, texts, schema_dir):
     p = run(rs, epp_wing_parts(tape_width_mm=25))
     f = next(f for f in p["findings"] if f["code"] == "WI_TAPE_WIDTH_MISMATCH")
@@ -608,6 +663,20 @@ def test_generated_sample_wing(rs):
     assert fx["generated"] and len(fx["geometry"]["saddles"]) == len(rs.workinst.fixtures.wing_cradle.stations_pct)
     assert any(f["id"].startswith("FX-DRILL-") for f in plan["fixtures"])
     assert json.dumps(plan, sort_keys=True) == json.dumps(work_instructions(parts, rs, volume_per_month=3000, meshes=meshes, title="sample wing"), sort_keys=True)
+    # with the generator's explicit joint list: the inferred joints keep their methods and hardware, the joints it made are marked and
+    # traced to their sizing rule, and a joint the contact inference missed (the strobe placed in its pocket) is added from the list
+    gp = work_instructions(parts, rs, volume_per_month=3000, meshes=meshes, title="sample wing", gen_joints=res.joints)
+    old_j = {j["key"]: (j["method"], j["hardware"]) for j in plan["joints"]}
+    new_j = {j["key"]: j for j in gp["joints"]}
+    assert all(new_j[k]["method"] == m and new_j[k]["hardware"] == h for k, (m, h) in old_j.items())
+    added = [j for k, j in new_j.items() if k not in old_j]
+    assert all(j["source"] == "generator" and j["basis"].startswith("joined by the generator") for j in added)
+    seg = next(j for j in gp["joints"] if j["key"] == "WNG-001-S01|WNG-001-S02")
+    assert seg["source"] == "generator" and seg["joint_type"] == "segment_tongue_dowel" and seg["sized_by"]
+    qj = next(j for j in gp["joints"] if j["method"] == "quick_release_pin")
+    assert qj["source"] == "generator" and qj["joint_type"] == "quick_release_pin"
+    assert all(g["wi_joint"] for g in gp["generator_joints"]), [g for g in gp["generator_joints"] if not g["wi_joint"]]
+    assert not any(f["code"] == "WI_GENERATOR_JOINT_UNUSED" for f in gp["findings"])
 
 
 def test_export_hook_never_breaks_an_unrelated_export(rs, tmp_path):

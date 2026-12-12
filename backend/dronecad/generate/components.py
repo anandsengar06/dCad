@@ -18,7 +18,7 @@ import numpy as np
 from shapely.geometry import box as sbox
 
 from . import geom
-from .model import Feature, Finding, GenerationError, GenPart, pilot_hole_mm
+from .model import GenJoint, Feature, Finding, GenerationError, GenPart, pilot_hole_mm
 
 FACE_AXES = {"x": ("y", "z"), "y": ("x", "z"), "z": ("x", "y")}      # in-plane (u, v) axes of a face normal to x / y / z
 
@@ -283,6 +283,14 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
                                     comp.rule_id, comp.version, cover.part_no, [round(float(xc), 1), round(float(yc), 1), round(float(floor_z), 1)]))
         if snap is not None:
             _snap_features_and_findings(snap, comp, label, host, cover, findings, xc, yc, floor_z, pl.retention)
+        # explicit joint: the hatch cover closes the opening in its host (screwed, snap-fit or a plain plug)
+        if retention:
+            cover.joints.append(GenJoint("hatch_screwed", host.part_no, cover.part_no, retention["fastener"].rule_id, retention["fastener"].version,
+                                         hardware=[f"{wing_no}-{tag}-RSC"], params={"screws": 4, "fastener": retention["fastener"].id, "for": label}))
+        elif snap is not None:
+            cover.joints.append(GenJoint("hatch_snap_fit", host.part_no, cover.part_no, snap["rule"].rule_id, snap["rule"].version, params={"for": label}, method="snap_fit"))
+        else:
+            cover.joints.append(GenJoint("hatch_plug", host.part_no, cover.part_no, comp.rule_id, comp.version, params={"for": label}))
 
         # --- cable channel from the connector exit toward the root
         ce = comp.connector_exit
@@ -336,6 +344,11 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
             parts.append(GenPart(f"{wing_no}-{tag}-SCR", f"Screw {f.id} for {label}", "fastener", screw, fm.id, "purchased", qty=cnt, standard=True,
                                  features=[Feature("fastener", f.rule_id, f.version, {"fastener_id": f.id, "length_mm": f.length_mm, "count": cnt})],
                                  mass_kg=f.mass_g / 1000.0, mass_note=f"Mass from fastener rule {f.rule_id}", material_rule_id=fm.rule_id))
+        comp_part = next(p for p in parts if p.part_no == f"{wing_no}-{tag}")      # explicit joints: the component in its pocket, screwed through the cover
+        comp_part.joints.append(GenJoint("component_in_pocket", host.part_no, comp_part.part_no, comp.rule_id, comp.version, params={"component": comp.id}))
+        if fids:
+            comp_part.joints.append(GenJoint("component_screwed", cover.part_no, comp_part.part_no, comp.rule_id, comp.version, hardware=[f"{wing_no}-{tag}-SCR"],
+                                             params={"fasteners": dict(sorted(fids.items()))}))
         findings.append(Finding("component.pocket", "PASS", f"'{label}' ({comp.id}, {comp.rule_id}) installed at span {yc:.0f} mm, chord {xc:.0f} mm in segment {k + 1}; "
                                 f"pocket {env[1][0] - env[0][0]:.1f} x {env[1][1] - env[0][1]:.1f} x {env[1][2] - env[0][2]:.1f} mm incl. keep-out and {margin:g} mm margin.", comp.rule_id, comp.version,
                                 host.part_no, [round(float(xc), 1), round(float(yc), 1), round(float(zc), 1)]))

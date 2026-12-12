@@ -489,11 +489,17 @@ def test_bom_xlsx_has_formulas_fasteners_and_draft_label(asm, rs, tmp_path):
     f = tmp_path / "bom.xlsx"
     write_bom_xlsx(f, asm, rs, {"design_label": "T", "ruleset_id": rs.ruleset_id, "placeholder_files": list(rs.placeholder_files), "method": "print"})
     wb = load_workbook(f)
-    assert wb.sheetnames == ["BOM", "Per aircraft", "Fasteners", "Summary"]
+    assert wb.sheetnames == ["BOM", "Per aircraft", "Fasteners", "Joints", "Summary"]
     # per aircraft (WI-HAND-001): the handed printed wing segment gets its own port line, the identical bought screws stay one line, qty x 2
     pa = {r[0]: r for r in wb["Per aircraft"].iter_rows(min_row=2, values_only=True)}
     assert pa["WNG-001-S01"][2] == 1 and pa["WNG-001-S01-P"][2] == 1 and pa["WNG-001-S01-P"][4] == "WNG-001-S01" and pa["WNG-001-S01-P"][5] == "WI-HAND-001"
     assert pa["WNG-001-BLT01"][2] == 2 and "WNG-001-BLT01-P" not in pa and pa["FUS-001-S01"][3] == "centre"
+    # the generator's explicit joint list (joints.csv / Joints sheet): wing root to fuselage, every joint sized by a rule
+    jt = list(wb["Joints"].iter_rows(min_row=2, values_only=True))
+    assert {"spar_sleeve_socket", "wing_root_bolted", "alignment_dowel"} <= {r[1] for r in jt} and all(r[4] for r in jt)
+    bolted = next(r for r in jt if r[1] == "wing_root_bolted")
+    assert bolted[3] == "WNG-001-S01" and bolted[2].startswith("FUS-001-S") and "WNG-001-BLT01" in bolted[5] and "WNG-001-INS01" in bolted[5]
+    assert (tmp_path / "joints.csv").read_text().splitlines()[0].startswith("joint_id,joint_type,part_a,part_b,sized_by_rule_id")
     assert (tmp_path / "bom_aircraft.csv").exists()
     ws = wb["BOM"]
     n = len(asm.parts)

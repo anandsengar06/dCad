@@ -30,6 +30,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from dronecad import progress
+from dronecad.generate.model import joint_list
 
 BOUGHT = "bought"
 BUILDS = ("generate", "as_drawn")
@@ -677,7 +678,8 @@ def _run_make(s, state_dir: Path, d, up, rs) -> None:
                "assembly_make": {"counts": counts, "volume_per_month": vpm,
                                  "parts": [{k: r.get(k) for k in ("index", "label", "name", "part_no", "choice", "choice_label", "build", "process_family",
                                                                   "material_id", "status", "fail", "warn", "parts", "error", "dfm", "files")} for r in status_rows],
-                                 "skipped": sk, "deleted": plan.get("deleted") or []}}
+                                 "skipped": sk, "deleted": plan.get("deleted") or []},
+               "joints": joint_list(gen_parts)}       # joints the generators of the made bodies created (generate/model.py)
     d.summary, d.findings, d.notes, d.plates = summary, findings, notes, []
     s.flush()
 

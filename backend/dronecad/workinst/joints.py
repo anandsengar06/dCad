@@ -12,7 +12,12 @@
    A spar tube in a part whose spar-channel feature records the retention chosen in the design (EPP-SPR-001: bond / snap /
    friction fit) is joined by the method WI-SPR-001 maps that retention to, not by the family pair rule;
 4. hardware with a single host is a 'fit into' joint (insert into its boss, pin into its hole);
-5. accepted choices (overrides keyed 'PARTA|PARTB') replace the inferred method, recorded as such.
+5. accepted choices (overrides keyed 'PARTA|PARTB') replace the inferred method, recorded as such;
+6. generator joints (the explicit joint list a generator emits, generate/model.py joint_list, stored as design summary 'joints'):
+   a pair of structural parts the generator joined is a joint even where the contact inference missed it; hardware the
+   inference could not place takes the parts its generator joint names; every joint the generator made carries its id
+   (generator_joints), joint type and sizing rule ids (sized_by), and source 'generator' (else 'inferred'). The method stays the
+   rule-decided one, so the output is unchanged where the inference was already right.
 Every joint carries the rule ids that decided it."""
 from __future__ import annotations
 
@@ -172,8 +177,14 @@ def key_of(a: str, b: str) -> str:
     return "|".join(sorted((a, b)))
 
 
+def _gen_matches(j: dict, g: dict) -> bool:
+    """True when WI joint j is (part of) generator joint g: both parts of g are among j's parts + hardware, one of them a joined part."""
+    members = {j["a"], j["b"]} | set(j["hardware"])
+    return {g["part_a"], g["part_b"]} <= members and bool({g["part_a"], g["part_b"]} & {j["a"], j["b"]})
+
+
 def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshes: Optional[dict] = None,
-                 contact_cache: Optional[dict] = None, cnc=None) -> tuple[list[dict], list[dict], dict]:
+                 contact_cache: Optional[dict] = None, cnc=None, gen_joints: Optional[list] = None) -> tuple[list[dict], list[dict], dict]:
     """Returns (joints, findings, hosts) - hosts: hardware part_no -> sorted structural host part_nos. With meshes, every
     bounding-box contact is confirmed by the surface distance (a long spar's box overlaps parts it never touches)."""
     overrides = overrides or {}
@@ -206,14 +217,29 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
         seat = next((f.get("params", {}).get("seated_in") for f in h.features if f.get("params", {}).get("seated_in") in by_no), None)
         if seat is not None:                                  # the generator says where it sits (e.g. a hinge pin snap cap in its wing segment)
             hosts[h.part_no], via[h.part_no] = [seat], set()
+    gj = [g for g in (gen_joints or []) if g.get("part_a") in by_no and g.get("part_b") in by_no and g.get("part_a") != g.get("part_b")]
+    gen_hosted: set = set()
+    for g in gj:                                              # hardware the inference could not place: the parts its generator joint names
+        for hno in g.get("hardware") or []:
+            if hno in by_no and by_no[hno].hardware and (not hosts.get(hno) or hno in gen_hosted):
+                hosts[hno] = sorted(set(hosts.get(hno) or []) | {x for x in (g["part_a"], g["part_b"]) if not by_no[x].hardware})
+                via[hno] = set()
+                gen_hosted.add(hno)
     method_rank = {m.method: i for i, m in enumerate(w.joining_methods)}
     findings: list[dict] = []
     pairs = {(a, b) for a, b in touch if not by_no[a].hardware and not by_no[b].hardware}
+    gen_pairs = {tuple(sorted((g["part_a"], g["part_b"]))) for g in gj if not by_no[g["part_a"]].hardware and not by_no[g["part_b"]].hardware}
+    inferred_pairs = set(pairs)
     for h in hw:
         m = w.method(h.method or "")
         if m and m.retains:
             hs = hosts[h.part_no]
-            pairs |= {(hs[i], hs[j]) for i in range(len(hs)) for j in range(i + 1, len(hs))}
+            hp = {(hs[i], hs[j]) for i in range(len(hs)) for j in range(i + 1, len(hs))}
+            pairs |= hp
+            if h.part_no not in gen_hosted:
+                inferred_pairs |= hp
+    pairs |= gen_pairs
+    gen_only = pairs - inferred_pairs                         # joined by the generator, missed by the contact inference
     taped, free = tape_hinges(parts, pairs, w, findings)
     spr_warned: set = set()
     joints: list[dict] = []
@@ -307,5 +333,24 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
             else:
                 fams = [by_no[x].family for x in (j["a"], j["b"]) if not by_no[x].hardware]
                 j["receiving"] = receiving_of(fams)
+    # generator joints: id, type, sizing rule ids on the joint they made
+    for j in joints:
+        gs = [g for g in gj if _gen_matches(j, g)]
+        j["source"] = "generator" if gs else "inferred"
+        j["generator_joints"] = sorted({g["id"] for g in gs})
+        j["joint_type"] = gs[0]["joint_type"] if gs else None
+        j["sized_by"] = sorted({g["rule_id"] for g in gs if g.get("rule_id")})
+        keys = next(((g.get("params") or {}).get("locating_keys") for g in gs if (g.get("params") or {}).get("locating_keys")), None)
+        if keys:
+            j["locating_keys"] = keys
+        if (j["a"], j["b"]) in gen_only:
+            j["basis"] = (f"joined by the generator ({', '.join(f'{g['id']} {g['joint_type']}' for g in gs)}); " + j["basis"]).rstrip("; ")
+            j["rule_ids"] = sorted(set(j["rule_ids"]) | set(j["sized_by"]))
+    for g in gj:
+        if not any(g["id"] in j["generator_joints"] for j in joints):
+            findings.append({"status": "WARN", "check": "workinst.generator_joint", "code": "WI_GENERATOR_JOINT_UNUSED", "rule_id": g.get("rule_id"),
+                             "part_no": g["part_a"], "message": f"The generator joined {g['part_a']} to {g['part_b']} ({g['id']}, {g['joint_type']}) but no "
+                             "assembly step makes that joint (the parts are not joined in this assembly model).",
+                             "hint": "Check the part positions in the model, or record the joint as an accepted choice."})
     joints.sort(key=lambda j: (j["a"], j["b"]))
     return joints, findings, hosts
