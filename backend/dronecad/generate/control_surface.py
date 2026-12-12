@@ -444,17 +444,36 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             pm = rs.material(hh.pushrod_material)
             if servo and servo.get("arm_point_mm"):
                 ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yhh, hole_z], float)
-                rod_len = float(np.linalg.norm(ap - hp_)); stub = min(rod_len, 25.0); dv = (ap - hp_) / max(rod_len, 1e-6)
-                rod = _cyl(hp_ + dv * 0.0, hp_ + dv * stub, hh.pushrod_diameter_mm / 2)
-                vol_m3 = np.pi * (hh.pushrod_diameter_mm / 2000.0) ** 2 * (rod_len / 1000.0)
-                parts.append(GenPart(f"{cs_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin", rod, pm.id, "purchased", standard=True,
-                                     features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
-                                     mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
-                parts[-1].joints.append(GenJoint("pushrod_linkage", horn_part.part_no, parts[-1].part_no, hr.rule_id, hr.version, params={"length_mm": round(rod_len, 1), "to_servo": servo["label"]}))
                 # pushrod guide tube in a printed channel from the servo pocket to where the rod leaves the skin (RMN-PGT-001)
                 from .guide_tube import build_guide_tube, guide_tube_finding, plan_guide_tube
+                from .pushrod_family import SIDE_GAP_MM, pick_standard_length, place_beside_horn, printed_pushrod_rule, side_vector
                 spar_ax = (axis[0], axis[1], R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm) if axis else None
-                gt = plan_guide_tube(rs, mesh, ap, hp_, hh.pushrod_diameter_mm, f"'{sp.name}' pushrod", spar=spar_ax, pocket=servo.get("envelope_mm"))
+                prule = printed_pushrod_rule(rs)
+                if prule is not None:
+                    # printed pushrod from the standard length family (RMN-PRD-001), beside the horn; fed eye first through the guide tube
+                    from dronecad.remaining.linkage import generator_rod_length
+                    need, how = generator_rod_length(rs, A, Bp, hp_, servo, defl)
+                    std, dl = pick_standard_length(prule, need, f"'{sp.name}' pushrod")
+                    rodp, side = place_beside_horn(prule, horn_part.shape, hp_, ap, std, need, how, hh.horn_thickness_mm / 2 + prule.eye_thickness_mm / 2 + SIDE_GAP_MM,
+                                                   max(hh.base_width_mm, hh.horn_thickness_mm) / 2 + prule.eye_outer_diameter_mm / 2 + SIDE_GAP_MM,
+                                                   cs.material_id, cs.material_rule_id, f"{cs_no}-PRD", f"'{sp.name}'", servo["label"])
+                    off = side_vector(hp_, ap) * side
+                    gt = plan_guide_tube(rs, mesh, ap + off, hp_ + off, prule.eye_outer_diameter_mm, f"'{sp.name}' pushrod (printed, fed eye first)", spar=spar_ax,
+                                         pocket=servo.get("envelope_mm"))
+                    parts.append(rodp)
+                    rod_len = std
+                    findings.append(Finding("linkage.printed_pushrod", "PASS", f"'{sp.name}': the linkage needs a {need:.1f} mm pushrod ({how}); the standard printed length "
+                                            f"{std:g} mm is used ({dl:+.1f} mm, within the +/-{prule.max_adjust_mm:g} mm the rod ends take up, {prule.rule_id}).",
+                                            prule.rule_id, prule.version, f"{cs_no}-PRD", hloc))
+                else:
+                    gt = plan_guide_tube(rs, mesh, ap, hp_, hh.pushrod_diameter_mm, f"'{sp.name}' pushrod", spar=spar_ax, pocket=servo.get("envelope_mm"))
+                    rod_len = float(np.linalg.norm(ap - hp_)); stub = min(rod_len, 25.0); dv = (ap - hp_) / max(rod_len, 1e-6)
+                    rod = _cyl(hp_ + dv * 0.0, hp_ + dv * stub, hh.pushrod_diameter_mm / 2)
+                    vol_m3 = np.pi * (hh.pushrod_diameter_mm / 2000.0) ** 2 * (rod_len / 1000.0)
+                    parts.append(GenPart(f"{cs_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin", rod, pm.id, "purchased", standard=True,
+                                         features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
+                                         mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
+                parts[-1].joints.append(GenJoint("pushrod_linkage", horn_part.part_no, parts[-1].part_no, hr.rule_id, hr.version, params={"length_mm": round(rod_len, 1), "to_servo": servo["label"]}))
                 gt_part = None
                 if gt["status"] == "ok":
                     gt_part = build_guide_tube(parts, rs, gt, lambda q: q.process == "print" and q.kind == "print_segment" and "-HCH" not in q.part_no and "-CS" not in q.part_no,

@@ -281,3 +281,20 @@ def generator_findings(rs, hinge_a, hinge_b, horn_hole, servo: dict, deflection_
             f = {**f, "status": "WARN", "message": "Advisory (assumed arm and servo orientation): " + f["message"]}
         out.append(f)
     return out
+
+
+def generator_rod_length(rs, hinge_a, hinge_b, horn_hole, servo: dict, deflection_deg: float) -> tuple[float, str]:
+    """Centre-to-centre pushrod length the generators need, from the linkage geometry: the kinematic arm-tip-to-horn-hole length at neutral
+    (rule default arm RMN-LNK-001, vertical shaft at the arm sweep centre, as generator_findings), or the straight arm-sweep-centre to horn
+    hole distance when there is no remaining.yaml or the kinematics cannot be solved. Returns (length_mm, how it was obtained)."""
+    straight = float(np.linalg.norm(np.asarray(servo["arm_point_mm"], float) - np.asarray(horn_hole, float)))
+    rm = getattr(rs, "remaining", None)
+    if rm is None:
+        return straight, "straight line from the servo arm sweep centre to the horn hole"
+    R = rm.linkage
+    try:
+        res = analyse(arm_length_mm=R.servo_arm_length_mm, deflection_deg=deflection_deg, rules=R, servo_pivot=servo["arm_point_mm"], shaft_axis=[0.0, 0.0, 1.0],
+                      horn_hole=[float(v) for v in horn_hole], hinge_point=[float(v) for v in hinge_a], hinge_axis=[float(b - a) for a, b in zip(hinge_a, hinge_b)])
+    except RemainingError:
+        return straight, "straight line from the servo arm sweep centre to the horn hole (the linkage kinematics could not be solved)"
+    return float(res["rod_length_mm"]), f"arm tip to horn hole at neutral with the {R.servo_arm_length_mm:g} mm rule arm ({R.rule_id})"

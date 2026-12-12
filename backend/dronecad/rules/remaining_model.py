@@ -2,7 +2,7 @@
 
 RMN-LNK-001 servo linkage / control horn kinematic limits (arm length, servo rotation, pushrod angle),
 RMN-SAS-001 servo arm slot through the servo hatch cover (arm thickness, clearance, swing, margins),
-RMN-PGT-001 pushrod guide tube in a straight printed channel (tube size, clearances, wall, min bend radius),
+RMN-PRD-001 printed pushrod family (standard lengths), RMN-PGT-001 pushrod guide tube in a straight printed channel (tube size, clearances, wall, min bend radius),
 RMN-LHG-001 living-hinge option for printed and EPP control surfaces (thickness, flex length, per-material allowable strain),
 RMN-FQR-001 tool-free quick-release at fuselage section joints (cross pin through both joint bulkheads),
 RMN-MSH-001 mesh sliver guard for uploaded mesh-based wings (STL / OBJ),
@@ -68,6 +68,28 @@ class RmnGuideTube(Rule):
     def _check(self):
         if self.tube_inner_diameter_mm >= self.tube_outer_diameter_mm:
             raise ValueError("pushrod_guide_tube: tube_inner_diameter_mm must be smaller than tube_outer_diameter_mm")
+        return self
+
+
+class RmnPrintedPushrod(Rule):
+    """RMN-PRD-001: printed pushrod family (rod + eye at each end) in standard centre-to-centre lengths."""
+    rod_diameter_mm: PosMm
+    eye_outer_diameter_mm: PosMm
+    eye_hole_diameter_mm: PosMm
+    eye_thickness_mm: PosMm
+    max_adjust_mm: NonNegMm
+    standard_lengths_mm: list[PosMm]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if not self.standard_lengths_mm:
+            raise ValueError("printed_pushrod: standard_lengths_mm must list at least one length")
+        if list(self.standard_lengths_mm) != sorted(set(self.standard_lengths_mm)):
+            raise ValueError("printed_pushrod: standard_lengths_mm must be strictly increasing (no duplicates)")
+        if self.eye_hole_diameter_mm >= self.eye_outer_diameter_mm:
+            raise ValueError("printed_pushrod: eye_hole_diameter_mm must be smaller than eye_outer_diameter_mm")
+        if self.rod_diameter_mm > self.eye_outer_diameter_mm:
+            raise ValueError("printed_pushrod: rod_diameter_mm must not exceed eye_outer_diameter_mm")
         return self
 
 
@@ -137,6 +159,7 @@ class RemainingFile(Strict):
     linkage: RmnLinkage
     servo_arm_slot: Optional[RmnServoArmSlot] = None
     pushrod_guide_tube: Optional[RmnGuideTube] = None
+    printed_pushrod: Optional[RmnPrintedPushrod] = None
     living_hinge: RmnLivingHinge
     fuselage_quick_release: RmnFuselageQr
     mesh_guard: RmnMeshGuard

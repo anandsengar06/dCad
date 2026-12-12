@@ -71,6 +71,27 @@ properties:
       min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       min_bend_radius_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       tube_material: {$ref: 'common.schema.json#/$defs/ident'}
+  printed_pushrod:
+    description: >-
+      Optional. Printed pushrod family (rod with an eye at each end, standard centre-to-centre lengths) used on printed wings instead of the
+      JNT-HRN-001 wire. It is fed eye first through the RMN-PGT-001 guide tube, so the tube bore must pass eye_outer_diameter_mm. The length the linkage geometry needs is rounded to the nearest standard length within max_adjust_mm; when none is that
+      close generation fails with PUSHROD_NO_STANDARD_LENGTH. Without this rule the bought wire pushrod of JNT-HRN-001 is used.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, rod_diameter_mm, eye_outer_diameter_mm, eye_hole_diameter_mm, eye_thickness_mm, max_adjust_mm, standard_lengths_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      rod_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      eye_outer_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      eye_hole_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      eye_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      max_adjust_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      standard_lengths_mm:
+        type: array
+        minItems: 1
+        items: {$ref: 'common.schema.json#/$defs/positive_mm'}
   living_hinge:
     type: object
     additionalProperties: false

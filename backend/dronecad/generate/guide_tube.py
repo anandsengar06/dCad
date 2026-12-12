@@ -46,7 +46,7 @@ def _box_exit(a, b, box) -> float:
 
 
 def plan_guide_tube(rs, mesh, arm_point, horn_point, rod_d: float, where: str, spar=None, pocket=None) -> dict:
-    """Decide the straight channel. Returns {status: ok | fail, start, end, length_mm, channel_r_mm, message, rule ...}.
+    """Decide the straight channel. rod_d = the largest diameter that must pass the tube (the wire, or the leading eye of a printed pushrod). Returns {status: ok | fail, start, end, length_mm, channel_r_mm, message, rule ...}.
     spar = (p0, p1, radius incl. clearance) of the spar tube or None; pocket = the servo pocket box: the tube starts where the line
     leaves it (the pocket is open already, and the servo itself is not cut)."""
     g = guide_tube_rule(rs, where)
@@ -108,7 +108,9 @@ def plan_guide_tube(rs, mesh, arm_point, horn_point, rod_d: float, where: str, s
         if dmin < sr + rc + wall - 1e-6:
             return {**base, "status": "fail", "message": f"{where}: the guide tube channel passes {dmin:.1f} mm from the spar tube axis; {sr + rc + wall:.1f} mm is needed "
                     f"(spar bore + channel + {wall:g} mm wall, {g.rule_id})."}
-    return {**base, "status": "ok", "start": a.tolist(), "end": end.tolist(), "length_mm": round(float(np.linalg.norm(end - a)), 1),
+    # past the exit the channel runs on until the far edge of the rod / tube clears the sloping skin (radius / sin(exit angle)), never past the horn
+    over = min(float(np.linalg.norm(b - end)), rc / sin_a + 1.0)
+    return {**base, "status": "ok", "start": a.tolist(), "end": end.tolist(), "length_mm": round(float(np.linalg.norm(end - a)), 1), "over_mm": round(over, 2),
             "message": f"{where}: straight guide tube {g.tube_outer_diameter_mm:g}/{g.tube_inner_diameter_mm:g} mm, {float(np.linalg.norm(end - a)):.0f} mm long "
                        f"from the servo pocket to where the pushrod leaves the skin, in a {2 * rc:.2f} mm channel with at least {wall:g} mm of wall ({g.rule_id}); "
                        f"no bend needed (min bend radius {g.min_bend_radius_mm:g} mm)."}
@@ -131,7 +133,7 @@ def build_guide_tube(parts: list[GenPart], rs, plan: dict, host_filter, part_no:
     d = e - a
     L = float(np.linalg.norm(d))
     u = d / L
-    over = 1.0                                                           # past the exit, so the channel breaks through the skin cleanly
+    over = float(plan.get("over_mm", 1.0))                               # past the exit, so the channel breaks through the sloping skin cleanly
     chan = cq.Solid.makeCylinder(plan["channel_r_mm"], L + over, cq.Vector(*map(float, a)), cq.Vector(*map(float, u)))
     hosts = []
     for p in parts:
