@@ -94,12 +94,12 @@ def describe(parts) -> dict[str, Named]:
         elif (m := re.fullmatch(r"ACC(\d+)(-SCR)?", rest)):
             sub, rank = "Access hatch", 90
             label, key = ("Access hatch screws" if m.group(2) else "Access hatch cover"), (0 if not m.group(2) else 1,)
-        elif (m := re.fullmatch(r"CS(\d+)(?:-(PIN|PRD|HRN|NOS|HF\d+|SKU|SKL|RE\d+|[A-Z0-9]+))?|HF(\d+)", rest)):
+        elif (m := re.fullmatch(r"CS(\d+)(?:-(PIN|CAP|PRD|HRN|NOS|HF\d+|SKU|SKL|RE\d+|[A-Z0-9]+))?|HF(\d+)", rest)):
             idx = m.group(1) or m.group(3)
             nm = cs_label.get((pre, idx), f"Control surface {int(idx)}")
             sub, rank = nm, 70 + int(idx)
             sx = m.group(2) or ("HF" if m.group(3) else None)
-            names = {"PIN": "hinge pin", "PRD": "pushrod", "HRN": "control horn", "NOS": "round nose", "SKU": "upper skin", "SKL": "lower skin"}
+            names = {"PIN": "hinge pin", "CAP": "hinge pin snap cap", "PRD": "pushrod", "HRN": "control horn", "NOS": "round nose", "SKU": "upper skin", "SKL": "lower skin"}
             if sx is None:
                 label = nm
             elif sx in names:
@@ -112,7 +112,7 @@ def describe(parts) -> dict[str, Named]:
                 label = f"{nm}: end rib {int(sx[2:] or 0)}"
             else:
                 label = f"{nm}: {sx.lower()}"
-            key = ({None: 0, "SKU": 1, "SKL": 2, "NOS": 3, "HF": 4, "PIN": 5, "HRN": 6, "PRD": 7}.get(sx, 4 if (sx or "").startswith("HF") else 8), sx or ""),
+            key = ({None: 0, "SKU": 1, "SKL": 2, "NOS": 3, "HF": 4, "PIN": 5, "CAP": 6, "HRN": 7, "PRD": 8}.get(sx, 4 if (sx or "").startswith("HF") else 9), sx or ""),
         elif (m := re.fullmatch(r"(?:HCH|HDB)?([A-Z]{3}\d+)(?:-(SCR|RSC))?", rest)) and (pre, m.group(1)) in comp_label:
             tag, nm = m.group(1), comp_label[(pre, m.group(1))]
             sub, rank = nm, 20 + sum(ord(c) for c in tag) % 40

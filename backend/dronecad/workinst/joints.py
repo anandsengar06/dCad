@@ -2,7 +2,8 @@
 
 1. contact pairs: bounding boxes within the WI-JNT-001 gap (a placeholder inference - the real joint list is a design decision);
 2. hardware hosts: the structural parts a hardware item (screw, insert, pin, quick-release pin, hinge pin, sleeve) touches,
-   plus the hosts of the insert / sleeve a screw sits in;
+   plus the hosts of the insert / sleeve a screw sits in; hardware whose generator feature names the part it is seated in
+   (params.seated_in, e.g. a hinge pin snap cap in its wing segment) has only that host;
 3. a structural pair joined by retaining hardware takes that hardware's method (rule from WI-CLS-001 + the method rule);
    otherwise the process-family pair rule (WI-PAIR-*) decides (bond with its adhesive, snap fit, insert-moulded ...);
    A TAPE-HINGED control surface (generator feature named by WI-TAPE-001, e.g. an EPP surface) is taped, never glued, to the
@@ -202,6 +203,9 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
             extra |= {n for n in nbr[s] if not by_no[n].hardware}
         hosts[h.part_no] = sorted(direct | extra)
         via[h.part_no] = seats
+        seat = next((f.get("params", {}).get("seated_in") for f in h.features if f.get("params", {}).get("seated_in") in by_no), None)
+        if seat is not None:                                  # the generator says where it sits (e.g. a hinge pin snap cap in its wing segment)
+            hosts[h.part_no], via[h.part_no] = [seat], set()
     method_rank = {m.method: i for i, m in enumerate(w.joining_methods)}
     findings: list[dict] = []
     pairs = {(a, b) for a, b in touch if not by_no[a].hardware and not by_no[b].hardware}

@@ -190,6 +190,7 @@ RATIONALE = {
     "hinge_nose": "A round nose centred on the hinge line keeps the gap constant as the surface rotates.",
     "hinge_lug": "Lugs carry the hinge pin load into the wing; they are solid because a hollow lug cannot hold a pin.",
     "hinge_slot": "Slots in the nose clear the wing lugs so the surface rotates about the pin.",
+    "hinge_cap": "The pin bore is blind at the tip end and a printed snap cap closes it at the root end wall, so the pin cannot walk out in service; the cap barb snaps past the inner face of the wall and stays inside the hinge gap.",
     "snap_beam": "A service cover only needs a positive latch, not a clamp, so it can spring in place with no loose parts. The spring beams lie in the plane of the flat-printed plate so they bend along the layers (FDM is weakest between layers); the root strain 1.5 t y / L^2 for the barb deflection y must stay below the printed material's allowable strain from the rule, or the beam cracks on the first fitting.",
     "snap_barb": "The barb overlaps the frame wall by the rule's undercut depth: a shallow lead-in face turns the push into beam deflection, the steeper retention face holds the cover; below the rule's self-locking angle the cover can still be pried open for service.",
     "snap_groove": "The catch is a groove in the solid printed frame around the opening, with at least the process minimum wall left below it (catch) and behind it, so the barb load goes into solid print, not the thin skin.",

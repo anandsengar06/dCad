@@ -199,6 +199,18 @@ properties:
                   lug_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
                   fit_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
                   end_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+                  cap_head_thickness_mm:
+                    description: Hinge pin snap cap - head (flange) thickness, seated flush in a counterbore in the outer face of the root end wall. The pin bore is blind at the tip end; the cap closes the root end. Required for wing control surfaces; the end wall must be at least this plus 0.4 mm thick.
+                    $ref: 'common.schema.json#/$defs/positive_mm'
+                  cap_head_overhang_mm:
+                    description: Hinge pin snap cap - radial overhang of the head beyond the pin bore.
+                    $ref: 'common.schema.json#/$defs/positive_mm'
+                  cap_barb_undercut_mm:
+                    description: Hinge pin snap cap - radial barb overlap that snaps past the inner face of the root end wall.
+                    $ref: 'common.schema.json#/$defs/positive_mm'
+                  cap_barb_length_mm:
+                    description: Hinge pin snap cap - barb length beyond the root end wall; must be shorter than the hinge gap (AWC-CSC-001 min_clearance_mm).
+                    $ref: 'common.schema.json#/$defs/positive_mm'
         - if: {properties: {joint_type: {const: tongue_and_groove}}, required: [joint_type]}
           then:
             properties:

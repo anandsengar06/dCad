@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.2
+  file_version: 0.1.3
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -33,11 +33,12 @@ classification:
   rule_id: WI-CLS-001
   version: 1
   description: Part category (for precedence), process family (for the joining method) and hardware joining method, from part number, design part kind or confirmed upload role. First match wins.
-  hardware_categories: [fastener, insert, pin, hinge_pin, quick_release, sleeve]
+  hardware_categories: [fastener, insert, pin, hinge_pin, hinge_cap, quick_release, sleeve]
   entries:
     - {source: part_no_regex, value: '-QR\d+$', category: quick_release, family: hardware, method: quick_release_pin}
     - {source: part_no_regex, value: '-INS\d+$', category: insert, family: hardware, method: heat_set_insert}
     - {source: part_no_regex, value: '-CS\d+-PIN$', category: hinge_pin, family: hardware, method: hinge_pin}
+    - {source: part_no_regex, value: '-CS\d+-CAP$', category: hinge_cap, family: hardware, method: snap_fit}
     - {source: part_no_regex, value: '-CS\d+-HRN$', category: control_horn, family: printed}
     - {source: part_no_regex, value: '-CS\d+-PRD$', category: horn_pushrod, family: printed}
     - {source: design_feature, value: tape_hinge, category: control_surface, family: foam_moulded}
@@ -336,7 +337,7 @@ sequencing:
   rule_id: WI-SEQ-001
   version: 1
   description: Deterministic tie-breaker for the assembly order - category rank below, then span or length position from the root or nose, then part number.
-  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, horn_pushrod, hatch, fastener, quick_release, other]
+  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, hinge_cap, horn_pushrod, hatch, fastener, quick_release, other]
   hardware_rule_id: WI-PREC-HW
 precedence:
   - rule_id: WI-PREC-HW
@@ -399,6 +400,11 @@ precedence:
     description: "Control horn bonded (and cured) before the pushrod is clipped into it."
     before: ["control_horn"]
     after: ["horn_pushrod"]
+  - rule_id: WI-PREC-012
+    version: 1
+    description: "Hinge pin pushed into its blind bore before the snap cap closes the bore at the root end wall."
+    before: ["hinge_pin"]
+    after: ["hinge_cap"]
 tests:
   - rule_id: WI-TST-WEIGH
     version: 1

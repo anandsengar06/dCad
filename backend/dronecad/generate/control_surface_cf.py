@@ -25,8 +25,9 @@ composite, the rear spar web/caps), the root/tip closeout ribs (wing root joint)
 channels, and other control surfaces. After building, it is swept through +/- max_deflection_deg against every wing part.
 All span-end faces (gaps, closing walls, end ribs) are perpendicular to the HINGE AXIS, not to Y: with hinge-line sweep or
 dihedral, faces on y-planes close the end gap as the surface deflects (the sweep catches it).
-Limits: printed parts are modelled and weighed as solid (the nose is the heaviest item); the bond is not analysed; the pin is
-not retained (as on printed wings); the end-rib laser patterns are drawn in the rib's own plane (hinge frame coordinates).
+Limits: printed parts are modelled and weighed as solid (the nose is the heaviest item); the bond is not analysed; the pin sits
+in a bore that is blind at the tip end of the hinge fitting and is retained by a printed snap cap (...-CSnn-CAP, JNT-HNG-001
+cap_*) at the root end wall (as on printed wings; barb flex and cap strength are not analysed); the end-rib laser patterns are drawn in the rib's own plane (hinge frame coordinates).
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ from shapely.geometry import box as sbox
 
 from . import geom
 from .composite_wing import laminate
-from .control_surface import CSSpec, _cyl, _dist_to_axis, _front_line  # noqa: F401  (CSSpec re-exported for callers)
+from .control_surface import CSSpec, _cyl, _dist_to_axis, _front_line, hinge_cap_check, hinge_cap_counterbore, hinge_cap_feature, hinge_cap_solid  # noqa: F401  (CSSpec re-exported for callers)
 from .horn import build_control_horn
 from .model import Feature, Finding, GenerationError, GenPart
 
@@ -286,7 +287,8 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         T_cut_p, T_cut_c = lbox(0, BIG, 0, L_ax), lcyl(0, L_ax, R_cove)
         T_grow_p, T_grow_c = lbox(-t, BIG, -t, L_ax + t, -ZH - 1, ZH + 1), lcyl(-t, L_ax + t, R_grow)     # larger than the cutters: no coplanar faces
         T_skin_p, T_in_p, T_plate_p = lbox(0, BIG, sg0, sg1), lbox(r + t, BIG, sg0, sg1), lbox(0, r + t, sg0, sg1)
-        T_bore = lcyl(-1.0, L_ax + 1.0, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)
+        hinge_cap_check(hp, hj, gap, t, sp.name)                        # pin retention: blind bore at the tip end + snap cap at the root end
+        T_bore = lcyl(-t - 0.5, L_ax + t / 2, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)     # open through the root wall, blind in the tip wall
 
         # local working solid around the hinge region (booleans against the full wing solid are slower and noisier)
         cx0 = min(line(ya), line(yb)) - R_grow - 3.0
@@ -500,6 +502,8 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
             if sk in parts and local(sk) is not None:
                 fit, _ = _cut(fit, lambda g, s=local(sk): s, f"the wing skin {sk.part_no} from the hinge fitting of '{sp.name}'")
         fit, _ = _cut(fit, T_bore, f"the pin bore in the hinge fitting of '{sp.name}'")
+        fit, _ = _cut(fit, hinge_cap_counterbore(lambda s0, s1, rad: lcyl(s0, s1, rad), t, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm),
+                      f"the snap cap seat in the hinge fitting of '{sp.name}'")
         fit = _pieces(fit, f"{base_no}-HF{ci:02d}", findings, hj.rule_id, hj.version)
         if fit is None or not fit.isValid():
             raise GenerationError("COS_BOOLEAN_FAILED", f"The wing hinge fitting of '{sp.name}' is not a valid solid.", "Move the control surface slightly; report it if it persists.")
@@ -543,10 +547,18 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         ys_l = [float(gpt(0.0, float(sl))[1]) for sl in s_l]
 
         # ---- 12. purchased hinge pin
-        L_pin = float(np.linalg.norm(Bp - A))
-        u = (Bp - A) / L_pin
-        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {L_pin - 1.0:.0f} mm", "dowel_pin", _cyl(A + u * 0.5, Bp - u * 0.5, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
-                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "length_mm": round(L_pin - 1.0, 1), "material": pin_mat.id})], material_rule_id=pin_mat.rule_id)
+        s_p0, s_p1 = hp.cap_barb_length_mm + 0.2, L_ax + t / 2 - 0.2      # from just past the cap barb to the blind end of the bore
+        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {s_p1 - s_p0:.0f} mm", "dowel_pin", _cyl(gpt(0.0, s_p0), gpt(0.0, s_p1), hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
+                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "length_mm": round(s_p1 - s_p0, 1), "material": pin_mat.id,
+                                                                             "retained_by": f"{cs_no}-CAP"})], material_rule_id=pin_mat.rule_id)
+        cap = GenPart(f"{cs_no}-CAP", f"Hinge pin snap cap for '{sp.name}' (printed, snaps into {fitting.part_no})", "hinge_cap",
+                      hinge_cap_solid(lambda s0, s1, rad: lcyl(s0, s1, rad)(0.0), t, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), pmat.id, "print",
+                      features=[hinge_cap_feature(hj, hp, fitting.part_no, pin.part_no, [round(float(v), 2) for v in gpt(0.0, -t)]),
+                                Feature("print_material", pmat.rule_id, pmat.version, {"material": pmat.id, "infill": "solid (assumed)"})],
+                      material_rule_id=pmat.rule_id)
+        if not cap.shape.isValid():
+            raise GenerationError("COS_BOOLEAN_FAILED", f"The hinge pin snap cap of '{sp.name}' is not a valid solid.", "Move the control surface slightly; report it if it persists.")
+        _printed_mass(cap, pmat)
 
         # ---- 13. printed control horn on the lower skin + pushrod (JNT-HRN-001)
         horn_part, rod_part = None, None
@@ -593,9 +605,10 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
                 _printed_mass(np_, pmat)
         parts.extend(new_parts)
         parts.append(pin)
+        parts.append(cap)
         if rod_part is not None:
             parts.append(rod_part)
-        made.update(p.part_no for p in new_parts + [pin] + ([rod_part] if rod_part else []))
+        made.update(p.part_no for p in new_parts + [pin, cap] + ([rod_part] if rod_part else []))
         for np_ in new_parts:
             if np_.process != "composite":
                 continue
@@ -644,7 +657,7 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         findings.append(Finding("control_surface.spar", "PASS", f"'{sp.name}': hinge cove and printed fitting (radius {R_grow:.1f} mm about the hinge axis) clear the spar tube ({R.tube.rule_id})"
                                 + ("" if foam else f" and the rear spar web/caps ({R.web.rule_id})") + "; no spar part is cut.", R.tube.rule_id, R.tube.version, fitting.part_no))
         findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': {hp.hinge_count} printed lugs of {hp.lug_width_mm:g} mm on a {hp.pin_diameter_mm:g} mm {pin_mat.id} pin (rule {hj.rule_id}); "
-                                f"the lugs are part of the printed wing fitting {fitting.part_no}, the slotted nose {nose_part.part_no} rides on the pin. Pin retention in service is not modelled.",
+                                f"the lugs are part of the printed wing fitting {fitting.part_no}, the slotted nose {nose_part.part_no} rides on the pin. The pin bore is blind at the tip end and the printed snap cap {cap.part_no} retains the pin at the root end (barb flex and cap strength are not analysed).",
                                 hj.rule_id, hj.version, fitting.part_no))
         findings.append(Finding("control_surface.hinge_bond", "WARN", f"'{sp.name}': the hinge hardware is printed ({pmat.id}) and bonded to the {'foam/laminate' if foam else 'laminate'} structure "
                                 f"(fitting {fitting.part_no} under the wing skins, nose {nose_part.part_no} under the control-surface skins). Bond area and strength are not analysed; printed parts are taken as solid.",
@@ -652,7 +665,7 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         summary.append({"name": sp.name, "part_no": cs_no, "span_mm": [round(ya, 1), round(yb, 1)], "hinge_line_x_mm": [round(xa, 1), round(xb, 1)], "nose_radius_mm": round(r, 2),
                         "gap_mm": gap, "hinges": hp.hinge_count, "pin": f"{hp.pin_diameter_mm:g} mm {pin_mat.id}", "deflection_checked_deg": defl, "segment": 1,
                         "polygon_mm": [list(p) for p in sp.polygon], "method": method, "hinge_type": f"printed lug fittings ({pmat.id}) bonded into the {'foam/laminate' if foam else 'laminate'} structure, rule {hj.rule_id}",
-                        "wing_fitting": fitting.part_no, "parts": sorted(m.part_no for m in moving) + [pin.part_no] + ([rod_part.part_no] if rod_part else []),
+                        "wing_fitting": fitting.part_no, "parts": sorted(m.part_no for m in moving) + [pin.part_no, cap.part_no] + ([rod_part.part_no] if rod_part else []),
                         "clearance": "PASS" if ok else "FAIL", "max_overlap_mm": round(worst, 3)})
 
     # laminated wing parts that lost material: the ply area follows the cut shape

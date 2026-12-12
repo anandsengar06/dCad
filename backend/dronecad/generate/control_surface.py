@@ -7,7 +7,8 @@ real wing outline is available from the API; SVG user units are taken as mm.
 What is generated, all from rules (hinge JNT-HNG-001 and the clearance/deflection check AWC-CSC-001):
   * the wing host segment is cut for the surface plus a rule gap, a curved closing web seals the hollow wing, and solid hinge lugs stay on the wing;
   * the control surface is a hollow printed shell with a solid round nose and slots that clear the lugs;
-  * a pin passes through lugs and nose; a printed control horn (generate/horn.py, rule JNT-HRN-001) is its own part, bonded to the
+  * a pin passes through lugs and nose in a bore that is blind at the tip end; a printed snap cap (...-CSnn-CAP, JNT-HNG-001 cap_*)
+    closes the bore at the root end wall and retains the pin; a printed control horn (generate/horn.py, rule JNT-HRN-001) is its own part, bonded to the
     lower skin; every part is a normal part, so mass, BOM, documents and exploded view follow;
   * before anything is built it is checked against the spar, installed components (and their cable channels), joints and the wing outline,
     and after building the surface is swept through the rule's full deflection to prove it does not hit the wing.
@@ -168,6 +169,44 @@ def _cut_all(shape, *tools, what: str = "a control-surface cut"):
     return shape
 
 
+def hinge_cap_check(hp, hj, gap: float, t: float, name: str) -> None:
+    """The hinge pin is retained by a blind bore (tip end) and a printed snap cap (root end) sized by JNT-HNG-001 cap_*; fail loudly
+    when the rule has no cap, when the barb would cross the hinge gap, or when the end walls are too thin for a blind bore."""
+    miss = hp.missing_cap_fields()
+    if miss:
+        raise GenerationError("HINGE_CAP_RULE_MISSING", f"'{name}': the pin hinge rule {hj.rule_id} has no snap cap ({', '.join(miss)}), so the hinge pin "
+                              "cannot be retained.", f"Add {', '.join(miss)} to {hj.rule_id} in config/rules/joints.yaml through the rule approval flow.")
+    if hp.cap_barb_length_mm >= gap:
+        raise GenerationError("HINGE_CAP_BARB_TOO_LONG", f"'{name}': the snap cap barb ({hp.cap_barb_length_mm:g} mm, {hj.rule_id}) would reach the control "
+                              f"surface across the {gap:g} mm hinge gap.", f"Make cap_barb_length_mm in {hj.rule_id} shorter than the hinge gap (AWC-CSC-001 min_clearance_mm).")
+    need = max(0.6, hp.cap_head_thickness_mm + 0.4)
+    if t < need:
+        raise GenerationError("HINGE_CAP_WALL_TOO_THIN", f"'{name}': the {t:.2f} mm end walls are too thin for a blind pin bore and a flush snap cap head "
+                              f"({hp.cap_head_thickness_mm:g} mm, {hj.rule_id}) - at least {need:.2f} mm is needed.",
+                              f"Use a thinner cap head (cap_head_thickness_mm in {hj.rule_id}) or a process / rule with thicker skins or ribs.")
+
+
+def hinge_cap_counterbore(cyl, ts: float, hp, bore_r: float):
+    """Counterbore for the flush cap head in the outer face of the root end wall (s = -ts..0); cyl(s0, s1, r) as in hinge_cap_solid."""
+    return cyl(-ts - 0.5, -ts + hp.cap_head_thickness_mm, bore_r + hp.cap_head_overhang_mm + hp.fit_clearance_mm)
+
+
+def hinge_cap_solid(cyl, ts: float, hp, bore_r: float):
+    """Snap cap along the hinge axis; cyl(s0, s1, r) builds a cylinder between axial stations s0..s1, the root end wall spans s = -ts..0.
+    Head flush in its counterbore in the outer wall face, shank in the bore (pin diameter), barb ring just past the inner wall face
+    (inside the hinge gap)."""
+    head = cyl(-ts, -ts + hp.cap_head_thickness_mm, bore_r + hp.cap_head_overhang_mm)
+    shank = cyl(-ts + hp.cap_head_thickness_mm / 2, hp.cap_barb_length_mm / 2, hp.pin_diameter_mm / 2)
+    barb = cyl(0.0, hp.cap_barb_length_mm, bore_r + hp.cap_barb_undercut_mm)
+    return geom.largest_solid(head.fuse(shank).fuse(barb).clean())
+
+
+def hinge_cap_feature(hj, hp, host_no: str, pin_no: str, loc) -> Feature:
+    return Feature("hinge_cap", hj.rule_id, hj.version, {"seated_in": host_no, "retains": pin_no, "head_thickness_mm": hp.cap_head_thickness_mm,
+                                                         "head_overhang_mm": hp.cap_head_overhang_mm, "barb_undercut_mm": hp.cap_barb_undercut_mm,
+                                                         "barb_length_mm": hp.cap_barb_length_mm, "blind_bore_end": "tip"}, loc)
+
+
 def _dist_to_axis(p, a, b) -> float:
     """Distance of point p from the hinge axis through a and b."""
     a, b, p = (np.asarray(v, float) for v in (a, b, p))
@@ -242,6 +281,10 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             zr[y] = (z_[0] + z_[1]) / 2
             hmax = max(hmax, (z_[1] - z_[0]) / 2)
         A = np.array([line(ya), ya, zr[ya]]); Bp = np.array([line(yb), yb, zr[yb]])
+        L_ax = float(np.linalg.norm(Bp - A)); u_ax = (Bp - A) / L_ax
+        ts = t / max(float(u_ax[1]), 0.5)                               # end-wall thickness measured along the hinge axis
+        cyl_s = lambda s0, s1, rad: _cyl(A + u_ax * s0, A + u_ax * s1, rad)
+        hinge_cap_check(hp, hj, gap, t, sp.name)
         r = hmax + 2 * gap                                           # nose radius: covers the section at the hinge line with room to rotate
         rl = hp.pin_diameter_mm / 2 + 2.5                            # round lug end around the pin
         if r < rl + hp.fit_clearance_mm + 2.0:
@@ -307,9 +350,11 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             new_host = _fuse_checked(new_host, wall_c, f"adding the closing web (nose) of '{sp.name}' to {host.part_no}")
             for lg in lugs:
                 new_host = _fuse_checked(new_host, Sbox.intersect(lg), f"adding a hinge lug of '{sp.name}' to {host.part_no}")
-            bore = _cyl(A - np.array([0, 1, 0]), Bp + np.array([0, 1, 0]), hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)
+            bore = cyl_s(-ts - 0.5, L_ax + ts / 2, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)    # open through the root end wall, blind in the tip end wall
             cleaned = new_host.clean()
             host_shape = geom.largest_solid(geom.checked_boolean("cut", cleaned, bore, "CS_BOOLEAN_CORRUPTED", f"drilling the hinge pin bore of '{sp.name}' in {host.part_no}", _CS_HINT))
+            host_shape = geom.largest_solid(geom.checked_boolean("cut", host_shape, hinge_cap_counterbore(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm),
+                                                                 "CS_BOOLEAN_CORRUPTED", f"counterboring the snap cap seat of '{sp.name}' in {host.part_no}", _CS_HINT))
         except GenerationError:
             raise
         except Exception as e:  # noqa: BLE001
@@ -358,10 +403,19 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                         Feature("hinge_slot", hj.rule_id, hj.version, {"count": len(slots), "slot_width_mm": round(hp.lug_width_mm + 2 * hp.fit_clearance_mm, 2)})]
         parts.append(cs)
         cs.part_no = cs_no
-        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {np.linalg.norm(Bp - A) - 2 * 0.5:.0f} mm", "dowel_pin",
-                      _cyl(A + (Bp - A) / np.linalg.norm(Bp - A) * 0.5, Bp - (Bp - A) / np.linalg.norm(Bp - A) * 0.5, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
-                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "material": pin_mat.id})], material_rule_id=pin_mat.rule_id)
+        s_p0, s_p1 = hp.cap_barb_length_mm + 0.2, L_ax + ts / 2 - 0.2       # from just past the cap barb to the blind end of the bore
+        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {s_p1 - s_p0:.0f} mm", "dowel_pin",
+                      cyl_s(s_p0, s_p1, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
+                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "length_mm": round(s_p1 - s_p0, 1), "material": pin_mat.id,
+                                                                             "retained_by": f"{cs_no}-CAP"})], material_rule_id=pin_mat.rule_id)
         parts.append(pin)
+        cap_loc = [round(float(v), 2) for v in A - u_ax * ts]
+        cap = GenPart(f"{cs_no}-CAP", f"Hinge pin snap cap for '{sp.name}' (printed, snaps into {host.part_no})", "hinge_cap",
+                      hinge_cap_solid(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), host.material_id, "print",
+                      features=[hinge_cap_feature(hj, hp, host.part_no, pin.part_no, cap_loc)], material_rule_id=host.material_rule_id)
+        if not cap.shape.isValid():
+            raise GenerationError("CS_BOOLEAN_CORRUPTED", f"The hinge pin snap cap of '{sp.name}' is not a valid solid.", _CS_HINT)
+        parts.append(cap)
 
         # ---- control horn (its own printed part, bonded to the lower skin) and pushrod, sized by rule JNT-HRN-001 (generate/horn.py)
         hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
@@ -425,7 +479,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                                 (f"'{sp.name}' swings +/-{defl:g} deg about the hinge line without touching the wing (rule AWC-CSC-001; {gap:g} mm gap at rest)." if ok else
                                  f"'{sp.name}' collides with the wing about {worst:.2f} mm deep (rule limit {tol:g} mm) at +/-{defl:g} deg deflection."),
                                 chk.rule_id if chk else None, chk.version if chk else None, cs.part_no, None, "" if ok else "Move the hinge line aft or reduce the thickness at the nose."))
-        findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': {hp.hinge_count} lugs of {hp.lug_width_mm:g} mm on a {hp.pin_diameter_mm:g} mm {pin_mat.id} pin (rule {hj.rule_id}); pin retention in service is not modelled.", hj.rule_id, hj.version, cs.part_no))
+        findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': {hp.hinge_count} lugs of {hp.lug_width_mm:g} mm on a {hp.pin_diameter_mm:g} mm {pin_mat.id} pin (rule {hj.rule_id}); the pin bore is blind at the tip end and the printed snap cap {cs_no}-CAP retains it at the root end (barb flex and cap strength are not analysed).", hj.rule_id, hj.version, cs.part_no))
         summary.append({"name": sp.name, "part_no": cs_no, "span_mm": [round(ya, 1), round(yb, 1)], "hinge_line_x_mm": [round(xa, 1), round(xb, 1)], "nose_radius_mm": round(r, 2),
                         "gap_mm": gap, "hinges": hp.hinge_count, "pin": f"{hp.pin_diameter_mm:g} mm {pin_mat.id}", "deflection_checked_deg": defl, "segment": k + 1, "polygon_mm": [list(p) for p in sp.polygon]})
     return findings, summary

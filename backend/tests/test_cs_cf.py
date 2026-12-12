@@ -28,7 +28,7 @@ from conftest import CONFIG, ROOT
 
 CAD = ROOT / "samples" / "cad"
 AIL = {"name": "Aileron", "span_from_frac": 0.55, "span_to_frac": 0.92, "hinge_chord_frac": 0.75}
-CORE = {"WNG-001-HF01", "WNG-001-CS01-SKU", "WNG-001-CS01-SKL", "WNG-001-CS01-NOS", "WNG-001-CS01-RE1", "WNG-001-CS01-RE2", "WNG-001-CS01-HRN", "WNG-001-CS01-PIN"}
+CORE = {"WNG-001-HF01", "WNG-001-CS01-SKU", "WNG-001-CS01-SKL", "WNG-001-CS01-NOS", "WNG-001-CS01-RE1", "WNG-001-CS01-RE2", "WNG-001-CS01-HRN", "WNG-001-CS01-PIN", "WNG-001-CS01-CAP"}
 SUMMARY_KEYS = {"name", "part_no", "span_mm", "hinge_line_x_mm", "nose_radius_mm", "gap_mm", "hinges", "pin", "deflection_checked_deg", "segment", "polygon_mm",
                 "method", "hinge_type", "wing_fitting", "parts", "clearance", "max_overlap_mm", "mass_g"}
 
@@ -85,7 +85,7 @@ def _common_checks(d, rs, method):
             assert f.rule_id and f.rule_version, (p.part_no, f.kind)
     # printed hinge hardware: printer default material, solid mass from its rule density
     pmat = rs.material(rs.printer().supported_materials[0])
-    for no in ("WNG-001-HF01", "WNG-001-CS01-NOS", "WNG-001-CS01-HRN"):
+    for no in ("WNG-001-HF01", "WNG-001-CS01-NOS", "WNG-001-CS01-HRN", "WNG-001-CS01-CAP"):
         p = by[no]
         assert p.process == "print" and p.material_id == pmat.id
         assert p.mass_kg == pytest.approx(p.shape.Volume() * 1e-9 * pmat.density_kg_m3 * (1 + pmat.mass_allowance_pct / 100))
@@ -100,6 +100,13 @@ def _common_checks(d, rs, method):
     assert pin.process == "purchased" and pin.material_id == pm.id
     assert pin.mass_kg == pytest.approx(pin.shape.Volume() * 1e-9 * pm.density_kg_m3 * (1 + pm.mass_allowance_pct / 100))
     assert pin.shape.Volume() == pytest.approx(np.pi * (hj.typed_parameters().pin_diameter_mm / 2) ** 2 * float(pin.features[0].params["length_mm"]), rel=1e-3)
+    # pin retention: blind bore at the tip end of the hinge fitting, printed snap cap seated in the fitting at the root end (JNT-HNG-001)
+    cap = by["WNG-001-CS01-CAP"]
+    fc = next(f for f in cap.features if f.kind == "hinge_cap")
+    assert fc.rule_id == hj.rule_id and fc.params["seated_in"] == "WNG-001-HF01" and fc.params["retains"] == pin.part_no and pin.features[0].params["retained_by"] == cap.part_no
+    for other in (fit, pin, nose):
+        assert cap.shape.intersect(other.shape).Volume() < 1e-3, other.part_no
+    assert pin.shape.intersect(fit.shape).Volume() < 1e-3
     # the spar is never cut; wing skins are cut and their ply area follows
     for p in d.parts:
         if p.kind in ("spar_tube", "spar_web", "spar_cap"):

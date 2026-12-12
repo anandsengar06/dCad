@@ -10,6 +10,7 @@ PRINT = [
     P(part_no="WNG-001-STR01", kind="component", name="Wing strobe (LED strobe light)"), P(part_no="WNG-001-HCHSTR01", kind="print_segment", name="Access hatch cover for Wing strobe"),
     P(part_no="WNG-001-STR01-RSC", kind="fastener", name="Hatch retention screw"), P(part_no="WNG-001-STR01-SCR", kind="fastener", name="Screw"),
     P(part_no="WNG-001-CS01", kind="print_segment", name="Control surface 'Aileron'"), P(part_no="WNG-001-CS01-PIN", kind="dowel_pin", name="Hinge pin"),
+    P(part_no="WNG-001-CS01-CAP", kind="hinge_cap", name="Hinge pin snap cap"),
     P(part_no="WNG-001-CS01-PRD", kind="dowel_pin", name="Pushrod"), P(part_no="FUS-001-S01", kind="print_segment", name="Printed fuselage segment 1/1"),
     P(part_no="FUS-001-ACC01", kind="print_segment", name="Access"), P(part_no="FUS-001-ACC01-SCR", kind="fastener", name="Access screws"),
 ]
@@ -26,7 +27,7 @@ def test_labels_are_plain_words_not_codes():
     assert lab["WNG-001-QR01"] == "Quick-release pin, joint 1" and lab["WNG-001-QR00"] == "Root quick-release pin"
     assert lab["WNG-001-STR01"] == "Wing strobe" and lab["WNG-001-HCHSTR01"] == "Wing strobe: hatch cover"
     assert lab["WNG-001-STR01-RSC"] == "Wing strobe: hatch screws" and lab["WNG-001-STR01-SCR"] == "Wing strobe: mounting screws"
-    assert lab["WNG-001-CS01"] == "Aileron" and lab["WNG-001-CS01-PIN"] == "Aileron: hinge pin" and lab["WNG-001-CS01-PRD"] == "Aileron: pushrod"
+    assert lab["WNG-001-CS01"] == "Aileron" and lab["WNG-001-CS01-PIN"] == "Aileron: hinge pin" and lab["WNG-001-CS01-CAP"] == "Aileron: hinge pin snap cap" and lab["WNG-001-CS01-PRD"] == "Aileron: pushrod"
     assert lab["FUS-001-ACC01"] == "Access hatch cover" and lab["FUS-001-ACC01-SCR"] == "Access hatch screws"
     assert not any("WNG-" in v or "-001" in v for v in lab.values())
 
