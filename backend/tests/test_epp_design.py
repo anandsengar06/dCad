@@ -231,3 +231,37 @@ def test_work_instructions_tape_the_surface_and_follow_the_spar_retention(flow, 
     row = rs.workinst.spar_retention.for_value(rs.epp.spar.retention)
     tube = [j for j in p["joints"] if "WNG-001-SPAR" in (j["a"], j["b"]) and {j["a"], j["b"]} & {"WNG-001-SHU", "WNG-001-SHL"}]
     assert tube and all(j["method"] == row.method and j["adhesive"] == row.adhesive and "WI-SPR-001" in j["rule_ids"] for j in tube)
+
+
+def test_shells_carry_moulded_locating_keys_that_fit(flow, rs):
+    """EPP-KEY-001: male drafted bosses on the lower shell register in sockets (+ clearance) in the upper shell; every key is a reported,
+    rule-traced feature, placed only where it fits the foam, and the boss never touches the socket (clearance kept)."""
+    K = rs.epp.locating_keys
+    d = flow["d"]
+    lk = d["summary"]["locating_keys"]
+    assert lk["rule_id"] == "EPP-KEY-001" and lk["male_on"] == "WNG-001-SHL" and lk["female_on"] == "WNG-001-SHU" and lk["count"] >= K.min_count
+    parts = {p["part_no"]: p for p in d["parts"]}
+    male = [f for f in parts["WNG-001-SHL"]["features"] if f["kind"] == "locating_key"]
+    female = [f for f in parts["WNG-001-SHU"]["features"] if f["kind"] == "locating_socket"]
+    assert len(male) == len(female) == lk["count"] and all(f["rule_id"] == "EPP-KEY-001" for f in male + female)
+    assert [f["location_mm"] for f in male] == [f["location_mm"] for f in female]
+    assert female[0]["params"]["diameter_mm"] == pytest.approx(K.male_diameter_mm + 2 * K.clearance_mm)
+    assert vol(flow["shapes"]["WNG-001-SHL"].intersect(flow["shapes"]["WNG-001-SHU"])) < 0.5
+    ok = [f for f in d["findings"] if f["check"] == "epp.locating_keys"]
+    assert len(ok) == 1 and ok[0]["status"] == "PASS" and ok[0]["rule_id"] == "EPP-KEY-001"
+    assert all(f["rule_id"] == "EPP-KEY-001" for f in d["findings"] if f["check"] == "epp.locating_key")
+
+
+def test_generator_joint_list_reaches_the_work_instructions(flow):
+    """The EPP generator's explicit joint list rides on the design summary; the work instructions mark those joints 'generator' and the
+    shell joint tells the operator to seat the locating keys."""
+    gj = flow["d"]["summary"]["joints"]
+    types = {j["joint_type"] for j in gj}
+    assert {"shell_parting", "spar_in_part", "root_fitting_socket", "pocket_cover", "component_in_pocket", "tape_hinge", "horn_insert"} <= types
+    assert all(j["rule_id"] and j["id"].startswith("GJ-") for j in gj)
+    p = flow["c"].get(f"/api/designs/{flow['d']['id']}/work-instructions", params={"volume_per_month": 3000}).json()
+    sh = next(j for j in p["joints"] if j["key"] == "WNG-001-SHL|WNG-001-SHU")
+    assert sh["source"] == "generator" and sh["locating_keys"]["rule_id"] == "EPP-KEY-001"
+    st = next(s for x in p["stations"] for s in x["steps"] if sh["id"] in s["joints"])
+    assert any("moulded locating keys (EPP-KEY-001)" in t for t in st["instructions"])
+    assert all(g["wi_joint"] for g in p["generator_joints"]), [g for g in p["generator_joints"] if not g["wi_joint"]]

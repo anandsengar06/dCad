@@ -58,7 +58,7 @@ def pick_epp_rules(rs):
         raise GenerationError("RULE_MISSING", f"epp.yaml names spar rule {E.spar.spar_rule_id}, which is not a tube spar rule in this rule set.",
                               "Fix spar.spar_rule_id in epp.yaml.")
     return SimpleNamespace(E=E, shell=E.shell, spar=E.spar, pk=E.pockets, fit=E.fittings, cs=E.control_surfaces, bom=E.manufacturing_bom,
-                           lnk=E.control_linkage, rjt=E.root_joint,
+                           lnk=E.control_linkage, rjt=E.root_joint, key=E.locating_keys,
                            tube=tube, core_mat=rs.material(E.shell.material), tube_mat=rs.material(tube.material),
                            cover_mat=rs.material(E.pockets.cover_material), fit_mat=rs.material(E.fittings.material),
                            horn_mat=rs.material(E.control_linkage.horn_material))
@@ -262,6 +262,8 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     else:
         raise GenerationError("UNSUPPORTED_PART_CLASS", f"The EPP moulded method builds wings, tails, control surfaces and fuselage sections; this part is '{part_class}'.",
                               "Components are installed into a wing or tail; upload the section they go in.")
+    # --- moulded locating keys on the parting faces (EPP-KEY-001), after every other cut so they keep clear of them
+    findings += _locating_keys(parts, R, info, part_class, notes)
     _epp_joints(parts, R, info)
     # --- mass (EPP density rule for foam, material density for plastic and the tube, rule mass for purchased components)
     for p in parts:
@@ -293,10 +295,11 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
                "findings": counts, "section": "fuselage" if part_class == "fuselage" else ("wing" if part_class == "wing" else part_class),
                "mirror_factor": 1 if part_class == "fuselage" else 2, "parts_count": len(parts),
                "shells": info["shells"], "parting": info["parting"], "spar": info.get("spar"), "spar_axis_mm": info.get("axis"),
-               "moulding": mreports, "bom": bom, "volume_per_month": vpm,
+               "moulding": mreports, "bom": bom, "volume_per_month": vpm, "locating_keys": info.get("locating_keys"),
                "ruled": {"shell": R.shell.rule_id, "spar": R.spar.rule_id, "pockets": R.pk.rule_id, "fittings": R.fit.rule_id,
                          "control_surfaces": R.cs.rule_id, "bom": R.bom.rule_id,
-                         "control_linkage": R.lnk.rule_id, "root_joint": R.rjt.rule_id}}
+                         "control_linkage": R.lnk.rule_id, "root_joint": R.rjt.rule_id,
+                         "locating_keys": R.key.rule_id if R.key is not None else None}}
     if placements:
         summary["components"] = info["components"]
     if cs_specs:
@@ -485,6 +488,135 @@ def _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info):
         findings.append(Finding("epp.root_joint", "WARN", f"Root fitting {base_no}-RFT is an insert {how} with no anti-rotation keys ({RJ.rule_id}): only the "
                                 "bond or the foam grip stops it turning.", RJ.rule_id, RJ.version, f"{base_no}-RFT", [round(float(v), 2) for v in f0],
                                 "Set anti_rotation_keys_count to 2 in epp.yaml."))
+
+
+# ------------------------------------------------------------------ moulded locating keys (EPP-KEY-001)
+def _cone(p, n, below: float, above: float, r_part: float, slope: float, grow: float = 0.0):
+    """Drafted boss / socket along unit axis n through point p on the parting face: from `below` mm under the face to `above` mm over
+    it, radius r_part at the face shrinking by `slope` (tan draft) per mm along n, every surface offset outward by `grow`."""
+    p, n = np.asarray(p, float), np.asarray(n, float)
+    r0 = r_part + slope * below + grow
+    r1 = r_part - slope * above + grow
+    base = p - n * below
+    return cq.Solid.makeCone(float(r0), float(max(r1, 0.05)), float(below + above), cq.Vector(*map(float, base)), cq.Vector(*map(float, n)))
+
+
+def _key_candidates(K, info, part_class, mesh):
+    """[(station label, [(point on the parting face, axis into the female shell), ...])]: candidates per station, first that fits wins."""
+    out = []
+    if part_class == "fuselage":
+        yc = info["parting"]["y_mm"]
+        sec = geom.slice_polygon(mesh, yc)
+        x0, _, x1, _ = sec.bounds
+        L = x1 - x0 - 2 * K.edge_distance_mm
+        n = max(1, int(math.floor(L / K.spacing_mm)) + 1) if L > 0 else 1
+        xs = [float(v) for v in (np.linspace(x0 + K.edge_distance_mm, x1 - K.edge_distance_mm, n) if L > 0 and n > 1 else [(x0 + x1) / 2])]
+        ax = np.array([0.0, 1.0, 0.0]) if K.male_half_fuselage == "left" else np.array([0.0, -1.0, 0.0])
+        w = info["fuselage_wall_mm"]
+        for where in ("top", "bottom"):
+            for x in xs:
+                q = geom.z_range_at_x(sec, x)
+                if not q:
+                    continue
+                z = q[1] - w / 2 if where == "top" else q[0] + w / 2
+                out.append((f"x {x:.0f} mm, {where} wall", [(np.array([x, yc, z]), ax)]))
+        return out
+    y0, y1 = info["y0"], info["y1"]
+    L = y1 - y0 - 2 * K.edge_distance_mm
+    n = max(1, int(math.floor(L / K.spacing_mm)) + 1) if L > 0 else 1
+    ys = [float(v) for v in (np.linspace(y0 + K.edge_distance_mm, y1 - K.edge_distance_mm, n) if L > 0 and n > 1 else [(y0 + y1) / 2])]
+    ax = np.array([0.0, 0.0, 1.0]) if K.male_half_lifting == "lower" else np.array([0.0, 0.0, -1.0])
+    kind = info["parting"]["kind"]
+    for y in ys:
+        sec = _section(mesh, y, y0, y1)
+        pts = np.array(sec.exterior.coords)
+        le = pts[pts[:, 0].argmin()]
+        te = pts[pts[:, 0] >= pts[:, 0].max() - 0.5].mean(axis=0)
+        cands = []
+        for pct in K.chord_positions_pct:
+            x = float(le[0] + pct / 100.0 * (te[0] - le[0]))
+            q = geom.z_range_at_x(sec, x)
+            if not q:
+                continue
+            z = (q[0] + q[1]) / 2 if kind == "mid_thickness" else float(le[1] + (x - le[0]) * (te[1] - le[1]) / ((te[0] - le[0]) or 1.0))
+            cands.append((np.array([x, y, z]), ax))
+        out.append((f"span {y:.0f} mm", cands))
+    return out
+
+
+def _locating_keys(parts, R, info, part_class, notes) -> list[Finding]:
+    """Male drafted bosses fused to one shell, female sockets (+ clearance) cut in the other, on the parting faces of the two joined
+    shells. A key is placed only where its socket grown by the rule wall lies wholly inside the two shells (outer surface, spar channel,
+    fitting, pockets, control-surface cuts all kept clear); a station where no candidate fits is reported, never forced."""
+    K = R.key
+    shells = {p.part_no: p for p in parts if p.kind == "foam_shell"}
+    names = info.get("shells") or []
+    if len(names) != 2 or any(n not in shells for n in names):
+        return []
+    if K is None:
+        notes.append("No locating keys: epp.yaml has no locating_keys rule (EPP-KEY-001), so the shells are registered by hand on the parting line.")
+        return [Finding("epp.locating_keys", "WARN", "The two EPP shells get no moulded locating keys: epp.yaml has no locating_keys rule.", None, None,
+                        shells[names[0]].part_no, None, "Add the locating_keys rule (EPP-KEY-001) to epp.yaml through the rule approval flow.")]
+    a, b = shells[names[0]], shells[names[1]]
+    if part_class == "fuselage":
+        male, female = (a, b) if K.male_half_fuselage == "left" else (b, a)             # names: [left (SHP), right (SHS)]
+        info["fuselage_wall_mm"] = R.shell.fuselage_wall_mm
+    else:
+        male, female = (b, a) if K.male_half_lifting == "lower" else (a, b)             # names: [upper (SHU), lower (SHL)]
+    slope = math.tan(math.radians(K.draft_deg))
+    r = K.male_diameter_mm / 2
+    c, w = K.clearance_mm, K.min_wall_around_mm
+    F: list[Finding] = []
+    placed = []
+    for label, cands in _key_candidates(K, info, part_class, info["mesh"]):
+        hit = None
+        for p, n in cands:
+            chk = _cone(p, n, K.embed_mm + w, K.height_mm + c + w, r + c, slope, w)
+            v = vol(chk)
+            inside = vol(chk.intersect(male.shape)) + vol(chk.intersect(female.shape))
+            if inside >= v - max(0.5, 0.003 * v):
+                hit = (p, n)
+                break
+        if hit is None:
+            F.append(Finding("epp.locating_key", "WARN", f"No locating key at {label}: a {K.male_diameter_mm:g} mm key ({K.height_mm:g} mm high, +{c:g} mm socket "
+                             f"clearance) with {w:g} mm of foam around it does not fit the wall there at any of the chord positions "
+                             f"{', '.join(format(x, 'g') + ' %' for x in K.chord_positions_pct)} ({K.rule_id}).", K.rule_id, K.version, female.part_no,
+                             [round(float(v), 1) for v in cands[0][0]] if cands else None,
+                             "Accept fewer keys, use a smaller key in epp.yaml, or thicken the section there."))
+            continue
+        p, n = hit
+        boss = _cone(p, n, K.embed_mm, K.height_mm, r, slope)
+        v0 = vol(male.shape)
+        grown = male.shape.fuse(boss)
+        added = vol(grown) - v0
+        expect = vol(boss) - vol(boss.intersect(male.shape))
+        if not grown.isValid() or abs(added - expect) > max(0.5, 0.01 * vol(boss)):
+            raise GenerationError("EPP_KEY_FAILED", f"Adding the locating key at {label} to {male.part_no} failed (the CAD kernel added {added:.1f} mm3, expected "
+                                  f"{expect:.1f} mm3).", "Move the key positions slightly in epp.yaml (chord_positions_pct); report it if it persists.")
+        male.shape = _one_solid(grown, f"{male.name} with its locating keys")
+        _cut(female, lambda g: _cone(p, n, 1.0, K.height_mm + c, r + c, slope, g), f"the locating key socket at {label} from {female.part_no}")
+        loc = [round(float(v), 2) for v in p]
+        male.features.append(Feature("locating_key", K.rule_id, K.version, {"type": "male", "diameter_mm": K.male_diameter_mm, "height_mm": K.height_mm,
+                                                                             "draft_deg": K.draft_deg, "embed_mm": K.embed_mm, "mates_with": female.part_no,
+                                                                             "axis": [round(float(v), 3) for v in n]}, loc))
+        female.features.append(Feature("locating_socket", K.rule_id, K.version, {"type": "female", "diameter_mm": round(K.male_diameter_mm + 2 * c, 3),
+                                                                                  "depth_mm": round(K.height_mm + c, 3), "clearance_mm": c, "draft_deg": K.draft_deg,
+                                                                                  "mates_with": male.part_no, "axis": [round(float(v), 3) for v in n]}, loc))
+        placed.append({"at": label, "location_mm": loc})
+    n_ = len(placed)
+    info["locating_keys"] = {"rule_id": K.rule_id, "rule_version": K.version, "count": n_, "male_on": male.part_no, "female_on": female.part_no,
+                             "diameter_mm": K.male_diameter_mm, "height_mm": K.height_mm, "clearance_mm": c, "draft_deg": K.draft_deg, "keys": placed}
+    if n_ < K.min_count:
+        F.append(Finding("epp.locating_keys", "FAIL", f"Only {n_} moulded locating key(s) fit between {male.part_no} and {female.part_no}; the rule asks for at least "
+                         f"{K.min_count} ({K.rule_id}), so the shells cannot register on the keys alone.", K.rule_id, K.version, female.part_no, None,
+                         "Use a smaller key or a smaller min_wall_around_mm in epp.yaml, thicken the section, or register the shells in a fixture."))
+    else:
+        F.append(Finding("epp.locating_keys", "PASS", f"{n_} moulded locating keys: {K.male_diameter_mm:g} mm drafted bosses ({K.draft_deg:g} deg, {K.height_mm:g} mm high) on "
+                         f"{male.part_no} in sockets +{c:g} mm in {female.part_no}, each with at least {w:g} mm of foam around it ({K.rule_id}).",
+                         K.rule_id, K.version, female.part_no))
+    notes.append(f"Moulded locating keys ({K.rule_id}): {n_} male bosses on {male.part_no} register in sockets in {female.part_no} before the shells are joined; "
+                 "generated features of the shells, the outer mould line is unchanged.")
+    return F
 
 
 def _epp_joints(parts, R, info) -> None:

@@ -66,6 +66,8 @@ def test_field_names_match(schema_dir):
         (set(s["ingest_classification"]["properties"]["complex"]["properties"]), M.IngComplex),
         (set(s["ingest_classification"]["properties"]["block"]["properties"]), M.IngBlock),
         (set(s["techniques"]["properties"]["make_defaults"]["properties"]), TEC.TecMakeDefaults),
+        (set(s["epp"]["properties"]["locating_keys"]["properties"]), TEC.EppLocatingKeys),
+        (set(s["epp"]["properties"]["root_joint"]["properties"]), TEC.EppRootJoint),
         (set(s["dfm_processes"]["properties"]["plant"]["properties"]), M.DfmPlant),
         (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),
         (item_props(s["dfm_processes"], "material_prices"), M.DfmMaterialPrice),
@@ -211,7 +213,7 @@ def test_field_names_match(schema_dir):
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
            "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile,
-           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile}
+           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile, "epp": TEC.EppFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 

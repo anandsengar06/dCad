@@ -7,7 +7,7 @@
 meta:
   schema_version: 1
   file: epp
-  file_version: 0.1.1
+  file_version: 0.1.2
   status: PLACEHOLDER
   description: EPP moulded shells, spar channel, push-fit pockets, fittings and control surfaces (placeholder example values).
   owner: engineering@example.com
@@ -88,3 +88,19 @@ root_joint:
   key_width_mm: 4.0                         # PLACEHOLDER key width around the fitting
   key_height_mm: 1.5                        # PLACEHOLDER key height above the fitting outer surface
   key_clearance_mm: 0.1                     # PLACEHOLDER per side between a key and its slot in the foam
+locating_keys:
+  rule_id: EPP-KEY-001
+  version: 1
+  description: Moulded-in male / female locating keys on the parting faces of two joined EPP shells, so the halves register before they are joined (placeholder).
+  male_diameter_mm: 5.0                     # PLACEHOLDER base diameter of the male boss at the parting face
+  height_mm: 4.0                            # PLACEHOLDER male boss height above the parting face
+  draft_deg: 3.0                            # PLACEHOLDER draft per side on the boss and its socket (both demould along the key axis)
+  clearance_mm: 0.3                         # PLACEHOLDER socket larger than the boss: per side and at the bottom of the socket
+  embed_mm: 2.0                             # PLACEHOLDER boss continues this far into its own shell (one solid with it, no seam at the parting face)
+  min_wall_around_mm: 2.0                   # PLACEHOLDER foam left around the socket / boss to the outer surface and every other cut
+  spacing_mm: 120                           # PLACEHOLDER key pitch along the span (lifting surfaces) or along the parting line (fuselage)
+  edge_distance_mm: 20                      # PLACEHOLDER first / last key at least this far from the root, the tip or an open fuselage end
+  min_count: 2                              # PLACEHOLDER fewer keys than this on a joint is a FAIL finding (the shells cannot register)
+  chord_positions_pct: [15, 45, 70]         # PLACEHOLDER lifting surfaces: chordwise candidates per station, first that fits is used
+  male_half_lifting: lower                  # lower | upper: shell that carries the male bosses on a lifting surface
+  male_half_fuselage: left                  # left | right: shell that carries the male bosses on a fuselage section

@@ -148,3 +148,31 @@ properties:
       key_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       key_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       key_clearance_mm: {type: number, minimum: 0, maximum: 2}
+  locating_keys:
+    description: >-
+      Moulded-in locating keys (male drafted boss on one shell, female socket with clearance in the other) on the parting faces of
+      two joined EPP shells. Optional: without it no keys are generated and the design says so.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, male_diameter_mm, height_mm, draft_deg, clearance_mm, embed_mm, min_wall_around_mm, spacing_mm,
+               edge_distance_mm, min_count, chord_positions_pct, male_half_lifting, male_half_fuselage]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      male_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      draft_deg: {type: number, minimum: 0, maximum: 15}
+      clearance_mm: {type: number, minimum: 0, maximum: 2}
+      embed_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_wall_around_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      edge_distance_mm: {type: number, minimum: 0}
+      min_count: {type: integer, minimum: 0, maximum: 50}
+      chord_positions_pct:
+        type: array
+        minItems: 1
+        maxItems: 10
+        items: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 100}
+      male_half_lifting: {enum: [lower, upper]}
+      male_half_fuselage: {enum: [left, right]}

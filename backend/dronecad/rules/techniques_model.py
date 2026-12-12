@@ -7,6 +7,7 @@ technique endpoints answer TECHNIQUES_RULES_MISSING; without epp.yaml the epp_mo
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
 from typing import Annotated, Literal, Optional
 
@@ -220,6 +221,28 @@ class EppRootJoint(Rule):
     key_clearance_mm: Annotated[float, Field(ge=0, le=2)]
 
 
+class EppLocatingKeys(Rule):
+    """EPP-KEY-001: moulded male / female locating keys on the parting faces of two joined EPP shells."""
+    male_diameter_mm: PosMm
+    height_mm: PosMm
+    draft_deg: Annotated[float, Field(ge=0, le=15)]
+    clearance_mm: Annotated[float, Field(ge=0, le=2)]
+    embed_mm: PosMm
+    min_wall_around_mm: PosMm
+    spacing_mm: PosMm
+    edge_distance_mm: NonNegMm
+    min_count: Annotated[int, Field(ge=0, le=50)]
+    chord_positions_pct: Annotated[list[Annotated[float, Field(gt=0, lt=100)]], Field(min_length=1, max_length=10)]
+    male_half_lifting: Literal["lower", "upper"]
+    male_half_fuselage: Literal["left", "right"]
+
+    @model_validator(mode="after")
+    def _top(self):
+        if self.male_diameter_mm - 2 * self.height_mm * math.tan(math.radians(self.draft_deg)) < 1.0:
+            raise ValueError("locating_keys: the drafted boss would be under 1 mm across at its top (male_diameter_mm, height_mm, draft_deg)")
+        return self
+
+
 class EppFile(Strict):
     meta: Meta
     shell: EppShell
@@ -230,6 +253,7 @@ class EppFile(Strict):
     control_surfaces: EppControlSurfaces
     control_linkage: EppControlLinkage
     root_joint: EppRootJoint
+    locating_keys: Optional[EppLocatingKeys] = None
 
     @model_validator(mode="after")
     def _check(self):
@@ -260,6 +284,12 @@ def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm, j
                 err(path, f"material '{mid}' is not defined in materials.yaml", rid)
             elif m.family != fam:
                 err(path, f"material '{mid}' is a {m.family} material; expected a {fam} material", rid)
+    lk = ef.locating_keys
+    if lk is None:
+        err("locating_keys", "no locating_keys rule: joined EPP shells get no moulded locating keys, and every EPP design says so", None, "WARNING")
+    elif lk.male_diameter_mm + 2 * (lk.clearance_mm + lk.min_wall_around_mm) > ef.shell.fuselage_wall_mm:
+        err("locating_keys.male_diameter_mm", f"a {lk.male_diameter_mm:g} mm key + {lk.clearance_mm:g} mm clearance + {lk.min_wall_around_mm:g} mm wall each side "
+            f"does not fit the {ef.shell.fuselage_wall_mm:g} mm fuselage shell wall ({ef.shell.rule_id}): fuselage shells will get no keys", lk.rule_id, "WARNING")
     if structure is not None:
         sp = next((r for r in structure.spar_rules if r.rule_id == ef.spar.spar_rule_id), None)
         if sp is None:
