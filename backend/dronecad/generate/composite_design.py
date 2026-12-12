@@ -7,7 +7,7 @@ from .composite_wing import generate_composite_lifting_surface
 from .model import DesignResult
 
 
-def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=None, control_surfaces=None) -> DesignResult:
+def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=None, control_surfaces=None, wingtip=None, part_class: str = "wing") -> DesignResult:
     """components: placements to install ({component_id, label, span_frac, chord_frac, rotate_90}); the CAD, parts, mass,
     ply schedule and documents all follow from them.
     control_surfaces: [{name, polygon_mm} or {name, span_from_frac, span_to_frac, hinge_chord_frac}] (same format as printed wings),
@@ -31,6 +31,12 @@ def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=No
         cs_f, cs_sum = integrate_control_surfaces_cf(parts, solid, mesh, rs, R, info, cs_specs, base_no, "composite", placed)
         extra = list(extra) + cs_f
         notes = list(notes) + [f"{len(cs_sum)} control surface(s) generated: " + ", ".join(c["name"] for c in cs_sum) + ". Hinge hardware (lugs, nose, horn) is printed and bonded in (JNT-HNG-001)."]
+    tsum, tip = None, None
+    if wingtip is not None:                        # generated tip laid up with the outer panel skins (winglets.yaml WGL-MFG-001)
+        from . import wingtip as wt
+        tf, tsum, tip = wt.integrate_composite(parts, mesh, rs, R, info, wingtip, part_class)
+        extra = list(extra) + tf
+        notes = list(notes) + [f"Wingtip: {tsum['label']}, {tsum['reason']}. {wt.NOT_ANALYSIS}"]
     for p in parts:
         if p.mass_kg is not None:                  # purchased components / screws carry their rule mass
             continue
@@ -54,4 +60,6 @@ def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=No
         for c in cs_sum:
             c["mass_g"] = round(sum(by_no[n].mass_kg * by_no[n].qty for n in c["parts"] if n in by_no) * 1000, 2)
         summary["control_surfaces"] = cs_sum
-    return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=[])
+    if tsum is not None:
+        summary["wingtip"] = tsum
+    return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=[], extra={"wingtip": tip} if tip else {})

@@ -110,9 +110,11 @@ def _proud_features(part) -> tuple:
     return (0.0, 0.0, h + 2.0 if h else 0.0, 0.0, 0.0, 0.0)
 
 
-def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts: PrintOptions, base_no: str, kind: str = "wing", components=None, control_surfaces=None, quick_release: bool = False) -> DesignResult:
+def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts: PrintOptions, base_no: str, kind: str = "wing", components=None, control_surfaces=None, quick_release: bool = False,
+                       wingtip=None, part_class: str = "wing") -> DesignResult:
     """kind='wing' (lifting surface, spar) or 'fuselage' (barrel along +X, frames + joints, no spar).
-    components: placements to install (wing only); the CAD, parts, mass and documents all follow from them."""
+    components: placements to install (wing only); the CAD, parts, mass and documents all follow from them.
+    wingtip: a generated tip (generate/wingtip.py TipSpec), added last: it stands outside the drawn wing on purpose."""
     parts, notes, info = generate_parts(solid, mesh, rs, opts, base_no, kind)
     extra: list = []
     envelope = geom.exact_bbox(solid) if kind == "wing" and (quick_release or components or control_surfaces) else None
@@ -162,4 +164,18 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
         extra = list(extra) + cf
         info.setdefault("summary_extra", {})["control_surfaces"] = cs_sum
         notes = list(notes) + [f"{len(cs_sum)} control surface(s) generated: " + ", ".join(c["name"] for c in cs_sum) + "."]
-    return finish_design(parts, notes, info, rs, opts, kind, extra_findings=extra)
+    tip = None
+    if wingtip is not None:
+        from . import wingtip as wt
+        if kind != "wing":
+            raise GenerationError("WINGLET_PART_CLASS_NOT_SUPPORTED", "A wingtip is added to a wing, not to a fuselage section.", "Pick no tip for this part.")
+        tf, tsum, tip = wt.integrate_print(parts, mesh, rs, info["rules"], info, wingtip, base_no, part_class)
+        extra = list(extra) + tf
+        info.setdefault("summary_extra", {})["wingtip"] = tsum
+        notes = list(notes) + [f"Wingtip: {tsum['label']}, {tsum['reason']}. {wt.NOT_ANALYSIS}"]
+    res = finish_design(parts, notes, info, rs, opts, kind, extra_findings=extra)
+    if tip is not None:
+        res.findings.append(wt.print_fit_finding(parts, res.summary["wingtip"], info["rules"]))
+        res.summary["findings"] = {s_: sum(1 for f in res.findings if f.status == s_) for s_ in ("PASS", "WARN", "FAIL")}
+        res.extra = {**(res.extra or {}), "wingtip": tip}
+    return res

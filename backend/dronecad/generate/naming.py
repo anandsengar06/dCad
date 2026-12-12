@@ -67,6 +67,8 @@ def describe(parts, port_of: dict | None = None) -> dict[str, Named]:
         sub, rank, label, key = STRUCT, 0, None, (9, _nat(rest))
         if (m := re.fullmatch(r"S(\d+)", rest)):
             label, key = f"{asm} segment {int(m.group(1))}", (0, int(m.group(1)))
+        elif rest == "TIP":                                              # generated wingtip printed as its own part (winglets.yaml WGL-MFG-001)
+            label, key = "Wingtip", (0, 10 ** 6)
         elif rest == "SPAR":
             label, key = "Spar tube", (1, 0)
         elif rest == "SLV":

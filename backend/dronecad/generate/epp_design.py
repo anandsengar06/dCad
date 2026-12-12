@@ -225,7 +225,7 @@ def _fuselage_shells(solid, mesh, R):
 
 # ------------------------------------------------------------------ main entry
 def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", components=None, control_surfaces=None,
-                     options: dict | None = None) -> DesignResult:
+                     options: dict | None = None, wingtip=None) -> DesignResult:
     """solid / mesh: the confirmed, normalised upload (aircraft frame, mm). options: {volume_per_month, draft_fix}.
     components / control_surfaces: same formats as the other methods. Returns a DesignResult (parts, findings, notes, summary)."""
     o = dict(options or {})
@@ -259,6 +259,12 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
             findings += _pockets(solid, mesh, rs, R, base_no, parts, info, placements, SECTION_OF[part_class])
         if cs_specs:
             findings += _control_surfaces(solid, mesh, rs, R, base_no, parts, info, cs_specs)
+        if wingtip is not None:                   # generated tip moulded with the outer shells (winglets.yaml WGL-MFG-001), before the keys
+            from . import wingtip as wt
+            tf, tsum, tip = wt.integrate_epp(parts, mesh, rs, R, info, wingtip, part_class)
+            findings += tf
+            info["wingtip"], info["wingtip_extra"] = tsum, tip
+            notes.append(f"Wingtip: {tsum['label']}, {tsum['reason']}. {wt.NOT_ANALYSIS}")
     else:
         raise GenerationError("UNSUPPORTED_PART_CLASS", f"The EPP moulded method builds wings, tails, control surfaces and fuselage sections; this part is '{part_class}'.",
                               "Components are installed into a wing or tail; upload the section they go in.")
@@ -302,6 +308,8 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
                          "locating_keys": R.key.rule_id if R.key is not None else None}}
     if placements:
         summary["components"] = info["components"]
+    if info.get("wingtip"):
+        summary["wingtip"] = info["wingtip"]
     if cs_specs:
         by_no = {p.part_no: p for p in parts}
         for c in info["control_surfaces"]:
@@ -309,7 +317,10 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
         summary["control_surfaces"] = info["control_surfaces"]
     notes = notes + ["Rule checks only: not a structural analysis, not a mould or tool design, not an airworthiness certification. "
                      "Bead fusion quality, steam-chest design, cooling and real tooling are not modelled."]
-    return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=[], extra={"moulding": mreports})
+    extra = {"moulding": mreports}
+    if info.get("wingtip_extra"):
+        extra["wingtip"] = info["wingtip_extra"]
+    return DesignResult(parts=parts, findings=findings, notes=notes, summary=summary, plates=[], extra=extra)
 
 
 def _family(p: GenPart, R) -> tuple[str, str | None]:

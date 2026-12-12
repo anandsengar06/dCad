@@ -234,12 +234,18 @@ def _balance_into_package(pkg: Path, d, up, stored_parts, rs) -> None:
         refresh_package(pkg, None, e)
 
 
-def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_class: str, o: dict):
+def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_class: str, o: dict, wingtip=None):
     """Run the section generator of `method` (print | composite | foam_plastic | epp_moulded) on one normalised solid. Shared by the
-    single-design job and the assembly Make (bodies built 'by generator'); a GenerationError is the actionable reason it cannot."""
+    single-design job and the assembly Make (bodies built 'by generator'); a GenerationError is the actionable reason it cannot.
+    wingtip: the resolved generated tip (generate/wingtip.py TipSpec) or None."""
+    if wingtip is not None and method == "foam_plastic":
+        from dronecad.generate.model import GenerationError
+        raise GenerationError("WINGLET_METHOD_NOT_SUPPORTED", "A generated wingtip is made for printed, EPP moulded and composite wings; the foam + plastic "
+                              "method does not build one yet (winglets.yaml WGL-SEL-001).", "Use the print, EPP moulded or composite method, or pick no tip.")
     if method == "composite":
         from dronecad.generate.composite_design import build_composite_design
-        return build_composite_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
+        return build_composite_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None,
+                                      wingtip=wingtip, part_class=part_class)
     if method == "foam_plastic":
         from dronecad.generate.foam_design import build_foam_design
         return build_foam_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
@@ -247,12 +253,13 @@ def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_clas
         from dronecad.generate.epp_design import build_epp_design
         return build_epp_design(solid, mesh, rs, base_no, part_class, components=o.get("components") or None,
                                 control_surfaces=o.get("control_surfaces") or None,
-                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))})
+                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))}, wingtip=wingtip)
     from dronecad.generate.design import build_print_design
     from dronecad.generate.print_wing import PrintOptions
     opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
     return build_print_design(solid, mesh, rs, opts, base_no, "fuselage" if part_class == "fuselage" else "wing", components=o.get("components") or None,
-                              control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
+                              control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")),
+                              wingtip=wingtip, part_class=part_class)
 
 
 def write_section_package(method: str, pkg: Path, res, rs: RuleSet, meta: dict, o: dict, need_spar: bool = True) -> None:
@@ -320,8 +327,15 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             mesh = tessellate(solid, 0.05)
             o = d.options
             opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))
+            tipspec = None
+            if o.get("wingtip"):                                    # generated wingtip (docs/WINGLETS.md): resolved from the validated winglets.yaml only
+                from dronecad.generate.wingtip import resolve_spec, step_dir
+                tipspec = resolve_spec(rs, o["wingtip"], step_dir(state_dir))
+                if o.get("fuselage_upload_id"):
+                    raise GenerationError("WINGLET_METHOD_NOT_SUPPORTED", "A generated wingtip is not added to a joined wing + fuselage design yet.",
+                                          "Pick the tip on the wing's own design, or pick no tip.")
             if d.method in ("composite", "foam_plastic", "epp_moulded"):
-                res = build_section(d.method, solid, mesh, rs, src.part_no, src.part_class, o)
+                res = build_section(d.method, solid, mesh, rs, src.part_no, src.part_class, o, wingtip=tipspec)
             elif o.get("fuselage_upload_id"):
                 from dronecad.generate.joint_wf import build_wing_fuselage_design
                 fu = s.get(Upload, o["fuselage_upload_id"])
@@ -334,7 +348,7 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                                                  o.get("wing_x_mm"), 0.0, components=o.get("components") or None,
                                                  control_surfaces=o.get("control_surfaces") or None, quick_release=bool(o.get("quick_release")))
             else:
-                res = build_section("print", solid, mesh, rs, src.part_no, src.part_class, o)
+                res = build_section("print", solid, mesh, rs, src.part_no, src.part_class, o, wingtip=tipspec)
             R = res.summary
             # persist parts
             stored = []
@@ -358,6 +372,9 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             meta = {"design_label": f"{up.project.name} / design v{d.number} ({src.part_no})", "ruleset_id": rs.ruleset_id,
                     "placeholder_files": list(rs.placeholder_files), "method": d.method, "design_id": d.id}
             write_section_package(d.method, out / "package", res, rs, meta, o, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
+            if (res.extra or {}).get("wingtip"):
+                from dronecad.generate.wingtip import write_package_files
+                write_package_files(out / "package", res.extra["wingtip"]["tip"], solid)
             _balance_into_package(out / "package", d, up, stored, rs)
             geos = [PartGeo(p.part_no, tessellate(p.shape, 0.05), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
             export_glb(geos, out / "model.glb")
