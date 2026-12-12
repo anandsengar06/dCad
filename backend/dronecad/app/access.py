@@ -41,6 +41,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/users"): "manage_users",
     ("PATCH", "/api/users/{user_id}"): "manage_users",
     ("POST", "/api/rules/preview"): "edit_rules",
+    ("PUT", "/api/rules/values/processes"): "edit_rules",          # "Processes we use" on the Rule values page: same permission as entering values (a view setting; audited)
     ("DELETE", "/api/projects/{pid}"): "trash",                   # move to trash (soft delete; docs/TRASH.md)
     ("DELETE", "/api/uploads/{uid}"): "trash",
     ("DELETE", "/api/designs/{did}"): "trash",
