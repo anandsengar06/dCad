@@ -428,3 +428,19 @@ properties:
           max_gauge_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
           cut_time_s: {type: number, exclusiveMinimum: 0}
           material: {$ref: '#/$defs/text'}
+      router_template:
+        description: Optional. Flat router templates for component pockets cut in hot-wire foam cores (no template without this rule).
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, guide_bush_outer_diameter_mm, cutter_diameter_mm, plate_margin_mm, fence_mm, kerf_mm, route_time_s, material]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          guide_bush_outer_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          cutter_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          plate_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          fence_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          kerf_mm: {type: number, minimum: 0, maximum: 5}
+          route_time_s: {type: number, exclusiveMinimum: 0}
+          material: {$ref: '#/$defs/text'}

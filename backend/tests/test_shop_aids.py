@@ -126,3 +126,42 @@ def test_standard_epp_cover_picks_the_smallest_fitting_size_or_says_why(rs):
     assert ch["size_mm"][0] >= 50 and why and "runs outside the wing section" in why[0]
     ch, why = pick_standard_cover(fam, 500.0, 500.0, ok)
     assert ch is None and "larger than every standard cover" in why[0]
+
+
+def core(pocket=(40.0, 30.0, 12.0)):
+    """A hot-wire foam core 200 x 150 mm in plan (root face at y = 300), with a component pocket cut after the hot-wire cut."""
+    return WiPart("WNG-001-FC02", "Foam core 2", "foam_core", "design", bbox_mm=[10, 300, -12, 210, 450, 14], label="Foam core 2",
+                  features=[{"kind": "component_pocket", "rule_id": "CMP-ESC-001", "location_mm": [90, 360, -2],
+                             "params": {"component": "esc_30a", "label": "ESC", "pocket_mm": list(pocket),
+                                        "secondary_operation": "cut the pocket by hand or router after the hot-wire cut"}}])
+
+
+def test_router_template_openings_are_the_pockets_grown_by_the_bush_offset(rs, tmp_path):
+    rt = rs.workinst.fixtures.router_template
+    from dronecad.workinst.shop_aids import router_template_geometry, write_router_template
+    g = router_template_geometry([core()], rt)
+    assert len(g) == 1 and g[0]["id"] == "FX-ROUTE-WNG-001-FC02"
+    off = (rt.guide_bush_outer_diameter_mm - rt.cutter_diameter_mm) / 2
+    pk = g[0]["pockets"][0]
+    assert pk["u_mm"] == [60.0, 100.0] and pk["v_mm"] == [45.0, 75.0]                      # from the core's leading-edge side and root face
+    assert pk["opening_u_mm"] == [pytest.approx(60 - off), pytest.approx(100 + off)] and pk["opening_v_mm"] == [pytest.approx(45 - off), pytest.approx(75 + off)]
+    assert pk["depth_from_lower_face_mm"] == pytest.approx(16.0)                         # pocket top z = 4, core lower face z = -12
+    files = write_router_template(g[0], rt, tmp_path, g[0]["id"])
+    import ezdxf
+    doc = ezdxf.readfile(tmp_path / files[0]["name"])
+    cuts = [e for e in doc.modelspace() if e.dxf.layer == "CUT"]
+    assert len(cuts) == 2                                                                   # plate outline + one opening
+    narrow = router_template_geometry([core(pocket=(5.0, 30.0, 12.0))], rt)[0]
+    assert narrow["pockets"] == [] and "narrower than" in narrow["refused"][0]             # nothing guessed: cut by hand
+
+
+def test_router_template_is_a_fixture_with_a_dxf_and_a_kitting_step(rs, tmp_path):
+    plan = work_instructions(wing_parts() + [core()], rs, volume_per_month=3000)
+    fx = {f["id"]: f for f in plan["fixtures"]}
+    f = fx["FX-ROUTE-WNG-001-FC02"]
+    assert f["generated"] and f["rule_id"] == "WI-FIX-ROUTE"
+    kit = next(s for s in plan["stations"] if s["id"] == "kitting")
+    st = next(s for s in kit["steps"] if s.get("fixture_id") == "FX-ROUTE-WNG-001-FC02")
+    assert "CMP-ESC-001" in st["rule_ids"] and any("16" in i for i in st["instructions"])
+    write_fixture_files(plan["fixtures"], tmp_path, rs.workinst)
+    assert [x["name"] for x in f["files"]] == ["FX-ROUTE-WNG-001-FC02.dxf"]

@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.7
+  file_version: 0.1.8
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -567,6 +567,17 @@ fixtures:
     max_gauge_length_mm: 320.0      # PLACEHOLDER longest printable gauge (bed size); longer cuts use the saw's length stop (definition only)
     cut_time_s: 20                  # PLACEHOLDER time to cut and deburr one piece
     material: Printed PETG or PLA; replace when the saw slot is worn.
+  router_template:
+    rule_id: WI-FIX-ROUTE
+    version: 1
+    description: Flat router template for the component pockets cut in hot-wire foam cores after the hot-wire cut - openings grown by the guide-bush offset, fences on the core's root face and leading-edge side (placeholder).
+    guide_bush_outer_diameter_mm: 17.0   # PLACEHOLDER router guide bush outer diameter
+    cutter_diameter_mm: 8.0              # PLACEHOLDER router cutter diameter
+    plate_margin_mm: 30.0                # PLACEHOLDER plate past the core outline
+    fence_mm: 15.0                       # PLACEHOLDER fence strip width along the root face and leading-edge side
+    kerf_mm: 0.2                         # PLACEHOLDER laser / CNC kerf for the flat pattern
+    route_time_s: 90                     # PLACEHOLDER time to rout one pocket
+    material: 6 mm MDF, plywood or acrylic plate, laser or CNC cut; glue 15 mm fence strips along the REF lines.
   test_fixture:
     rule_id: WI-FIX-TEST
     version: 1

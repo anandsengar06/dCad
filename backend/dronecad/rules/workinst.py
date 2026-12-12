@@ -259,6 +259,23 @@ class WiCutGauge(Rule):
     material: Text
 
 
+class WiRouterTemplate(Rule):
+    """WI-FIX-ROUTE: flat router template for component pockets in hot-wire foam cores."""
+    guide_bush_outer_diameter_mm: PosMm
+    cutter_diameter_mm: PosMm
+    plate_margin_mm: NonNegMm
+    fence_mm: PosMm
+    kerf_mm: Annotated[float, Field(ge=0, le=5)]
+    route_time_s: Annotated[float, Field(gt=0)]
+    material: Text
+
+    @model_validator(mode="after")
+    def _bush(self):
+        if self.guide_bush_outer_diameter_mm < self.cutter_diameter_mm:
+            raise ValueError("router_template: guide_bush_outer_diameter_mm must not be smaller than cutter_diameter_mm")
+        return self
+
+
 class WiFixtures(Strict):
     wing_cradle: WiCradle
     fuselage_clamp: WiCradle
@@ -268,6 +285,7 @@ class WiFixtures(Strict):
     test_fixture: WiFixtureDef
     sleeve_drill_jig: Optional[WiSleeveDrillJig] = None
     cut_gauge: Optional[WiCutGauge] = None
+    router_template: Optional[WiRouterTemplate] = None
 
 
 class WorkInstFile(Strict):

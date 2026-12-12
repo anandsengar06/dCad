@@ -76,8 +76,8 @@ def test_rule_file_validates_counts_and_traces(rs):
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
     # + 1 sequencing + 13 precedence (WI-PREC-012 hinge pin before its snap cap) + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
-    # + 1 handedness (WI-HAND-001 left / right handed parts) + 1 printed sleeve drill jig (WI-FIX-SDJ) + 1 cut gauges (WI-FIX-CUT)
-    assert n == 74
+    # + 1 handedness (WI-HAND-001 left / right handed parts) + 1 printed sleeve drill jig (WI-FIX-SDJ) + 1 cut gauges (WI-FIX-CUT) + 1 router templates (WI-FIX-ROUTE)
+    assert n == 75
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -100,6 +100,7 @@ def test_schema_and_model_field_names_agree(schema_dir):
     assert set(props["fixtures"]["properties"]["drill_template"]["properties"]) == set(M.WiDrillTemplate.model_fields)
     assert set(props["fixtures"]["properties"]["sleeve_drill_jig"]["properties"]) == set(M.WiSleeveDrillJig.model_fields)
     assert set(props["fixtures"]["properties"]["cut_gauge"]["properties"]) == set(M.WiCutGauge.model_fields)
+    assert set(props["fixtures"]["properties"]["router_template"]["properties"]) == set(M.WiRouterTemplate.model_fields)
     assert set(props["fixtures"]["properties"]) == set(M.WiFixtures.model_fields)
     assert set(props["hinge_tape"]["properties"]) == set(M.WiHingeTape.model_fields)
     assert set(props["spar_retention"]["properties"]) == set(M.WiSparRetention.model_fields)

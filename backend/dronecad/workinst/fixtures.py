@@ -463,6 +463,23 @@ def fixture_definitions(parts, stations: dict, hosts: dict, rs, w, takt_s: Optio
                 fx["definition_only"] = f"Definition only: {g['length_mm']:g} mm is longer than the printable gauge limit ({cg.max_gauge_length_mm:g} mm, {cg.rule_id})."
             fx["parts"] = [p_["part_no"] for p_ in g["parts"]]
             out.append(fx)
+    rt = getattr(F, "router_template", None)
+    if rt is not None:
+        from .shop_aids import router_template_geometry
+        for g in router_template_geometry(parts, rt):
+            fx = base(g["id"], "router template", rt, "kitting",
+                      f"Flat router template: cuts the component pocket(s) in {g['core_label']} after the hot-wire cut with a {rt.guide_bush_outer_diameter_mm:g} mm "
+                      f"guide bush and a {rt.cutter_diameter_mm:g} mm cutter (openings from the generated pockets).")
+            fx["quantity"], fx["quantity_basis"] = 1, "one per foam-core preparation station (cycle in minutes)"
+            o = g["core_origin_mm"]
+            fx["datums"] = [{"datum": "A", "kind": "face", "what": "fence on the core's root face (v = 0)", "at_mm": [o[0], o[1], None]},
+                            {"datum": "B", "kind": "face", "what": "fence on the core's leading-edge side (u = 0)", "at_mm": [o[0], o[1], None]}]
+            fx["geometry"] = g
+            fx["generated"] = bool(g["pockets"])
+            if g["refused"]:
+                fx["definition_only"] = "Not routable with this cutter: " + "; ".join(g["refused"]) + " (cut by hand)."
+            fx["parts"] = [g["core"]]
+            out.append(fx)
     rule = F.test_fixture
     fx = base("FX-TEST", "end-of-line test stand", rule, "test",
               "Balance (CG) stand with supports at the CG limits, servo test box and control-surface travel gauges.")
@@ -505,6 +522,9 @@ def write_fixture_files(fixtures: list[dict], out: Path, w) -> None:
         d = out / fx["id"]
         if fx["kind"] == "drilling template":
             fx["files"] = write_drill_template(fx["geometry"], d, fx["id"], w.fixtures.drill_template.kerf_mm)
+        elif fx["kind"] == "router template":
+            from .shop_aids import write_router_template
+            fx["files"] = write_router_template(fx["geometry"], w.fixtures.router_template, d, fx["id"])
         elif fx["kind"] == "cut gauge":
             from .shop_aids import write_cut_gauge
             fx["files"] = write_cut_gauge(fx["geometry"], w.fixtures.cut_gauge, d, fx["id"])
