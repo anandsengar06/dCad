@@ -35,7 +35,8 @@ const ChangeRequests = lazy(() => import("./pages/ChangeRequests"));
 const DemoTour = lazy(() => import("./pages/DemoTour"));               // built-in demo project + guided tour (docs/DEMO_PROJECT.md)
 const Trash = lazy(() => import("./pages/Trash"));                         // trash: restore / delete forever (docs/TRASH.md)
 const Guide = lazy(() => import("./pages/Guide"));            // user guide: own chunk (Markdown sections bundled in it)
-const RuleValues = lazy(() => import("./pages/RuleValues"));   // fill in real rule values: own chunk
+const RuleValues = lazy(() => import("./pages/RuleValues"));
+const WingletTypes = lazy(() => import("./pages/WingletTypes"));   // the owner's winglet library (docs/WINGLETS.md)   // fill in real rule values: own chunk
 import UserMenu from "./components/UserMenu";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi, can, useMe } from "./auth";
@@ -107,7 +108,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/board" data-testid="nav-board">Batch board</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink>{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/board" data-testid="nav-board">Batch board</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink><NavLink to="/winglet-types" data-testid="nav-winglet-types">Winglet types</NavLink>{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
             : <SimpleNav />}
           <span className="spacer" />
           <ThemeToggle />
@@ -143,6 +144,7 @@ export default function App() {
           <Route path="/designs/:did/view" element={<DesignViewer />} />
           <Route path="/designs/:did/shop-floor" element={<ShopFloor />} />
           <Route path="/board" element={<BatchBoard />} />
+          <Route path="/winglet-types" element={<WingletTypes />} />
           <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />

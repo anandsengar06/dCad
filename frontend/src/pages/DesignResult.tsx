@@ -24,6 +24,7 @@ import PartThumb from "../previews/PartThumb";
 import { MakeStatusList } from "../simple/AssemblyMake";
 import { FixBanner, FixButton, FixSheet, useFixes } from "../simple/FixIt";
 import { fixesForFinding } from "../fixApi";
+import WingtipTab from "../components/WingtipTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
 const KIND: Record<string, string> = { print_segment: "Printed", spar_tube: "Purchased", dowel_pin: "Purchased", fastener: "Purchased", component: "Purchased", spar_sleeve: "Purchased", skin: "Laminate", spar_cap: "Laminate", spar_web: "Laminate", rib: "Laminate", foam_core: "Foam",
@@ -279,7 +280,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} did={d.id} />}
@@ -288,6 +289,7 @@ export default function DesignResult() {
           {tab === "epp" && eppM && <EppTab d={d} />}
           {tab === "make" && d.method === "assembly" && <MakeStatusList d={d} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
+          {tab === "wingtip" && <WingtipTab d={d} />}
           {tab === "validation" && <ValidationTab findings={allFindings(d)} did={d.id} />}
           {tab === "balance" && <BalanceTab d={d} />}
           {tab === "harness" && <HarnessTab did={d.id} locked={["IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"].includes(d.state)} />}

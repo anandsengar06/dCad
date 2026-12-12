@@ -452,6 +452,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         <summary>More</summary>
         <div className="sm-links">
           {d.method === "print" && <Link className="btn sm" to={full(d.id, "plan")} data-testid="print-plan-btn">Print plan</Link>}
+          {["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" && <Link className="btn sm" to={full(d.id, "wingtip")} data-testid="wingtip-btn">Wingtip shape{(d.options as any)?.wingtip ? `: ${(d.options as any).wingtip.label}` : ""}</Link>}
           <DownloadPackage url={workinstApi.exportUrl("design", d.id, undefined, "md")} label="Work instructions (.md)" className="btn sm" />
           <DownloadPackage url={productionApi.exportUrl("design", d.id, {}, "md")} label="Production plan (.md)" className="btn sm" />
           <Link className="btn sm" to={`/designs/${d.id}/view`}>Open the full 3D viewer</Link>
