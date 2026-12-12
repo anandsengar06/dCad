@@ -82,9 +82,10 @@ def test_rule_check_counts_carry_rule_ids(env):
     c, *_ = env
     R = rows_by(c.get("/api/board").json())
     shu = R["FUS-002-SHU"]
-    assert shu["warn"] == 1 and shu["fail"] == 0 and shu["check_rule_ids"] == ["EPP-WALL-001"]
+    assert shu["warn"] == 1 and shu["fail"] == 0 and shu["check_rule_ids"] == ["EPP-WALL-001"] and shu["other_checks"] == []
     d = next(x for x in c.get("/api/board").json()["designs"] if x["number"] == 2)
     assert d["design_findings"]["warn"] == 1                     # the design-level finding is counted on the design, not on a part
+    assert d["design_findings"]["rule_ids"] == [] and d["design_findings"]["other_checks"] == ["analysis.structural"]   # no rule: check name, no invented id
 
 
 def test_monthly_quantity_from_the_project_drives_parts_per_month(env):

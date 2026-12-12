@@ -48,7 +48,7 @@ NOT_SET = {
     "process": "No process is chosen for this part yet.",
 }
 CSV_HEADER = ["project", "file", "version", "part_no", "name", "process", "process_detail", "process_rule_id", "material", "material_rule_id",
-              "qty_per_aircraft", "aircraft_per_month", "parts_per_month", "quantity_rule_id", "status", "fail", "warn", "check_rule_ids",
+              "qty_per_aircraft", "aircraft_per_month", "parts_per_month", "quantity_rule_id", "status", "fail", "warn", "check_rule_ids", "checks_without_rule_id",
               "mould", "mould_attention", "mould_rule_ids", "units_started", "units_complete", "note"]
 
 
@@ -104,18 +104,22 @@ def pick_version(designs: list) -> tuple[object, Optional[object]]:
 
 
 def check_counts(findings: list | None) -> tuple[dict[str, dict], dict]:
-    """Per part_no {fail, warn, rule_ids} and the design-level counts (findings without a part)."""
+    """Per part_no {fail, warn, rule_ids, other_checks} and the design-level counts (findings without a part). A finding that does not come
+    from a rule (e.g. 'mass unknown', 'not structurally analysed') carries no rule id: its check name is listed instead, never a made-up id."""
     per: dict[str, dict] = {}
-    top = {"fail": 0, "warn": 0, "rule_ids": set()}
+    new = lambda: {"fail": 0, "warn": 0, "rule_ids": set(), "other_checks": set()}
+    top = new()
     for f in findings or []:
         stt = f.get("status")
         if stt not in ("FAIL", "WARN"):
             continue
-        tgt = per.setdefault(f["part_no"], {"fail": 0, "warn": 0, "rule_ids": set()}) if f.get("part_no") else top
+        tgt = per.setdefault(f["part_no"], new()) if f.get("part_no") else top
         tgt["fail" if stt == "FAIL" else "warn"] += 1
         if f.get("rule_id"):
             tgt["rule_ids"].add(f["rule_id"])
-    fix = lambda x: {**x, "rule_ids": sorted(x["rule_ids"])}
+        elif f.get("check"):
+            tgt["other_checks"].add(f["check"])
+    fix = lambda x: {**x, "rule_ids": sorted(x["rule_ids"]), "other_checks": sorted(x["other_checks"])}
     return {k: fix(v) for k, v in per.items()}, fix(top)
 
 
@@ -162,7 +166,7 @@ def board_csv(view: dict) -> str:
         w.writerow([r["project_name"], r["filename"], f"v{r['design_number']}" if r["design_number"] else "", r["part_no"], r["name"],
                     r["process_label"], r["process_detail"], r["process_rule_id"] or "", ns(r["material_id"]), r["material_rule_id"] or "",
                     ns(r["qty_per_aircraft"]), ns(r["aircraft_per_month"]), ns(r["parts_per_month"]), r["quantity_rule_id"] or "",
-                    r["status_label"], r["fail"], r["warn"], " ".join(r["check_rule_ids"]), r["mould_label"], r["mould_attention"] if r["mould_attention"] is not None else "",
+                    r["status_label"], r["fail"], r["warn"], " ".join(r["check_rule_ids"]), " ".join(r["other_checks"]), r["mould_label"], r["mould_attention"] if r["mould_attention"] is not None else "",
                     " ".join(r["mould_rule_ids"]), sh["units"] if sh else "", ("not checked yet" if sh["complete"] is None else sh["complete"]) if sh else "",
                     r["note"]])
     w.writerow([])
@@ -185,7 +189,7 @@ def _row(project, up, d, *, part_no, name, kind, process, detail, process_rule_i
             "qty_per_aircraft": qty, "aircraft_per_month": apm, "parts_per_month": (qty * apm) if (qty is not None and apm is not None) else None,
             "quantity_rule_id": (q.get("rule_id") or "QTY-INP-001") if q else None,
             "status": status, "status_label": STATUS_LABEL[status],
-            "fail": checks["fail"], "warn": checks["warn"], "check_rule_ids": checks["rule_ids"],
+            "fail": checks["fail"], "warn": checks["warn"], "check_rule_ids": checks["rule_ids"], "other_checks": checks["other_checks"],
             "mould": "not_made" if d is None or status in ("being_made", "failed") else "not_moulded", "mould_label": "", "mould_attention": None,
             "mould_rule_ids": [], "note": note, "error": error}
 
@@ -197,7 +201,7 @@ def gather(s, rs, project_id: Optional[int] = None) -> tuple[list[dict], list[di
     from .db import Design, Project, Upload
     from .moulding_service import target_rows, target_volume
     from .shopfloor_service import board_progress
-    NOCHK = {"fail": 0, "warn": 0, "rule_ids": []}
+    NOCHK = {"fail": 0, "warn": 0, "rule_ids": [], "other_checks": []}
     pq = s.query(Project)
     if project_id is not None:
         pq = pq.filter(Project.id == project_id)
@@ -225,7 +229,7 @@ def gather(s, rs, project_id: Optional[int] = None) -> tuple[list[dict], list[di
         d, newer = pick_version(ds)
         st = lifecycle(d.status, d.state)
         note = f"Newer version v{newer.number} is {STATUS_LABEL[lifecycle(newer.status, newer.state)].lower()}." if newer is not None else ""
-        per, top = check_counts(d.findings) if d.status == "READY" else ({}, {"fail": 0, "warn": 0, "rule_ids": []})
+        per, top = check_counts(d.findings) if d.status == "READY" else ({}, NOCHK)
         designs.append({"id": d.id, "number": d.number, "method": d.method, "kind": "assembly" if d.method == "assembly" else "single",
                         "project_id": p.id, "project_name": p.name, "upload_id": up.id, "filename": up.filename, "status": st,
                         "status_label": STATUS_LABEL[st], "state": d.state, "released": st == "released", "ruleset_id": d.ruleset_id,
