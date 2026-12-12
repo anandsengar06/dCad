@@ -247,7 +247,9 @@ def _bbox(shape):
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
     b = Bnd_Box()
-    BRepBndLib.Add_s(shape, b, False)          # exact-ish: no triangulation used
+    # tight box: Add_s bounds the untrimmed surfaces' control points, so a body split off another (an aileron cut from its wing in CAD)
+    # reported the whole wing's box; AddOptimal_s bounds the trimmed faces (no triangulation used)
+    BRepBndLib.AddOptimal_s(shape, b, False, False)
     return list(b.Get())
 
 
