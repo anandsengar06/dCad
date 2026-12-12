@@ -68,3 +68,47 @@ def test_jig_is_a_fixture_with_print_files_and_a_kitting_step(rs, tmp_path):
     assert names == {"FX-SDRILL-WNG-001-SLV.step", "FX-SDRILL-WNG-001-SLV.stl"}
     assert all((tmp_path / x["path"]).stat().st_size > 0 for x in f["files"])
     assert not any(p["part_no"].startswith("FX-") for st_ in plan["stations"] for s in st_["steps"] for p in s["parts"])   # tooling, not aircraft parts
+
+
+def stock():
+    return [WiPart("WNG-001-SPAR", "Spar tube 10 x 1 x 600 mm", "spar_tube", "design", bbox_mm=[95, 0, -5, 105, 600, 5], mirrored=True, standard=True,
+                   features=[{"kind": "spar_tube", "rule_id": "STR-SPR-001", "params": {"length_mm": 600.0, "od_mm": 10.0, "wall_mm": 1.0}}]),
+            WiPart("WNG-001-CS01-PRD", "Pushrod 1.5 mm, cut to 66 mm", "dowel_pin", "design", bbox_mm=[0, 0, 0, 25, 1.5, 1.5], mirrored=True, standard=True,
+                   features=[{"kind": "pushrod", "rule_id": "JNT-HRN-001", "params": {"length_mm": 66.04, "diameter_mm": 1.5}}]),
+            WiPart("WNG-001-CS02-PRD", "Pushrod 1.5 mm, cut to 66 mm", "dowel_pin", "design", bbox_mm=[0, 0, 0, 25, 1.5, 1.5], standard=True,
+                   features=[{"kind": "pushrod", "rule_id": "JNT-HRN-001", "params": {"length_mm": 66.0, "diameter_mm": 1.5}}]),
+            WiPart("WNG-001-CS01-PGT", "Pushrod guide tube", "guide_tube", "design", bbox_mm=[0, 0, 0, 36, 6, 6], standard=True,
+                   features=[{"kind": "guide_tube", "rule_id": "RMN-PGT-001", "params": {"length_mm": 36.0, "outer_diameter_mm": 6.0, "inner_diameter_mm": 4.6}}])]
+
+
+def test_one_cut_gauge_per_stock_diameter_and_length(rs):
+    c = rs.workinst.fixtures.cut_gauge
+    from dronecad.workinst.shop_aids import cut_gauge_geometry, cut_gauge_solid
+    g = {x["id"]: x for x in cut_gauge_geometry(stock(), c)}
+    assert set(g) == {"FX-CUT-SPAR10-600", "FX-CUT-ROD1.5-66", "FX-CUT-PGT6-36"}
+    assert [p["part_no"] for p in g["FX-CUT-ROD1.5-66"]["parts"]] == ["WNG-001-CS01-PRD", "WNG-001-CS02-PRD"]    # same length: one gauge
+    assert g["FX-CUT-ROD1.5-66"]["parts"][0]["qty"] == 2                                                       # starboard + port mirror
+    assert g["FX-CUT-SPAR10-600"]["printable"] is False and g["FX-CUT-PGT6-36"]["printable"] is True        # 600 mm is over the bed limit
+    gg = g["FX-CUT-PGT6-36"]
+    sh = cut_gauge_solid(gg, c)
+    assert sh.isValid() and len(sh.Solids()) == 1
+    import cadquery as cq
+    piece = cq.Solid.makeCylinder(3.0, 36.0, cq.Vector(0, 0, 3.0), cq.Vector(1, 0, 0))
+    assert sh.intersect(piece).Volume() < 1e-3                                       # the stock lies in the groove from the stop to the slot
+    assert sh.intersect(cq.Solid.makeBox(1.0, 4.0, 2.0, cq.Vector(-1.0, -2.0, 0.5))).Volume() > 1.0   # the end stop at s = 0
+    blade = cq.Solid.makeBox(c.saw_slot_width_mm - 0.1, 40, 40, cq.Vector(36.05, -20, -c.floor_mm / 2 + 0.1))
+    assert sh.intersect(blade).Volume() < 1e-3                                       # the saw slot is open at s = 36 mm
+
+
+def test_cut_gauges_are_fixtures_with_files_and_kitting_steps(rs, tmp_path):
+    plan = work_instructions(wing_parts() + stock(), rs, volume_per_month=3000)
+    fx = {f["id"]: f for f in plan["fixtures"]}
+    assert fx["FX-CUT-PGT6-36"]["generated"] and fx["FX-CUT-PGT6-36"]["rule_id"] == "WI-FIX-CUT"
+    assert fx["FX-CUT-SPAR10-600"]["generated"] is False and "Definition only" in fx["FX-CUT-SPAR10-600"]["definition_only"]
+    kit = next(s for s in plan["stations"] if s["id"] == "kitting")
+    st = {s["fixture_id"]: s for s in kit["steps"] if (s.get("fixture_id") or "").startswith("FX-CUT-")}
+    assert set(st) == {"FX-CUT-SPAR10-600", "FX-CUT-ROD1.5-66", "FX-CUT-PGT6-36"}
+    assert "length stop" in st["FX-CUT-SPAR10-600"]["instructions"][0] and "RMN-PGT-001" in st["FX-CUT-PGT6-36"]["rule_ids"]
+    write_fixture_files(plan["fixtures"], tmp_path, rs.workinst)
+    assert {x["name"] for x in fx["FX-CUT-PGT6-36"]["files"]} == {"FX-CUT-PGT6-36.step", "FX-CUT-PGT6-36.stl"}
+    assert not fx["FX-CUT-SPAR10-600"]["files"]

@@ -410,3 +410,21 @@ properties:
           margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
           drill_time_s: {type: number, exclusiveMinimum: 0}
           material: {$ref: '#/$defs/text'}
+      cut_gauge:
+        description: Optional. Printed stop gauges for bought stock cut to length, one per stock, diameter and length (no gauges without this rule).
+        type: object
+        additionalProperties: false
+        required: [rule_id, version, description, groove_clearance_mm, wall_mm, floor_mm, stop_thickness_mm, saw_slot_width_mm, extra_length_mm, max_gauge_length_mm, cut_time_s, material]
+        properties:
+          rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+          version: {$ref: 'common.schema.json#/$defs/rule_version'}
+          description: {$ref: 'common.schema.json#/$defs/description'}
+          groove_clearance_mm: {type: number, minimum: 0, maximum: 5}
+          wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          floor_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          stop_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          saw_slot_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          extra_length_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+          max_gauge_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+          cut_time_s: {type: number, exclusiveMinimum: 0}
+          material: {$ref: '#/$defs/text'}

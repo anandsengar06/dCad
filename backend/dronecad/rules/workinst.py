@@ -246,6 +246,19 @@ class WiSleeveDrillJig(Rule):
     material: Text
 
 
+class WiCutGauge(Rule):
+    """WI-FIX-CUT: printed stop gauge for bought stock cut to length (one per stock, diameter and length)."""
+    groove_clearance_mm: Annotated[float, Field(ge=0, le=5)]
+    wall_mm: PosMm
+    floor_mm: PosMm
+    stop_thickness_mm: PosMm
+    saw_slot_width_mm: PosMm
+    extra_length_mm: NonNegMm
+    max_gauge_length_mm: PosMm
+    cut_time_s: Annotated[float, Field(gt=0)]
+    material: Text
+
+
 class WiFixtures(Strict):
     wing_cradle: WiCradle
     fuselage_clamp: WiCradle
@@ -254,6 +267,7 @@ class WiFixtures(Strict):
     drill_template: WiDrillTemplate
     test_fixture: WiFixtureDef
     sleeve_drill_jig: Optional[WiSleeveDrillJig] = None
+    cut_gauge: Optional[WiCutGauge] = None
 
 
 class WorkInstFile(Strict):

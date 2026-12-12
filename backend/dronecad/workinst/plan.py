@@ -174,8 +174,8 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
                              "time_s": _r(q * sum(s.time_s for s in ms.steps), 1), "fixture_id": None,
                              "rule_ids": sorted({ms.rule_id, kit["rule_id"], *[r.rule_id for r in cnc.inspection]}), "qc": [], "after": []})
     # printed shop aids made from the generated geometry (shop_aids.py): one kitting step each
-    from .shop_aids import sleeve_jig_steps
-    kit["steps"] += sleeve_jig_steps(parts, w)
+    from .shop_aids import cut_gauge_steps, sleeve_jig_steps
+    kit["steps"] += cut_gauge_steps(parts, w) + sleeve_jig_steps(parts, w)
     installed_before_final: set = set()
     for z in SUB_ZONES + ("final",):
         if z == "wing_left" and mirrored_wing and "wing_right" in stations:

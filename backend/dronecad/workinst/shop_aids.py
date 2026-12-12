@@ -130,3 +130,98 @@ def sleeve_jig_steps(parts, w) -> list[dict]:
                       "ppe": ["Safety glasses"], "time_s": float(rule.drill_time_s), "fixture_id": fid,
                       "rule_ids": sorted({rule.rule_id} | ({g["source_rule_id"]} if g.get("source_rule_id") else set())), "qc": [], "after": []})
     return steps
+
+
+# ------------------------------------------------------------------ cut gauges (WI-FIX-CUT)
+# Bought stock cut to length on the line: spar tubes (feature spar_tube length_mm), wire pushrods (feature pushrod length_mm) and pushrod
+# guide tubes (feature guide_tube length_mm). One printed stop gauge per distinct stock + diameter + length: a groove the stock lies in,
+# an end stop at s = 0 and a saw slot across the groove at s = length, so every piece is cut to the same length without measuring.
+# The length comes only from the generated feature; the diameter from the feature, else from the part's bbox (two equal cross extents).
+_CUT_STOCK = (("spar_tube", "SPAR", "spar tube", ("od_mm", "outer_diameter_mm")),
+              ("pushrod", "ROD", "pushrod wire", ("diameter_mm",)),
+              ("guide_tube", "PGT", "pushrod guide tube", ("outer_diameter_mm",)))
+
+
+def cut_gauge_geometry(parts, rule) -> list[dict]:
+    """One gauge per (stock, diameter, length), parts listed; deterministic order. Lengths above max_gauge_length_mm are definition only."""
+    groups: dict[tuple, dict] = {}
+    for p in sorted(parts, key=lambda q: q.part_no):
+        for kind, tag, what, dkeys in _CUT_STOCK:
+            f = next((f for f in p.features if f.get("kind") == kind and (f.get("params") or {}).get("length_mm")), None)
+            if f is None:
+                continue
+            pr = f["params"]
+            d = next((float(pr[k]) for k in dkeys if pr.get(k)), None)
+            if d is None and p.bbox_mm:
+                ax = _sleeve_axis(p.bbox_mm)
+                d = ax[1] if ax else None
+            if d is None:
+                continue
+            L = round(float(pr["length_mm"]), 1)
+            key = (tag, round(d, 2), L)
+            g = groups.setdefault(key, {"id": f"FX-CUT-{tag}{d:g}-{L:g}", "stock": what, "stock_tag": tag, "diameter_mm": round(d, 2), "length_mm": L,
+                                        "groove_width_mm": round(d + 2 * rule.groove_clearance_mm, 2), "parts": [], "rule_ids": set(),
+                                        "printable": L + rule.stop_thickness_mm + rule.saw_slot_width_mm + rule.extra_length_mm <= rule.max_gauge_length_mm})
+            g["parts"].append({"part_no": p.part_no, "label": p.label or p.name, "qty": p.qty * (2 if p.mirrored else 1)})
+            if f.get("rule_id"):
+                g["rule_ids"].add(f["rule_id"])
+            break
+    out = []
+    for k in sorted(groups):
+        g = groups[k]
+        g["rule_ids"] = sorted(g["rule_ids"])
+        out.append(g)
+    return out
+
+
+def cut_gauge_solid(g: dict, rule):
+    """Gauge in its own frame: stock axis along +X, end stop face at X = 0, saw slot from X = length to X = length + slot width."""
+    import cadquery as cq
+    w, L = g["groove_width_mm"], g["length_mm"]
+    depth = max(g["diameter_mm"] * 0.6, 2.0)                                   # groove deeper than the stock radius: it cannot roll out
+    x0, x1 = -rule.stop_thickness_mm, L + rule.saw_slot_width_mm + rule.extra_length_mm
+    width = w + 2 * rule.wall_mm
+    height = rule.floor_mm + depth
+    body = cq.Solid.makeBox(x1 - x0, width, height, cq.Vector(x0, -width / 2, -rule.floor_mm))
+    groove = cq.Solid.makeBox(x1 + 1, w, depth + 1, cq.Vector(0, -w / 2, 0))
+    slot = cq.Solid.makeBox(rule.saw_slot_width_mm, width + 2, depth + rule.floor_mm / 2 + 1, cq.Vector(L, -width / 2 - 1, -rule.floor_mm / 2))
+    return body.cut(groove).cut(slot).clean()
+
+
+def write_cut_gauge(g: dict, rule, out: Path, fid: str) -> list[dict]:
+    import cadquery as cq
+    from dronecad.generate.orientation import tessellate
+    from .fixtures import _norm_step
+    out.mkdir(parents=True, exist_ok=True)
+    sh = cut_gauge_solid(g, rule)
+    step = out / f"{fid}.step"
+    cq.exporters.export(cq.Workplane(obj=sh), str(step), exportType="STEP")
+    _norm_step(step)
+    stl = out / f"{fid}.stl"
+    tessellate(sh, 0.02).export(stl)
+    files = [{"name": step.name, "kind": "step", "what": f"printed cut gauge: end stop at 0, saw slot at {g['length_mm']:g} mm"},
+             {"name": stl.name, "kind": "stl", "what": "print file (groove up)"}]
+    for f in files:
+        f["sha256"] = hashlib.sha256((out / f["name"]).read_bytes()).hexdigest()
+    return files
+
+
+def cut_gauge_steps(parts, w) -> list[dict]:
+    rule = getattr(w.fixtures, "cut_gauge", None)
+    if rule is None:
+        return []
+    steps = []
+    for g in cut_gauge_geometry(parts, rule):
+        n = sum(p["qty"] for p in g["parts"])
+        how = (f"Lay the {g['stock']} in the groove of gauge {g['id']}, push it against the end stop and cut through the saw slot."
+               if g["printable"] else f"Set the saw's length stop to {g['length_mm']:g} mm (longer than a printable gauge; {g['id']} is a definition only) and cut.")
+        steps.append({"title": f"Cut {g['stock']} {g['diameter_mm']:g} mm to {g['length_mm']:g} mm" + (f" with gauge {g['id']}" if g["printable"] else ""),
+                      "parts": [dict(p) for p in g["parts"]], "joints": [], "methods": [],
+                      "tools": ([f"Printed cut gauge {g['id']}"] if g["printable"] else ["Saw with a length stop"]) + ["Fine-tooth saw or tube cutter", "Deburring tool"],
+                      "torque": [], "adhesives": [],
+                      "instructions": [how, "Deburr both ends; for tubes, chamfer the inside edge lightly."],
+                      "verification": [f"Length {g['length_mm']:g} mm (check the first piece of the batch with a rule or calliper)."],
+                      "ppe": ["Safety glasses", "Dust mask when cutting carbon"] if g["stock_tag"] == "SPAR" else ["Safety glasses"],
+                      "time_s": float(rule.cut_time_s) * n, "fixture_id": g["id"],
+                      "rule_ids": sorted({rule.rule_id, *g["rule_ids"]}), "qc": [], "after": []})
+    return steps

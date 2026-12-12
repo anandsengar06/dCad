@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.6
+  file_version: 0.1.7
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -554,6 +554,19 @@ fixtures:
     margin_mm: 6.0                  # PLACEHOLDER jig length past the hole
     drill_time_s: 60                # PLACEHOLDER time to drill one sleeve with the jig
     material: Printed PETG or PA-CF block; press a hardened steel drill bush into the guide for production runs.
+  cut_gauge:
+    rule_id: WI-FIX-CUT
+    version: 1
+    description: Printed stop gauge for bought stock cut to length on the line (spar tubes, wire pushrods, guide tubes) - one per stock, diameter and length - groove, end stop and saw slot (placeholder).
+    groove_clearance_mm: 0.3        # PLACEHOLDER clearance each side of the stock in the groove
+    wall_mm: 3.0                    # PLACEHOLDER printed wall beside the groove
+    floor_mm: 3.0                   # PLACEHOLDER printed floor under the groove
+    stop_thickness_mm: 5.0          # PLACEHOLDER end stop thickness
+    saw_slot_width_mm: 1.5          # PLACEHOLDER saw slot width (blade kerf + clearance)
+    extra_length_mm: 10.0           # PLACEHOLDER gauge length past the saw slot
+    max_gauge_length_mm: 320.0      # PLACEHOLDER longest printable gauge (bed size); longer cuts use the saw's length stop (definition only)
+    cut_time_s: 20                  # PLACEHOLDER time to cut and deburr one piece
+    material: Printed PETG or PLA; replace when the saw slot is worn.
   test_fixture:
     rule_id: WI-FIX-TEST
     version: 1

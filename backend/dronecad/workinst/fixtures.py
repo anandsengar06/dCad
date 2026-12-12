@@ -446,6 +446,23 @@ def fixture_definitions(parts, stations: dict, hosts: dict, rs, w, takt_s: Optio
             fx["printed"] = True
             fx["parts"] = [g["sleeve"]]
             out.append(fx)
+    cg = getattr(F, "cut_gauge", None)
+    if cg is not None:
+        from .shop_aids import cut_gauge_geometry
+        for g in cut_gauge_geometry(parts, cg):
+            fx = base(g["id"], "cut gauge", cg, "kitting",
+                      f"Printed stop gauge: cuts {g['stock']} {g['diameter_mm']:g} mm to {g['length_mm']:g} mm (from the generated part lengths) without measuring."
+                      if g["printable"] else f"Cut {g['stock']} {g['diameter_mm']:g} mm to {g['length_mm']:g} mm with the saw's length stop: longer than a printable gauge "
+                      f"({cg.max_gauge_length_mm:g} mm).")
+            fx["quantity"], fx["quantity_basis"] = 1, "one per cutting station (cycle in seconds)"
+            fx["datums"] = [{"datum": "A", "kind": "face", "what": "end stop (s = 0)"}, {"datum": "B", "kind": "face", "what": f"saw slot at s = {g['length_mm']:g} mm"}]
+            fx["geometry"] = g
+            fx["generated"] = bool(g["printable"])
+            fx["printed"] = bool(g["printable"])
+            if not g["printable"]:
+                fx["definition_only"] = f"Definition only: {g['length_mm']:g} mm is longer than the printable gauge limit ({cg.max_gauge_length_mm:g} mm, {cg.rule_id})."
+            fx["parts"] = [p_["part_no"] for p_ in g["parts"]]
+            out.append(fx)
     rule = F.test_fixture
     fx = base("FX-TEST", "end-of-line test stand", rule, "test",
               "Balance (CG) stand with supports at the CG limits, servo test box and control-surface travel gauges.")
@@ -488,6 +505,9 @@ def write_fixture_files(fixtures: list[dict], out: Path, w) -> None:
         d = out / fx["id"]
         if fx["kind"] == "drilling template":
             fx["files"] = write_drill_template(fx["geometry"], d, fx["id"], w.fixtures.drill_template.kerf_mm)
+        elif fx["kind"] == "cut gauge":
+            from .shop_aids import write_cut_gauge
+            fx["files"] = write_cut_gauge(fx["geometry"], w.fixtures.cut_gauge, d, fx["id"])
         elif fx["kind"] == "sleeve drill jig":
             from .shop_aids import write_sleeve_jig
             fx["files"] = write_sleeve_jig(fx["geometry"], w.fixtures.sleeve_drill_jig, d, fx["id"])
