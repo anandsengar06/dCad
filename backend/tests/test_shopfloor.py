@@ -33,7 +33,8 @@ def test_steps_are_the_work_instruction_steps_in_station_order(env):
         w = wi_steps[s["id"]]
         assert s["rule_ids"] == sorted(set(w["rule_ids"])) and s["rule_ids"], s["id"]     # every step traceable to the rules it came from
         assert s["rule_id"] == s["rule_ids"][0] and all(r in s["why"] for r in s["rule_ids"])
-        assert s["highlight"] == sorted({p["part_no"] for p in w["parts"]})
+        # a port (handed) part is highlighted on its modelled starboard twin (WI-HAND-001)
+        assert s["highlight"] == sorted({p.get("mirror_of") or p["part_no"] for p in w["parts"]})
         assert [p["qty"] for p in s["parts"]] == [p["qty"] for p in w["parts"]]
         assert s["title"] == w["title"] and s["instructions"] == w["instructions"]
     # the mirrored port wing station is flagged

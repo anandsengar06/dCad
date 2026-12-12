@@ -48,6 +48,21 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
             c.number_format = "0.00"
     ws.freeze_panes = "A2"
 
+    # per aircraft: the port panel's parts added, handed parts with their own port part number (WI-HAND-001, generate/handed.py)
+    from dronecad.generate.handed import AIRCRAFT_BOM_COLUMNS, aircraft_bom
+    arows = aircraft_bom(result, rs, meta)
+    with (path.parent / "bom_aircraft.csv").open("w", newline="") as f:
+        cw = csv.writer(f)
+        cw.writerow(AIRCRAFT_BOM_COLUMNS)
+        cw.writerows(arows)
+    pa = wb.create_sheet("Per aircraft")
+    pa.append(AIRCRAFT_BOM_COLUMNS)
+    for r in arows:
+        pa.append(r)
+    for c in pa[1]:
+        c.font, c.fill = head_font, head_fill
+    pa.freeze_panes = "A2"
+
     fs = wb.create_sheet("Fasteners")
     fs.append(["Fastener id", "Standard", "Thread [mm]", "Length [mm]", "Qty", "Assembly tool", "Mass each [g]", "Rule"])
     grouped: dict[str, int] = {}

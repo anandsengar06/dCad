@@ -57,11 +57,15 @@ def test_every_part_with_process_material_status_and_quantity_not_set(env):
     assert r.status_code == 200, r.text
     j = r.json()
     R = rows_by(j)
-    # the print design: printed segments, bought spar and fasteners; mirror factor 2 doubles the quantity per aircraft
+    # the print design: printed segments, bought spar and fasteners. Mirror factor 2: a handed printed segment gets its own
+    # port part number (WI-HAND-001), qty 1 each; identical bought parts keep one part number with qty 2 per aircraft
     s1 = R["WNG-001-S01"]
     assert s1["process"] == "print" and s1["process_label"] == "3D print" and s1["material_id"] == "petg"
     assert s1["status"] == "ready" and s1["status_label"] == "Made, not released" and s1["design_id"] == did and s1["design_kind"] == "single"
-    assert s1["qty_per_aircraft"] == 2
+    assert s1["qty_per_aircraft"] == 1 and s1["hand_rule_id"] == "WI-HAND-001" and s1["mirror_of"] is None
+    p1 = R["WNG-001-S01-P"]
+    assert p1["qty_per_aircraft"] == 1 and p1["mirror_of"] == "WNG-001-S01" and p1["process"] == "print" and "port (left)" in p1["name"]
+    assert R["WNG-001-SPAR"]["qty_per_aircraft"] == 2 and "WNG-001-SPAR-P" not in R
     assert R["WNG-001-SPAR"]["process"] == "bought" and R["WNG-001-BLT01"]["process"] == "bought"
     # EPP shell -> EPP mould
     assert R["FUS-002-SHU"]["process"] == "epp_mould" and R["FUS-002-SHU"]["qty_per_aircraft"] == 1
@@ -75,7 +79,7 @@ def test_every_part_with_process_material_status_and_quantity_not_set(env):
     assert all(x["aircraft_per_month"] is None and x["parts_per_month"] is None and x["quantity_rule_id"] is None for x in j["rows"])
     assert "monthly quantity" in j["not_set"]["monthly"] and "not set" in j["note"]
     assert "not structural analysis" in j["note"] and "not airworthiness" in j["note"] and "PLACEHOLDER" in j["note"]
-    assert j["total"] == j["count"] == len(j["rows"]) == 6 + 1 + 1
+    assert j["total"] == j["count"] == len(j["rows"]) == 6 + 2 + 1 + 1        # + 2 port (handed) printed segments, WI-HAND-001
 
 
 def test_rule_check_counts_carry_rule_ids(env):
@@ -94,7 +98,9 @@ def test_monthly_quantity_from_the_project_drives_parts_per_month(env):
     assert r.status_code == 200, r.text
     try:
         R = rows_by(c.get("/api/board").json())
-        assert R["WNG-001-S01"]["aircraft_per_month"] == 1500 and R["WNG-001-S01"]["parts_per_month"] == 3000
+        # handed segment: one starboard + one port part number per aircraft (WI-HAND-001); the identical bought spar keeps qty 2
+        assert R["WNG-001-S01"]["aircraft_per_month"] == 1500 and R["WNG-001-S01"]["parts_per_month"] == 1500
+        assert R["WNG-001-S01-P"]["parts_per_month"] == 1500 and R["WNG-001-SPAR"]["parts_per_month"] == 3000
         assert R["WNG-001-S01"]["quantity_rule_id"] == "QTY-INP-001"
         assert R["FUS-002-SHU"]["parts_per_month"] == 1500
         assert R["TAL-001"]["aircraft_per_month"] == 1500 and R["TAL-001"]["parts_per_month"] is None     # qty unknown until made
@@ -169,12 +175,12 @@ def test_released_version_is_shown_and_a_newer_one_is_named(env):
         assert s1["status"] == "released" and s1["design_id"] == did and "v7 is being made" in s1["note"]
         dd = next(x for x in j["designs"] if x["id"] == did)
         assert dd["released"] is True and dd["newer"]["id"] == nid
-        assert c.get("/api/board", params={"status": "released"}).json()["count"] == 6
+        assert c.get("/api/board", params={"status": "released"}).json()["count"] == 6 + 2     # + the 2 port segments
     finally:
         with app.state.sm() as s:
             s.get(Design, did).state = "DRAFT"
             s.execute(text("UPDATE designs SET deleted_at = CURRENT_TIMESTAMP WHERE id = :i"), {"i": nid}); s.commit()     # to the trash: hidden again
-    assert rows_by(c.get("/api/board").json())["WNG-001-S01"]["note"] == ""
+    assert rows_by(c.get("/api/board").json())["WNG-001-S01"]["note"] == "Handed: the port copy is WNG-001-S01-P (WI-HAND-001)."
 
 
 def test_failed_newest_version_without_a_made_one_lists_the_upload_parts(env):
@@ -201,7 +207,7 @@ def test_filters_search_sort_and_facets(env):
     assert j["count"] == 4 and {r["process"] for r in j["rows"]} == {"bought"} and j["facets"]["process"]["bought"] == 4
     assert j["total"] > j["count"]
     assert [r["part_no"] for r in c.get("/api/board", params={"q": "epp shell"}).json()["rows"]] == ["FUS-002-SHU"]
-    assert [r["part_no"] for r in c.get("/api/board", params={"q": "wng-001-s0", "sort": "name"}).json()["rows"]] == ["WNG-001-S01", "WNG-001-S02"]
+    assert [r["part_no"] for r in c.get("/api/board", params={"q": "wng-001-s0", "sort": "name"}).json()["rows"]] == ["WNG-001-S01", "WNG-001-S01-P", "WNG-001-S02", "WNG-001-S02-P"]
     assert c.get("/api/board", params={"status": "not_made"}).json()["count"] == 1
     st = [r["status"] for r in c.get("/api/board", params={"sort": "status"}).json()["rows"]]
     from dronecad.app.board_service import STATUS_ORDER

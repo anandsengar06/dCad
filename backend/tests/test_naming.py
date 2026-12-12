@@ -53,3 +53,14 @@ def test_composite_and_foam_names():
 def test_unknown_parts_fall_back_to_their_own_name():
     n = describe([P(part_no="XYZ-001-Q9", kind="other", name="Odd bracket")])
     assert n["XYZ-001-Q9"].label == "Odd bracket" and n["XYZ-001-Q9"].item == "1.1.1"
+
+
+def test_handed_port_parts_are_named_and_numbered_after_their_starboard_twin():
+    parts = PRINT + [P(part_no="WNG-001-S01-P", kind="print_segment", name="x"), P(part_no="WNG-001-CS01-P", kind="print_segment", name="x")]
+    n = describe(parts, {"WNG-001-S01-P": "WNG-001-S01", "WNG-001-CS01-P": "WNG-001-CS01"})
+    assert n["WNG-001-S01"].label == "Wing segment 1, starboard (right)" and n["WNG-001-S01-P"].label == "Wing segment 1, port (left)"
+    assert n["WNG-001-CS01-P"].label == "Aileron, port (left)" and n["WNG-001-CS01-P"].subgroup == "Aileron"
+    a, b = n["WNG-001-S01"].order, n["WNG-001-S01-P"].order
+    assert a[:2] == b[:2] and b[2] == a[2] + 1                       # numbered right after the starboard twin, same sub-group
+    assert len({v.item for v in n.values()}) == len(parts)
+    assert describe(PRINT)["WNG-001-S01"].label == "Wing segment 1"   # without port parts nothing changes

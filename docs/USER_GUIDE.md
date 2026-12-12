@@ -1447,11 +1447,11 @@ Ticks are stored on the server with the typed name and time, so another tablet o
 
 ### How DroneCAD builds the sequence
 
-It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing reuses the right wing's part numbers as its mirror image.
+It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing is the mirror image of the right wing. A part that has a left and a right hand (a wing skin, a printed segment, a shell) gets its **own part number for the left side**: the right-side number with `-P` added (rule `WI-HAND-001` in `workinst.yaml`, a placeholder you can change). Parts that are the same on both sides (a bought tube, a screw, a dowel, a flat laser-cut rib) keep one number with quantity 2. The kit list, the left-wing steps, the BOM and the batch board use the left-side numbers.
 
 ### Limits
 
-Joints are inferred (you decide the method); precedence is by category; labour, torque and cure values are placeholders; tail, master, hinge and test fixtures are definitions only (not generated as CAD); no PDF output.
+Joints are inferred (you decide the method); the left-side part of a handed pair has no geometry of its own (it is the mirror image of the right part, its checks are the right part's); precedence is by category; labour, torque and cure values are placeholders; tail, master, hinge and test fixtures are definitions only (not generated as CAD); no PDF output.
 
 ### What to check
 
@@ -1789,6 +1789,7 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 | `print_sheet.csv` / `.md` | Print settings and orientation per part | print shop |
 | `assembly.step` | All parts in assembled position | design, assembly |
 | `bom.csv`, `bom.xlsx` | Bill of materials (the XLSX has live totals and the fastener list with tools) | purchasing, production |
+| `bom_aircraft.csv` (and the **Per aircraft** sheet of `bom.xlsx`) | Every part of one aircraft: left / right parts on their own lines (left side `-P`), parts that are the same on both sides with quantity 2 (`WI-HAND-001`) | purchasing, production |
 | `nomenclature.csv` | Item numbers, part numbers and names | everyone |
 | `findings.csv` | Every rule check with status, rule id, message and fix | design, quality |
 | `design_document.md` | The design description with a reason for each generated feature and its rules | design, review |
@@ -2196,7 +2197,7 @@ DroneCAD ships **no** suppliers, part numbers, prices or lead times. Purchasing 
 
 ### The BOM tab
 
-Each bought-in part shows supplier, supplier P/N, unit price, lead time (days), MOQ, the number of alternates and the status. Parts you make have no supplier columns. **BOM CSV** and **BOM XLSX** download the same table. The manufacturing package gets the same columns in `bom.csv` and `bom.xlsx` while the directory holds records.
+Each bought-in part shows supplier, supplier P/N, unit price, lead time (days), MOQ, the number of alternates and the status. Parts you make have no supplier columns. Quantities are **per aircraft**: a part that is the same on both wings shows quantity 2; a part with a left and a right hand has its own line for the left side (part number ending in `-P`, "mirror image of" the right part, rule `WI-HAND-001`). **BOM CSV** and **BOM XLSX** download the same table. The manufacturing package adds `bom_aircraft.csv` and a **Per aircraft** sheet in `bom.xlsx` with the same per-aircraft list. The manufacturing package gets the same columns in `bom.csv` and `bom.xlsx` while the directory holds records.
 
 **Sourcing findings** (all WARN, each with its rule id from `sourcing.yaml`):
 
@@ -3330,7 +3331,7 @@ Open **Batch board** in the top bar (Simple and Advanced). One line per part:
 | **Process** | 3D print, EPP mould, Injection mould, Composite, Bought, or Made in-house (plate cut, machined, foam cut, vacuum cast ...) | The process stored with the part; for a whole-airframe Make, the technique you confirmed per body |
 | **Material** | The material id | The material assigned to the part |
 | **Status** | Not made yet, Being made, Failed, Made (not released), Released | The design version and its release |
-| **Per month** | Parts needed per month | The project's [monthly quantity](#47-how-many-per-month-let-the-quantity-pick-the-process) times the quantity per aircraft (a mirrored wing panel counts twice) |
+| **Per month** | Parts needed per month | The project's [monthly quantity](#47-how-many-per-month-let-the-quantity-pick-the-process) times the quantity per aircraft (a part that is the same on both wings counts twice; a left / right part has its own row for the left side, `-P`) |
 | **Checks** | Number of rule-check FAIL and WARN for the part | The design's own rule checks |
 | **Mould** | Mould pack ready, or needs attention (n), for moulded parts | The last [mould check](#15-check-parts-for-moulding) of this version |
 | **Built** | Aircraft or batches started on the shop floor, and how many are complete | The [shop-floor](#shop-floor-mode) ticks |

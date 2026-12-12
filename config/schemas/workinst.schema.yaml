@@ -341,6 +341,33 @@ properties:
             retention: {$ref: 'common.schema.json#/$defs/ident'}
             method: {$ref: '#/$defs/method'}
             adhesive: {$ref: 'common.schema.json#/$defs/ident'}
+  handedness:
+    description: >-
+      Left / right handed parts. A design models one wing panel (starboard) and the port panel is its mirror image. The port copy of
+      a mirrored part is its own part with its own part number <part_no>-<port_suffix> (handed) unless it is the same part used twice
+      (identical: one part number, quantity 2). First matching entry wins; no match = default. Optional: without it every port copy
+      keeps the starboard part number with quantity 2 (a validation warning).
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, port_suffix, default, entries]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      port_suffix: {type: string, pattern: '^[A-Z][A-Z0-9]{0,3}$'}
+      default: {enum: [handed, identical]}
+      entries:
+        type: array
+        minItems: 1
+        maxItems: 100
+        items:
+          type: object
+          additionalProperties: false
+          required: [source, value, hand]
+          properties:
+            source: {enum: [part_no_regex, design_kind, design_feature, standard_part, upload_role]}
+            value: {type: string, minLength: 1, maxLength: 200}
+            hand: {enum: [handed, identical]}
   fixtures:
     type: object
     additionalProperties: false

@@ -199,6 +199,8 @@ export default function AssemblyTab({ t, id }: { t: WiTarget; id: number }) {
 
       <div className="card" style={{ padding: 4 }}>
         <h2 style={{ padding: "12px 12px 0" }}>Joints <span className="muted" style={{ fontSize: 13, fontWeight: 400 }}>({data.contact_basis})</span></h2>
+        {data.handedness && data.handedness.pairs.length > 0 && <p className="muted" style={{ fontSize: 12, padding: "0 12px" }} data-testid="handedness">
+          Left / right parts ({data.handedness.rule_id}): {data.handedness.pairs.map((p) => `${p.starboard} (right) / ${p.port} (left)`).join(", ")}. {data.handedness.note}</p>}
         <table><thead><tr><th>Joint</th><th>Parts</th><th>Method (accepted choice)</th><th>Hardware</th><th>Basis</th><th>Step</th></tr></thead><tbody>
           {data.joints.map((j) => (
             <tr key={j.id}>

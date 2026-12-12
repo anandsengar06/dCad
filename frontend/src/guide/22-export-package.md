@@ -24,6 +24,7 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 | `print_sheet.csv` / `.md` | Print settings and orientation per part | print shop |
 | `assembly.step` | All parts in assembled position | design, assembly |
 | `bom.csv`, `bom.xlsx` | Bill of materials (the XLSX has live totals and the fastener list with tools) | purchasing, production |
+| `bom_aircraft.csv` (and the **Per aircraft** sheet of `bom.xlsx`) | Every part of one aircraft: left / right parts on their own lines (left side `-P`), parts that are the same on both sides with quantity 2 (`WI-HAND-001`) | purchasing, production |
 | `nomenclature.csv` | Item numbers, part numbers and names | everyone |
 | `findings.csv` | Every rule check with status, rule id, message and fix | design, quality |
 | `design_document.md` | The design description with a reason for each generated feature and its rules | design, review |

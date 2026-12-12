@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.3
+  file_version: 0.1.4
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -466,6 +466,22 @@ spar_retention:
     - {retention: bond, method: bond, adhesive: foam_safe_ca}
     - {retention: snap, method: snap_fit}
     - {retention: friction_fit, method: press_fit}
+handedness:
+  rule_id: WI-HAND-001
+  version: 1
+  description: Left / right handed parts - the port (left) copy of a mirrored part is its own part with its own part number (handed) unless it is the same part used twice (identical, one part number, quantity 2). First match wins; a mirrored part that matches nothing takes the default. Placeholder classification for the owner to confirm.
+  port_suffix: P                            # PLACEHOLDER port part number = <starboard part number>-P (same <part_no>-<suffix> form as variants.yaml part_suffix)
+  default: handed                           # never merge two parts that may differ: an unlisted mirrored part gets its own port part number
+  entries:
+    - {source: standard_part, value: 'true', hand: identical}                  # bought standard parts (tube, dowel, screw, insert, component) are the same both sides
+    - {source: design_kind, value: spar_tube, hand: identical}
+    - {source: design_kind, value: spar_sleeve, hand: identical}
+    - {source: design_kind, value: dowel_pin, hand: identical}
+    - {source: design_kind, value: fastener, hand: identical}
+    - {source: design_kind, value: component, hand: identical}
+    - {source: design_feature, value: laser_flat_pattern, hand: identical}     # flat sheet part cut square to the sheet: its mirror image is the same part turned over
+    - {source: upload_role, value: hardware, hand: identical}
+    - {source: upload_role, value: spar_tube, hand: identical}
 safety:
   rule_id: WI-PPE-001
   version: 1

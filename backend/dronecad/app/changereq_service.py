@@ -112,8 +112,9 @@ def part_rows(d) -> list[dict]:
 def bom_rows(s, d, rs) -> list[dict]:
     from dronecad.sourcing import bom_view
     from dronecad.sourcing.core import SOURCING_COLUMNS, bom_item_key
+    from .db import Upload
     from .sourcing_service import all_records, by_item, design_part_dicts
-    parts = design_part_dicts(d)
+    parts = design_part_dicts(d, rs, s.get(Upload, d.upload_id))
     recs = all_records(s) if rs.sourcing is not None else []
     view = bom_view(parts, by_item(recs), rs.sourcing, None, "") if recs else None
     srows = {r["part_no"]: r for r in view["rows"]} if view else {}

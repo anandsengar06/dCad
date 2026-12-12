@@ -176,7 +176,7 @@ def board_csv(view: dict) -> str:
 
 # ------------------------------------------------------------------ gather (DB, short session) + mould status (cache files, no session)
 def _row(project, up, d, *, part_no, name, kind, process, detail, process_rule_id, material_id, material_rule_id, qty, status, checks,
-         note="", error=None) -> dict:
+         note="", error=None, mirror_of=None, hand_rule_id=None) -> dict:
     from dronecad.quantity.api import project_quantity
     q = project_quantity(project)
     apm = int(q["units_per_month"]) if q else None
@@ -191,12 +191,13 @@ def _row(project, up, d, *, part_no, name, kind, process, detail, process_rule_i
             "status": status, "status_label": STATUS_LABEL[status],
             "fail": checks["fail"], "warn": checks["warn"], "check_rule_ids": checks["rule_ids"], "other_checks": checks["other_checks"],
             "mould": "not_made" if d is None or status in ("being_made", "failed") else "not_moulded", "mould_label": "", "mould_attention": None,
-            "mould_rule_ids": [], "note": note, "error": error}
+            "mould_rule_ids": [], "note": note, "error": error, "mirror_of": mirror_of, "hand_rule_id": hand_rule_id}
 
 
 def gather(s, rs, project_id: Optional[int] = None) -> tuple[list[dict], list[dict], list[dict]]:
     """(rows, designs, mould jobs). Reads only; every DB read happens here so the caller can close the session before touching files."""
     from .assembly_make import make_params
+    from dronecad.generate.handed import aircraft_rows, port_name, rule_of
     from .balance_service import mirrored_fn
     from .db import Design, Project, Upload
     from .moulding_service import target_rows, target_volume
@@ -244,6 +245,9 @@ def gather(s, rs, project_id: Optional[int] = None) -> tuple[list[dict], list[di
                                  note=(f"{er.get('code')}: {er.get('message')}" if st == "failed" and er else note), error=er or None))
             continue
         mir = mirrored_fn(d.summary, up.parts[0].part_no if up.parts else None)
+        hrows = {}                                              # starboard part no -> its aircraft rows (a handed part gets a port row, WI-HAND-001)
+        for r in aircraft_rows(sorted(d.parts, key=lambda x: x.part_no), mir, rule_of(rs)):
+            hrows.setdefault(r["model_part_no"], []).append(r)
         for dp in sorted(d.parts, key=lambda x: x.part_no):
             mk = make_params(dp) or {}
             tag = mk.get("process_family") if mk.get("build") in ("as_drawn", "bought") else None
@@ -254,9 +258,14 @@ def gather(s, rs, project_id: Optional[int] = None) -> tuple[list[dict], list[di
             for f in dp.features or []:
                 if isinstance(f, dict) and f.get("kind") == "assembly_make":
                     prule = f.get("rule_id") or None
-            rows.append(_row(p, up, d, part_no=dp.part_no, name=dp.name, kind=dp.kind, process=key, detail=detail, process_rule_id=prule,
-                             material_id=dp.material_id, material_rule_id=dp.material_rule_id, qty=int(dp.qty or 1) * (2 if mir(dp.part_no) else 1),
-                             status=st, checks=per.get(dp.part_no, NOCHK), note=note))
+            for hr in hrows[dp.part_no]:
+                port = hr["side"] == "port"
+                hnote = (f"Port (left) handed part, mirror image of {dp.part_no} ({hr['rule_id']}); rule checks are the starboard part's."
+                         if port else f"Handed: the port copy is {hr['port_part_no']} ({hr['rule_id']})." if hr["side"] == "starboard" else "")
+                rows.append(_row(p, up, d, part_no=hr["part_no"], name=port_name(dp.name) if port else dp.name, kind=dp.kind, process=key, detail=detail,
+                                 process_rule_id=prule, material_id=dp.material_id, material_rule_id=dp.material_rule_id, qty=hr["qty"],
+                                 status=st, checks=per.get(dp.part_no, NOCHK), note=" ".join(x for x in (note, hnote) if x),
+                                 mirror_of=hr["mirror_of"], hand_rule_id=hr["rule_id"] if hr["hand"] else None))
         for b in ((d.summary or {}).get("assembly_make") or {}).get("parts") or []:   # assembly bodies that failed: no design part, still a part
             if b.get("status") != "failed":
                 continue
@@ -297,10 +306,11 @@ def mould_status(rows: list[dict], designs: list[dict], jobs: list[dict], rs, st
                 continue
             if summ is None:
                 r["mould"] = "not_checked"
-            elif r["part_no"] in per:
-                pp = per[r["part_no"]]
+            elif (r.get("mirror_of") or r["part_no"]) in per:                # a port handed part: the check of its starboard twin (mirror image)
+                k = r.get("mirror_of") or r["part_no"]
+                pp = per[k]
                 r["mould"], r["mould_attention"] = pp["status"], pp["attention_count"]
-                r["mould_rule_ids"] = sorted(issues.get(r["part_no"], set()) | {summ["rule_id"]})
+                r["mould_rule_ids"] = sorted(issues.get(k, set()) | {summ["rule_id"]})
             else:
                 r["mould"] = "not_analysed"
                 why = next((x["reason"] for x in summ.get("not_moulded") or [] if x["part_no"] == r["part_no"]), "")

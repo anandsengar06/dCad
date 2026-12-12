@@ -990,7 +990,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ensure_upload_files(st.state_dir, obj.id)
                 parts = ps.upload_parts(obj, upload_dir(st.state_dir, obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
             else:
-                parts = ps.design_parts(obj, s.get(Upload, obj.upload_id), design_dir(obj.id) / "model.glb", pull, ps.draft_limits(rs), cache)
+                parts = ps.design_parts(obj, s.get(Upload, obj.upload_id), design_dir(obj.id) / "model.glb", pull, ps.draft_limits(rs), cache, rs)
             cnc_notes = app.state.cnc_production(parts, rs, kind, obj, (upload_dir(st.state_dir, obj.id) if kind == "upload" else design_dir(obj.id)) / "model.glb",
                                                  float(vpm), s) if getattr(app.state, "cnc_production", None) else []   # CNC estimates (cnc_service.py)
             plan = ps.plan_for(parts, rs, volume_per_month=vpm, prefer=prefer or None, material=material or None, assumptions=stored,

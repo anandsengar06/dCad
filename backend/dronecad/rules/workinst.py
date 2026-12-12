@@ -151,6 +151,32 @@ class WiSparRetention(Rule):
         return next((m for m in self.methods if m.retention == v), None)
 
 
+class WiHandEntry(Strict):
+    source: Literal["part_no_regex", "design_kind", "design_feature", "standard_part", "upload_role"]
+    value: Annotated[str, Field(min_length=1, max_length=200)]
+    hand: Literal["handed", "identical"]
+
+
+class WiHandedness(Rule):
+    """When the port (left) copy of a mirrored part is its own part (handed: own part number <part_no>-<port_suffix>) or the same part
+    used twice (identical: one part number, quantity x 2). First matching entry wins; no match = `default`."""
+    port_suffix: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9]{0,3}$")]
+    default: Literal["handed", "identical"]
+    entries: Annotated[list[WiHandEntry], Field(min_length=1, max_length=100)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        for e in self.entries:
+            if e.source == "part_no_regex":
+                try:
+                    re.compile(e.value)
+                except re.error as x:
+                    raise ValueError(f"entry regex {e.value!r} does not compile: {x}")
+            if e.source == "standard_part" and e.value not in ("true", "false"):
+                raise ValueError(f"standard_part entries take value 'true' or 'false', not {e.value!r}")
+        return self
+
+
 class WiSequencing(Rule):
     category_order: Annotated[list[Category], Field(min_length=1)]
     hardware_rule_id: RuleId
@@ -235,6 +261,7 @@ class WorkInstFile(Strict):
     fixtures: WiFixtures
     hinge_tape: Optional[WiHingeTape] = None
     spar_retention: Optional[WiSparRetention] = None
+    handedness: Optional[WiHandedness] = None
 
     @model_validator(mode="after")
     def _check(self):
@@ -353,6 +380,9 @@ def run_workinst_crossrefs(w: WorkInstFile | None, joints_file=None, checks_file
     elif epp_file is not None:
         err("spar_retention", "no spar_retention rule: the spar tube step of an EPP wing falls back to the process-family pair rule instead of "
             "the retention chosen in epp.yaml", None, "WARNING")
+    if w.handedness is None:
+        err("handedness", "no handedness rule: the port copy of every mirrored part keeps the starboard part number with quantity 2, so "
+            "left / right handed parts are not told apart in the BOM, work instructions and batch board", None, "WARNING")
     if "tape_hinge" in methods and w.hinge_tape is None:
         err("hinge_tape", "joining method 'tape_hinge' is defined but there is no hinge_tape rule: tape-hinge steps would have no tape data",
             None, "WARNING")

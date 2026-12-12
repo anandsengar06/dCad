@@ -59,7 +59,7 @@ def design_parts(d, upload) -> list[WiPart]:
         tag = as_drawn_tag(p)          # assembly Make: a body carried as drawn / bought keeps its role and confirmed family, like an upload body
         out.append(WiPart(p.part_no, p.name, p.kind, "upload" if tag else "design", int(p.qty or 1), p.material_id, tag or PROCESS_FAMILY.get(p.process),
                           [float(v) for v in p.bbox_mm] if p.bbox_mm else None, list(p.features or []), bool(mirrored(p.part_no)),
-                          n.label if n else p.name, n.item if n else ""))
+                          n.label if n else p.name, n.item if n else "", bool(p.standard)))
     return out
 
 

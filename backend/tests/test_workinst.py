@@ -76,7 +76,8 @@ def test_rule_file_validates_counts_and_traces(rs):
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
     # + 1 sequencing + 13 precedence (WI-PREC-012 hinge pin before its snap cap) + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
-    assert n == 71
+    # + 1 handedness (WI-HAND-001 left / right handed parts)
+    assert n == 72
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -101,6 +102,8 @@ def test_schema_and_model_field_names_agree(schema_dir):
     assert set(props["hinge_tape"]["properties"]) == set(M.WiHingeTape.model_fields)
     assert set(props["spar_retention"]["properties"]) == set(M.WiSparRetention.model_fields)
     assert set(props["spar_retention"]["properties"]["methods"]["items"]["properties"]) == set(M.WiSparRetentionMethod.model_fields)
+    assert set(props["handedness"]["properties"]) == set(M.WiHandedness.model_fields)
+    assert set(props["handedness"]["properties"]["entries"]["items"]["properties"]) == set(M.WiHandEntry.model_fields)
     assert set(s["$defs"]["method"]["enum"]) == set(M.METHODS) and set(s["$defs"]["category"]["enum"]) == set(M.CATEGORIES)
 
 
@@ -272,6 +275,66 @@ def test_mirror_station_kitting_and_tests(rs):
     assert all("port side" in s["title"] for s in wl["steps"])
     tests = [s["test_id"] for s in next(s for s in p["stations"] if s["code"] == "TST")["steps"]]
     assert tests == ["weigh", "cg_balance", "servo_function", "surface_travel"]
+
+
+def test_handed_parts_get_port_part_numbers_identical_parts_keep_one(rs):
+    """WI-HAND-001: the port copy of a handed part (printed segment, hatch cover, control surface, horn) is its own part number in
+    the kit and in the port station; bought standard parts (spar tube, dowel, screws, servo) keep one part number with qty x 2."""
+    p = run(rs)
+    sfx = rs.workinst.handedness.port_suffix
+    kit = next(s for s in p["stations"] if s["code"] == "KIT")
+    wr_kit = next(s for s in kit["steps"] if "wing right" in s["title"])
+    rows = {r["part_no"]: r for r in wr_kit["parts"]}
+    assert f"WNG-001-S01-{sfx}" in rows and rows[f"WNG-001-S01-{sfx}"]["mirror_of"] == "WNG-001-S01" and rows[f"WNG-001-S01-{sfx}"]["qty"] == 1
+    assert rows["WNG-001-S01"]["qty"] == 1 and rows["WNG-001-S01"]["side"] == "starboard"
+    assert "port (left)" in rows[f"WNG-001-S01-{sfx}"]["label"]
+    for no in ("WNG-001-SPAR", "WNG-001-PIN01", "WNG-001-SRV01", "WNG-001-CS01-PIN"):           # identical: one number, qty x 2
+        assert f"{no}-{sfx}" not in rows and rows[no]["qty"] == 2 and rows[no]["side"] == "both", no
+    assert rows["WNG-001-SRV01-RSC"]["qty"] == 8                                                   # 4 screws a side
+    for no in ("WNG-001-HCHSRV01", "WNG-001-CS01", "WNG-001-CS01-HRN", "WNG-001-HF01"):            # printed: handed by the default
+        assert f"{no}-{sfx}" in rows, no
+    assert sum(r["qty"] for r in wr_kit["parts"]) == 2 * sum(x.qty for x in wing_parts() if x.part_no.startswith("WNG"))   # nothing lost or added
+    assert "WI-HAND-001" in wr_kit["rule_ids"]
+    wl = next(s for s in p["stations"] if s["code"] == "WGL")
+    port_nos = {r["part_no"] for s in wl["steps"] for r in s["parts"]}
+    assert f"WNG-001-S01-{sfx}" in port_nos and "WNG-001-S01" not in port_nos and "WNG-001-SPAR" in port_nos
+    assert any(f"(WNG-001-S01-{sfx})" in i for s in wl["steps"] for i in s["instructions"])
+    h = p["handedness"]
+    assert h["rule_id"] == "WI-HAND-001" and {x["starboard"] for x in h["pairs"]} >= {"WNG-001-S01", "WNG-001-CS01"}
+    assert "WNG-001-SPAR" in {x["part_no"] for x in h["identical"]}
+    by = {x["part_no"]: x for x in p["parts"]}
+    assert by["WNG-001-S01"]["hand"] == "handed" and by["WNG-001-S01"]["port_part_no"] == f"WNG-001-S01-{sfx}" and by["WNG-001-SPAR"]["hand"] == "identical"
+    assert json.dumps(run(rs), sort_keys=True, default=str) == json.dumps(p, sort_keys=True, default=str)          # deterministic
+
+
+def test_handedness_rule_entries_and_missing_rule(rs, texts, schema_dir):
+    from types import SimpleNamespace as NS
+
+    from dronecad.generate.handed import aircraft_rows, hand_of
+    rule = rs.workinst.handedness
+    assert hand_of(NS(part_no="WNG-001-R03", kind="rib", standard=False, features=[{"kind": "laser_flat_pattern"}]), rule)[0] == "identical"
+    assert hand_of(NS(part_no="WNG-001-SKU", kind="skin", standard=False, features=[]), rule)[0] == "handed"          # default
+    assert hand_of(NS(part_no="WNG-001-X", kind="whatever", standard=True, features=[]), rule)[0] == "identical"
+    rows = aircraft_rows([NS(part_no="A", kind="skin", qty=1, standard=False), NS(part_no="B", kind="spar_tube", qty=1, standard=True)],
+                         lambda n: True, rule)
+    assert [(r["part_no"], r["side"], r["qty"]) for r in rows] == [("A", "starboard", 1), ("A-P", "port", 1), ("B", "both", 2)]
+    assert aircraft_rows([NS(part_no="F", kind="skin", qty=3)], lambda n: False, rule)[0]["side"] == "centre"
+    # without the rule: the old behaviour (one number, qty x 2) and a validation warning
+    t = dict(texts)
+    t["workinst.yaml"] = t["workinst.yaml"].replace("handedness:\n  rule_id: WI-HAND-001", "x_handedness:\n  rule_id: WI-HAND-001")
+    rs2, issues = validate_texts(t, schema_dir)
+    assert rs2 is None                                                   # unknown key: an invalid file is never used
+    import re as _re
+    t["workinst.yaml"] = _re.sub(r"\nhandedness:\n(  .*\n)+", "\n", texts["workinst.yaml"])
+    rs3, issues = validate_texts(t, schema_dir)
+    assert rs3 is not None and rs3.workinst.handedness is None and any(i.path == "handedness" for i in issues)
+    p = run(rs3)
+    kit = next(s for s in p["stations"] if s["code"] == "KIT")
+    rows = {r["part_no"]: r for s in kit["steps"] for r in s["parts"]}
+    assert rows["WNG-001-S01"]["qty"] == 2 and not any(k.endswith("-P") for k in rows) and p["handedness"]["rule_id"] is None
+    # an invalid handedness rule (bad regex / suffix) makes the file invalid
+    t["workinst.yaml"] = texts["workinst.yaml"].replace("  port_suffix: P ", "  port_suffix: p ")
+    assert validate_texts(t, schema_dir)[0] is None
 
 
 # ---------------------------------------------------------------- cure / takt, torque

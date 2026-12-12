@@ -90,12 +90,13 @@ def shop_steps(plan: dict) -> dict:
         mirror = bool(st.get("mirror_of"))
         for s in st.get("steps", []):
             sp = [{"part_no": p["part_no"], "label": p.get("label") or p["part_no"], "qty": int(p.get("qty") or 1), "item": p.get("item") or "",
-                   "category": p.get("category") or parts.get(p["part_no"], {}).get("category", "")} for p in s.get("parts", [])]
+                   "category": p.get("category") or parts.get(p.get("model_part_no") or p["part_no"], {}).get("category", ""),
+                   **({"mirror_of": p["mirror_of"]} if p.get("mirror_of") else {})} for p in s.get("parts", [])]
             checks = list(s.get("verification") or []) + [f"Quality checkpoint {q}: record it." for q in s.get("qc") or []]
             rule_ids = sorted(set(s.get("rule_ids") or []))
             steps.append({
                 "id": s["id"], "seq": len(steps) + 1, "station": {"code": st["code"], "name": st["name"], "rule_id": st["rule_id"]},
-                "no": s["no"], "title": s["title"], "parts": sp, "highlight": sorted({p["part_no"] for p in sp}), "mirror": mirror,
+                "no": s["no"], "title": s["title"], "parts": sp, "highlight": sorted({p.get("mirror_of") or p["part_no"] for p in sp}), "mirror": mirror,
                 "instructions": list(s.get("instructions") or []), "tools": list(s.get("tools") or []), "consumables": _consumables(s),
                 "torque": _torque(s), "checks": checks, "ppe": list(s.get("ppe") or []), "time_s": s.get("time_s"),
                 "fixture_id": s.get("fixture_id"), "methods": list(s.get("methods") or []), "joints": list(s.get("joints") or []),

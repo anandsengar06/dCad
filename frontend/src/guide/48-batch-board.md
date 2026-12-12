@@ -12,7 +12,7 @@ Open **Batch board** in the top bar (Simple and Advanced). One line per part:
 | **Process** | 3D print, EPP mould, Injection mould, Composite, Bought, or Made in-house (plate cut, machined, foam cut, vacuum cast ...) | The process stored with the part; for a whole-airframe Make, the technique you confirmed per body |
 | **Material** | The material id | The material assigned to the part |
 | **Status** | Not made yet, Being made, Failed, Made (not released), Released | The design version and its release |
-| **Per month** | Parts needed per month | The project's [monthly quantity](/guide/monthly-quantity) times the quantity per aircraft (a mirrored wing panel counts twice) |
+| **Per month** | Parts needed per month | The project's [monthly quantity](/guide/monthly-quantity) times the quantity per aircraft (a part that is the same on both wings counts twice; a left / right part has its own row for the left side, `-P`) |
 | **Checks** | Number of rule-check FAIL and WARN for the part | The design's own rule checks |
 | **Mould** | Mould pack ready, or needs attention (n), for moulded parts | The last [mould check](/guide/moulding) of this version |
 | **Built** | Aircraft or batches started on the shop floor, and how many are complete | The [shop-floor](/guide/work-instructions#shop-floor-mode) ticks |

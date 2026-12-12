@@ -36,12 +36,19 @@ def _nat(s: str) -> tuple:
     return tuple(int(t) if t.isdigit() else t for t in re.split(r"(\d+)", s))
 
 
-def describe(parts) -> dict[str, Named]:
-    """parts: iterable of objects with .part_no, .kind, .name. Returns {part_no: Named}."""
+def describe(parts, port_of: dict | None = None) -> dict[str, Named]:
+    """parts: iterable of objects with .part_no, .kind, .name. Returns {part_no: Named}.
+    port_of: {port part no: starboard part no} for handed port parts (generate/handed.py, WI-HAND-001) listed among `parts`: a port
+    part is named like its starboard twin + ", port (left)", numbered right after it, and the twin gets ", starboard (right)"."""
     parts = list(parts)
+    port_of = {k: v for k, v in (port_of or {}).items() if k != v}
+    by_no = {p.part_no: p for p in parts}
+    twins = {v for k, v in port_of.items() if k in by_no and v in by_no}
     comp_label: dict[tuple, str] = {}                  # (prefix, tag) -> "Wing strobe"
     cs_label: dict[tuple, str] = {}                    # (prefix, "01") -> "Aileron"
     for p in parts:
+        if p.part_no in port_of:
+            continue
         pre, _n, rest = _split(p.part_no)
         if p.kind == "component" and re.fullmatch(r"[A-Z]{3}\d+", rest):
             comp_label[(pre, rest)] = re.sub(r"\s*\(.*\)\s*$", "", p.name).strip() or rest
@@ -52,7 +59,9 @@ def describe(parts) -> dict[str, Named]:
                 cs_label[(pre, m.group(1))] = q.group(1) if q else f"Control surface {int(m.group(1))}"
 
     raw = []      # (part, assembly_code, assembly_name, subgroup, subgroup_rank, label, sort_key)
-    for p in parts:
+    for p0 in parts:
+        side = 1 if p0.part_no in port_of and port_of[p0.part_no] in by_no else 0
+        p = by_no[port_of[p0.part_no]] if side else p0         # a handed port part is classified as its starboard twin
         pre, _n, rest = _split(p.part_no)
         asm = ASSEMBLY.get(pre, pre)
         sub, rank, label, key = STRUCT, 0, None, (9, _nat(rest))
@@ -128,7 +137,11 @@ def describe(parts) -> dict[str, Named]:
                 label, key = nm, (0,)
         else:
             label = re.sub(r"\s+", " ", p.name).strip() or p.part_no
-        raw.append((p, pre, asm, sub, rank, label, key))
+        if side:
+            label += ", port (left)"
+        elif p.part_no in twins:
+            label += ", starboard (right)"
+        raw.append((p0, pre, asm, sub, rank, label, (key, side)))
 
     # numbering: assemblies in a fixed order, sub-groups by rank then name, parts by key
     asm_codes = sorted({r[1] for r in raw}, key=lambda c: (ASSEMBLY_ORDER.index(c) if c in ASSEMBLY_ORDER else 99, c))

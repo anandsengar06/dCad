@@ -18,7 +18,9 @@ export interface ImportResult { dry_run: boolean; mode: string; file: string; ro
 export interface BomFinding { status: "WARN"; check: string; rule_id: string; rule_version: number; item_key: string; part_no: string; part_nos: string[]; message: string; suggested_fix: string }
 export interface BomRow { part_no: string; name: string; label?: string; item?: string; qty: number; kind: string; make_buy: "Make" | "Buy"; item_key: string; material?: string; process?: string;
   mass_g_each?: number | null; supplier: string; supplier_pn: string; unit_price: number | null; currency: string; lead_time_days: number | null; moq: number | null;
-  alternates_count: number | null; sourcing_status: string }
+  alternates_count: number | null; sourcing_status: string;
+  /** per aircraft: starboard | port | both | centre; a port (left) handed part names its modelled starboard twin in mirror_of */
+  side?: string; mirror_of?: string | null; hand_rule_id?: string | null }
 export interface PurchasedCost { rule_id: string; by_currency: Record<string, number>; unpriced_label: string; note: string;
   priced: { item_key: string; name: string; qty: number; unit_price: number; currency: string; line_total: number; supplier: string }[];
   unpriced: { item_key: string; name: string; qty: number; reason: string }[] }

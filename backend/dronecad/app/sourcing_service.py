@@ -20,6 +20,7 @@ import json
 import shutil
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Literal, Optional
 
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
@@ -33,7 +34,7 @@ from dronecad.sourcing import SourcingError, bom_items, bom_view, catalogue, nor
 from dronecad.sourcing.core import CURRENCY, DISCLAIMER, SOURCING_COLUMNS, bom_item_key, purchased_cost
 from dronecad.sourcing.directory_io import COLUMNS, directory_csv, directory_xlsx, parse_table, read_csv, read_xlsx
 
-from .db import Base, now
+from .db import Base, Upload, now
 
 BOM_CSV_COLUMNS = ("part_no", "name", "qty", "kind", "make_buy", "item_key", *SOURCING_COLUMNS)
 MAX_IMPORT_BYTES = 5_000_000
@@ -133,18 +134,33 @@ def _renumber(s, key: str) -> None:
         r.position = i
 
 
-def design_part_dicts(d) -> list[dict]:
+def design_part_dicts(d, rs=None, upload=None) -> list[dict]:
+    """The design's parts for ONE aircraft. With the rule set: a handed mirrored part (WI-HAND-001, generate/handed.py) is two rows,
+    the starboard part and its port part (own part number, mirror image), and an identical mirrored part is one row with qty x 2.
+    Without it (rs None): the stored parts with their stored qty (one modelled panel), as before."""
+    from dronecad.generate.handed import aircraft_rows, port_map, port_name, rule_of
     from dronecad.generate.naming import describe
+    from .balance_service import mirrored_fn
+    if rs is not None:
+        rows = aircraft_rows(d.parts, mirrored_fn(d.summary, upload.parts[0].part_no if upload is not None and upload.parts else None), rule_of(rs))
+    else:
+        rows = [{"part_no": p.part_no, "model_part_no": p.part_no, "side": None, "qty": int(p.qty or 1), "hand": None, "mirror_of": None,
+                 "port_part_no": None, "rule_id": None} for p in d.parts]
+    by_no = {p.part_no: p for p in d.parts}
+    proxies = [SimpleNamespace(part_no=r["part_no"], kind=by_no[r["model_part_no"]].kind, name=by_no[r["model_part_no"]].name) for r in rows]
     try:
-        nm = describe(d.parts)
+        nm = describe(proxies, port_map(rows))
     except Exception:  # noqa: BLE001 - nomenclature labels are cosmetic here; the part number is always present
         nm = {}
     out = []
-    for p in d.parts:
-        n = nm.get(p.part_no)
-        out.append({"part_no": p.part_no, "name": p.name, "kind": p.kind, "standard": bool(p.standard), "process": p.process, "material_id": p.material_id,
-                    "qty": int(p.qty or 1), "features": p.features or [], "mass_g": None if p.mass_kg is None else round(p.mass_kg * 1000, 2),
-                    "label": n.label if n else p.name, "item": n.item if n else ""})
+    for r in rows:
+        p = by_no[r["model_part_no"]]
+        n = nm.get(r["part_no"])
+        port = r["side"] == "port"
+        out.append({"part_no": r["part_no"], "name": port_name(p.name) if port else p.name, "kind": p.kind, "standard": bool(p.standard), "process": p.process,
+                    "material_id": p.material_id, "qty": r["qty"], "features": p.features or [], "mass_g": None if p.mass_kg is None else round(p.mass_kg * 1000, 2),
+                    "label": n.label if n else p.name, "item": n.item if n else "", "side": r["side"], "mirror_of": r["mirror_of"],
+                    "hand": r["hand"], "hand_rule_id": r["rule_id"]})
     return out
 
 
@@ -536,9 +552,9 @@ def install_sourcing(app, st, sm, rules) -> None:
         return None, ""
 
     def compute_bom(s, d, volume: Optional[float]) -> dict:
-        parts = design_part_dicts(d)
-        vpm, src = planned_volume(s, d, volume)
         rs = rules.active
+        parts = design_part_dicts(d, rs, s.get(Upload, d.upload_id))
+        vpm, src = planned_volume(s, d, volume)
         recs = all_records(s)
         if rs.sourcing is None:
             try:
@@ -554,7 +570,8 @@ def install_sourcing(app, st, sm, rules) -> None:
         extra = {p["part_no"]: p for p in parts}
         for r in v["rows"]:
             e = extra[r["part_no"]]
-            r.update({"label": e["label"], "item": e["item"], "material": e["material_id"], "process": e["process"], "mass_g_each": e["mass_g"]})
+            r.update({"label": e["label"], "item": e["item"], "material": e["material_id"], "process": e["process"], "mass_g_each": e["mass_g"],
+                      "side": e["side"], "mirror_of": e["mirror_of"], "hand_rule_id": e["hand_rule_id"]})
         return {"design_id": d.id, "available": True, "active": True, "error": None, "ruleset_id": rs.ruleset_id,
                 "placeholder_rules": "sourcing.yaml" in rs.placeholder_files, **v}
 
@@ -562,6 +579,7 @@ def install_sourcing(app, st, sm, rules) -> None:
         k = bom_item_key(p)
         return {"part_no": p["part_no"], "name": p["name"], "label": p["label"], "item": p["item"], "qty": p["qty"], "kind": p["kind"], "make_buy": "Buy" if k else "Make",
                 "item_key": k[0] if k else "", "material": p["material_id"], "process": p["process"], "mass_g_each": p["mass_g"],
+                "side": p["side"], "mirror_of": p["mirror_of"], "hand_rule_id": p["hand_rule_id"],
                 **{c: ("" if c in ("supplier", "supplier_pn", "currency", "sourcing_status") else None) for c in SOURCING_COLUMNS}}
 
     @app.get("/api/designs/{did}/bom")
@@ -681,7 +699,7 @@ def install_sourcing(app, st, sm, rules) -> None:
             return
         try:
             q = {r["part_no"]: r["qty"] for r in plan.get("parts", [])}
-            parts = design_part_dicts(d)
+            parts = design_part_dicts(d, rs, s.get(Upload, d.upload_id))
             for p in parts:
                 p["qty"] = q.get(p["part_no"], p["qty"])
             items = bom_items(parts)

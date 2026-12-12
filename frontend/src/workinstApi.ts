@@ -15,6 +15,8 @@ export interface WiStation { id: string; code: string; name: string; rule_id: st
     fixtures_in_loop?: number; wip_units_curing?: number } }
 export interface WiJoint { id: string; key: string; a: string; b: string; a_label: string; b_label: string; method: string; adhesive: string | null;
   hardware: string[]; basis: string; rule_ids: string[]; station: string | null; step: string | null; override?: boolean; inferred_method?: string }
+export interface WiHandedness { rule_id: string | null; port_suffix: string | null; pairs: { starboard: string; port: string; basis: string }[];
+  identical: { part_no: string; basis: string }[]; note: string }
 export interface WiFile { name: string; kind: string; what: string; sha256: string; path: string; url?: string }
 export interface WiFixture { id: string; kind: string; rule_id: string; station: string; purpose: string; material: string; quantity: number;
   quantity_basis: string; generated: boolean; definition_only?: string; mirror_of?: string; files: WiFile[];
@@ -29,6 +31,7 @@ export interface WorkInstructions {
     line_efficiency_pct?: number; bottleneck?: string; line_balance_pct: number; takt_rule_id: string | null; formula?: string };
   safety: { rule_id: string; general: string[] }; stations: WiStation[]; joints: WiJoint[]; fixtures: WiFixture[];
   checkpoints: WiCheckpoint[]; checkpoint_scheme: string; findings: WiFinding[]; rule_ids_used: string[]; contact_basis: string;
+  handedness?: WiHandedness;
   methods: { method: string; rule_id: string; retains: boolean }[]; adhesive_ids: string[]; pdf: string; notes?: string[];
   stored_choices: null | { by: string; at: string; volume_per_month?: number | null; accepted?: boolean; note?: string;
     joint_choices?: Record<string, { method: string; adhesive?: string }> };

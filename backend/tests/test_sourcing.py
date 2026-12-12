@@ -433,7 +433,8 @@ def test_bom_columns_findings_and_downloads_with_data(world):
     assert not any(k[1] == "fastener:m2_socket_8" for k in got)
     assert any(k[0] == "sourcing.no_supplier" for k in got)                                      # the printed segments' pushrods / spar etc. have no record
     assert all(f["rule_id"].startswith("SRC-") for f in v["findings"])
-    assert v["purchased_cost"]["by_currency"] == {"EUR": round(7.5 * 1 + 0.1 * sum(r["qty"] for r in v["rows"] if r["item_key"] == "fastener:m2_socket_8"), 4)}
+    assert by["component:CMP-SRV-001"]["qty"] == 2                     # per aircraft: the wing panel is mirrored and the servo is the same part both sides (WI-HAND-001)
+    assert v["purchased_cost"]["by_currency"] == {"EUR": round(7.5 * 2 + 0.1 * sum(r["qty"] for r in v["rows"] if r["item_key"] == "fastener:m2_socket_8"), 4)}
     assert v["purchased_cost"]["unpriced"] and v["purchased_cost"]["unpriced"][0]["reason"] == "no price recorded"
     assert json.dumps(v, sort_keys=True) == json.dumps(c.get(f"/api/designs/{c.did}/bom", params={"volume_per_month": 100}).json(), sort_keys=True)   # deterministic
     csv_r = c.get(f"/api/designs/{c.did}/bom", params={"format": "csv", "volume_per_month": 100})

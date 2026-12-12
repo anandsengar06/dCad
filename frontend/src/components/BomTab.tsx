@@ -30,7 +30,8 @@ export default function BomTab({ did }: { did: number }) {
         <thead><tr><th>Item</th><th aria-label="Preview">3D</th><th>Part</th><th className="num">Qty</th><th>Make / buy</th><th className="grp">Supplier</th><th>Supplier P/N</th><th className="num">Unit price</th><th className="num">Lead (d)</th><th className="num">MOQ</th><th className="num">Alternates</th><th>Status</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.part_no}><td className="mono muted">{r.item}</td>
-            <td className="pt-cell"><PartThumb glbUrl={`/api/designs/${did}/glb`} partNo={r.part_no} size={36} partClass={r.kind} name={r.label ?? r.name} eager /></td><td className="name"><b>{r.label ?? r.name}</b><div className="muted mono">{r.part_no}</div></td><td className="num">{r.qty}</td>
+            <td className="pt-cell"><PartThumb glbUrl={`/api/designs/${did}/glb`} partNo={r.mirror_of ?? r.part_no} size={36} partClass={r.kind} name={r.label ?? r.name} eager /></td><td className="name"><b>{r.label ?? r.name}</b><div className="muted mono">{r.part_no}</div>
+              {r.mirror_of && <div className="muted" style={{ fontSize: 11 }} title={r.hand_rule_id ?? undefined}>mirror image of {r.mirror_of}</div>}</td><td className="num">{r.qty}</td>
             <td><span className={"chip " + (r.make_buy === "Buy" ? "" : "accent")}>{r.make_buy}</span></td>
             <td className="grp">{r.make_buy === "Buy" ? dash(r.supplier) : <span className="muted">-</span>}</td>
             <td className="mono">{r.make_buy === "Buy" ? dash(r.supplier_pn) : ""}</td>

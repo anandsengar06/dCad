@@ -29,6 +29,11 @@ class WiPart:
     mirrored: bool = False                 # a port (left) mirror copy exists but is not modelled
     label: str = ""                        # plain name from the naming layer
     item: str = ""                         # nomenclature item number
+    standard: bool = False                 # bought standard part (for the handedness rule WI-HAND-001)
+    # filled by plan.apply_handedness() for mirrored parts (WI-HAND-001)
+    hand: Optional[str] = None             # handed (port copy has its own part number) | identical (same part both sides) | None
+    port_part_no: Optional[str] = None     # handed: the port (left) part number
+    hand_basis: str = ""
     # filled by classify()
     category: str = "other"
     method: Optional[str] = None           # joining method of a hardware part

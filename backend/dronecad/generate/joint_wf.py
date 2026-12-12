@@ -592,7 +592,8 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
     if summ_x:
         notes.append(f"Component, control-surface and quick-release positions in the summary are in the wing's own frame (y = span from the wing root); the wing is moved by {[round(float(v), 2) for v in off]} mm in the assembly.")
     sx = {"wing_segments": wing_info["segments"], "fuselage_segments": fus_info["segments"], "wing_x_mm": round(float(wx), 2), "seat_plane_y_mm": round(y_seat, 2),
-          "bolts": len(bolts), "pins": len(pins), "assembly": True, "wing_offset_mm": [round(float(v), 2) for v in off]}
+          "bolts": len(bolts), "pins": len(pins), "assembly": True, "wing_offset_mm": [round(float(v), 2) for v in off],
+          "wing_part_no": wing_no}                 # parts numbered under it have an unmodelled port mirror twin (generate/handed.py)
     sx.update(summ_x)
     if root_qr_sum:
         sx["quick_release"] = [root_qr_sum] + list(sx.get("quick_release", []))

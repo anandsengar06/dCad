@@ -450,7 +450,7 @@ class VariantService:
             from dronecad.app.storage import get_store
             get_store().sync_down(f"designs/{d.id}", glb.parent)
         try:
-            pin = ps.design_parts(d, up, glb, "auto", ps.draft_limits(rs), self.st.state_dir / "dfm_cache")
+            pin = ps.design_parts(d, up, glb, "auto", ps.draft_limits(rs), self.st.state_dir / "dfm_cache", rs)
             return self._cost(pin, {b["part_no"]: b.get("dfm_process") for b in bom}, {}, rs, volume)
         except DfmError as e:
             return {"cost": None, "cost_error": f"{e.code}: {e.message} {e.hint}".strip()}

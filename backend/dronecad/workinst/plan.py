@@ -16,6 +16,48 @@ CHECKPOINT_ID_REGEX = r"^QC-[A-Z]{3}-[0-9]{2,}$"      # quality-plan id format (
 STATION_ORDER = ("kitting", "wing_right", "wing_left", "fuselage", "tail", "final", "test")
 
 
+def apply_handedness(parts: list[WiPart], rs) -> Optional[object]:
+    """Mirrored parts: handed (own port part number) or identical (same part, qty x 2) by WI-HAND-001 (generate/handed.py)."""
+    from dronecad.generate.handed import hand_of, port_part_no, rule_of
+    rule = rule_of(rs)
+    for p in parts:
+        if not p.mirrored:
+            continue
+        p.hand, p.hand_basis = hand_of(p, rule)
+        p.port_part_no = port_part_no(p.part_no, rule) if p.hand == "handed" else None
+    return rule
+
+
+def port_label(p: WiPart) -> str:
+    return f"{p.label or p.name}, port (left)"
+
+
+def kit_rows(p: WiPart, mirrored_kit: bool) -> list[dict]:
+    """Kit-list rows of one part: a handed mirrored part is two rows (starboard + port part number), an identical one qty x 2."""
+    row = {"part_no": p.part_no, "label": p.label or p.name, "item": p.item, "qty": p.qty, "category": p.category, "family": p.family, "material_id": p.material_id}
+    if not (p.mirrored and mirrored_kit):
+        return [row]
+    if p.hand == "handed" and p.port_part_no:
+        return [dict(row, side="starboard"), dict(row, part_no=p.port_part_no, label=port_label(p), item=(p.item + "P") if p.item else "",
+                                                  side="port", mirror_of=p.part_no, model_part_no=p.part_no)]
+    return [dict(row, qty=p.qty * 2, side="both")]
+
+
+def mirror_step(s: dict, by_no: dict) -> dict:
+    """A starboard wing step copied for the port station: handed parts take their port part number and label (WI-HAND-001)."""
+    s = copy.deepcopy(s)
+    swaps = []
+    for r in s["parts"]:
+        p = by_no.get(r["part_no"])
+        if p is not None and p.hand == "handed" and p.port_part_no:
+            swaps.append((f"{r['label']} ({p.part_no})", f"{port_label(p)} ({p.port_part_no})"))
+            r.update({"part_no": p.port_part_no, "label": port_label(p), "item": (p.item + "P") if p.item else "", "side": "port",
+                      "mirror_of": p.part_no, "model_part_no": p.part_no})
+    for a, b in swaps:
+        s["instructions"] = [i.replace(a, b) for i in s["instructions"]]
+    return s
+
+
 def mirrored_wing_kit(parts) -> bool:
     return any(p.mirrored and p.zone == "wing_right" for p in parts) and not any(p.zone == "wing_left" for p in parts)
 
@@ -64,6 +106,7 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
     parts = sorted(parts, key=lambda p: p.part_no)
     classify(parts, w.classification)
     assign_zones(parts, w.zoning)
+    hand_rule = apply_handedness(parts, rs)
     by_no = {p.part_no: p for p in parts}
     findings: list[dict] = []
     joints, jf, hosts = build_joints(parts, w, ov, meshes, contact_cache, getattr(rs, "cnc", None))
@@ -107,13 +150,14 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
         if not zp:
             continue
         q = sum(p.qty for p in zp) * (2 if z == "wing_right" and mirrored_wing else 1)
-        kit["steps"].append({"title": f"Pick the {z.replace('_', ' ')} kit" + (" (starboard + port mirror parts)" if z == "wing_right" and mirrored_wing else ""),
-                             "parts": [{"part_no": p.part_no, "label": p.label or p.name, "item": p.item, "qty": p.qty * (2 if p.mirrored and z == "wing_right" and mirrored_wing else 1),
-                                        "category": p.category, "family": p.family, "material_id": p.material_id} for p in sorted(zp, key=lambda p: p.part_no)],
+        mk = z == "wing_right" and mirrored_wing
+        kit["steps"].append({"title": f"Pick the {z.replace('_', ' ')} kit" + (" (starboard + port mirror parts)" if mk else ""),
+                             "parts": [r for p in sorted(zp, key=lambda p: p.part_no) for r in kit_rows(p, mk)],
                              "joints": [], "methods": [], "tools": ["Kit tray with labelled pockets"], "torque": [], "adhesives": [],
                              "instructions": [f"Pick {q} item(s) into the {z.replace('_', ' ')} pockets of the kit tray; check part numbers against the list."],
                              "verification": ["Kit complete: every pocket filled, part numbers match."], "ppe": [], "time_s": _r(q * w.labour.kitting_per_part_s, 1),
-                             "fixture_id": None, "rule_ids": sorted({w.labour.rule_id, kit["rule_id"], w.classification.rule_id}), "qc": [], "after": []})
+                             "fixture_id": None, "rule_ids": sorted({w.labour.rule_id, kit["rule_id"], w.classification.rule_id}
+                                                                    | ({hand_rule.rule_id} if mk and hand_rule is not None else set())), "qc": [], "after": []})
     # machined parts: receive, deburr, inspect, finish check, prepare for joining (cnc.yaml CNC-WI-001)
     mach = [p for p in parts if p.family == "machined"]
     cnc = getattr(rs, "cnc", None)
@@ -133,11 +177,14 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
         if z == "wing_left" and mirrored_wing and "wing_right" in stations:
             st = new_station("wing_left")
             st["mirror_of"] = "wing_right"
-            st["steps"] = [dict(copy.deepcopy(s), title=s["title"] + " (port side, mirror image)") for s in stations["wing_right"]["steps"]]
+            st["steps"] = [dict(mirror_step(s, by_no), title=s["title"] + " (port side, mirror image)") for s in stations["wing_right"]["steps"]]
             for s in st["steps"]:
                 s["fixture_id"] = st["fixture_id"]
                 s["instructions"] = [i.replace(str(stations["wing_right"]["fixture_id"]), str(st["fixture_id"])) for i in s["instructions"]]
-                s["instructions"].insert(0, "Mirror image of the starboard wing steps: use the port (mirror) parts and the port cradle.")
+                s["instructions"].insert(0, "Mirror image of the starboard wing steps: use the port (mirror) parts and the port cradle."
+                                         + (f" Handed parts have their own port part numbers ({hand_rule.rule_id})." if hand_rule is not None else ""))
+                if hand_rule is not None:
+                    s["rule_ids"] = sorted(set(s["rule_ids"]) | {hand_rule.rule_id})
             continue
         nodes = [p for p in parts if p.zone == z]
         zj = [j for j in joints if j["zone"] == z]
@@ -155,7 +202,9 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
         if z == "final" and mirrored_wing:
             for s in st["steps"]:
                 if any(by_no[j_["a"]].mirrored or by_no[j_["b"]].mirrored for j_ in joints if j_["id"] in s["joints"]):
-                    s["instructions"].append("Repeat this step for the port (mirror) wing.")
+                    hp = [by_no[r["part_no"]] for r in s["parts"] if r["part_no"] in by_no and by_no[r["part_no"]].hand == "handed"]
+                    s["instructions"].append("Repeat this step for the port (mirror) wing."
+                                             + (" Use the port parts: " + ", ".join(f"{port_label(p)} ({p.port_part_no})" for p in hp) + "." if hp else ""))
                     s["time_s"] = _r(s["time_s"] * 2, 1)
     # tests
     tst = new_station("test")
@@ -264,7 +313,14 @@ def work_instructions(parts: list[WiPart], rs, *, volume_per_month: float, overr
             "volume": {"aircraft_per_month": volume_per_month}, "line": line,
             "safety": {"rule_id": w.safety.rule_id, "general": list(w.safety.general)},
             "parts": [{"part_no": p.part_no, "label": p.label or p.name, "item": p.item, "qty": p.qty, "category": p.category, "family": p.family,
-                       "hardware": p.hardware, "zone": p.zone, "mirrored": p.mirrored, "material_id": p.material_id, "rule_id": p.class_rule} for p in parts],
+                       "hardware": p.hardware, "zone": p.zone, "mirrored": p.mirrored, "material_id": p.material_id, "rule_id": p.class_rule,
+                       "hand": p.hand, "port_part_no": p.port_part_no} for p in parts],
+            "handedness": {"rule_id": hand_rule.rule_id if hand_rule is not None else None,
+                           "port_suffix": hand_rule.port_suffix if hand_rule is not None else None,
+                           "pairs": [{"starboard": p.part_no, "port": p.port_part_no, "basis": p.hand_basis} for p in parts if p.hand == "handed"],
+                           "identical": [{"part_no": p.part_no, "basis": p.hand_basis} for p in parts if p.hand == "identical"],
+                           "note": ("Only the starboard wing panel is modelled; a handed port part is its mirror image with its own part number."
+                                    if hand_rule is not None else "No handedness rule (WI-HAND-001): port copies keep the starboard part number.")},
             "joints": joints, "sequence": seq, "stations": ordered, "fixtures": fixtures, "checkpoints": checkpoints,
             "checkpoint_scheme": f"{q.prefix}-<station code>-<nn> per bond / torque / snap / insert / pin / test step, {q.prefix}-<station code>-00 station gate "
                                  f"({q.rule_id}); same format as the quality plan (regex {CHECKPOINT_ID_REGEX}, docs/QUALITY_PLAN.md 6). The assembly station "

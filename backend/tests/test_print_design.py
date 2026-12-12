@@ -489,7 +489,12 @@ def test_bom_xlsx_has_formulas_fasteners_and_draft_label(asm, rs, tmp_path):
     f = tmp_path / "bom.xlsx"
     write_bom_xlsx(f, asm, rs, {"design_label": "T", "ruleset_id": rs.ruleset_id, "placeholder_files": list(rs.placeholder_files), "method": "print"})
     wb = load_workbook(f)
-    assert wb.sheetnames == ["BOM", "Fasteners", "Summary"]
+    assert wb.sheetnames == ["BOM", "Per aircraft", "Fasteners", "Summary"]
+    # per aircraft (WI-HAND-001): the handed printed wing segment gets its own port line, the identical bought screws stay one line, qty x 2
+    pa = {r[0]: r for r in wb["Per aircraft"].iter_rows(min_row=2, values_only=True)}
+    assert pa["WNG-001-S01"][2] == 1 and pa["WNG-001-S01-P"][2] == 1 and pa["WNG-001-S01-P"][4] == "WNG-001-S01" and pa["WNG-001-S01-P"][5] == "WI-HAND-001"
+    assert pa["WNG-001-BLT01"][2] == 2 and "WNG-001-BLT01-P" not in pa and pa["FUS-001-S01"][3] == "centre"
+    assert (tmp_path / "bom_aircraft.csv").exists()
     ws = wb["BOM"]
     n = len(asm.parts)
     assert ws.max_row == n + 3 and ws["I2"].value == "=C2*H2"

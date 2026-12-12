@@ -20,7 +20,7 @@ DroneCAD ships **no** suppliers, part numbers, prices or lead times. Purchasing 
 
 ## The BOM tab
 
-Each bought-in part shows supplier, supplier P/N, unit price, lead time (days), MOQ, the number of alternates and the status. Parts you make have no supplier columns. **BOM CSV** and **BOM XLSX** download the same table. The manufacturing package gets the same columns in `bom.csv` and `bom.xlsx` while the directory holds records.
+Each bought-in part shows supplier, supplier P/N, unit price, lead time (days), MOQ, the number of alternates and the status. Parts you make have no supplier columns. Quantities are **per aircraft**: a part that is the same on both wings shows quantity 2; a part with a left and a right hand has its own line for the left side (part number ending in `-P`, "mirror image of" the right part, rule `WI-HAND-001`). **BOM CSV** and **BOM XLSX** download the same table. The manufacturing package adds `bom_aircraft.csv` and a **Per aircraft** sheet in `bom.xlsx` with the same per-aircraft list. The manufacturing package gets the same columns in `bom.csv` and `bom.xlsx` while the directory holds records.
 
 **Sourcing findings** (all WARN, each with its rule id from `sourcing.yaml`):
 

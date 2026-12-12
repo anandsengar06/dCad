@@ -52,11 +52,11 @@ Ticks are stored on the server with the typed name and time, so another tablet o
 
 ## How DroneCAD builds the sequence
 
-It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing reuses the right wing's part numbers as its mirror image.
+It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing is the mirror image of the right wing. A part that has a left and a right hand (a wing skin, a printed segment, a shell) gets its **own part number for the left side**: the right-side number with `-P` added (rule `WI-HAND-001` in `workinst.yaml`, a placeholder you can change). Parts that are the same on both sides (a bought tube, a screw, a dowel, a flat laser-cut rib) keep one number with quantity 2. The kit list, the left-wing steps, the BOM and the batch board use the left-side numbers.
 
 ## Limits
 
-Joints are inferred (you decide the method); precedence is by category; labour, torque and cure values are placeholders; tail, master, hinge and test fixtures are definitions only (not generated as CAD); no PDF output.
+Joints are inferred (you decide the method); the left-side part of a handed pair has no geometry of its own (it is the mirror image of the right part, its checks are the right part's); precedence is by category; labour, torque and cure values are placeholders; tail, master, hinge and test fixtures are definitions only (not generated as CAD); no PDF output.
 
 ## What to check
 
