@@ -1,5 +1,6 @@
 """Snap-fit hatch cover retention (rule JNT-SNP-001): in-plane cantilever beams in a flat printed cover plate, barbs into grooves in
-the solid printed frame. Selectable per placement (retention screws | snap | auto) with a design default; screws stay the default."""
+the solid printed frame. Selectable per placement (retention screws | snap | auto) with a design default. New designs default to 'auto' (snap-fit where the check passes, else screws); a direct
+generator placement without a default keeps 'screws'."""
 import shutil
 
 import pytest
@@ -98,6 +99,16 @@ def test_api_rejects_unknown_retention_values(tmp_path):
     r2 = c.post(f"/api/uploads/{u['id']}/designs", json={**base, "components": [{**STROBE, "retention": "glue"}]})
     assert r2.status_code == 422 and "retention" in r2.text and "snap" in r2.text
 
+
+
+def test_new_designs_default_to_snap_fit_where_it_passes_and_screws_stay_selectable():
+    from dronecad.app.main import DesignIn, _with_retention
+    from dronecad.generate.components import DEFAULT_RETENTION
+    from dronecad.variants.propagation import DEFAULTS
+    assert DEFAULT_RETENTION == "auto" and DesignIn(created_by="a").default_retention == "auto" and DEFAULTS["default_retention"] == "auto"
+    assert _with_retention([{"component_id": "a"}, {"component_id": "b", "retention": "screws"}], None) == [
+        {"component_id": "a", "retention": "auto"}, {"component_id": "b", "retention": "screws"}]
+    assert _with_retention([{"component_id": "a"}], "screws") == [{"component_id": "a", "retention": "screws"}]
 
 # ------------------------------------------------------------------ the snap design
 def test_snap_covers_have_beams_barbs_grooves_traced_to_the_rule(snap, rs):
