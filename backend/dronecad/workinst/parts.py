@@ -73,6 +73,8 @@ def classify(parts: list[WiPart], cls) -> None:
                 hit = e
             elif e.source == "design_kind" and p.source == "design" and p.kind == e.value:
                 hit = e
+            elif e.source == "design_feature" and p.source == "design" and any(f.get("kind") == e.value for f in p.features):
+                hit = e
             elif e.source == "upload_role" and p.source == "upload" and p.kind == e.value:
                 hit = e
             if hit:

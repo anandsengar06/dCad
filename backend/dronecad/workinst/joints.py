@@ -5,6 +5,9 @@
    plus the hosts of the insert / sleeve a screw sits in;
 3. a structural pair joined by retaining hardware takes that hardware's method (rule from WI-CLS-001 + the method rule);
    otherwise the process-family pair rule (WI-PAIR-*) decides (bond with its adhesive, snap fit, insert-moulded ...);
+   A TAPE-HINGED control surface (generator feature named by WI-TAPE-001, e.g. an EPP surface) is taped, never glued, to the
+   part it was cut from on the tape side (its 'hinge_cut' host); the other hinge-cut host is free across the hinge gap (no joint,
+   noted on the tape joint);
 4. hardware with a single host is a 'fit into' joint (insert into its boss, pin into its hole);
 5. accepted choices (overrides keyed 'PARTA|PARTB') replace the inferred method, recorded as such.
 Every joint carries the rule ids that decided it."""
@@ -88,6 +91,56 @@ def pair_rule(w, fa: str, fb: str):
     return best[2] if best else None
 
 
+def _feature(p: WiPart, kind: str) -> Optional[dict]:
+    return next((f for f in p.features if f.get("kind") == kind), None)
+
+
+def tape_hinges(parts: list[WiPart], pairs: set, w, findings: list) -> tuple[dict, set]:
+    """Tape-hinged control surfaces: {(a, b): tape info} for the surface and the host it is taped to, and the set of pairs that
+    are free across the hinge gap (the other host the surface was cut from). The host = a touching part with a 'hinge_cut'
+    feature for this surface (params.for = the surface name); the tape side ('upper surface') picks the shell half."""
+    rule = getattr(w, "hinge_tape", None)
+    feat_kind = rule.feature if rule is not None else "tape_hinge"
+    by_no = {p.part_no: p for p in parts}
+    taped, free = {}, set()
+    for x in sorted((p for p in parts if not p.hardware and _feature(p, feat_kind)), key=lambda p: p.part_no):
+        tf = _feature(x, feat_kind)
+        tp = tf.get("params") or {}
+        name = next(((f.get("params") or {}).get("name") for f in x.features if (f.get("params") or {}).get("name")), None)
+        nbrs = sorted(b if a == x.part_no else a for a, b in pairs if x.part_no in (a, b))
+        hosts = [n for n in nbrs if any(f.get("kind") == "hinge_cut" and (name is None or (f.get("params") or {}).get("for") == name)
+                                        for f in by_no[n].features)]
+        if not hosts:
+            continue
+        side = str(tp.get("side") or "")
+        half = side.split()[0] if side else ""
+        chosen = [h for h in hosts if ((_feature(by_no[h], "epp_shell") or {}).get("params") or {}).get("half") == half] or hosts
+        others = [h for h in hosts if h not in chosen]
+        hl = tp.get("hinge_line_mm")
+        length = None
+        if hl and len(hl) == 2:
+            length = round(sum((float(hl[1][k]) - float(hl[0][k])) ** 2 for k in range(3)) ** 0.5, 1)
+        gap = next(((f.get("params") or {}).get("gap_mm") for f in x.features if (f.get("params") or {}).get("gap_mm") is not None), None)
+        info = {"surface": x.part_no, "side": side or None, "hinge_length_mm": length, "gap_mm": gap, "feature_rule_id": tf.get("rule_id"),
+                "generated_width_mm": tp.get("tape_width_mm"), "free_across_gap": others,
+                "rule_id": rule.rule_id if rule else None, "tape_type": rule.tape_type if rule else None,
+                "width_mm": rule.width_mm if rule else None, "overlap_each_side_mm": rule.overlap_each_side_mm if rule else None}
+        if rule is None:
+            findings.append({"status": "WARN", "check": "workinst.tape_hinge", "code": "WI_TAPE_RULE_MISSING", "rule_id": None, "part_no": x.part_no,
+                             "message": f"{x.part_no} ({x.label or x.name}) is tape-hinged but workinst.yaml has no hinge_tape rule: the step gives no tape type, width or overlap.",
+                             "hint": "Add the hinge_tape rule (WI-TAPE-001) to workinst.yaml through the rule approval flow."})
+        elif tp.get("tape_width_mm") is not None and abs(float(tp["tape_width_mm"]) - rule.width_mm) > 1e-6:
+            findings.append({"status": "WARN", "check": "workinst.tape_hinge", "code": "WI_TAPE_WIDTH_MISMATCH", "rule_id": rule.rule_id, "part_no": x.part_no,
+                             "message": f"{x.part_no}: the surface was generated for a {float(tp['tape_width_mm']):g} mm tape ({tf.get('rule_id')}) but "
+                                        f"{rule.rule_id} lists a {rule.width_mm:g} mm tape; the step uses {rule.rule_id}.",
+                             "hint": f"Make {tf.get('rule_id')} tape_width_mm and {rule.rule_id} width_mm the same value."})
+        for h in chosen:
+            taped[tuple(sorted((x.part_no, h)))] = dict(info, host=h)
+        for h in others:
+            free.add(tuple(sorted((x.part_no, h))))
+    return taped, free
+
+
 def key_of(a: str, b: str) -> str:
     return "|".join(sorted((a, b)))
 
@@ -131,9 +184,12 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
         if m and m.retains:
             hs = hosts[h.part_no]
             pairs |= {(hs[i], hs[j]) for i in range(len(hs)) for j in range(i + 1, len(hs))}
+    taped, free = tape_hinges(parts, pairs, w, findings)
     joints: list[dict] = []
     used_hw: set = set()
     for a, b in sorted(pairs):
+        if (a, b) in free:                                   # tape-hinged surface vs the other shell: free across the hinge gap
+            continue
         A, B = by_no[a], by_no[b]
         hws = sorted([h for h in hw if a in hosts[h.part_no] and b in hosts[h.part_no]], key=lambda h: h.part_no)
         ret = [h for h in hws if (w.method(h.method or "") or None) and w.method(h.method).retains]
@@ -144,6 +200,13 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
             j["basis"] = f"joined by {h.part_no} ({h.category}, {w.classification.rule_id})"
             j["rule_ids"] = [w.classification.rule_id]
             used_hw |= {x.part_no for x in ret}
+        elif (a, b) in taped:                                # tape hinge (WI-TAPE-001), never glued
+            t = taped[(a, b)]
+            j["method"], j["tape"] = "tape_hinge", t
+            j["basis"] = (f"tape-hinged surface {t['surface']} taped to {t['host']}" + (f" on the {t['side']}" if t["side"] else "")
+                          + (f" ({t['rule_id']})" if t["rule_id"] else "")
+                          + (f"; free across the hinge gap from {', '.join(t['free_across_gap'])} (no joint)" if t["free_across_gap"] else ""))
+            j["rule_ids"] = sorted({r for r in (t["rule_id"], t["feature_rule_id"]) if r})
         elif cnc is not None and "machined" in (A.family, B.family):     # metal-to-plastic / foam joint of a machined part (CNC-JNT-*)
             other = B.family if A.family == "machined" else A.family
             jr = cnc.joint_rule(other)

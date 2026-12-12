@@ -22,7 +22,7 @@ $defs:
     items: {$ref: '#/$defs/text'}
   method:
     description: Joining method. Every method used anywhere must have a joining_methods rule.
-    enum: [screw, heat_set_insert, snap_fit, press_fit, alignment_pin, bond, hot_melt_weld, insert_moulded, quick_release_pin, hinge_pin, place]
+    enum: [screw, heat_set_insert, snap_fit, press_fit, alignment_pin, bond, hot_melt_weld, insert_moulded, quick_release_pin, hinge_pin, place, tape_hinge]
   family:
     description: Process family of a part (uploads use the family confirmed on the assembly page).
     enum: [printed, foam_moulded, injection_moulded, composite, plate_cut, purchased, hardware, component, unknown]
@@ -127,7 +127,9 @@ properties:
           additionalProperties: false
           required: [source, value, category]
           properties:
-            source: {enum: [part_no_regex, design_kind, upload_role]}
+            source:
+              description: "What is matched: the part number (regex), the design part kind, a generator feature kind on a design part (design_feature), or the confirmed upload role."
+              enum: [part_no_regex, design_kind, design_feature, upload_role]
             value: {type: string, minLength: 1, maxLength: 200}
             category: {$ref: '#/$defs/category'}
             family: {$ref: '#/$defs/family'}
@@ -296,6 +298,24 @@ properties:
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
       description: {$ref: 'common.schema.json#/$defs/description'}
       general: {$ref: '#/$defs/texts'}
+  hinge_tape:
+    description: >-
+      Tape hinge of a foam (EPP) control surface: the surface is taped to the wing along the hinge line, never glued. Applies to a
+      control surface that carries the generator feature named here. The tape type is the owner's choice (placeholder text until
+      chosen); width and overlap are placeholders. Optional: without it a tape-hinge step has no tape data (WARN).
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, feature, tape_type, width_mm, overlap_each_side_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      feature: {$ref: 'common.schema.json#/$defs/ident'}
+      tape_type: {$ref: '#/$defs/text'}
+      width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      overlap_each_side_mm:
+        description: Tape on the foam on each side of the hinge gap; 2 x this must be less than width_mm.
+        $ref: 'common.schema.json#/$defs/positive_mm'
   fixtures:
     type: object
     additionalProperties: false

@@ -74,9 +74,9 @@ def test_rule_file_validates_counts_and_traces(rs):
     w = rs.workinst
     assert w is not None and "workinst.yaml" in rs.placeholder_files
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
-    # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 11 methods + 5 torque + 3 adhesives + 7 stations
-    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures
-    assert n == 67
+    # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
+    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape
+    assert n == 69
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -98,6 +98,7 @@ def test_schema_and_model_field_names_agree(schema_dir):
     assert set(s["$defs"]["definition"]["properties"]) == set(M.WiFixtureDef.model_fields)
     assert set(props["fixtures"]["properties"]["drill_template"]["properties"]) == set(M.WiDrillTemplate.model_fields)
     assert set(props["fixtures"]["properties"]) == set(M.WiFixtures.model_fields)
+    assert set(props["hinge_tape"]["properties"]) == set(M.WiHingeTape.model_fields)
     assert set(s["$defs"]["method"]["enum"]) == set(M.METHODS) and set(s["$defs"]["category"]["enum"]) == set(M.CATEGORIES)
 
 
@@ -159,6 +160,61 @@ def test_control_horn_gets_its_own_bond_step(rs):
     assert st["title"] == "Bond Aileron: control horn to Aileron"
     assert [x["part_no"] for x in st["parts"]] == ["WNG-001-CS01-HRN"] and st["parts"][0]["category"] == "control_horn"
     assert "bond" in st["methods"] and st["adhesives"]
+
+
+def epp_wing_parts(tape_width_mm=19):
+    """A fabricated EPP wing (epp_design feature layout): two moulded shells, the spar tube, a tape-hinged foam aileron cut from both
+    shells (hinge_cut on each shell, tape on the upper surface) and its insert horn."""
+    cut = {"kind": "hinge_cut", "rule_id": "EPP-CS-001", "params": {"for": "Aileron", "gap_mm": 1.0, "hinge_type": "tape"}}
+    return [
+        P("WNG-001-SHU", "foam_shell", [0, 0, 0, 300, 600, 20], family="foam_moulded", label="Upper foam shell",
+          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "upper"}}, cut]),
+        P("WNG-001-SHL", "foam_shell", [0, 0, -20, 300, 600, 0], family="foam_moulded", label="Lower foam shell",
+          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "lower"}}, cut]),
+        P("WNG-001-SPAR", "spar_tube", [100, 0, -5, 110, 590, 5], label="Spar tube"),
+        P("WNG-001-CS01", "control_surface", [300.5, 400, -15, 360, 590, 15], family="foam_moulded", label="Aileron",
+          features=[{"kind": "epp_control_surface", "rule_id": "EPP-CS-001", "params": {"name": "Aileron", "hinge_type": "tape", "gap_mm": 1.0}},
+                    {"kind": "tape_hinge", "rule_id": "EPP-CS-001", "params": {"tape_width_mm": tape_width_mm, "side": "upper surface",
+                                                                               "hinge_line_mm": [[300, 400, 15], [300, 590, 15]]}}]),
+        P("WNG-001-CS01-HRN", "control_horn", [320, 480, -20, 330, 486, -14], label="Aileron: control horn"),
+    ]
+
+
+def test_epp_control_surface_is_tape_hinged_not_glued(rs):
+    """EPP control surfaces are taped to the upper shell (WI-TAPE-001, WI-JOIN-TAPE), free of the lower shell, never bonded."""
+    p = run(rs, epp_wing_parts())
+    J = {j["key"]: j for j in p["joints"]}
+    tj = J["WNG-001-CS01|WNG-001-SHU"]
+    assert tj["method"] == "tape_hinge" and tj["adhesive"] is None
+    assert {"WI-TAPE-001", "WI-JOIN-TAPE", "EPP-CS-001"} <= set(tj["rule_ids"]) and "WNG-001-SHL" in tj["basis"]
+    assert "WNG-001-CS01|WNG-001-SHL" not in J                                             # free across the hinge gap
+    assert J["WNG-001-SHL|WNG-001-SHU"]["method"] == "bond"                                # the shells themselves are bonded
+    parts = {x["part_no"]: x for x in p["parts"]}
+    assert parts["WNG-001-CS01"]["category"] == "control_surface" and parts["WNG-001-CS01"]["family"] == "foam_moulded"
+    st = next(s for s in next(s for s in p["stations"] if s["code"] == "WGR")["steps"] if any(x["part_no"] == "WNG-001-CS01" for x in s["parts"]))
+    assert st["methods"] == ["tape_hinge"] and not st["adhesives"] and "WI-TAPE-001" in st["rule_ids"]
+    txt = " ".join(st["instructions"])
+    assert "Hinge tape (WI-TAPE-001)" in txt and "19 mm wide" in txt and "8 mm" in txt and "190 mm" in txt and "upper surface" in txt
+    assert "TO BE CHOSEN BY THE OWNER" in txt and "WNG-001-SHL" in txt
+    assert any(c["kind"] == "tape_hinge" for c in p["checkpoints"])
+    assert not any(f["code"] == "WI_TAPE_WIDTH_MISMATCH" for f in p["findings"])
+
+
+def test_tape_width_mismatch_and_missing_tape_rule_warn(rs, texts, schema_dir):
+    p = run(rs, epp_wing_parts(tape_width_mm=25))
+    f = next(f for f in p["findings"] if f["code"] == "WI_TAPE_WIDTH_MISMATCH")
+    assert f["rule_id"] == "WI-TAPE-001" and "25 mm" in f["message"] and f["hint"]
+    t = dict(texts)
+    start = t["workinst.yaml"].index("hinge_tape:\n")
+    end = t["workinst.yaml"].index("safety:\n")
+    t["workinst.yaml"] = t["workinst.yaml"][:start] + t["workinst.yaml"][end:]
+    rs2, issues = validate_texts(t, schema_dir)
+    assert rs2 is not None and rs2.workinst.hinge_tape is None
+    assert any(i.file == "workinst.yaml" and i.severity == "WARNING" and "hinge_tape" in i.message for i in issues)
+    p2 = run(rs2, epp_wing_parts())
+    assert any(f["code"] == "WI_TAPE_RULE_MISSING" for f in p2["findings"])
+    st = next(s for s in next(s for s in p2["stations"] if s["code"] == "WGR")["steps"] if any(x["part_no"] == "WNG-001-CS01" for x in s["parts"]))
+    assert st["methods"] == ["tape_hinge"] and any(i.startswith("STOP - hinge tape not defined") for i in st["instructions"])
 
 
 def test_mirror_station_kitting_and_tests(rs):

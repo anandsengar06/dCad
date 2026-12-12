@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.0
+  file_version: 0.1.1
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -40,6 +40,7 @@ classification:
     - {source: part_no_regex, value: '-CS\d+-PIN$', category: hinge_pin, family: hardware, method: hinge_pin}
     - {source: part_no_regex, value: '-CS\d+-HRN$', category: control_horn, family: printed}
     - {source: part_no_regex, value: '-CS\d+-PRD$', category: horn_pushrod, family: printed}
+    - {source: design_feature, value: tape_hinge, category: control_surface, family: foam_moulded}
     - {source: part_no_regex, value: '-CS\d+(-.*)?$', category: control_surface, family: printed}
     - {source: part_no_regex, value: '-HF\d+$', category: hinge_fitting, family: printed}
     - {source: part_no_regex, value: '-(HCH[A-Z0-9]*|ACC\d+)$', category: hatch, family: printed}
@@ -52,6 +53,7 @@ classification:
     - {source: design_kind, value: spar_web, category: spar, family: composite}
     - {source: design_kind, value: rib, category: rib}
     - {source: design_kind, value: foam_core, category: core, family: foam_moulded}
+    - {source: design_kind, value: foam_shell, category: core, family: foam_moulded}
     - {source: design_kind, value: skin, category: skin, family: composite}
     - {source: design_kind, value: print_segment, category: segment, family: printed}
     - {source: design_kind, value: hinge_fitting, category: hinge_fitting, family: printed}
@@ -253,6 +255,16 @@ joining_methods:
     instruction: "Hold the control surface in the hinge alignment fixture, push the hinge pin through all lugs, then check free movement."
     verification: "Surface moves freely end to end; gap even along the hinge line."
     ppe: ["Safety glasses"]
+  - rule_id: WI-JOIN-TAPE
+    version: 1
+    description: "Tape hinge of a foam (EPP) control surface - taped to the wing along the hinge line, never glued (placeholder labour; tape data from WI-TAPE-001)."
+    method: "tape_hinge"
+    retains: true
+    labour_per_joint_s: 60
+    tools: ["Hinge tape (type per WI-TAPE-001)", "Knife or tape cutter", "Hinge-gap spacer shim", "Plastic squeegee"]
+    instruction: "No adhesive. Wipe the foam dust-free, hold the surface at neutral with the gap shim in the hinge gap, lay the tape along the whole hinge line on the listed side with the listed overlap on both parts and press it down with the squeegee; remove the shim."
+    verification: "Tape continuous along the whole hinge line, no lifted edges; surface moves freely end to end with an even gap."
+    ppe: ["Cut-resistant glove on the holding hand"]
   - rule_id: WI-JOIN-PLACE
     version: 1
     description: "Place a component in its pocket (retained by its listed screws or hatch) (placeholder)."
@@ -429,7 +441,15 @@ quality:
   version: 1
   description: Quality checkpoints handed to the inspection plan - one per bond, torque, snap or insert step and a gate at the end of every station. Ids QC-<station code>-<nn> (three-letter code), station gate QC-<station code>-00; same id format as the quality plan (docs/QUALITY_PLAN.md 6).
   prefix: QC
-  checkpoint_methods: [bond, screw, snap_fit, heat_set_insert, hinge_pin, quick_release_pin, insert_moulded, hot_melt_weld]
+  checkpoint_methods: [bond, screw, snap_fit, heat_set_insert, hinge_pin, quick_release_pin, insert_moulded, hot_melt_weld, tape_hinge]
+hinge_tape:
+  rule_id: WI-TAPE-001
+  version: 1
+  description: Tape hinge of a foam (EPP) control surface (generator feature 'tape_hinge', EPP-CS-001) - the surface is taped to the wing along the hinge line, never glued (placeholder width and overlap; the tape type is the owner's choice).
+  feature: tape_hinge
+  tape_type: "TO BE CHOSEN BY THE OWNER - hinge tape type and supplier part number (placeholder, no tape is assumed)"
+  width_mm: 19                              # PLACEHOLDER; compared with EPP-CS-001 tape_width_mm on the generated surface
+  overlap_each_side_mm: 8                   # PLACEHOLDER tape on the foam on each side of the hinge gap
 safety:
   rule_id: WI-PPE-001
   version: 1
