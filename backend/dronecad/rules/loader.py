@@ -145,6 +145,12 @@ from .monthly_quantity_model import MonthlyQuantityFile, run_monthly_quantity_cr
 _MODEL_BY_KIND["monthly_quantity"] = MonthlyQuantityFile
 OPTIONAL_FILES["monthly_quantity.yaml"] = "the monthly quantity recommendation of a process per part (QTY-* rules) cannot run until it is added"
 
+# Wingtips and winglets (winglets.yaml), docs/WINGLETS.md: without it no tip can be generated (WINGLET_RULES_MISSING) and every wing
+# design works exactly as before
+from .winglets_model import WingletsFile
+_MODEL_BY_KIND["winglets"] = WingletsFile
+OPTIONAL_FILES["winglets.yaml"] = "generated wingtips and winglets (WGL-* rules: plain, blended, raked and the owner's winglet types) cannot be made until it is added"
+
 _SCHEMA_CACHE: dict[str, SchemaSet] = {}
 
 
@@ -354,6 +360,7 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
         remaining=models.get("remaining.yaml"),
         vacuum_casting=models.get("vacuum_casting.yaml"),
         monthly_quantity=models.get("monthly_quantity.yaml"),
+        winglets=models.get("winglets.yaml"),
         components={cid: cf for cid, (_, cf) in comps.items()},
         rule_index=index,
         warnings=tuple(i for i in issues if i.severity == "WARNING"),

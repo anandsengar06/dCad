@@ -1,0 +1,156 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://dronecad.local/schemas/winglets.schema.json
+title: winglets.yaml
+description: >-
+  Wingtips and winglets (WGL-* rules, docs/WINGLETS.md): the built-in tip shapes (plain rounded cap, blended winglet, raked tip), the
+  owner's own parametric winglet types added from the app, the allowed range of every parameter, how a generated tip is made per build
+  method and the checks on an uploaded winglet STEP. Optional file: without it no tip can be generated (WINGLET_RULES_MISSING) and
+  validation warns. All values PLACEHOLDER. Rule-checked only: not an aerodynamic or structural analysis.
+type: object
+additionalProperties: false
+required: [meta, selection, geometry, ranges, builtin_types, owner_types, manufacturing, step_upload]
+$defs:
+  pct: {type: number, minimum: 0, maximum: 100}
+  deg: {type: number, minimum: -90, maximum: 90}
+  posnum: {type: number, exclusiveMinimum: 0, maximum: 1000}
+  label: {type: string, minLength: 1, maxLength: 60}
+  type:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, id, label, shape]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      id: {$ref: 'common.schema.json#/$defs/ident'}
+      label: {$ref: '#/$defs/label'}
+      shape:
+        description: rounded_cap (plain tip), blended (bends up into a fin, optional lower fin), raked (swept span extension).
+        enum: [rounded_cap, blended, raked]
+      height_pct_semispan: {description: 'Winglet height (blended), % of the half-span.', $ref: '#/$defs/pct'}
+      cant_deg: {description: 'Outward lean of the fin from vertical (blended).', $ref: '#/$defs/deg'}
+      sweep_deg: {description: 'Leading-edge sweep (blended fin or raked tip).', $ref: '#/$defs/deg'}
+      tip_chord_pct: {description: 'Chord at the end of the fin or rake, % of the wingtip chord.', $ref: '#/$defs/pct'}
+      toe_out_deg: {description: 'Leading edge turned outward (blended).', $ref: '#/$defs/deg'}
+      blend_radius_height_pct: {description: 'Blend radius between wing and fin, % of the winglet height (blended).', $ref: '#/$defs/pct'}
+      span_extension_pct_semispan: {description: 'Extra span of a raked tip, % of the half-span.', $ref: '#/$defs/pct'}
+      cap_length_pct_chord: {description: 'How far a rounded cap reaches past the tip, % of the wingtip chord.', $ref: '#/$defs/pct'}
+      lower_fin_height_pct_semispan: {description: 'Optional lower fin of a split winglet (blended), % of the half-span.', $ref: '#/$defs/pct'}
+      lower_fin_cant_deg: {description: 'Outward lean of the lower fin from straight down (blended, with a lower fin).', $ref: '#/$defs/deg'}
+      source: {type: string, minLength: 5, maxLength: 1000, description: Owner types only - where the values come from (drawing, test, reference).}
+      added_by: {type: string, minLength: 1, maxLength: 100, description: Owner types only - who added or last changed the type.}
+      added_at: {type: string, minLength: 10, maxLength: 40, description: Owner types only - when (ISO date and time).}
+      change_id: {type: string, minLength: 1, maxLength: 40, description: Owner types only - the rule value change that wrote it.}
+properties:
+  meta: {$ref: 'common.schema.json#/$defs/meta'}
+  selection:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, recommended_type, part_classes, methods]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      recommended_type: {$ref: 'common.schema.json#/$defs/ident'}
+      part_classes:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [wing, horizontal_tail, vertical_tail]}
+      methods:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [print, epp_moulded, composite]}
+  geometry:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, tip_section_offset_mm, flat_tip_inboard_pct_semispan, flat_tip_min_chord_ratio, root_overlap_mm,
+               ring_points_count, bend_stations_count, fin_stations_count, min_blend_radius_thickness_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      tip_section_offset_mm: {type: number, exclusiveMinimum: 0, maximum: 10}
+      flat_tip_inboard_pct_semispan: {type: number, exclusiveMinimum: 0, maximum: 30}
+      flat_tip_min_chord_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
+      root_overlap_mm: {type: number, exclusiveMinimum: 0, maximum: 5}
+      ring_points_count: {type: integer, minimum: 24, maximum: 400}
+      bend_stations_count: {type: integer, minimum: 3, maximum: 40}
+      fin_stations_count: {type: integer, minimum: 2, maximum: 40}
+      min_blend_radius_thickness_ratio: {type: number, minimum: 1, maximum: 10}
+  ranges:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, min_height_pct_semispan, max_height_pct_semispan, min_cant_deg, max_cant_deg, min_sweep_deg, max_sweep_deg,
+               min_tip_chord_pct, max_tip_chord_pct, min_toe_out_deg, max_toe_out_deg, min_blend_radius_height_pct, max_blend_radius_height_pct,
+               min_span_extension_pct_semispan, max_span_extension_pct_semispan, min_cap_length_pct_chord, max_cap_length_pct_chord,
+               min_lower_fin_height_pct_semispan, max_lower_fin_height_pct_semispan, min_lower_fin_cant_deg, max_lower_fin_cant_deg]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      min_height_pct_semispan: {$ref: '#/$defs/pct'}
+      max_height_pct_semispan: {$ref: '#/$defs/pct'}
+      min_cant_deg: {$ref: '#/$defs/deg'}
+      max_cant_deg: {$ref: '#/$defs/deg'}
+      min_sweep_deg: {$ref: '#/$defs/deg'}
+      max_sweep_deg: {$ref: '#/$defs/deg'}
+      min_tip_chord_pct: {$ref: '#/$defs/pct'}
+      max_tip_chord_pct: {$ref: '#/$defs/pct'}
+      min_toe_out_deg: {$ref: '#/$defs/deg'}
+      max_toe_out_deg: {$ref: '#/$defs/deg'}
+      min_blend_radius_height_pct: {$ref: '#/$defs/pct'}
+      max_blend_radius_height_pct: {$ref: '#/$defs/pct'}
+      min_span_extension_pct_semispan: {$ref: '#/$defs/pct'}
+      max_span_extension_pct_semispan: {$ref: '#/$defs/pct'}
+      min_cap_length_pct_chord: {$ref: '#/$defs/pct'}
+      max_cap_length_pct_chord: {$ref: '#/$defs/pct'}
+      min_lower_fin_height_pct_semispan: {$ref: '#/$defs/pct'}
+      max_lower_fin_height_pct_semispan: {$ref: '#/$defs/pct'}
+      min_lower_fin_cant_deg: {$ref: '#/$defs/deg'}
+      max_lower_fin_cant_deg: {$ref: '#/$defs/deg'}
+  builtin_types:
+    description: The three built-in tips (plain, blended, raked). Their rule ids are fixed by DroneCAD.
+    type: array
+    minItems: 1
+    maxItems: 10
+    items: {$ref: '#/$defs/type'}
+  owner_types:
+    description: The owner's own winglet types, written by the Winglet types page (rule ids WGL-OWN-001 ...).
+    type: array
+    maxItems: 200
+    items: {$ref: '#/$defs/type'}
+  manufacturing:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, print_attach, key_length_pct_chord, key_width_mm, key_depth_mm, key_fit_clearance_mm, key_min_wall_mm,
+               print_min_tip_thickness_mm, epp_min_tip_thickness_mm, composite_min_tip_thickness_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      print_attach: {enum: [merge_if_fits, own_part]}
+      key_length_pct_chord: {type: number, exclusiveMinimum: 0, maximum: 80}
+      key_width_mm: {$ref: '#/$defs/posnum'}
+      key_depth_mm: {$ref: '#/$defs/posnum'}
+      key_fit_clearance_mm: {type: number, minimum: 0, maximum: 2}
+      key_min_wall_mm: {$ref: '#/$defs/posnum'}
+      print_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
+      epp_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
+      composite_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
+  step_upload:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, root_plane_tolerance_mm, root_angle_tolerance_deg, root_outline_tolerance_mm, root_area_tolerance_pct,
+               min_extent_tip_chord_ratio, max_extent_tip_chord_ratio]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      root_plane_tolerance_mm: {$ref: '#/$defs/posnum'}
+      root_angle_tolerance_deg: {type: number, exclusiveMinimum: 0, maximum: 45}
+      root_outline_tolerance_mm: {$ref: '#/$defs/posnum'}
+      root_area_tolerance_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      min_extent_tip_chord_ratio: {$ref: '#/$defs/posnum'}
+      max_extent_tip_chord_ratio: {$ref: '#/$defs/posnum'}

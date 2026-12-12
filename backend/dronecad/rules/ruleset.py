@@ -67,6 +67,7 @@ class RuleSet:
     recovery: Any = None                     # optional RecoveryFile (recovery.yaml); None = RECOVERY_RULES_MISSING
     remaining: Any = None                    # optional RemainingFile (remaining.yaml); None = REMAINING_RULES_MISSING
     monthly_quantity: Any = None             # optional MonthlyQuantityFile (monthly_quantity.yaml); None = QUANTITY_RULES_MISSING
+    winglets: Any = None                     # optional WingletsFile (winglets.yaml); None = WINGLET_RULES_MISSING
 
     # ---- convenience lookups (typed) ----
     def material(self, mid: str):

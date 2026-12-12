@@ -15,6 +15,7 @@ from dronecad.rules import keepout_model as KOZ
 from dronecad.rules import remaining_model as RMN
 from dronecad.rules import vacuum_casting_model as VCS
 from dronecad.rules import monthly_quantity_model as QTY
+from dronecad.rules import winglets_model as WGL
 from dronecad.rules.loader import schema_set
 from dronecad.rules import techniques_model as TEC
 
@@ -208,6 +209,13 @@ def test_field_names_match(schema_dir):
         (item_props(s["monthly_quantity"], "bands"), QTY.QtyBand),
         (set(s["monthly_quantity"]["properties"]["bands"]["items"]["properties"]["processes"]["properties"]), QTY.QtyProcesses),
         (set(s["monthly_quantity"]["properties"]["composite"]["properties"]), QTY.QtyComposite),
+        # winglets.yaml (both type lists use $defs.type)
+        (set(s["winglets"]["properties"]["selection"]["properties"]), WGL.WglSelection),
+        (set(s["winglets"]["properties"]["geometry"]["properties"]), WGL.WglGeometry),
+        (set(s["winglets"]["properties"]["ranges"]["properties"]), WGL.WglRanges),
+        (set(s["winglets"]["$defs"]["type"]["properties"]), WGL.WingletType),
+        (set(s["winglets"]["properties"]["manufacturing"]["properties"]), WGL.WglManufacturing),
+        (set(s["winglets"]["properties"]["step_upload"]["properties"]), WGL.WglStepUpload),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -220,7 +228,7 @@ def test_field_names_match(schema_dir):
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
            "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile,
-           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile, "epp": TEC.EppFile}
+           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile, "winglets": WGL.WingletsFile, "epp": TEC.EppFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 

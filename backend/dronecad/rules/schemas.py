@@ -46,6 +46,7 @@ KIND_BY_FILE = {
     "remaining.yaml": "remaining",      # optional: remaining-scope rules (RMN-*): linkage, living hinge, fuselage quick-release, mesh guard, snapshot parity
     "vacuum_casting.yaml": "vacuum_casting",   # optional: silicone-mould vacuum casting rules (VCS-*)
     "monthly_quantity.yaml": "monthly_quantity",   # optional: monthly quantity -> technique per part class (QTY-*)
+    "winglets.yaml": "winglets",        # optional: wingtips and winglets (WGL-*): built-in tips, owner winglet types, STEP upload checks
 }
 COMPONENT_KIND = "component"
 
