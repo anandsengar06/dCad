@@ -103,5 +103,5 @@ def test_printed_wing_gets_a_standard_printed_pushrod_in_a_guide_tube(wing_with_
     bad = [f.message for f in r.findings if f.check == "geometry.interference" and f.status == "FAIL" and ("-PRD" in f.message or "-PGT" in f.message)]
     assert not bad, bad                                          # the rod sits beside the horn, in the tube, clear of the servo and the skin
     from dronecad.generate.model import joint_list
-    kinds = {(j["joint_type"], j["part_b"]) for j in joint_list(r.parts)}
+    kinds = {(j["joint_type"], p_) for j in joint_list(r.parts) for p_ in (j["part_a"], j["part_b"])}     # joint_list orders the two parts itself
     assert ("pushrod_linkage", "WNG-001-CS01-PRD") in kinds and ("guide_tube_bonded", "WNG-001-CS01-PGT") in kinds
