@@ -51,6 +51,26 @@ properties:
       swing_angle_deg: {type: number, exclusiveMinimum: 0, maximum: 180}
       length_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
       edge_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+  pushrod_guide_tube:
+    description: >-
+      Optional. Pushrod guide tube in a straight printed channel (channel diameter = tube outer diameter + 2 x channel_clearance_mm),
+      from the servo pocket to where the pushrod leaves the wing skin, with min_wall_mm of print kept around it. A path that would need a
+      bend is refused (FAIL finding, no channel). A printed pushrod without it fails with GUIDE_TUBE_RULE_MISSING.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, tube_outer_diameter_mm, tube_inner_diameter_mm, rod_clearance_mm, channel_clearance_mm, min_wall_mm,
+               min_bend_radius_mm, tube_material]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      tube_outer_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tube_inner_diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      rod_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      channel_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      min_bend_radius_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      tube_material: {$ref: 'common.schema.json#/$defs/ident'}
   living_hinge:
     type: object
     additionalProperties: false

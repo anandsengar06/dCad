@@ -185,6 +185,7 @@ def test_field_names_match(schema_dir):
         # remaining.yaml (linkage, living hinge, fuselage quick-release, mesh guard, snapshot parity)
         (set(s["remaining"]["properties"]["linkage"]["properties"]), RMN.RmnLinkage),
         (set(s["remaining"]["properties"]["servo_arm_slot"]["properties"]), RMN.RmnServoArmSlot),
+        (set(s["remaining"]["properties"]["pushrod_guide_tube"]["properties"]), RMN.RmnGuideTube),
         (set(s["remaining"]["properties"]["living_hinge"]["properties"]), RMN.RmnLivingHinge),
         (set(s["remaining"]["properties"]["living_hinge"]["properties"]["materials"]["items"]["properties"]), RMN.HingeMaterial),
         (set(s["remaining"]["properties"]["fuselage_quick_release"]["properties"]), RMN.RmnFuselageQr),

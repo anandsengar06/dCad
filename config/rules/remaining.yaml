@@ -4,7 +4,7 @@
 meta:
   schema_version: 1
   file: remaining
-  file_version: 0.1.1
+  file_version: 0.1.2
   status: PLACEHOLDER
   description: Servo linkage limits, living-hinge option, fuselage quick-release, mesh sliver guard and snapshot parity (placeholder example values).
   owner: engineering@example.com
@@ -32,6 +32,18 @@ servo_arm_slot:
   swing_angle_deg: 90.0        # PLACEHOLDER total arm swing the slot must allow (+/- half about neutral)
   length_margin_mm: 2.0        # PLACEHOLDER extra length at each end of the swing
   edge_margin_mm: 1.0          # PLACEHOLDER minimum cover material between the slot and the hatch opening edge
+
+pushrod_guide_tube:
+  rule_id: RMN-PGT-001
+  version: 1
+  description: Bought pushrod guide tube bonded into a straight printed channel from the servo pocket to where the pushrod leaves the wing skin - tube size, clearances, wall around the channel and minimum bend radius (placeholder).
+  tube_outer_diameter_mm: 3.0     # PLACEHOLDER guide tube outer diameter
+  tube_inner_diameter_mm: 2.0     # PLACEHOLDER guide tube bore
+  rod_clearance_mm: 0.2           # PLACEHOLDER minimum radial clearance pushrod in tube
+  channel_clearance_mm: 0.2       # PLACEHOLDER radial clearance tube in its printed channel
+  min_wall_mm: 0.8                # PLACEHOLDER printed wall kept around the channel (except the exit stretch)
+  min_bend_radius_mm: 60.0        # PLACEHOLDER smallest bend the tube takes; channels are straight, a path needing a bend is refused
+  tube_material: nylon_pa12       # PLACEHOLDER tube material (a materials.yaml id, used for the tube mass only)
 
 living_hinge:
   rule_id: RMN-LHG-001

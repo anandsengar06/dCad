@@ -2,6 +2,7 @@
 
 RMN-LNK-001 servo linkage / control horn kinematic limits (arm length, servo rotation, pushrod angle),
 RMN-SAS-001 servo arm slot through the servo hatch cover (arm thickness, clearance, swing, margins),
+RMN-PGT-001 pushrod guide tube in a straight printed channel (tube size, clearances, wall, min bend radius),
 RMN-LHG-001 living-hinge option for printed and EPP control surfaces (thickness, flex length, per-material allowable strain),
 RMN-FQR-001 tool-free quick-release at fuselage section joints (cross pin through both joint bulkheads),
 RMN-MSH-001 mesh sliver guard for uploaded mesh-based wings (STL / OBJ),
@@ -51,6 +52,23 @@ class RmnServoArmSlot(Rule):
     swing_angle_deg: Annotated[float, Field(gt=0, le=180)]
     length_margin_mm: NonNegMm
     edge_margin_mm: NonNegMm
+
+
+class RmnGuideTube(Rule):
+    """RMN-PGT-001: pushrod guide tube bonded into a straight printed channel (tube size, clearances, wall, min bend radius)."""
+    tube_outer_diameter_mm: PosMm
+    tube_inner_diameter_mm: PosMm
+    rod_clearance_mm: NonNegMm
+    channel_clearance_mm: NonNegMm
+    min_wall_mm: PosMm
+    min_bend_radius_mm: PosMm
+    tube_material: Ident
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.tube_inner_diameter_mm >= self.tube_outer_diameter_mm:
+            raise ValueError("pushrod_guide_tube: tube_inner_diameter_mm must be smaller than tube_outer_diameter_mm")
+        return self
 
 
 class HingeMaterial(Strict):
@@ -118,6 +136,7 @@ class RemainingFile(Strict):
     meta: Meta
     linkage: RmnLinkage
     servo_arm_slot: Optional[RmnServoArmSlot] = None
+    pushrod_guide_tube: Optional[RmnGuideTube] = None
     living_hinge: RmnLivingHinge
     fuselage_quick_release: RmnFuselageQr
     mesh_guard: RmnMeshGuard
@@ -138,6 +157,9 @@ def run_remaining_crossrefs(rf: RemainingFile | None, materials, joints) -> list
         for i, m in enumerate(rf.living_hinge.materials):
             if m.material not in mats:
                 err(f"living_hinge.materials[{i}].material", f"material '{m.material}' is not defined in materials.yaml", rf.living_hinge.rule_id)
+        gt = rf.pushrod_guide_tube
+        if gt is not None and gt.tube_material not in mats:
+            err("pushrod_guide_tube.tube_material", f"material '{gt.tube_material}' is not defined in materials.yaml", gt.rule_id)
     if joints is not None:
         fids = {f.id for f in joints.fastener_library}
         if rf.fuselage_quick_release.pin_fastener not in fids:

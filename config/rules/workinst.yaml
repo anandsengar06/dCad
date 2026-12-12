@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.4
+  file_version: 0.1.5
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -49,6 +49,7 @@ classification:
     - {source: design_kind, value: fastener, category: fastener, family: hardware, method: screw}
     - {source: design_kind, value: dowel_pin, category: pin, family: hardware, method: alignment_pin}
     - {source: design_kind, value: spar_sleeve, category: sleeve, family: hardware, method: bond}
+    - {source: design_kind, value: guide_tube, category: sleeve, family: hardware, method: bond}
     - {source: design_kind, value: spar_tube, category: spar, family: purchased}
     - {source: design_kind, value: spar_cap, category: spar, family: composite}
     - {source: design_kind, value: spar_web, category: spar, family: composite}

@@ -451,6 +451,17 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                                      features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm, "from": "horn hole", "to": servo["label"]})],
                                      mass_kg=vol_m3 * pm.density_kg_m3, mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm length; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
                 parts[-1].joints.append(GenJoint("pushrod_linkage", horn_part.part_no, parts[-1].part_no, hr.rule_id, hr.version, params={"length_mm": round(rod_len, 1), "to_servo": servo["label"]}))
+                # pushrod guide tube in a printed channel from the servo pocket to where the rod leaves the skin (RMN-PGT-001)
+                from .guide_tube import build_guide_tube, guide_tube_finding, plan_guide_tube
+                spar_ax = (axis[0], axis[1], R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm) if axis else None
+                gt = plan_guide_tube(rs, mesh, ap, hp_, hh.pushrod_diameter_mm, f"'{sp.name}' pushrod", spar=spar_ax, pocket=servo.get("envelope_mm"))
+                gt_part = None
+                if gt["status"] == "ok":
+                    gt_part = build_guide_tube(parts, rs, gt, lambda q: q.process == "print" and q.kind == "print_segment" and "-HCH" not in q.part_no and "-CS" not in q.part_no,
+                                               f"{cs_no}-PGT", f"'{sp.name}'", lambda sh, tool, what: _cut_all(sh, tool, what=what))
+                    if gt_part is None:
+                        gt = {**gt, "status": "fail", "message": gt["message"] + " The channel line crosses no printed wing part."}
+                findings.append(guide_tube_finding(gt, gt_part.part_no if gt_part else horn_part.part_no, hloc))
                 travel = arm_r * float(np.sin(np.radians(defl)))                                   # horn hole travel each side at full deflection
                 slot = servo.get("arm_slot"); slot_half = (slot["y_max_mm"] - slot["y_min_mm"]) / 2 if slot else 0.0
                 findings.append(Finding("control_surface.linkage", "PASS" if slot and slot_half >= travel else "WARN",
