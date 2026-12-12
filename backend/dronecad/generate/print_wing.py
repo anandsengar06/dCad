@@ -33,6 +33,7 @@ class PrintOptions:
     material_id: str | None = None
     segments: int | None = None          # None = fewest segments that fit the printer
     infill_pct: float | None = None      # None = rule default
+    supports_accepted: tuple = ()        # part numbers whose supports a person accepted (fix-it 'Accept supports', PRC-PRINT-001)
 
 
 @dataclass

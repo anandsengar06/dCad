@@ -37,6 +37,7 @@ class PartIn:
     notes: list = field(default_factory=list)
     cnc: Optional[dict] = None                # DFM process id -> CNC estimate (dronecad.cnc; stock, removal, setups) replacing the generic model
     not_costed: Optional[str] = None          # reason this part is NOT costed (open surface, invalid body, ...): listed, never priced at 0
+    prefer: tuple = ()                        # processes of the technique a person confirmed for this part (assembly Make), tried first in this order
 
 
 def _f(check, status, message, rule, part_no, fix="", loc=None, process=None) -> dict:
@@ -315,6 +316,12 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
         chosen = next((o for o in ranked if o["process"] == prefer), None)
         if chosen is None and prefer in {x.id for x in dfm.processes}:
             row["notes"].append(f"Requested process '{prefer}' is not feasible for this part; the cheapest feasible process is used.")
+    part_pick = None
+    if chosen is None and p.prefer:                      # the confirmed technique's processes (assembly Make), when one is feasible
+        part_pick = next((o for pp in p.prefer for o in ranked if o["process"] == pp), None)
+        chosen = part_pick
+        if chosen is None:
+            row["notes"].append(f"The confirmed process ({', '.join(p.prefer)}) is not feasible for this part as modelled; the cheapest feasible process is shown.")
     role_pick = None
     if chosen is None and p.kind in ROLE_PROCESS:          # a confirmed role that names how the part is sourced (a spar tube is bought)
         role_pick = next((o for o in ranked if o["process"] == ROLE_PROCESS[p.kind]), None)
@@ -328,7 +335,7 @@ def plan_part(p: PartIn, dfm, rs, vol: Volume, prefer: Optional[str] = None, mat
         row.update({"make_buy": "buy" if fam == "purchased" else "make", "category": fam, "chosen_process": chosen["process"],
                     "reason": (f"Confirmed role {p.kind}: {chosen['process']} (feasible; the cheapest mid estimate would be {ranked[0]['process']})"
                                if role_pick is not None and ranked[0] is not role_pick else
-                               f"{'Requested' if prefer == chosen['process'] else 'Confirmed role ' + p.kind if role_pick is not None else 'Lowest mid estimate'}"
+                               f"{'Requested' if prefer == chosen['process'] else 'Confirmed process' if part_pick is not None else 'Confirmed role ' + p.kind if role_pick is not None else 'Lowest mid estimate'}"
                                f" among {len(ranked)} feasible process(es)")
                               + (" - needs design changes (see WARN findings)" if chosen["status"] == "feasible_with_changes" else "")})
     months = dfm.plant.tooling_amortisation_months_count

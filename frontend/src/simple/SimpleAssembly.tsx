@@ -8,6 +8,7 @@ import { fromUpload, parseError } from "./plain";
 import { BackHome, PlainErrorBox, RuleNote, Steps } from "./shared";
 import { useWho } from "./who";
 import Workspace from "./Workspace";
+import RememberPanel from "./Remember";
 import "./simple.css";
 
 const STATE_WORDS: Record<string, string> = { OK: "", REPAIRED: "orientation repaired", OPEN_SURFACE: "open surface: left out of the mass", INVALID: "invalid shape: left out of the mass" };
@@ -25,6 +26,9 @@ export default function SimpleAssembly() {
   const [inc, setInc] = useState<Record<number, boolean>>({});
   const [showAll, setShowAll] = useState(false);
   const [msg, setMsg] = useState("");
+  const [ownCheck, setOwnCheck] = useState(false);          // "Check every body myself instead": hide the carried-over answers
+  const { data: rm } = useQuery({ queryKey: ["revision-match", uid, null], queryFn: () => api.revisionMatch(uid), enabled: ready && up?.status === "AWAITING_CONFIRMATION", retry: false });
+  const remember = !ownCheck && !!rm?.source && rm.can_confirm;
   useEffect(() => {
     if (!v) return;
     setInc(Object.fromEntries(v.bodies.map((b) => [b.index, b.confirmed ? b.confirmed.include : (b.state?.include ?? b.duplicate_of === null)])));
@@ -73,7 +77,7 @@ export default function SimpleAssembly() {
     <div className="sm-wrap" data-testid="simple-assembly">
       <BackHome /><Steps now={1} />
       <h1 className="sm-h1">Does this look right?</h1>
-      <p className="sm-sub">{up.filename} has <b>{s.bodies} bodies</b>. Untick any you do not want. Nothing is used until you press the button. Your file is never changed.</p>
+      <p className="sm-sub">{up.filename} has <b>{s.bodies} bodies</b>. {remember ? "Bodies you confirmed in an earlier revision keep their answers." : "Untick any you do not want."} Nothing is used until you press the button. Your file is never changed.</p>
       <div className="sm-panel" data-testid="detected">
         <h2>What we found</h2>
         <dl className="sm-facts">
@@ -85,6 +89,9 @@ export default function SimpleAssembly() {
         {warn.slice(0, 3).map((f, i) => <div key={i} className="alert warn">{f.message}{f.rule_id ? <span className="muted"> [{f.rule_id}]</span> : null}</div>)}
         {warn.length > 3 && <p className="muted" style={{ margin: 0 }}>{warn.length - 3} more notes are in the <Link to={`/uploads/${uid}/assembly?full=1`}>full assembly page</Link>.</p>}
       </div>
+      {remember && <RememberPanel uid={uid} roles={v.roles} who={who} onSkip={() => setOwnCheck(true)}
+        onDone={() => { for (const k of ["upload", "bodies", "parts", "dashboard", "make-plan", "revision-match"]) qc.invalidateQueries({ queryKey: [k] }); }} />}
+      {!remember && <>
       <div className="sm-panel" data-testid="body-list">
         <div className="row between" style={{ flexWrap: "wrap" }}><h2 style={{ margin: 0 }}>Bodies to use ({v.bodies.filter((b) => inc[b.index]).length} of {v.bodies.length})</h2>
           <span><button className="sm-link" onClick={() => setAll(true)}>Tick all</button> <button className="sm-link" onClick={() => setAll(false)}>Untick all</button></span></div>
@@ -115,11 +122,12 @@ export default function SimpleAssembly() {
         {apply.error && <PlainErrorBox err={parseError(apply.error, "The suggested materials could not be applied.")} />}
       </div>
       {submit.error && <PlainErrorBox err={parseError(submit.error, "Your confirmation could not be saved.")} />}
-      <div className="sm-actions">
+      </>}
+      {!remember && <div className="sm-actions">
         <button className="primary sm-go" disabled={!includeAny || !who || submit.isPending || v.status === "PUBLISHING"} onClick={() => submit.mutate()} data-testid="looks-right">{submit.isPending ? "Building the parts..." : "Looks right"}</button>
         <Link className="sm-link" to={`/uploads/${uid}/assembly?full=1`}>Something wrong? Change it</Link>
         {who && <span className="who">Recorded as confirmed by {who}</span>}
-      </div>
+      </div>}
       <p className="muted" style={{ fontSize: 13 }}>For a whole assembly you get a production plan and work instructions, not new parts.</p>
       <RuleNote />
     </div>

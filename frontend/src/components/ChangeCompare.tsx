@@ -95,6 +95,10 @@ export default function ChangeCompare({ c, carry }: { c: Comparison; carry?: Rea
       </Sec>
 
       <Sec title="Findings delta">
+        <div className="cc-scroll"><table aria-label="Checks per version" data-testid="cc-checks"><thead><tr><th>Checks ({c.findings.scope ?? "design"})</th><th className="cc-num">PASS</th><th className="cc-num">REVIEW</th><th className="cc-num">FAIL</th><th>Balance</th></tr></thead>
+          <tbody>{([["N", c.findings.counts_a, c.findings.balance_a], ["N+1", c.findings.counts_b, c.findings.balance_b]] as const).map(([k, n, b]) => (
+            <tr key={k}><th scope="row">{k}</th><td className="cc-num">{n.PASS ?? 0}</td><td className="cc-num">{n.WARN ?? 0}</td><td className="cc-num">{n.FAIL ?? 0}</td>
+              <td>{!b ? <span className="muted">not included</span> : b.status === "checked" ? "included" : <span className="chip warn" title={b.error ?? ""}>balance not checked: {b.code ?? "UNKNOWN"}</span>}</td></tr>))}</tbody></table></div>
         {c.findings.new.length + c.findings.resolved.length + c.findings.changed.length === 0 ? <Empty text="No FAIL or WARN appeared, disappeared or changed." /> : (
           <div className="cc-scroll"><table aria-label="Findings delta"><thead><tr><th>Change</th><th>Status</th><th>Rule</th><th>Check / part</th><th>Message</th></tr></thead>
             <tbody>

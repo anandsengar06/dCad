@@ -138,7 +138,7 @@ def matrix_markdown(cmp: dict) -> str:
          f"{cmp['source']['sha256'][:12]}...). Rule set {cmp['ruleset_id']}" + (" (PLACEHOLDER values)" if cmp.get("placeholder_rules") else "")
          + f". Reference variant: **{cmp['reference']}**.", "", f"> {DISCLAIMER}", "",
          "## Variants", "", "| Variant | Method | Design | Status | Mass (g) | CG x (mm) | CG % MAC | Parts | Process families | "
-                            "Unit cost (EUR) | PASS/WARN/FAIL |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+                            "Unit cost (EUR) | Checks PASS/WARN/FAIL (design + balance) |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         fam = ", ".join(f"{k} {v}" for k, v in sorted((r.get("process_families") or {}).items())) or "-"
         c = (r.get("cost") or {}).get("unit_eur")
@@ -147,7 +147,8 @@ def matrix_markdown(cmp: dict) -> str:
         des = f"v{r['number']} (#{r['design_id']})" if r.get("design_id") else "mapped bodies"
         L.append(f"| {r['display_name']} (`{r['key']}`, {r['part_suffix']}) | {r['method']} | {des} | {r.get('status') or '-'} | "
                  f"{_fmt(r.get('mass_g'))} | {_fmt((r.get('cg_mm') or [None])[0])} | {_fmt(r.get('cg_pct_mac'), 2)} | {r.get('part_count') or 0} | "
-                 f"{fam} | {cost} | {fc.get('PASS', 0)}/{fc.get('WARN', 0)}/{fc.get('FAIL', 0)} |")
+                 f"{fam} | {cost} | {fc.get('PASS', 0)}/{fc.get('WARN', 0)}/{fc.get('FAIL', 0)}"
+                 f"{' (balance not checked: ' + str(fc.get('balance_code')) + ')' if fc.get('balance') == 'not_checked' else ''} |")
     L += ["", f"## Deltas against `{cmp['reference']}`", "", "| Variant | d mass (g) | d mass (%) | d CG x (mm) | d CG (% MAC) | d unit cost (%) | d parts |",
           "|---|---|---|---|---|---|---|"]
     for r in rows:
@@ -187,7 +188,7 @@ def matrix_csv(cmp: dict) -> str:
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(["variant", "display_name", "method", "part_suffix", "design_id", "design_version", "status", "mass_g", "cg_x_mm", "cg_pct_mac",
                 "part_count", "process_families", "unit_cost_low_eur", "unit_cost_high_eur", "tooling_low_eur", "tooling_high_eur", "pass", "warn",
-                "fail", "d_mass_g", "d_mass_pct", "d_cg_x_mm", "d_cg_pct_mac", "d_cost_pct", "reference", "ruleset_id"])
+                "fail", "d_mass_g", "d_mass_pct", "d_cg_x_mm", "d_cg_pct_mac", "d_cost_pct", "reference", "ruleset_id", "balance_check"])
     for r in cmp["variants"]:
         d = deltas[r["key"]]
         c = r.get("cost") or {}
@@ -197,7 +198,9 @@ def matrix_csv(cmp: dict) -> str:
                     _r(r.get("mass_g")), _r((r.get("cg_mm") or [None])[0]), _r(r.get("cg_pct_mac")), r.get("part_count"),
                     ";".join(f"{k}={v}" for k, v in sorted((r.get("process_families") or {}).items())), u[0], u[1], t[0], t[1],
                     fc.get("PASS", 0), fc.get("WARN", 0), fc.get("FAIL", 0), d.get("d_mass_g"), d.get("d_mass_pct"), d.get("d_cg_x_mm"),
-                    d.get("d_cg_pct_mac"), d.get("d_cost_pct"), cmp["reference"], cmp["ruleset_id"]])
+                    d.get("d_cg_pct_mac"), d.get("d_cost_pct"), cmp["reference"], cmp["ruleset_id"],
+                    # pass/warn/fail above = design + balance checks; "not_checked:<CODE>" when the balance check could not be run
+                    (f"not_checked:{fc.get('balance_code')}" if fc.get("balance") == "not_checked" else fc.get("balance") or "")])
     return buf.getvalue()
 
 

@@ -34,6 +34,19 @@ class Rule(Strict):
     description: Annotated[str, Field(min_length=10, max_length=500)]
 
 
+class ValueConfirmation(Strict):
+    """A rule value a person confirmed with its source; written by the rule-values screen.
+    The key is 'rule', not 'rule_id', so a confirmation is never mistaken for a rule node."""
+    rule: RuleId
+    field: Annotated[str, Field(min_length=1, max_length=200)]
+    value: Annotated[str, Field(min_length=1, max_length=64)]
+    unit: Annotated[str, Field(min_length=1, max_length=40)]
+    source: Annotated[str, Field(min_length=5, max_length=1000)]
+    entered_by: Annotated[str, Field(min_length=1, max_length=100)]
+    entered_at: Annotated[str, Field(min_length=10, max_length=40)]
+    change_id: Annotated[str, Field(min_length=1, max_length=40)]
+
+
 class Meta(Strict):
     schema_version: Literal[1]
     file: Ident
@@ -41,6 +54,7 @@ class Meta(Strict):
     status: Literal["PLACEHOLDER", "RELEASED"]
     description: Annotated[str, Field(min_length=10, max_length=500)]
     owner: Optional[str] = None
+    value_confirmations: Optional[list[ValueConfirmation]] = None
 
 
 # ---------------------------------------------------------------- materials
@@ -282,13 +296,47 @@ class QuickRelease(Strict):
 
 
 class ControlHorn(Strict):
+    """Printed control horn (generate/horn.py): a base plate seated on the control surface's lower skin, an arm in the plane
+    perpendicular to the hinge line that tapers from a filleted root to a full-round tip of diameter horn_width_mm centred on the
+    clevis hole. hole_from_surface_mm = outermost (primary) hole below the skin; extra throw-adjustment holes step towards the
+    skin by hole_pitch_mm along the arm. horn_height_mm is the depth allowed below the skin (design envelope)."""
     horn_height_mm: PosMm
-    horn_width_mm: PosMm
-    horn_thickness_mm: PosMm
+    horn_width_mm: PosMm                     # arm width at the hole = diameter of the full-round tip
+    horn_thickness_mm: PosMm                 # arm thickness (along the hinge line)
     hole_diameter_mm: PosMm
-    hole_from_surface_mm: PosMm
+    hole_from_surface_mm: PosMm              # primary (outermost) clevis hole centre below the lower skin
     pushrod_diameter_mm: PosMm
     pushrod_material: Ident
+    base_length_mm: PosMm                    # base plate, chordwise (perpendicular to the hinge line)
+    base_width_mm: PosMm                     # base plate, along the hinge line
+    base_thickness_mm: PosMm                 # base plate thickness under the skin
+    base_corner_radius_mm: NonNegMm          # plan-view corner radius of the base plate
+    root_fillet_radius_mm: NonNegMm          # fillet between the arm sides and the base plate
+    hole_count: Annotated[int, Field(ge=1, le=3)]   # clevis holes for throw adjustment (1 = primary only)
+    hole_pitch_mm: PosMm                     # centre spacing of the clevis holes along the arm
+    hole_aft_of_hinge_line_mm: Annotated[float, Field(ge=-50, le=50)]   # primary hole, chordwise from the hinge line (0 = over it, < 0 in front)
+
+    @model_validator(mode="after")
+    def _check(self):
+        tip_r = self.horn_width_mm / 2
+        if self.hole_diameter_mm >= self.horn_width_mm:
+            raise ValueError(f"hole_diameter_mm ({self.hole_diameter_mm:g}) must be smaller than horn_width_mm ({self.horn_width_mm:g}), the diameter of the round tip around the hole")
+        if self.hole_from_surface_mm + tip_r > self.horn_height_mm + 1e-6:
+            raise ValueError(f"hole_from_surface_mm + horn_width_mm/2 ({self.hole_from_surface_mm + tip_r:g}) exceeds horn_height_mm ({self.horn_height_mm:g}): the round tip would hang below the allowed horn depth")
+        if self.base_corner_radius_mm * 2 >= min(self.base_length_mm, self.base_width_mm):
+            raise ValueError(f"base_corner_radius_mm ({self.base_corner_radius_mm:g}) must be less than half the smaller base plate side ({min(self.base_length_mm, self.base_width_mm):g})")
+        if self.base_width_mm < self.horn_thickness_mm + 2 * self.root_fillet_radius_mm:
+            raise ValueError(f"base_width_mm ({self.base_width_mm:g}) must be at least horn_thickness_mm + 2 x root_fillet_radius_mm ({self.horn_thickness_mm + 2 * self.root_fillet_radius_mm:g})")
+        if self.base_length_mm < self.horn_width_mm + 2 * max(self.base_corner_radius_mm, self.root_fillet_radius_mm):
+            raise ValueError(f"base_length_mm ({self.base_length_mm:g}) must be at least horn_width_mm + 2 x max(base_corner_radius_mm, root_fillet_radius_mm) "
+                             f"({self.horn_width_mm + 2 * max(self.base_corner_radius_mm, self.root_fillet_radius_mm):g}) so the arm root is wider than its tip")
+        if self.hole_count > 1 and self.hole_pitch_mm <= self.hole_diameter_mm:
+            raise ValueError(f"hole_pitch_mm ({self.hole_pitch_mm:g}) must exceed hole_diameter_mm ({self.hole_diameter_mm:g}) so the clevis holes do not merge")
+        inner = self.hole_from_surface_mm - (self.hole_count - 1) * self.hole_pitch_mm - self.hole_diameter_mm / 2
+        if inner < self.base_thickness_mm + self.root_fillet_radius_mm:
+            raise ValueError(f"the clevis hole nearest the skin would start {inner:g} mm below it, inside the base plate and root fillet "
+                             f"({self.base_thickness_mm + self.root_fillet_radius_mm:g} mm): reduce hole_count or hole_pitch_mm, or increase hole_from_surface_mm")
+        return self
 
 
 class PinHinge(Strict):
@@ -513,6 +561,14 @@ class IngHardware(Rule):
         return self
 
 
+class IngSmallPlate(Rule):
+    """ING-CLS-SPLATE: a small body (inside the ING-CLS-HW size) that is flat, long enough and has little round surface is a rib / plate,
+    not hardware (assembly Make then proposes it as made in-house, TEC-MAKE-001). Rods, pins, tubes, nuts and washers stay hardware."""
+    max_thickness_to_width_ratio: Annotated[float, Field(gt=0, le=1)]
+    min_length_mm: PosMm
+    max_cylindrical_area_pct: Pct
+
+
 class IngTube(Rule):
     min_length_to_width_ratio: PosRatio
     max_cross_section_aspect_ratio: Annotated[float, Field(ge=1, le=10)]
@@ -555,12 +611,21 @@ class IngestClassificationFile(Strict):
     axes: Rule
     interference: IngInterference
     hardware: IngHardware
+    small_plate: Optional[IngSmallPlate] = None     # optional: older rule sets lack it (small flat bodies are then proposed as hardware)
     tube: IngTube
     slab: IngSlab
     core: IngCore
     skin: IngSkin
     complex: IngComplex
     block: IngBlock
+
+    @model_validator(mode="after")
+    def _check_small_plate(self):
+        sp = self.small_plate
+        if sp is not None and sp.min_length_mm > self.hardware.max_length_mm:
+            raise ValueError(f"small_plate.min_length_mm ({sp.min_length_mm:g}) must be <= hardware.max_length_mm "
+                             f"({self.hardware.max_length_mm:g}): the rule only looks at bodies inside the hardware size")
+        return self
 
 
 # ---------------------------------------------------------------- airworthiness checks

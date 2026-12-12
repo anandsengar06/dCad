@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { PrinterIcon } from "../components/Art";
+import { QuantitySentence, useProjectQuantity } from "../simple/Quantity";
+import { overrideWords } from "../simple/qtyWords";
 import TechniquePicker, { isUsable } from "../components/TechniquePicker";
 import { CLASS_LABEL, techApi, VERDICT_LABEL } from "../techniquesApi";
 
@@ -35,19 +37,22 @@ export default function DesignWorkspace() {
   const [picked, setPicked] = useState(false);
   const [last] = useState(readLast);
   const [vol, setVol] = useState(last.volume && Number(last.volume) > 0 ? last.volume : "1000");
-  const [why, setWhy] = useState<"last" | "best" | "only" | "">("");
+  const [why, setWhy] = useState<"quantity" | "last" | "best" | "only" | "">("");
   const [draftFix, setDraftFix] = useState(false);
-  const vpm = Number(vol) > 0 ? Number(vol) : null;
+  const pq = useProjectQuantity(up?.project_id, up?.confirm?.part_class ?? up?.ingest?.analysis?.part_class ?? null);   // docs/MONTHLY_QUANTITY.md; not set = as before
+  const qtyPick = pq.units ? pq.rec?.make_with?.id ?? null : null;
+  const vpm = pq.units ?? (Number(vol) > 0 ? Number(vol) : null);
   const { data: cat, error: catError } = useQuery({ queryKey: ["techniques", "upload", uid, vpm, up?.status], enabled: !!up,
     queryFn: () => techApi.catalogue({ volume_per_month: vpm, upload_id: up?.status === "READY" ? uid : null }) });
   useEffect(() => {    // until the person picks: their last choice (if DroneCAD can generate it for this part), else the best SUITABLE technique it can generate
     if (!cat || picked) return;
     const usable = cat.techniques.filter(isUsable);
-    const prev = last.technique_id ? usable.find((t) => t.id === last.technique_id) : undefined;
+    const byQty = qtyPick ? usable.find((t) => t.id === qtyPick) : undefined;
+    const prev = !pq.units && last.technique_id ? usable.find((t) => t.id === last.technique_id) : undefined;
     const suitable = usable.find((t) => t.verdict !== "not_suitable");
-    const t = prev ?? suitable ?? usable[0];
-    if (t) { setTechnique(t.id); setMethod(t.generator_method); setWhy(prev ? "last" : suitable ? "best" : "only"); }
-  }, [cat, picked, last.technique_id]);
+    const t = byQty ?? prev ?? suitable ?? usable[0];
+    if (t) { setTechnique(t.id); setMethod(t.generator_method); setWhy(byQty ? "quantity" : prev ? "last" : suitable ? "best" : "only"); }
+  }, [cat, picked, last.technique_id, qtyPick, pq.units]); // eslint-disable-line
   const sel = cat?.techniques.find((t) => t.id === technique);
   const { data: proj } = useQuery({ queryKey: ["project", up?.project_id], queryFn: () => api.project(up!.project_id), enabled: !!up });
   const fuselages = (proj?.uploads ?? []).filter((u) => u.id !== uid && u.status === "READY" && u.confirm?.part_class === "fuselage");
@@ -74,10 +79,12 @@ export default function DesignWorkspace() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>1. Manufacturing technique</h2>
         <div className="volbox">
-          <label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={vol} onChange={(e) => { setVol(e.target.value); writeLast({ volume: e.target.value }); }} aria-label="Aircraft per month" style={{ width: 130 }} /></label>
-          <span>The recommendation depends on this number: each technique is rated Recommended, Possible or Not suitable for this volume and part.</span>
+          {pq.units ? <span data-testid="dw-project-qty"><b>Aircraft per month: {pq.units.toLocaleString()}</b> (the project's monthly quantity; change it on the <Link to={`/projects/${up?.project_id}?qty=1`}>project page</Link>)</span>
+            : <><label className="row"><b>Aircraft per month</b> <input type="number" min={1} step={100} value={vol} onChange={(e) => { setVol(e.target.value); writeLast({ volume: e.target.value }); }} aria-label="Aircraft per month" style={{ width: 130 }} /></label>
+              <span>The recommendation depends on this number: each technique is rated Recommended, Possible or Not suitable for this volume and part.</span></>}
         </div>
-        {sel && !picked && why && <p className="tq-pre" data-testid="tq-preselected">Pre-selected: <b>{sel.label}</b> ({VERDICT_LABEL[sel.verdict]}) - {why === "last"
+        {pq.units && pq.rec && <QuantitySentence rec={pq.rec} placeholder={pq.placeholder} chosenNote={sel ? overrideWords(pq.rec, sel.id, sel.label) : null} />}
+        {sel && !picked && why && <p className="tq-pre" data-testid="tq-preselected">Pre-selected: <b>{sel.label}</b> ({VERDICT_LABEL[sel.verdict]}) - {why === "quantity" ? "the process for the project's monthly quantity (see the sentence above)" : why === "last"
           ? "your last choice on this computer"
           : why === "best" ? "the best suitable technique DroneCAD can generate for this part at this volume"
           : "no technique DroneCAD can generate is suitable at this volume; this is the closest one"}. Click another card to change it.</p>}

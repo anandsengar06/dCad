@@ -4,12 +4,12 @@ title: moulding.yaml
 description: >-
   Mould-ready geometry and moulding check rules: parting line tolerances, minimum draft per process family and surface finish,
   the derived draft-correction limits, injection gating / clamp / mould-size parameters, the plant press list, bead-foam checks,
-  composite mould checks, per-material shrinkage and flow-length limits, ejector pin rules and SPI mould classes. Used by
+  composite mould checks, per-material shrinkage and flow-length limits, ejector pin rules, SPI mould classes, the wall-thickness map limits, vent notes and the mould pack settings. Used by
   GET /api/uploads/{id}/moulding and GET /api/designs/{id}/moulding. Rule checks and estimates only: not a mould-flow
   simulation, not a tool design approval. Optional file: when it is absent the moulding checks cannot run and validation warns.
 type: object
 additionalProperties: false
-required: [meta, parting, draft, draft_correction, injection, foam, composite, presses, materials, ejection, spi_classes]
+required: [meta, parting, draft, draft_correction, injection, foam, composite, presses, materials, ejection, spi_classes, wall, vents, mould_pack]
 $defs:
   family: {enum: [injection, foam, composite]}
 properties:
@@ -236,3 +236,58 @@ properties:
         description: {$ref: 'common.schema.json#/$defs/description'}
         spi_class: {enum: ['101', '102', '103', '104', '105']}
         max_cycles_count: {type: integer, minimum: 1, maximum: 10000000000}
+  wall:
+    description: >-
+      Wall-thickness map limits per process family (one rule each for injection and foam). Thin spots risk a short shot
+      (injection) or poor bead fill (foam); thick spots risk sink / voids (injection) or poor fusion and long cooling (foam).
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process_family, min_wall_mm, max_wall_mm, max_wall_variation_ratio, spot_fail_area_pct]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process_family: {enum: [injection, foam]}
+        min_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_wall_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        max_wall_variation_ratio: {type: number, minimum: 1, maximum: 1000}
+        spot_fail_area_pct:
+          description: A thin or thick zone covering at least this share of the sampled surface is a FAIL; smaller zones are WARN spots.
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100
+  vents:
+    description: Vent notes per process family - injection air vents on the parting line, bead-foam steam vents on both tool halves.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, process_family, vent_kind, vent_spacing_mm, vent_size_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        process_family: {enum: [injection, foam]}
+        vent_kind: {enum: [air_vent, steam_vent]}
+        vent_spacing_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        vent_size_mm:
+          description: Air-vent land depth (injection) or steam-vent slot width (foam).
+          $ref: 'common.schema.json#/$defs/positive_mm'
+  mould_pack:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, top_issues_count, wall_map_samples_count, part_step_max_triangles_count, summary_format]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      top_issues_count: {type: integer, minimum: 1, maximum: 50}
+      wall_map_samples_count: {type: integer, minimum: 48, maximum: 20000}
+      part_step_max_triangles_count: {type: integer, minimum: 0, maximum: 1000000}
+      summary_format:
+        description: html - mould_pack_summary.html, printable to PDF from any browser.
+        enum: [html]

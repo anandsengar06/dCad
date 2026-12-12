@@ -95,14 +95,14 @@ const fs = require("fs");
       await page.waitForTimeout(1200);
       const body = await page.locator("main").innerText();
       assert(!/Page not found/.test(body), `${s.id}: not found`);
-      const bad = await page.locator(".alert.bad").allInnerTexts();
+      const bad = await page.locator(".alert.bad:not(.finding)").allInnerTexts();   // a rule FAIL shown as a finding is not a page error
       if (s.id === "servo_wing") assert(bad.length === 1 && /COMPONENT_MOUNT_OUTSIDE_POCKET/.test(bad[0]), `servo_wing: the generator refusal must be shown: ${bad.join(" | ")}`);   // the one refusal the demo keeps visible
       else assert(!bad.length, `${s.id}: error alert: ${bad.join(" | ")}`);
       assert(body.length > 80, `${s.id}: page is empty`);
       if (/^\/designs\/\d+$/.test(s.link) && s.id !== "wing" && s.id !== "plans" && s.id !== "release") { /* design page */ }
       if (s.id === "balance" || s.id === "keepout") {
         await page.getByRole("tab", { name: TAB[s.id] }).click(); await page.waitForTimeout(1500);
-        assert(!(await page.locator(".alert.bad").count()), `${s.id}: error in tab`);
+        assert(!(await page.locator(".alert.bad:not(.finding)").count()), `${s.id}: error in tab`);
       }
       if (s.id === "release") {
         await page.getByTestId("demo-release-disabled").waitFor();

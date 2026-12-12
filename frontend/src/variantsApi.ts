@@ -13,7 +13,9 @@ export interface VariantRow {
   key: string; display_name: string; method: string; part_suffix: string; rule_id: string; design_id: number | null; number: number | null;
   status: string; state: string | null; error: { code: string; message: string; hint: string } | null; diverged: boolean; diverged_fields: string[];
   diverge_reason: string | null; mass_g: number | null; cg_mm: number[] | null; cg_pct_mac: number | null; part_count: number | null;
-  parts_per_aircraft: number | null; process_families: Record<string, number>; findings: { PASS: number; WARN: number; FAIL: number } | null;
+  parts_per_aircraft: number | null; process_families: Record<string, number>;
+  /** design rows: design + balance (CG) checks (balance = checked | not_checked + balance_code); mapped assembly rows: the variant's own findings */
+  findings: { PASS: number; WARN: number; FAIL: number; balance?: string; balance_code?: string | null; balance_error?: string | null } | null;
   cost: { volume_per_month: number; unit_eur: [number | null, number | null]; tooling_eur: [number | null, number | null]; tool_sets: number; not_costed: string[] } | null;
   cost_error: string | null; balance: { suggestion?: { text: string; needed: boolean }; battery?: string | null; no_mac_reason?: string | null } | null;
   balance_error: { code: string; message: string; hint: string } | null; components: any[]; bom_rows: number;

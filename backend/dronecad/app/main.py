@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from dronecad.geometry.ingest import SUPPORTED
@@ -23,10 +23,13 @@ from .db import Design, Part, Project, Upload, make_engine, make_sessionmaker, n
 from . import accounts_db  # noqa: F401  (registers the users / audit / release tables before create_all)
 from . import moulding_service  # noqa: F401  (registers the moulding_choices table before create_all)
 from . import sourcing_service  # noqa: F401  (registers the sourcing_suppliers / sourcing_records tables before create_all)
+from . import rule_values_service  # noqa: F401  (registers the rule_value_changes table before create_all)
 from . import materials_service  # noqa: F401  (registers the material_proposals / body_material_assignments tables before create_all)
 from . import orientation_service  # noqa: F401  (registers the upload_orientations table before create_all)
+from . import remember_service  # noqa: F401  (registers the revision_links table before create_all)
 from .jobs import JobRunner
 from .scaling import scale_factor, scaled_params
+from .balance_service import balance_check, check_counts
 from .pipeline import PART_CLASSES, ensure_upload_files, original_path, upload_dir
 from .settings import Settings
 from .storage import get_store
@@ -149,6 +152,17 @@ class AssemblyConfirmIn(BaseModel):
     confirm_dependents: bool = Field(False, description="re-confirming that changes which bodies are included while DRAFT / READY designs depend on the upload")
 
 
+def glb_file(request, f: Path, filename: str):
+    """A 3D model file with validation caching: the browser keeps it and asks "still the same?" (ETag from size + mtime) on the next visit,
+    and gets an empty 304 when it is, instead of downloading the whole model again. Always revalidated, so a changed file is never shown stale."""
+    stt = f.stat()
+    tag = f'"glb-{stt.st_size:x}-{stt.st_mtime_ns:x}"'
+    hdr = {"ETag": tag, "Cache-Control": "no-cache"}
+    if request is not None and tag in [t.strip() for t in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=hdr)
+    return FileResponse(f, media_type="model/gltf-binary", filename=filename, headers=hdr)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     st = settings or Settings.from_env()
     engine = make_engine(st.database_url)
@@ -175,12 +189,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_variants(app, st, sm, rules, runner)
     from .workinst_service import install_workinst            # assembly work instructions, torque / cure steps, fixtures (docs/WORK_INSTRUCTIONS.md)
     install_workinst(app, st, sm, rules)
+    from .shopfloor_service import install_shopfloor          # shop-floor mode: picture steps + tick-off checklist per unit (append-only ticks)
+    install_shopfloor(app, st, sm, rules)
+    from .board_service import install_board                  # batch status board: every part, process, status, monthly quantity (read-only)
+    install_board(app, st, sm, rules)
     from dronecad.techniques.api import install_techniques, record_design_choice, technique_for_design   # technique catalogue + selector (docs/TECHNIQUES.md)
     install_techniques(app, st, sm, rules)
+    from dronecad.quantity.api import install_quantity      # project monthly quantity -> process per part (docs/MONTHLY_QUANTITY.md)
+    install_quantity(app, st, sm, rules)
     sourcing_service.install_sourcing(app, st, sm, rules)       # supplier directory, BOM sourcing columns / findings (docs/SOURCING.md)
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
     install_remaining(app, st, sm, rules)
     from .changereq_service import install_changereq; install_changereq(app, st, sm, rules, runner)   # change requests, version comparison (docs/CHANGE_REQUESTS.md)
+    rule_values_service.install_rule_values(app, st, sm, rules, access)                       # fill in real rule values, one person with a source per value (docs/USER_GUIDE.md)
     from dronecad.demo.api import install_demo; install_demo(app, st, sm, rules)                       # built-in demo project (docs/DEMO_PROJECT.md)
 
     def db():
@@ -234,6 +255,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s.expire_all()
         rs = rules.active
         projects, tot_mass, tot_designs, open_warn, open_fail, parts_n = [], 0.0, 0, 0, 0, 0
+        balance_not_checked: list[dict] = []
         for p in s.query(Project).order_by(Project.id.desc()):
             ups = []
             for u in p.uploads:
@@ -248,15 +270,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             row = {"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "uploads": ups, "designs": len(ds), "latest_design": None,
                    "demo": bool(p.demo_key)}
             if latest:
-                f = [x for x in (latest.findings or []) if x["check"] != "analysis.structural"]
+                # pass / review / fail of design + balance (CG) checks: the same numbers as the design page KPI and the release gate
+                cc = check_counts(latest.findings, balance_check(s, latest, rules)) if latest.status == "READY" else None
                 row["latest_design"] = {"id": latest.id, "number": latest.number, "status": latest.status, "state": latest.state,
-                                        "method": latest.method, "summary": latest.summary, "error": latest.error,
-                                        "warn": sum(1 for x in f if x["status"] == "WARN"), "fail": sum(1 for x in f if x["status"] == "FAIL")}
+                                        "method": latest.method, "summary": latest.summary, "error": latest.error, "checks": cc,
+                                        "warn": cc["WARN"] if cc else 0, "fail": cc["FAIL"] if cc else 0}
                 if latest.status == "READY" and not p.demo_key:          # the demo project is never counted in real statistics
                     tot_designs += 1
                     tot_mass += (latest.summary or {}).get("panel_mass_kg", 0.0)
                     open_warn += row["latest_design"]["warn"]
                     open_fail += row["latest_design"]["fail"]
+                    if cc["balance"] == "not_checked":
+                        balance_not_checked.append({"project_id": p.id, "design_id": latest.id, "code": cc["balance_code"]})
             projects.append(row)
         # mission log: newest first
         events = []
@@ -282,12 +307,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             up0 = s.get(Upload, best.upload_id)
             prm = scaled_params(up0.confirm, (up0.ingest or {}).get("analysis"))
             featured = {"project_id": bp.id, "project_name": bp.name, "design_id": best.id, "number": best.number, "method": best.method, "summary": best.summary,
+                        "checks": check_counts(best.findings, balance_check(s, best, rules)),
                         "ruleset_id": best.ruleset_id, "part_class": (up0.confirm or {}).get("part_class"),
                         "params": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg", "dihedral_deg", "length_mm", "max_width_mm", "max_height_mm")},
                         "plan": {k: prm.get(k) for k in ("semispan_mm", "root_chord_mm", "tip_chord_mm", "le_sweep_deg")} if "semispan_mm" in prm else None}
         return {"activity": activity, "featured": featured,
                 "stats": {"uploads": sum(len(pr["uploads"]) for pr in projects if not pr["demo"]), "projects": sum(1 for pr in projects if not pr["demo"]), "designs": tot_designs, "parts": parts_n, "panel_mass_g": round(tot_mass * 1000, 1),
-                          "open_warnings": open_warn, "open_failures": open_fail},
+                          "open_warnings": open_warn, "open_failures": open_fail, "checks_scope": "design + balance",
+                          "balance_not_checked": balance_not_checked},
                 "ruleset": {"id": rs.ruleset_id, "placeholder_files": len(rs.placeholder_files), "rule_count": len(rs.rule_index)},
                 "printers": [{"id": x.id, "model": f"{x.vendor} {x.model}", "build_volume_mm": x.build_volume_mm, "enclosed": x.enclosed,
                               "nozzle": f"{x.nozzle_diameter_mm:g} mm {x.nozzle_material.replace('_', ' ')}", "materials": x.supported_materials,
@@ -395,7 +422,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def master_tree(s=Depends(db)):
         """All top-level projects as trees with rolled-up numbers."""
         from dronecad.app import master as mst
-        return [mst.node(s, p, rules.active.ruleset_id) for p in mst.children(s, None)]
+        return [mst.node(s, p, rules) for p in mst.children(s, None)]
 
     @app.get("/api/projects/{pid}/tree")
     def project_tree(pid: int, s=Depends(db)):
@@ -403,7 +430,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         p = s.get(Project, pid)
         if not p:
             raise HTTPException(404, "project not found")
-        return mst.node(s, p, rules.active.ruleset_id)
+        return mst.node(s, p, rules)
 
     @app.get("/api/projects/{pid}/vault")
     def project_vault(pid: int, s=Depends(db)):
@@ -432,7 +459,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         p = s.get(Project, pid)
         if not p:
             raise HTTPException(404, "project not found")
-        data = mst.master_zip(st.state_dir, s, p, rules.active.ruleset_id)
+        data = mst.master_zip(st.state_dir, s, p, rules)
         return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{mst.slug(p.code or p.name)}-master-package-DRAFT.zip"'})
 
     @app.get("/api/projects/{pid}")
@@ -441,7 +468,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not p:
             raise HTTPException(404, "project not found")
         return {"id": p.id, "name": p.name, "parent_id": p.parent_id, "kind": p.kind, "code": p.code, "description": p.description,
-                "cg_target": p.cg_target or None, "demo": bool(p.demo_key), "uploads": [upload_dict(u) for u in p.uploads]}
+                "cg_target": p.cg_target or None, "monthly_quantity": p.monthly_quantity or None, "demo": bool(p.demo_key),
+                "uploads": [upload_dict(u) for u in p.uploads]}
 
     @app.post("/api/projects/{pid}/uploads", status_code=201)
     async def upload(pid: int, file: UploadFile = File(...), part_hint: str = Form("auto"), s=Depends(db)):
@@ -505,7 +533,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return upload_dict(up)
 
     @app.get("/api/uploads/{uid}/glb")
-    def glb(uid: int, s=Depends(db)):
+    def glb(uid: int, request: Request, s=Depends(db)):
         up = get_upload(s, uid)
         f = upload_dir(st.state_dir, uid) / "model.glb"
         if not f.exists():
@@ -513,9 +541,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status != "READY" or not f.exists():
             pv = upload_dir(st.state_dir, uid) / "preview.glb"            # assembly: body preview (nodes named B001...) before confirmation
             if up.status == "AWAITING_CONFIRMATION" and pv.exists():
-                return FileResponse(pv, media_type="model/gltf-binary", filename=f"{up.filename}.preview.glb")
+                return glb_file(request, pv, f"{up.filename}.preview.glb")
             raise HTTPException(409, f"No model yet (status {up.status}).")
-        return FileResponse(f, media_type="model/gltf-binary", filename=f"{up.filename}.glb")
+        return glb_file(request, f, f"{up.filename}.glb")
 
     @app.get("/api/uploads/{uid}/bodies")
     def upload_bodies(uid: int, s=Depends(db)):
@@ -559,6 +587,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     orientation_service.install_orientation(app, st, sm, rules, db, get_upload, runner)       # saved model orientation, 90-degree steps (docs/ORIENTATION.md)
     from .body_skip import install_body_skip
     install_body_skip(app, st, sm, rules, db, get_upload)                         # skip / delete / restore bodies (docs/ASSEMBLY_SKIP.md)
+    from .assembly_make import install_assembly_make
+    install_assembly_make(app, st, sm, rules, db, get_upload, runner)            # one Make for the whole airframe -> one production pack (docs/ASSEMBLY_MAKE.md)
+    remember_service.install_remember(app, st, sm, rules, db, get_upload, runner)  # remember decisions across revisions (docs/REMEMBER_DECISIONS.md)
     materials_service.install_materials(app, st, sm, rules, db, get_upload)       # material library import / release / per-body assignment (docs/MATERIALS.md)
 
     @app.get("/api/uploads/{uid}/original")
@@ -617,9 +648,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if up.status != "READY":
             raise HTTPException(409, f"Confirm the geometry first (upload is {up.status}).")
         if (up.ingest or {}).get("source_kind") == "assembly":
-            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts). Design "
-                                     "generation builds one wing, tail or fuselage section at a time: export that section as its own STEP file "
-                                     "and upload it. The assembly stays available for the part list, mass and viewer.")
+            raise HTTPException(422, f"ASSEMBLY_NOT_SUPPORTED: '{up.filename}' is a multi-body assembly ({len(up.parts)} parts); a build method "
+                                     "makes one wing, tail or fuselage section. Make the whole airframe in one go with GET /api/uploads/{id}/make-plan "
+                                     "and POST /api/uploads/{id}/make (one production pack), or export one section as its own STEP file and upload it.")
         if body.method not in ("print", "composite", "foam_plastic", "epp_moulded"):
             raise HTTPException(501, f"The '{body.method}' build method is not available yet. Available now: print, composite, foam_plastic, epp_moulded.")
         rs = rules.active
@@ -643,7 +674,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 "components": _with_retention(body.components, body.default_retention), "default_retention": body.default_retention, "control_surfaces": body.control_surfaces,
                                 "technique_id": tech, **({"volume_per_month": body.volume_per_month, "draft_fix": body.draft_fix} if body.method == "epp_moulded" else {})})
             s.add(d); s.commit()
-            record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+            record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
             runner.enqueue("generate", d.id)
             s.refresh(d)
             return design_dict(d, full=False)
@@ -674,7 +705,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if c.get("component_id") not in rs.components:
                 raise HTTPException(422, f"Unknown component '{c.get('component_id')}'. Known: {', '.join(sorted(rs.components))}.")
         s.add(d); s.commit()
-        record_design_choice(s, rs, d, body.created_by.strip()); s.commit()
+        record_design_choice(s, rs, d, body.created_by.strip(), up.project, up.parts[0].part_class if up.parts else None); s.commit()
         runner.enqueue("generate", d.id)
         s.refresh(d)
         return design_dict(d, full=False)
@@ -767,13 +798,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         out = design_dict(d)
         # The balance (CG) findings are evaluated by the release gate, not stored in d.findings. They are returned here, separately and
         # unchanged, so the page can show them next to the design checks (BAL-CG-001 FAIL blocks release whatever the design checks say).
-        bf, err = release_svc.balance_gate(s, d)
-        out["balance_check"] = {"findings": bf, "error": err, "counts": {k: sum(1 for f in bf if f.get("status") == k) for k in ("PASS", "WARN", "FAIL")}} if d.status == "READY" else None
+        out["balance_check"] = balance_check(s, d, rules)          # same function as the release gate (release_svc.balance_gate)
+        out["checks"] = check_counts(d.findings, out["balance_check"])
         return out
 
     @app.get("/api/projects/{pid}/designs")
     def list_designs(pid: int, s=Depends(db)):
-        return [design_dict(d, full=False) for d in s.query(Design).filter(Design.project_id == pid).order_by(Design.id.desc())]
+        """Design versions of a project. `checks` = pass / review / fail of design + balance checks (balance computed from the stored
+        parts and point masses: arithmetic, no geometry), so the list agrees with the design page and the release gate."""
+        out = []
+        for d in s.query(Design).filter(Design.project_id == pid).order_by(Design.id.desc()):
+            row = design_dict(d, full=False)
+            row["checks"] = check_counts(d.findings, balance_check(s, d, rules)) if d.status == "READY" else None
+            out.append(row)
+        return out
 
     def design_dir(did: int) -> Path:
         d = st.state_dir / "designs" / str(did)
@@ -782,12 +820,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return d
 
     @app.get("/api/designs/{did}/glb")
-    def design_glb(did: int, s=Depends(db)):
+    def design_glb(did: int, request: Request, s=Depends(db)):
         d = get_design(s, did)
         f = design_dir(did) / "model.glb"
         if d.status != "READY" or not f.exists():
             raise HTTPException(409, f"No model yet (status {d.status}).")
-        return FileResponse(f, media_type="model/gltf-binary", filename=f"design-{did}.glb")
+        return glb_file(request, f, f"design-{did}.glb")
 
     @app.get("/api/designs/{did}/export")
     def design_export(did: int, s=Depends(db)):
@@ -939,8 +977,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, "BAD_VOLUME: give either volume (aircraft per year) or volume_per_month, not both.")
         stored = stored_assumptions(s, kind, obj.id)
         st_ = stored or {}
+        proj_q = (s.get(Project, obj.project_id).monthly_quantity or {}).get("units_per_month")     # project monthly quantity (docs/MONTHLY_QUANTITY.md)
         vpm = q.volume_per_month if q.volume_per_month is not None else (q.volume / 12 if q.volume is not None else
-                                                                       st_.get("volume_per_month") or rs.dfm.plant.default_volumes_per_month_count[0])
+                                                                       st_.get("volume_per_month") or proj_q or rs.dfm.plant.default_volumes_per_month_count[0])
+        vol_from_project = q.volume_per_month is None and q.volume is None and not st_.get("volume_per_month") and bool(proj_q)
         pull = q.pull or st_.get("pull") or "auto"
         prefer = q.process if q.process is not None else st_.get("process")
         material = q.material if q.material is not None else st_.get("material")
@@ -964,6 +1004,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except DfmError as e:
             raise HTTPException(409 if e.code == "DFM_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         plan.update({"target": {"kind": kind, "id": obj.id}, "pull": pull})
+        if vol_from_project:
+            plan["volume_source"] = "project monthly quantity"
+            plan.setdefault("notes", []).append(f"Volume {int(proj_q):,} aircraft per month is the project's monthly quantity (set on the project; "
+                                                "docs/MONTHLY_QUANTITY.md).")
         if kind == "design":
             app.state.sourcing_plan_hook(s, obj, plan)               # adds purchased_parts_cost only when a recorded price exists (sourcing_service.py)
         if kind == "design" and obj.ruleset_id and obj.ruleset_id != rs.ruleset_id:
@@ -1067,20 +1111,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from .recovery_service import install_recovery; install_recovery(app, st, sm, rules)   # parachute recovery bay + hatch, deployment keep-out (docs/RECOVERY.md)
 
     from .trash import install_trash; install_trash(app, st, sm, rules, db)       # move to trash, restore, delete forever (docs/TRASH.md)
+    from .fixit_service import install_fixit; install_fixit(app, st, sm, rules, db, get_design, release_svc, runner)   # fix-it buttons: corrected copy as a new version (docs/FIX_IT.md)
 
     static = Path(os.environ.get("DRONECAD_STATIC_DIR", st.config_dir.parent / "frontend" / "dist"))
     if (static / "index.html").exists():
         from fastapi.responses import FileResponse as _FR
         from fastapi.staticfiles import StaticFiles
-        app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
+
+        class HashedAssets(StaticFiles):
+            """Vite names every built file after its content hash, so a file under /assets never changes: the browser may keep it for a
+            year and never ask again. (index.html is not under /assets and is always revalidated, so a new build is picked up at once.)"""
+            async def get_response(self, path, scope):
+                r = await super().get_response(path, scope)
+                if r.status_code in (200, 304):
+                    r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+                return r
+
+        app.mount("/assets", HashedAssets(directory=static / "assets"), name="assets")
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):          # client-side routes fall back to index.html; unknown /api paths stay 404
             if path.startswith("api/"):
                 raise HTTPException(404, "not found")
             f = static / path
-            return _FR(f if path and f.is_file() else static / "index.html")
+            if path and f.is_file():
+                return _FR(f)
+            return _FR(static / "index.html", headers={"Cache-Control": "no-cache"})
 
+    # Added LAST so it is the outermost middleware: every other middleware (e.g. the DEMO stamp) sees the plain body first.
+    # Compress text answers (JSON, JS, CSS): the app's JS and the larger JSON lists shrink 3-6x over a network. Already-compressed and binary
+    # downloads (zip packages, GLB models, images, fonts) are passed through untouched so the desktop app does not spend CPU on them.
+    from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
+                       exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + ("model/gltf-binary", "application/octet-stream", "application/step", "model/step"))
     return app
 
 

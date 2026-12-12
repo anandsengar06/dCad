@@ -75,6 +75,13 @@ hardware:
   description: Small bodies (all extents small) are proposed as rod/pin/fastener hardware.
   max_length_mm: 60
   max_width_mm: 15
+small_plate:
+  rule_id: ING-CLS-SPLATE
+  version: 1
+  description: A small body inside the hardware size that is flat (thickness/width small), long enough and has little round surface is proposed as rib/plate (made in-house by assembly Make, TEC-MAKE-001), not hardware. Rods, pins, tubes, nuts and washers stay hardware.
+  max_thickness_to_width_ratio: 0.45
+  min_length_mm: 8
+  max_cylindrical_area_pct: 20
 tube:
   rule_id: ING-CLS-TUBE
   version: 1

@@ -1,6 +1,6 @@
 # PLACEHOLDER EXAMPLE VALUES - NOT AN APPROVED COMPANY POLICY.
 # Roles, the permission matrix enforced by the server on every endpoint, the release sign-off policy
-# (separation of duties) and login security limits. Changing this file goes through the normal rule
+# (REL-SOD-001: shipped as one-person release, blockers still apply) and login security limits. Changing this file goes through the normal rule
 # propose -> approve (different person) -> activate flow and is audited like any other rule file.
 # Note: editing this file changes the rule set id, so existing designs show "rules changed since".
 meta:
@@ -52,7 +52,7 @@ roles:
   - rule_id: ROLE-ADMIN-001
     version: 1
     id: admin
-    description: Every permission including user management; separation of duties still applies (placeholder).
+    description: Every permission including user management (placeholder).
     permissions: [view, upload, generate_design, edit_point_masses, review, approve_release, edit_rules, manage_users, export, release_materials, trash, purge]
   - rule_id: ROLE-ENGINEER-001
     version: 1
@@ -61,13 +61,13 @@ roles:
     permissions: [view, upload, export, release_materials, trash]
 release_policy:
   rule_id: REL-SOD-001
-  version: 1
-  description: Separation of duties for releasing a design version; the server refuses any release that breaks it (placeholder).
-  required_reviews_count: 1
+  version: 2
+  description: Design release policy. One person may release their own design in one step; the blocking checks still apply and every waiver needs a reason (placeholder).
+  required_reviews_count: 0
   required_approvals_count: 1
-  author_may_review: false
-  author_may_approve: false
-  submitter_may_approve: false
+  author_may_review: true
+  author_may_approve: true
+  submitter_may_approve: true
   block_on_fail_findings: true
   block_on_stale_rules: true
   block_on_placeholder_rules: true

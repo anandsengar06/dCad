@@ -52,6 +52,7 @@ _FILES = {
     "keepout": ("KEEPOUT_RULES_MISSING", "keepout.yaml", "the antenna / GPS keep-out zone rules (KOZ-* rules)"),
     "mounts": ("MOUNTS_RULES_MISSING", "mounts.yaml", "the motor, propeller and landing-gear mount rules (MNT-* rules)"),
     "recovery": ("RECOVERY_RULES_MISSING", "recovery.yaml", "the parachute recovery bay and hatch rules (RCV-* rules)"),
+    "monthly_quantity": ("QUANTITY_RULES_MISSING", "monthly_quantity.yaml", "the monthly quantity -> process rules (QTY-* rules)"),
 }
 
 

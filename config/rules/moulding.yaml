@@ -232,3 +232,43 @@ spi_classes:
     description: SPI class 101 - hardened steel, high production above 1,000,000 cycles.
     spi_class: '101'
     max_cycles_count: 1000000000
+wall:
+  - rule_id: MLD-WALL-INJ
+    version: 1
+    description: Injection wall-thickness map - thin spots risk a short shot, thick spots sink and voids, uneven wall warps (placeholder).
+    process_family: injection
+    min_wall_mm: 0.8                    # PLACEHOLDER thinner than this risks a short shot (compare DFM-PRC-INJ min_wall_mm)
+    max_wall_mm: 4.0                    # PLACEHOLDER thicker than this risks sink marks and voids (compare DFM-PRC-INJ max_wall_mm)
+    max_wall_variation_ratio: 2.0       # PLACEHOLDER 90th / 10th percentile wall; above this the part sinks and warps unevenly
+    spot_fail_area_pct: 25              # PLACEHOLDER a thin / thick zone covering at least this share of the surface is a FAIL, smaller is a WARN spot
+  - rule_id: MLD-WALL-FOAM
+    version: 1
+    description: EPP / EPO bead-foam wall-thickness map - thin spots do not fill with beads, thick spots fuse and cool poorly (placeholder).
+    process_family: foam
+    min_wall_mm: 6.0                    # PLACEHOLDER EPP minimum wall (at least 2 bead layers; compare MLD-FOAM-001 and EPP-SHL-001)
+    max_wall_mm: 60                     # PLACEHOLDER thicker sections fuse poorly and cool slowly (compare MLD-FOAM-001 max_thickness_mm)
+    max_wall_variation_ratio: 3.0       # PLACEHOLDER 90th / 10th percentile wall; above this the density and shrink vary
+    spot_fail_area_pct: 25              # PLACEHOLDER as above
+vents:
+  - rule_id: MLD-VNT-INJ
+    version: 1
+    description: Injection air vents on the parting line and at the last places to fill (weld lines) - placeholder spacing and depth.
+    process_family: injection
+    vent_kind: air_vent
+    vent_spacing_mm: 50                 # PLACEHOLDER one parting-line vent per this length of parting line
+    vent_size_mm: 0.02                  # PLACEHOLDER vent land depth (material dependent: the toolmaker's / material supplier's value)
+  - rule_id: MLD-VNT-FOAM
+    version: 1
+    description: Bead-foam steam vents (core vents) on both tool halves - placeholder grid spacing and vent slot width.
+    process_family: foam
+    vent_kind: steam_vent
+    vent_spacing_mm: 30                 # PLACEHOLDER vent grid pitch on each tool half
+    vent_size_mm: 0.4                   # PLACEHOLDER vent slot width (smaller than a bead)
+mould_pack:
+  rule_id: MLD-PACK-001
+  version: 1
+  description: Mould pack for the toolmaker - top issues shown, wall-map sampling, part STEP size limit and summary sheet format (placeholder).
+  top_issues_count: 5                   # PLACEHOLDER issues shown on the Simple mould card
+  wall_map_samples_count: 1500          # PLACEHOLDER wall-thickness samples per part (capped by the ray budget for large meshes)
+  part_step_max_triangles_count: 20000  # PLACEHOLDER above this the part is given as STL when no exact STEP exists
+  summary_format: html                  # html: mould_pack_summary.html (prints to PDF from any browser)

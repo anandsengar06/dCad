@@ -5,7 +5,9 @@ description: >-
   Change-request rules (CHG-* rules): record fields and statuses, comparison tolerances, the document dependency map used for the
   out-of-date list, the optional release blocker (off by default), carry-over of accepted choices (offered per part, a person
   confirms) and the tooling-delta policy (no EUR values by default). All values PLACEHOLDER. Optional file: without it the
-  change-request features answer CHANGEREQ_RULES_MISSING and validation warns.
+  change-request features answer CHANGEREQ_RULES_MISSING and validation warns. The optional revision_match section (CHG-REM-001) holds the
+  tolerances for remembering decisions across revisions of an upload (docs/REMEMBER_DECISIONS.md); without it that feature answers
+  REMEMBER_RULES_MISSING.
 type: object
 additionalProperties: false
 required: [meta, record, tolerances, documents, release, carry_over, tooling]
@@ -122,3 +124,26 @@ properties:
           properties:
             family: {$ref: 'common.schema.json#/$defs/ident'}
             rework_cost_eur: {type: number, minimum: 0, maximum: 100000000}
+  revision_match:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, match_by, volume_tol_pct, area_tol_pct, extent_tol_mm, extent_tol_pct, centroid_tol_mm,
+               unit_extent_ratio_factor, carry, require_person_confirmation, source_policy]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      match_by: {description: Bodies are matched by name and geometry fingerprint together., const: name_and_fingerprint}
+      volume_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      area_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      extent_tol_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      extent_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      centroid_tol_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      unit_extent_ratio_factor: {description: Overall size ratio between the revisions beyond which the units are asked again., type: number, minimum: 1.01, maximum: 100}
+      carry:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {enum: [units, orientation, part_type, material, skip_delete, name, process_choice]}
+      require_person_confirmation: {description: A person always confirms carried-over answers; cannot be switched off., const: true}
+      source_policy: {const: latest_confirmed_same_kind}

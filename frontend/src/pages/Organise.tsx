@@ -16,6 +16,7 @@ function Row({ n, depth, root, sel, onSel, onDelete }: { n: TreeNode; depth: num
         <td>{n.design ? <span className="chip">v{n.design.number} · {n.design.method.replace("_", " ")}</span> : <span className="muted">no design</span>}</td>
         <td className="num">{n.total.parts}</td><td className="num">{kg(n.total.mass_kg)}</td>
         <td>{n.total.fail ? <span className="chip bad">{n.total.fail} FAIL</span> : n.total.warn ? <span className="chip warn">{n.total.warn} review</span> : n.design ? <span className="chip ok">pass</span> : null}
+          {n.own.balance_not_checked && <span className="chip warn" data-testid={`balance-not-checked-${n.id}`} title="The balance (CG) check could not be run for this design; its counts are design checks only">balance not checked: {n.own.balance_not_checked}</span>}
           {n.total.stale > 0 && <span className="chip warn" title="Designs generated with an older rule set">{n.total.stale} out of date</span>}</td>
         <td><div className="row" style={{ gap: 6 }}><Link className="btn" to={`/projects/${n.id}`} onClick={(e) => e.stopPropagation()}>Open</Link>
           {onDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(n); }} aria-label={`Delete ${n.name}`}>Delete</button>}</div></td>
@@ -53,9 +54,9 @@ export default function Organise() {
       <dl className="spec" style={{ margin: "0 0 22px" }}>
         <div><dt>Sub-projects</dt><dd>{t.total.subprojects}</dd></div><div><dt>Designs</dt><dd>{t.total.designs}</dd></div>
         <div><dt>Parts</dt><dd>{t.total.parts}</dd></div><div><dt>Estimated mass</dt><dd>{kg(t.total.mass_kg)}</dd></div>
-        <div><dt>Checks</dt><dd>{t.total.fail} FAIL / {t.total.warn} REVIEW</dd></div><div><dt>Vault files</dt><dd>{vault.data?.files ?? "…"}</dd></div>
+        <div data-testid="tree-checks"><dt title="Latest design of every sub-project: design checks plus the balance (CG) checks the release gate blocks on">Checks · design + balance</dt><dd>{t.total.fail} FAIL / {t.total.warn} REVIEW{t.total.balance_not_checked ? ` · balance not checked on ${t.total.balance_not_checked} design(s)` : ""}</dd></div><div><dt>Vault files</dt><dd>{vault.data?.files ?? "…"}</dd></div>
       </dl>
-      <table className="tbl" aria-label="Project tree"><thead><tr><th>Project</th><th>Design</th><th className="num">Parts</th><th className="num">Mass</th><th>Status</th><th /></tr></thead>
+      <table className="tbl" aria-label="Project tree"><thead><tr><th>Project</th><th>Design</th><th className="num">Parts</th><th className="num">Mass</th><th title="Checks of the latest design: design + balance (CG)">Checks (design + balance)</th><th /></tr></thead>
         <tbody><Row n={t} depth={0} root={pid} sel={sel} onSel={setSel} onDelete={can(me, "trash") ? setDelNode : undefined} /></tbody></table>
       {delNode && <DeleteDialog kind="project" id={delNode.id} name={delNode.name} onClose={() => setDelNode(null)} onDone={() => { if (delNode.id === pid) nav("/"); else { if (sel === delNode.id) setSel(pid); qc.invalidateQueries({ queryKey: ["tree", pid] }); } }} />}
       <div className="row" style={{ margin: "16px 0 30px" }}>

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, DashProject } from "../api";
 import ProgressBanner from "../components/ProgressBanner";
 import { DemoButton, DemoProgress } from "../components/DemoBuilder";
-import { nativeFormatHelp } from "../pages/Dashboard";
+import { nativeFormatHelp } from "../nativeFormats";
 import PartThumb from "../previews/PartThumb";
 import { ALL } from "../previews/service";
 import "./workspace.css";

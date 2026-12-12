@@ -4,7 +4,7 @@ import { useTheme } from "../store";
 import { requestThumb, retainModel, ThumbResult } from "./service";
 import { Box, formatMassG, formatSizeMm, placePopover, pxBucket, sizeFromBbox } from "./helpers";
 import type { PartActions, PartInfo } from "./PartThumb";
-import { CLASS_COLOR } from "../components/Scene";
+import { CLASS_COLOR } from "../components/colors";
 
 const W = 320;
 

@@ -51,7 +51,7 @@ Back to v1 (project page, **Designs**, v1, **Open**). A second try at 30 % span,
 
 **Control surfaces** tab, **From numbers**: name "Aileron", **Span from %** 55, **to %** 90, **Hinge at chord %** 72, **Generate & check**.
 
-It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 5 WARN / 0 FAIL**. One new WARN says a control horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized.
+It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 6 WARN / 0 FAIL**. The control horn is its own small printed part, `WNG-001-CS01-HRN`, bonded under the aileron. One new WARN says the horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized. Another says the horn needs a little support material when printed (its clevis holes run sideways).
 
 ## 6. Balance
 
@@ -72,12 +72,10 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 ## 8. Release
 
-1. Designer: **Submit for review** in the Release sign-off panel.
-2. Reviewer (another person): **Approvals**, open the design, **Review: approve** with a comment saying what was checked.
-3. Approver (another person): the shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release. If your company accepts a prototype release on example values, the approver clicks **Waive...** and writes why (for example "Prototype for ground tests only; rule values to be released before series production"). Then **Approve release** and **Release**.
+1. Open the Release sign-off panel of the design. The shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release.
+2. If your company accepts a prototype release on example values, type why in the box next to that check (for example "Prototype for ground tests only; rule values to be released before series production").
+3. Click **Release**. One person does this; the release record keeps your name, the waiver and its reason.
 4. Download the **released package** and the **Release record (.md)**.
-
-On the desktop app the second and third person sign in with **Sign in as another person** (see [Users, roles and audit](/guide/users-and-audit#add-a-person)).
 
 ## What to check
 

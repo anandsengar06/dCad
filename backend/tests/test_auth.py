@@ -268,7 +268,7 @@ def test_local_mode_owner_needs_no_login_and_second_user_can_sign_in(tmp_path):
     assert me2["username"] == me["user"]["username"] and me2["display_name"] == "Dana P."
 
 
-def test_auth_off_keeps_everything_open_but_refuses_sign_off(tmp_path):
+def test_auth_off_keeps_everything_open_including_release(tmp_path):
     c = make(tmp_path, auth="off")
     me = c.get("/api/auth/me").json()
     assert me["mode"] == "off" and me["authenticated"] and "OFF" in me["message"]
@@ -279,10 +279,9 @@ def test_auth_off_keeps_everything_open_but_refuses_sign_off(tmp_path):
         s.add(up); s.flush()
         d = Design(project_id=1, upload_id=up.id, number=1, method="print", status="READY", created_by="a")
         s.add(d); s.commit(); did = d.id
-    r = c.post(f"/api/designs/{did}/release/submit", json={})
-    assert r.status_code == 403 and "RELEASE_NEEDS_IDENTITY" in r.json()["detail"]
-    st = c.get(f"/api/designs/{did}/release").json()
-    assert st["state"] == "READY" and not st["actions"]["submit"]["allowed"]
+    st = c.get(f"/api/designs/{did}/release").json()                 # one person, no sign-in: release is allowed (blockers still apply)
+    assert st["state"] == "READY" and st["actions"]["submit"]["allowed"] and st["actions"]["release_now"]["allowed"]
+    assert c.post(f"/api/designs/{did}/release/submit", json={}).json()["state"] == "IN_REVIEW"
 
 
 def test_invalid_auth_mode_fails_loudly(tmp_path):
@@ -296,7 +295,7 @@ def test_roles_file_loads_and_matches_builtin_defaults(schema_dir):
     assert rs.roles is not None and "roles.yaml" in rs.placeholder_files
     assert rs.roles.model_dump() == default_roles().model_dump()
     assert rs.trace("REL-SOD-001").file == "roles.yaml" and rs.trace("ROLE-ADMIN-001").path == "roles[5]"
-    assert rs.roles.release_policy.author_may_approve is False and rs.roles.release_policy.submitter_may_approve is False
+    assert rs.roles.release_policy.author_may_approve is True and rs.roles.release_policy.submitter_may_approve is True   # one person
 
 
 def test_roles_file_crossrefs_and_schema_errors(texts, schema_dir):

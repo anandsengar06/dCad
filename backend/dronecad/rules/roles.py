@@ -30,7 +30,7 @@ class RoleDef(Rule):
 
 
 class ReleasePolicy(Rule):
-    """REL-SOD-001: separation of duties and blocking checks for a release."""
+    """REL-SOD-001: who may review / approve / release a design version, and the blocking checks (shipped: one person)."""
     required_reviews_count: Annotated[int, Field(ge=0, le=10)]
     required_approvals_count: Annotated[int, Field(ge=1, le=10)]
     author_may_review: bool
@@ -106,11 +106,6 @@ def run_roles_crossrefs(roles: RolesFile | None) -> list[ValidationIssue]:
     if roles.role("admin") is None:
         out.append(ValidationIssue(f, "roles", "a role with id 'admin' is required: the first account (bootstrap) and the desktop "
                                    "owner get it", "crossref"))
-    rp = roles.release_policy
-    if rp.author_may_approve and rp.submitter_may_approve:
-        out.append(ValidationIssue(f, "release_policy", "author_may_approve and submitter_may_approve are both true: one person "
-                                   "could design, submit and release alone (no separation of duties)", "crossref",
-                                   severity="WARNING", rule_id=rp.rule_id))
     return out
 
 
@@ -148,16 +143,16 @@ DEFAULT_ROLES_DATA: dict = {
          "description": "Maintains the company rule files through the propose/approve flow (placeholder).",
          "permissions": ["view", "edit_rules", "export"]},
         {"rule_id": "ROLE-ADMIN-001", "version": 1, "id": "admin",
-         "description": "Every permission including user management; separation of duties still applies (placeholder).",
+         "description": "Every permission including user management (placeholder).",
          "permissions": list(ALL_PERMISSIONS)},
         {"rule_id": "ROLE-ENGINEER-001", "version": 1, "id": "engineer",
          "description": "Releases imported library materials for use and assigns materials to bodies (placeholder).",
          "permissions": ["view", "upload", "export", "release_materials", "trash"]},
     ],
-    "release_policy": {"rule_id": "REL-SOD-001", "version": 1,
-                       "description": "Separation of duties for releasing a design version; the server refuses any release that breaks it (placeholder).",
-                       "required_reviews_count": 1, "required_approvals_count": 1, "author_may_review": False,
-                       "author_may_approve": False, "submitter_may_approve": False, "block_on_fail_findings": True,
+    "release_policy": {"rule_id": "REL-SOD-001", "version": 2,
+                       "description": "Design release policy. One person may release their own design in one step; the blocking checks still apply and every waiver needs a reason (placeholder).",
+                       "required_reviews_count": 0, "required_approvals_count": 1, "author_may_review": True,
+                       "author_may_approve": True, "submitter_may_approve": True, "block_on_fail_findings": True,
                        "block_on_stale_rules": True, "block_on_placeholder_rules": True,
                        "waivable_blockers": ["fail_findings", "stale_rules", "placeholder_rules"],
                        "min_comment_length_count": 3, "min_waiver_reason_length_count": 20},

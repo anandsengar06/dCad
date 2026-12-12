@@ -31,6 +31,22 @@ class TecSelection(Rule):
     blocking_dfm_checks: Annotated[list[Annotated[str, Field(pattern=r"^dfm\.[a-z_]+$")]], Field(min_length=1)]
 
 
+InHouseRole = Literal["rib_plate", "skin", "core", "block", "complex", "unknown"]     # never hardware or spar_tube: those stay bought
+
+
+class TecMakeDefaults(Rule):
+    """TEC-MAKE-001: confirmed body roles the assembly Make plan proposes as made in-house by default (docs/ASSEMBLY_MAKE.md): the
+    hardware size rule (DFM-ASM-001) is not applied to them, and when no technique for their class is in or near its volume window
+    the nearest made technique is proposed instead of 'bought'. A person's purchased tag and remembered decisions still win."""
+    in_house_roles: Annotated[list[InHouseRole], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        if len(set(self.in_house_roles)) != len(self.in_house_roles):
+            raise ValueError("in_house_roles must be unique")
+        return self
+
+
 class Technique(Rule):
     id: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_]*$", max_length=64)]
     label: Annotated[str, Field(min_length=1, max_length=60)]
@@ -75,6 +91,7 @@ class Technique(Rule):
 class TechniquesFile(Strict):
     meta: Meta
     selection: TecSelection
+    make_defaults: Optional[TecMakeDefaults] = None      # optional: older rule sets lack it (small ribs / plates are then proposed as bought)
     techniques: Annotated[list[Technique], Field(min_length=1)]
 
     def technique(self, tid: str) -> Optional[Technique]:
@@ -115,6 +132,17 @@ def run_techniques_crossrefs(tf: TechniquesFile | None, materials, dfm) -> list[
         for j, p in enumerate(t.dfm_processes):
             if dfm_ids is not None and p not in dfm_ids:
                 err(f"techniques[{i}].dfm_processes[{j}]", f"DFM process '{p}' is not defined in dfm_processes.yaml", t.rule_id)
+    md = tf.make_defaults
+    if md is not None:
+        from dronecad.techniques.catalogue import ROLE_CLASS
+        for j, role in enumerate(md.in_house_roles):
+            cls = ROLE_CLASS.get(role, "fittings")
+            if role in ("hardware", "spar_tube") or cls == "spar":
+                err(f"make_defaults.in_house_roles[{j}]", f"role '{role}' is bought (hardware / spar tube); it cannot be made in-house by default",
+                    md.rule_id)
+            elif not any(cls in t.applies_to and t.process_family != "purchased" for t in tf.techniques):
+                err(f"make_defaults.in_house_roles[{j}]", f"no technique in this file makes {cls} parts in-house, so role '{role}' cannot "
+                    "default to made in-house", md.rule_id)
     if dfm is None:
         err("techniques", "dfm_processes.yaml is missing: the envelope check of the technique suitability cannot run", tf.selection.rule_id,
             "WARNING")
@@ -170,6 +198,28 @@ class EppControlSurfaces(Rule):
     tape_width_mm: PosMm
 
 
+class EppControlLinkage(Rule):
+    """EPP-LNK-001: plastic insert horn seated flush in a moulded recess of the foam surface; pushrod support in foam."""
+    horn_type: Literal["bonded_insert", "moulded_in_insert"]
+    horn_material: Ident
+    base_length_mm: PosMm
+    base_width_mm: PosMm
+    recess_clearance_mm: Annotated[float, Field(ge=0, le=2)]
+    min_foam_above_recess_mm: PosMm
+    insert_part_number: Annotated[str, Field(max_length=80)]
+    max_unsupported_pushrod_mm: PosMm
+    guide_tube_clearance_mm: Annotated[float, Field(ge=0, le=2)]
+
+
+class EppRootJoint(Rule):
+    """EPP-RJT-001: the root fitting as a moulded-in / bonded insert with anti-rotation keys in the parting plane."""
+    insert_type: Literal["moulded_in", "bonded"]
+    anti_rotation_keys_count: Literal[0, 2, 4]
+    key_width_mm: PosMm
+    key_height_mm: PosMm
+    key_clearance_mm: Annotated[float, Field(ge=0, le=2)]
+
+
 class EppFile(Strict):
     meta: Meta
     shell: EppShell
@@ -178,15 +228,19 @@ class EppFile(Strict):
     pockets: EppPockets
     fittings: EppFittings
     control_surfaces: EppControlSurfaces
+    control_linkage: EppControlLinkage
+    root_joint: EppRootJoint
 
     @model_validator(mode="after")
     def _check(self):
         if self.shell.moulded_skin_thickness_mm >= self.shell.min_wall_mm:
             raise ValueError("shell.moulded_skin_thickness_mm must be thinner than shell.min_wall_mm")
+        if self.root_joint.key_height_mm >= self.shell.min_wall_mm:
+            raise ValueError("root_joint.key_height_mm must be smaller than shell.min_wall_mm (the keys sit inside the minimum foam wall)")
         return self
 
 
-def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm) -> list[ValidationIssue]:
+def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm, joints=None) -> list[ValidationIssue]:
     out: list[ValidationIssue] = []
     if ef is None:
         return out
@@ -199,7 +253,8 @@ def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm) -
         mats = {m.id: m for m in materials.materials}
         for path, mid, rid, fam in (("shell.material", ef.shell.material, ef.shell.rule_id, "foam"),
                                     ("pockets.cover_material", ef.pockets.cover_material, ef.pockets.rule_id, "polymer"),
-                                    ("fittings.material", ef.fittings.material, ef.fittings.rule_id, "polymer")):
+                                    ("fittings.material", ef.fittings.material, ef.fittings.rule_id, "polymer"),
+                                    ("control_linkage.horn_material", ef.control_linkage.horn_material, ef.control_linkage.rule_id, "polymer")):
             m = mats.get(mid)
             if m is None:
                 err(path, f"material '{mid}' is not defined in materials.yaml", rid)
@@ -223,6 +278,18 @@ def run_epp_crossrefs(ef: EppFile | None, materials, structure, moulding, dfm) -
                 f"rule's max_thickness_mm {fm.max_thickness_mm:g} mm ({fm.rule_id})", ef.shell.rule_id, "WARNING")
     else:
         err("shell", "moulding.yaml is missing: the EPP shells cannot be run through the moulding checks", ef.shell.rule_id, "WARNING")
+    if joints is not None:                         # the insert horn arm comes from the printed horn rule; its bond plate must not be smaller
+        hr = next((j for j in joints.joint_types if j.joint_type == "control_horn"), None)
+        L = ef.control_linkage
+        if hr is None:
+            err("control_linkage", "joints.yaml has no control_horn joint type: the EPP insert horn arm cannot be sized", L.rule_id)
+        else:
+            hh = hr.typed_parameters()
+            if L.base_length_mm < hh.base_length_mm or L.base_width_mm < hh.base_width_mm:
+                err("control_linkage.base_length_mm", f"insert bond plate {L.base_length_mm:g} x {L.base_width_mm:g} mm is smaller than the printed horn "
+                    f"plate {hh.base_length_mm:g} x {hh.base_width_mm:g} mm of {hr.rule_id}; foam needs the larger bond area", L.rule_id)
+            if L.min_foam_above_recess_mm + hh.base_thickness_mm >= ef.shell.max_section_thickness_mm:
+                err("control_linkage.min_foam_above_recess_mm", "recess depth plus the foam above it exceeds shell.max_section_thickness_mm", L.rule_id)
     if dfm is not None:
         ids = {p.id for p in dfm.processes}
         b = ef.manufacturing_bom

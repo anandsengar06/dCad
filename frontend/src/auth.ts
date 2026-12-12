@@ -19,12 +19,11 @@ export interface ReleaseStatus {
   policy: { rule_id: string; required_reviews_count: number; required_approvals_count: number; author_may_approve: boolean; submitter_may_approve: boolean;
     waivable_blockers: string[]; min_comment_length_count: number; min_waiver_reason_length_count: number; source: string };
   release_record: { record_sha256: string; zip_sha256: string; released_at: string; released_by: { username: string; display_name: string } } | null;
-  warning: string; frozen: boolean;
-  actions: Record<"submit" | "recall" | "review" | "waive" | "approve" | "release" | "withdraw" | "new_version", Action>;
+  warning: string; frozen: boolean; demo?: boolean;
+  /** recorded_as: the name stored with a release by this person; name_field: offer the optional "Your name" box (auth off / desktop). */
+  you: { recorded_as: string; name_field: boolean };
+  actions: Record<"submit" | "recall" | "review" | "waive" | "approve" | "release" | "release_now" | "withdraw" | "new_version", Action>;
 }
-export interface InboxRow { design_id: number; number: number; project_id: number; project_name: string; method: string; state: string; author: string;
-  submitted_by: string | null; submitted_at: string | null; reviews: number; approvals: number; policy: { required_reviews_count: number; required_approvals_count: number };
-  blocking: string[]; you_can: string[] }
 export interface AuditRow { seq: number; ts: string; actor: string; actor_role: string; action: string; entity_type: string; entity_id: string; from_state: string; to_state: string; detail: Record<string, any>; prev_hash: string; hash: string }
 export interface AuditVerify { ok: boolean; entries: number; head_hash: string | null; problems: { seq: number; code: string; message: string }[]; checked_at: string }
 
@@ -49,11 +48,10 @@ export const authApi = {
   createUser: (b: { username: string; display_name: string; role: string; password: string }) => call<UserRow>("/api/users", "POST", b),
   patchUser: (id: number, b: Partial<{ display_name: string; role: string; disabled: boolean; password: string }>) => call<UserRow>(`/api/users/${id}`, "PATCH", b),
   release: (did: number) => call<ReleaseStatus>(`/api/designs/${did}/release`),
-  releaseStep: (did: number, step: "submit" | "recall" | "review" | "waivers" | "approve" | "release" | "withdraw", body: unknown = {}) =>
+  releaseStep: (did: number, step: "submit" | "recall" | "review" | "waivers" | "approve" | "release" | "now" | "withdraw", body: unknown = {}) =>
     call<ReleaseStatus>(`/api/designs/${did}/release/${step}`, "POST", body),
   newVersion: (did: number) => call<{ id: number; number: number }>(`/api/designs/${did}/new-version`, "POST", {}),
   recordMdUrl: (did: number) => `/api/designs/${did}/release/record.md`,
-  inbox: () => call<InboxRow[]>("/api/release/inbox"),
   audit: (q: { entity_type?: string; entity_id?: string | number; limit?: number } = {}) => {
     const p = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== "") p.set(k, String(v)); });

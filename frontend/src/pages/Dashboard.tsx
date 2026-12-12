@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, DashProject, Dashboard as Dash } from "../api";
+import { api, balanceNote, checksScope, DashProject, Dashboard as Dash } from "../api";
 import { PlanWire, PrinterArt } from "../components/Art";
 import Scene, { CLASS_COLOR, GOLD } from "../components/Scene";
 import ViewControls from "../components/ViewControls";
@@ -35,7 +35,7 @@ function Trajectory({ d }: { d: Dash }) {
     { x: 90, y: 214, t: "Upload", s: `${st.uploads} FILES`, up: false },
     { x: 330, y: 168, t: "Geometry confirm", s: `${st.parts} PARTS`, up: true },
     { x: 580, y: 118, t: "Design generation", s: `${st.designs} DESIGNS`, up: false },
-    { x: 840, y: 82, t: "Rule validation", s: `${st.open_failures} FAIL · ${st.open_warnings} REVIEW`, up: true },
+    { x: 840, y: 82, t: "Checks · design + balance", s: `${st.open_failures} FAIL · ${st.open_warnings} REVIEW${st.balance_not_checked?.length ? ` · ${st.balance_not_checked.length} BALANCE NOT CHECKED` : ""}`, up: true },
     { x: 1090, y: 58, t: "Export package", s: "DRAFT · NEEDS APPROVAL", up: false },
   ];
   return (
@@ -87,25 +87,8 @@ function Hero({ f }: { f: NonNullable<Dash["featured"]> }) {
   );
 }
 
-const NATIVE_CAD: Record<string, string> = {
-  ".sldprt": "SolidWorks part files (.sldprt) are a closed format DroneCAD cannot read directly. In SolidWorks: File > Save As, set 'Save as type' to 'STEP AP214 (*.step)', then upload that file.",
-  ".sldasm": "SolidWorks assembly files (.sldasm) cannot be read directly. In SolidWorks: File > Save As > 'STEP AP214 (*.step)'; for best results upload each part as its own STEP file.",
-  ".slddrw": "SolidWorks drawings (.slddrw) hold 2D views. Export the part as STEP, or save the drawing as DXF for a sketch input.",
-  ".ipt": "Inventor files cannot be read directly. File > Save As > Save Copy As > STEP, then upload that file.",
-  ".iam": "Inventor files cannot be read directly. File > Save As > Save Copy As > STEP, then upload that file.",
-  ".catpart": "CATIA files cannot be read directly. File > Save As > stp, then upload that file.",
-  ".catproduct": "CATIA files cannot be read directly. File > Save As > stp, then upload that file.",
-  ".f3d": "Fusion 360 files cannot be read directly. File > Export > STEP, then upload that file.",
-  ".prt": "NX / Creo part files cannot be read directly. Export as STEP from your CAD program, then upload that file.",
-  ".3dm": "Rhino files cannot be read directly. File > Save As > STEP, then upload that file.",
-  ".x_t": "Parasolid files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
-  ".x_b": "Parasolid files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
-  ".sat": "ACIS files cannot be read directly. Save as STEP or STL from the CAD program that made it.",
-};
-export function nativeFormatHelp(filename: string): string {
-  const ext = filename.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
-  return NATIVE_CAD[ext] ?? "";
-}
+export { nativeFormatHelp } from "../nativeFormats";       // moved to a small module so the Simple home page does not load this page
+import { nativeFormatHelp } from "../nativeFormats";
 
 function StartPanel() {
   const nav = useNavigate(); const qc = useQueryClient();
@@ -209,7 +192,8 @@ function Overview({ f }: { f: NonNullable<Dash["featured"]> }) {
     ...(p.semispan_mm ? ([["Span (semi)", `${p.semispan_mm} MM`], ["Root / tip chord", `${p.root_chord_mm} / ${p.tip_chord_mm} MM`], ["LE sweep", `${p.le_sweep_deg}°`]] as [string, string][]) : []),
     ...(p.length_mm ? ([["Length", `${p.length_mm} MM`], ["Section", `${p.max_width_mm} × ${p.max_height_mm} MM`]] as [string, string][]) : []),
     ["Panel mass", g(s.panel_mass_kg)],
-    ["Checks", `${s.findings.PASS} PASS / ${s.findings.WARN} REVIEW / ${s.findings.FAIL} FAIL`],
+    ...(f.checks ? [["Checks", `${f.checks.PASS} PASS / ${f.checks.WARN} REVIEW / ${f.checks.FAIL} FAIL · ${checksScope(f.checks).toUpperCase()}`] as [string, string]]
+      : [["Checks", `${s.findings.PASS} PASS / ${s.findings.WARN} REVIEW / ${s.findings.FAIL} FAIL · DESIGN CHECKS ONLY`] as [string, string]]),
   ];
   return (
     <div className="overview">
@@ -236,6 +220,8 @@ function ProjectCard({ p }: { p: DashProject }) {
   const d = p.latest_design;
   const tone = d ? (d.status === "READY" ? (d.fail ? "bad" : d.warn ? "warn" : "ok") : d.status === "FAILED" ? "bad" : "warn") : "";
   const label = d ? (d.status === "READY" ? (d.fail ? `${d.fail} failing` : d.warn ? `${d.warn} to review` : "All checks pass") : d.status.toLowerCase()) : p.uploads.length ? "Ready to design" : "No files yet";
+  const cc = d?.status === "READY" ? d.checks : null;          // design + balance (CG) checks, counted once on the server
+  const bnote = balanceNote(cc);
   return (
     <div className="card pcard">
       <div className="art"><PlanWire plan={up?.plan ?? null} labels kind={up?.part_class} /></div>
@@ -246,7 +232,9 @@ function ProjectCard({ p }: { p: DashProject }) {
           <div><dt>Files</dt><dd>{p.uploads.length}</dd></div>
           <div><dt>{d?.method === "foam_plastic" ? "Foam pieces" : "Segments"}</dt><dd>{d?.summary ? d.summary.segments : "—"}</dd></div>
           <div><dt>Panel mass</dt><dd>{d?.summary ? g(d.summary.panel_mass_kg) : "—"}</dd></div>
+          {cc && <div data-testid="card-checks"><dt title="pass / review / fail">Checks</dt><dd>{cc.PASS} / {cc.WARN} / {cc.FAIL}<span className="muted" style={{ fontSize: 11, display: "block" }}>{checksScope(cc)}</span></dd></div>}
         </dl>
+        {bnote && <div className="chip warn" data-testid="balance-not-checked" title={cc?.balance_error ?? ""} style={{ marginTop: 8 }}>{bnote}</div>}
         {can(me, "trash") && <div style={{ marginTop: 10 }}><button className="sm delbtn" onClick={() => setDel(true)} aria-label={`Delete project ${p.name}`}>Delete</button></div>}
       </div>
       {del && <DeleteDialog kind="project" id={p.id} name={p.name} onClose={() => setDel(false)} />}
@@ -283,6 +271,7 @@ function Masters() {
           <dl className="spec" style={{ margin: 0 }}>
             <div><dt>Sub-projects</dt><dd>{m.total.subprojects}</dd></div><div><dt>Parts</dt><dd>{m.total.parts}</dd></div>
             <div><dt>Mass (est.)</dt><dd>{(m.total.mass_kg * 1000).toFixed(0)} g</dd></div>
+            <div><dt title="Latest design of every sub-project: design + balance (CG) checks">Checks</dt><dd>{m.total.fail} FAIL / {m.total.warn} REVIEW{m.total.balance_not_checked ? ` · ${m.total.balance_not_checked} balance not checked` : ""}</dd></div>
           </dl>
         </Link>))}</div>
     </div>
@@ -368,7 +357,7 @@ export default function Dashboard() {
                   <div><dt>Status</dt><dd style={{ color: data.ruleset.placeholder_files ? "var(--warn)" : "var(--ok)" }}>{data.ruleset.placeholder_files ? `${data.ruleset.placeholder_files} FILES PLACEHOLDER` : "RELEASED"}</dd></div>
                 </dl>
                 <p className="muted" style={{ marginTop: 14 }}>
-                  {data.ruleset.placeholder_files ? "Rule files hold example values until your engineers replace them. Every design records the exact rule set it used." : "All rule files are released."}
+                  {data.ruleset.placeholder_files ? <>Rule files hold example values until your engineers replace them. Every design records the exact rule set it used. <Link to="/rule-values">Fill in real rule values</Link></> : "All rule files are released."}
                 </p>
               </div>
             </div>

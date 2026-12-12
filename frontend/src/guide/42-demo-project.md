@@ -13,7 +13,7 @@ You need a role that can upload, generate designs and edit point masses (for exa
 ## What it contains
 
 - A rough wing, a fuselage section and a tail, uploaded and confirmed, plus a 24-body mini assembly with roles and a default material per body.
-- A printed wing with a strobe hatch, an aileron with hinge and horn, and quick-release joints.
+- A printed wing with a strobe hatch, an aileron with a pin hinge and a separate printed control horn bonded under it, and quick-release joints.
 - A printed fuselage with a battery pocket and quick-release pin, a flight-controller point mass, motor and landing-gear mounts, a recovery hatch, a harness plan and an antenna keep-out where a GPS antenna sits too close to a carbon tube (the overlap is flagged).
 - A bay check, a swappable bay with canopy and a fit-check set. Its record has entries that say DEMO: nothing was printed or tried, and they never approve a real design.
 - A thicker sample wing where the generator **refuses** the servo pocket (the sample servo's screw holes lie outside its own opening: the demo shows the refusal and what to fix), and a printed tail with a spar.

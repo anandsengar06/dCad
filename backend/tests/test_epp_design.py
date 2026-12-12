@@ -57,7 +57,8 @@ def test_design_is_ready_with_the_epp_part_set(flow):
     assert d["status"] == "READY", d.get("error")
     assert d["method"] == "epp_moulded" and d["options"]["technique_id"] == "epp_moulded" and d["summary"]["technique_id"] == "epp_moulded"
     kinds = sorted(p["kind"] for p in d["parts"])
-    assert kinds == sorted(["foam_shell", "foam_shell", "spar_tube", "root_fitting", "hatch_cover", "hatch_cover", "component", "component", "control_surface"])
+    assert kinds == sorted(["foam_shell", "foam_shell", "spar_tube", "root_fitting", "hatch_cover", "hatch_cover", "component", "component", "control_surface",
+                            "control_horn"])
     nos = {p["part_no"] for p in d["parts"]}
     assert {"WNG-001-SHU", "WNG-001-SHL", "WNG-001-SPAR", "WNG-001-RFT", "WNG-001-CS01"} <= nos
     labels = {p["part_no"]: p["label"] for p in d["parts"]}
@@ -144,6 +145,49 @@ def test_findings_no_interference_and_every_feature_traced(flow, rs):
     checks = {f["check"] for f in d["findings"]}
     assert {"epp.spar_channel", "epp.pocket", "epp.pocket_fit", "epp.max_section", "epp.control_surface", "mass.section_budget"} <= checks
     assert any(f["check"] == "analysis.structural" and f["status"] == "WARN" for f in d["findings"])
+
+
+def test_epp_horn_insert_in_a_moulded_recess(flow, rs):
+    """EPP-LNK-001: the foam aileron gets a plastic insert horn (arm per JNT-HRN-001, larger bond plate) seated flush in a recess moulded
+    into the surface; no overlap with the foam; the empty insert part number is a 'needs part data' finding, never an invented part."""
+    R = pick_epp_rules(rs)
+    d = flow["d"]
+    parts = {p["part_no"]: p for p in d["parts"]}
+    horn = parts["WNG-001-CS01-HRN"]
+    assert horn["kind"] == "control_horn" and horn["material_id"] == R.lnk.horn_material == "petg"
+    f = next(f for f in horn["features"] if f["kind"] == "control_horn")
+    assert f["rule_id"] == "EPP-LNK-001" and f["params"]["base_mm"][:2] == [R.lnk.base_length_mm, R.lnk.base_width_mm]
+    assert f["params"]["horn_type"] == R.lnk.horn_type and f["params"]["arm_rule_id"] == "JNT-HRN-001" and f["params"]["insert_part_number"] is None
+    rec = next(f for f in parts["WNG-001-CS01"]["features"] if f["kind"] == "horn_recess")
+    assert rec["rule_id"] == "EPP-LNK-001" and rec["params"]["clearance_mm"] == R.lnk.recess_clearance_mm and rec["params"]["moulded_in"] is True
+    hs, cs = flow["shapes"]["WNG-001-CS01-HRN"], flow["shapes"]["WNG-001-CS01"]
+    assert vol(hs.intersect(cs)) < 0.5 and all(vol(hs.intersect(flow["shapes"][n])) < 0.5 for n in ("WNG-001-SHU", "WNG-001-SHL"))
+    hb, cb = hs.BoundingBox(), cs.BoundingBox()
+    assert hb.zmax > cb.zmin + 0.5                                       # the plate sits up inside the recess, flush with the skin
+    by = {(x["check"], x["status"]) for x in d["findings"] if x["part_no"] == "WNG-001-CS01-HRN"}
+    assert ("epp.control_horn", "PASS") in by and ("epp.part_data", "WARN") in by and ("epp.linkage", "WARN") in by
+    pdata = next(x for x in d["findings"] if x["check"] == "epp.part_data")
+    assert "needs part data" in pdata["message"] and pdata["rule_id"] == "EPP-LNK-001"
+    bom = {b["part_no"]: b for b in d["summary"]["bom"]}
+    assert bom["WNG-001-CS01-HRN"]["process_family"] == "injection_moulded" and bom["WNG-001-CS01-HRN"]["make_buy"] == "make"
+
+
+def test_root_fitting_is_a_keyed_insert(flow, rs):
+    """EPP-RJT-001: the root fitting carries anti-rotation keys in the parting plane; each shell forms its half of every key slot."""
+    R = pick_epp_rules(rs)
+    parts = {p["part_no"]: p for p in flow["d"]["parts"]}
+    rj = next(f for f in parts["WNG-001-RFT"]["features"] if f["kind"] == "root_joint")
+    assert rj["rule_id"] == "EPP-RJT-001" and rj["params"]["anti_rotation_keys"] == R.rjt.anti_rotation_keys_count == 2
+    assert rj["params"]["insert_type"] == "moulded_in" and sorted(rj["params"]["key_sides"]) == ["aft", "fore"]
+    for n in ("WNG-001-SHU", "WNG-001-SHL"):
+        slots = [f for f in parts[n]["features"] if f["kind"] == "root_key_slot"]
+        assert len(slots) == 2 and all(f["rule_id"] == "EPP-RJT-001" for f in slots), n
+        assert vol(flow["shapes"]["WNG-001-RFT"].intersect(flow["shapes"][n])) < 0.5
+    ro = next(f for f in parts["WNG-001-RFT"]["features"] if f["kind"] == "root_fitting")["params"]
+    plain = np.pi / 4 * (ro["outer_diameter_mm"] ** 2 - ro["inner_diameter_mm"] ** 2) * ro["length_mm"]
+    keys = 2 * R.rjt.key_width_mm * R.rjt.key_height_mm * ro["length_mm"]
+    assert vol(flow["shapes"]["WNG-001-RFT"]) == pytest.approx(plain + keys, rel=0.03)
+    assert any(f["check"] == "epp.root_joint" and f["status"] == "PASS" for f in flow["d"]["findings"])
 
 
 def test_moulding_analysis_ran_on_every_epp_part(flow):

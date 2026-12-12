@@ -32,18 +32,36 @@ The **Rule set** box at the bottom of the Projects page shows the active rule se
 
 ## Who changes rules, and how
 
-Rule changes follow **propose → approve by a different person → activate**, and every step is logged. Only people with the **edit_rules** permission (roles **rule_admin** and **admin**) may change rules.
+Changes to the rules themselves (adding or removing rules, texts and choices) follow **propose → approve by a different person → activate**, and every step is logged. Filling in real numbers on the **Rule values** page below is a one-person step: you enter the value and its source, DroneCAD checks it and writes it. Only people with the **edit_rules** permission (roles **rule_admin** and **admin**; everybody with sign-in off or on the desktop app) may change rules.
 
-> **Note:** This version of DroneCAD has **no screen** for proposing, approving or activating rule changes. Your rule administrator does this with the rule tools that come with DroneCAD (the `validate-rules` check and the rule manager; see the technical documents in the `docs` folder). If you think a rule value is wrong, give your rule administrator the rule id shown next to the finding.
+## Fill in real rule values
+
+The **Rule values** page (Advanced mode: **Rule values** in the top bar; also the **Rules** chip and the **Fill in real rule values** link on the release panel's *Placeholder rule values* blocker) is where engineers replace the PLACEHOLDER examples with real company values.
+
+1. Pick a rule file on the left (on a phone: the **Rule file** list). The file shows its progress, for example **balance: 0 of 9 values confirmed**.
+2. Each value shows its **rule id**, the rule's description, the **current value** with its **unit** (from the field name: `_mm` is millimetres, `_pct_mac` is % of the mean aerodynamic chord, `_g` is grams ...) and how many stored designs cite the rule. *Not set (PLACEHOLDER)* means the file has no number yet.
+3. Type the **real value** and its **source / justification** (datasheet, test report, drawing or calculation, with its revision or date). DroneCAD never fills these in or suggests a number: the value and the source come from you. To confirm a value that is already right, type the same number with its source.
+4. Click **Preview impact**. The values are checked exactly like the rule loader checks a rule file (schema, rule model, cross-file checks); problems show as a CODE, a message and how to fix it, and an invalid value cannot be applied. A valid preview lists the stored designs the change touches.
+5. Click **Apply**. DroneCAD checks the values again, writes the file (comments and order kept), bumps its `file_version`, records each value's source, who entered it, the date and the change id (`RVC-...`) in the file (`meta.value_confirmations`), writes an audit entry and activates the new rule set: the **Rules** chip shows a new id and new designs record it. An invalid value is never written.
+6. When every value of a file is confirmed, click **Release this file**: its status becomes **RELEASED** (and its version goes to 1.0.0). Once every file is released, the *Placeholder rule values* release blocker goes away.
+
+This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. Releasing a design is also a one-person step (see [Release sign-off](/guide/release)).
+
+Only numbers (and PLACEHOLDER number slots) are counted as values; texts, choices and yes/no flags are not. A value someone later changes by hand in the file is no longer counted as confirmed. Every applied change is listed under **History** on the page.
 
 When the desktop app is updated, your rule files are backed up to `config-backup-<old version>` and the new version's files are installed (see [Install and open](/guide/install-and-open#update-to-a-newer-version)).
 
 ## What to check
 
-- The Rules chip: **placeholder** means example values.
+- The Rules chip: **placeholder** means example values. Click it to open the Rule values page.
 - Designs you rely on do not show **rules changed since**.
 
 ## If something goes wrong
 
 - `*_RULES_MISSING` (for example `DFM_RULES_MISSING`, `CNC_RULES_MISSING`, `MOULDING_RULES_MISSING`, `QUALITY_RULES_MISSING`, `WORKINST_RULES_MISSING`, `BALANCE_RULES_MISSING`, `EPP_RULES_MISSING`, `TECHNIQUES_RULES_MISSING`, `VARIANT_RULES_MISSING`): that optional rule file is not in the active rule set. The file ships with DroneCAD; your rule administrator adds it through the approval flow.
 - `RULE_MISSING`: a specific rule a generator needs is missing (the message names it).
+- `RULE_SCHEMA_INVALID`, `RULE_MODEL_INVALID`, `RULE_CROSSREF_INVALID` (summed up as `RULE_VALUES_INVALID`): the value you typed would break the rule file (out of range, inconsistent with another value of the rule, or with another file). Nothing was written. Correct it and preview again.
+- `RULE_VALUE_NOT_NUMBER`, `RULE_VALUE_SOURCE_MISSING`: type the number only, and say where it comes from.
+- `RULE_VALUES_STALE`: the file changed since you opened the page (someone else applied a value, or it was edited by hand). Nothing was written; reload the page and enter your value again.
+- `RULE_VALUES_NOT_ALL_CONFIRMED`: a file can only be released when every value is confirmed.
+- `RULE_WRITE_MISMATCH`: DroneCAD could not write the value safely into the file's text; nothing was written. Report it with the rule id and field.

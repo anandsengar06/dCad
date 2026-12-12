@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import ProgressBanner from "./ProgressBanner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MouldPart, mouldingApi, MQuery, Target } from "../mouldingApi";
+import MouldPackCard from "./MouldPackCard";
 import MouldingViewer from "./MouldingViewer";
 import HelpLink from "./HelpLink";
 
@@ -81,6 +82,10 @@ function PartDetail({ t, id, p, onSaved }: { t: Target; id: number; p: MouldPart
             {g && <div className="kpi"><div className="eyebrow">Gates · flow / wall</div><div className="v">{g.gate_count} · {n(g.worst_flow_ratio, 0)}:1</div><div className="s">limit {g.max_flow_length_ratio ?? "-"}:1, wall {g.nominal_wall_mm ?? "-"} mm</div></div>}
             {tl.clamp_force_t != null && <div className="kpi"><div className="eyebrow">Clamp force</div><div className="v">{n(tl.clamp_force_t, 1)} t</div><div className="s">{tl.cavities_total} cav · shot {n(tl.shot_weight_g)} g · press {tl.press ?? "NONE FITS"}</div></div>}
             {f && <div className="kpi"><div className="eyebrow">Foam wall</div><div className="v" style={{ fontSize: 20 }}>{f.wall_p10_mm ?? "-"} – {f.wall_p90_mm ?? "-"} mm</div><div className="s">min {f.min_wall_mm} / max {f.max_thickness_mm} mm · {f.fill_guns.length} fill gun(s)</div></div>}
+            {cur.wall_map && <div className="kpi" data-testid="wall-kpi"><div className="eyebrow">Wall map</div><div className="v" style={{ fontSize: 20 }}>
+              {cur.wall_map.status === "measured" ? `${n(cur.wall_map.min_mm, 1)} – ${n(cur.wall_map.max_mm, 1)} mm` : "not measured"}</div>
+              <div className="s">rule {cur.wall_map.min_wall_mm} – {cur.wall_map.max_wall_mm} mm · thin {n(cur.wall_map.thin_pct)} % · thick {n(cur.wall_map.thick_pct)} %
+                {cur.wall_map.variation_ratio != null && ` · p90/p10 ${n(cur.wall_map.variation_ratio, 2)} (max ${cur.wall_map.max_wall_variation_ratio})`} · <code>{cur.wall_map.rule_id}</code></div></div>}
             <div className="kpi"><div className="eyebrow">Draft</div><div className="v" style={{ fontSize: 20 }}>{cur.draft.min_draft_deg ?? "-"}° min</div><div className="s">{cur.draft.deficiency_count} region(s) below {cur.draft.required_deg.polished}° / {cur.draft.required_deg.textured}° textured · <code>{cur.draft.rule_id}</code></div></div>
           </div>
           <table style={{ marginTop: 8 }}><tbody>
@@ -88,6 +93,7 @@ function PartDetail({ t, id, p, onSaved }: { t: Target; id: number; p: MouldPart
             <tr><td>Cycle / loading</td><td>{n(tl.cycle_s)} s · {n(tl.machine_loading_pct)} % · {n(tl.cycles_per_tool_over_amortisation, 0)} cycles / tool over {tl.amortisation_months} months</td></tr>
             {cur.shrink && <tr><td>Shrink</td><td>{cur.shrink.shrink_pct} % (<code>{cur.shrink.rule_id}</code>): {cur.shrink.key_dimensions.map((k) => `${k.dimension.replace("_mm", "")} ${k.part_mm} → ${k.cavity_mm} mm`).join(" · ")}</td></tr>}
             {cur.warpage && <tr><td>Warpage</td><td><span className={"chip " + (cur.warpage.status === "WARN" ? "warn" : "ok")}>{cur.warpage.status}</span> L / wall {n(cur.warpage.ratio, 0)}:1 (limit {cur.warpage.limit}:1)</td></tr>}
+            {cur.vents && <tr><td>{cur.vents.kind === "steam_vent" ? "Steam vents" : "Air vents"}</td><td>{cur.vents.note} <code>{cur.vents.rule_id}</code></td></tr>}
             {ej && <tr><td>Ejection</td><td>{ej.message} Push {ej.push_direction}.</td></tr>}
             {cur.draft_correction && <tr><td>Draft correction</td><td><span className={"chip " + (cur.draft_correction.status === "derived" ? "ok" : cur.draft_correction.status === "refused" ? "warn" : "")}>{cur.draft_correction.status}</span>{" "}
               {cur.draft_correction.status === "derived" ? `${cur.draft_correction.faces_changed_count} wall(s) tilted; volume ${n(cur.draft_correction.volume_before_mm3, 0)} → ${n(cur.draft_correction.volume_after_mm3, 0)} mm³ (${cur.draft_correction.change_id}); source unchanged` :
@@ -147,6 +153,7 @@ export default function MouldingTab({ t, id }: { t: Target; id: number }) {
         </div>
         {data.placeholder_rules && <p className="muted" style={{ marginBottom: 0 }}><span className="chip warn">PLACEHOLDER moulding rules</span> every pressure, limit, shrink and press is an example value.</p>}
       </div>
+      <MouldPackCard t={t} id={id} />
       <div className="kpis">
         <div className="kpi"><div className="eyebrow">Moulds</div><div className="v">{T.moulds}</div><div className="s">{T.tools} tool(s) incl. duplicates for rate</div></div>
         <div className="kpi"><div className="eyebrow">Slides / lifters</div><div className="v">{T.slides} / {T.lifters}</div><div className="s">side actions over all tools</div></div>

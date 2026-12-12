@@ -407,9 +407,11 @@ class VariantService:
         for b in bom:
             k = b["process_family"] or "unmapped"
             fam[k] = fam.get(k, 0) + 1
-        dfind = [f for f in (d.findings or []) if f.get("check") != "analysis.structural"]
+        # pass / review / fail of the design checks PLUS the balance (CG) checks as the release gate evaluates them (the design's own rule
+        # set, no movable battery): the same numbers as the design page, dashboard and project tree. balance = checked | not_checked (+ code).
+        from dronecad.app.balance_service import balance_check, check_counts
         row.update(parts=parts, bom=bom, part_count=len(bom), parts_per_aircraft=sum(b["qty"] for b in bom), process_families=fam,
-                   findings=counts(dfind), components=(d.summary or {}).get("components") or [], summary=d.summary)
+                   findings=check_counts(d.findings, balance_check(s, d, self.rules)), components=(d.summary or {}).get("components") or [], summary=d.summary)
         try:
             pms = (d.options or {}).get("point_masses") or []
             bname = balance_plan.battery_name(pms, R.balance.battery_point_mass_name)

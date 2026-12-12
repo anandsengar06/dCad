@@ -216,6 +216,12 @@ class StepBuilder:
         for p in nodes:
             rule_ids.add(p.class_rule)
             rule_ids |= {rid for _, rid in preds.get(p.part_no, [])}
+        if title is None and len(nodes) == 1 and nodes[0].category == "control_horn":
+            # the horn is bonded to the surface's lower skin: name the step after the joint ("Bond the control horn to ...")
+            hn = nodes[0].part_no
+            other = next((j["b"] if j["a"] == hn else j["a"] for j in joints if hn in (j["a"], j["b"])), None)
+            olab = (self.by_no[other].label or self.by_no[other].name) if other in self.by_no else other
+            title = f"Bond {nodes[0].label or nodes[0].name} to {olab}" if olab else f"Bond {nodes[0].label or nodes[0].name} to its control surface"
         if title is None:
             verb = "Fit" if nodes and nodes[0].hardware else "Install"
             if len(nodes) == 1:

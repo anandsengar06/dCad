@@ -87,7 +87,7 @@ def finish_design(parts, notes, info, rs, opts, kind, extra_findings=None, secti
             p.mass_kg, p.mass_note = solid_mass(p.shape, rs.material(p.material_id))
     plates = layout_plates(items, R.printer, R.proc)
     notes = list(notes) + [f"Printer {R.printer.id} ({R.printer.model}), {R.material.id}, infill {infill:g}% (estimate; set the real infill in the slicer)."]
-    findings = run_print_checks(parts, rs, R, info, plates, infill, kind, extra_findings or [], sections)
+    findings = run_print_checks(parts, rs, R, info, plates, infill, kind, extra_findings or [], sections, supports_accepted=getattr(opts, 'supports_accepted', ()))
     printed = sum(p.mass_kg for p in parts if p.process == "print")
     bought = sum(p.mass_kg * p.qty for p in parts if p.process != "print")
     counts = {s: sum(1 for f in findings if f.status == s) for s in ("PASS", "WARN", "FAIL")}
@@ -101,8 +101,12 @@ def finish_design(parts, notes, info, rs, opts, kind, extra_findings=None, secti
 
 
 def _proud_features(part) -> tuple:
-    """Extra room (mm, lo xyz / hi xyz) for features that legitimately stand outside the wing outline: a control horn hangs below the skin."""
+    """Extra room (mm, lo xyz / hi xyz) for parts that legitimately stand outside the wing outline: the control horn (its own part,
+    kind control_horn, part no ...-HRN) hangs below the skin by up to its rule height (JNT-HRN-001 horn_height_mm, on its feature)."""
     h = max((float(f.params.get("height_mm", 0.0)) for f in part.features if f.kind == "control_horn"), default=0.0)
+    if part.kind == "control_horn" and not h:
+        raise GenerationError("HRN_NO_FEATURE", f"Control horn {part.part_no} carries no control_horn feature, so its allowed depth below the wing is unknown.",
+                              "Regenerate the design; report it if it persists.")
     return (0.0, 0.0, h + 2.0 if h else 0.0, 0.0, 0.0, 0.0)
 
 

@@ -114,3 +114,83 @@ def refresh_package(pkg: Path, report: dict | None, error: BalanceError | None =
     from dronecad.export.package import DISCLAIMER
     write_balance_section(pkg, report, DISCLAIMER, error=error.to_dict() if error else None)
     return True
+
+
+# ------------------------------------------------------------------ the balance (CG) check as the release gate sees it, shared by every view
+# Rule-set snapshots are content-addressed (the ruleset_id is a hash of the rule texts), so a parsed snapshot never changes and can be reused
+# across requests. Without this, every list row of a design generated with an older rule set would re-read and re-validate the YAML.
+_SNAPSHOTS: dict[tuple[str, str], object] = {}
+_SNAPSHOTS_MAX = 16
+
+
+def design_ruleset(rules, ruleset_id: str | None):
+    """(rule set the design was generated with, note) - the active set when it is that one; the parsed snapshot otherwise (cached);
+    the active set plus a note when the snapshot cannot be loaded. `rules` is the RuleManager."""
+    act = rules.active
+    if not ruleset_id or ruleset_id == act.ruleset_id:
+        return act, None
+    key = (str(getattr(rules, "state_dir", "")), ruleset_id)
+    rs = _SNAPSHOTS.get(key)
+    if rs is None:
+        try:
+            rs = rules.get_snapshot(ruleset_id)
+        except Exception as e:                                  # noqa: BLE001 - snapshot missing or no longer loadable
+            return act, f"The snapshot of rule set {ruleset_id} could not be loaded ({e}); placeholder status taken from the active set."
+        if len(_SNAPSHOTS) >= _SNAPSHOTS_MAX:
+            _SNAPSHOTS.clear()                                   # bounded; a re-parse is only slower, never different
+        _SNAPSHOTS[key] = rs
+    return rs, None
+
+
+def mass_rows(s, d) -> list:
+    """The stored parts of a design with only the columns the balance needs (part_no, name, mass_kg, qty, centroid_m, bbox_mm), in the
+    same order as d.parts (by id). Much cheaper than loading full DesignPart rows (features, orientation ...) for every row of a list view;
+    uses d.parts when they are already loaded in this session."""
+    from sqlalchemy import inspect as sa_inspect
+    from .db import DesignPart
+    if "parts" not in sa_inspect(d).unloaded:
+        return list(d.parts)
+    return (s.query(DesignPart.part_no, DesignPart.name, DesignPart.mass_kg, DesignPart.qty, DesignPart.centroid_m, DesignPart.bbox_mm)
+            .filter(DesignPart.design_id == d.id).order_by(DesignPart.id).all())
+
+
+def gate_balance(s, d, rules) -> tuple[list[dict], str | None, str | None]:
+    """ALL findings (PASS/WARN/FAIL) of the balance (CG) check exactly as the release gate evaluates it: the design's own rule set (the
+    active one when that set has no balance.yaml), the stored parts and point masses, no design CG target. Returns (findings, error text,
+    error code); the error is set when the check could not be run, and then findings is empty. Pure arithmetic on stored rows: no geometry."""
+    if d.status != "READY":
+        return [], None, None
+    try:
+        from .db import Upload
+        rs, _ = design_ruleset(rules, d.ruleset_id)
+        if rs.balance is None:
+            rs = rules.active
+        rep = design_balance(d, s.get(Upload, d.upload_id), mass_rows(s, d), rs)
+        return list(rep.get("findings", [])), None, None
+    except Exception as e:                                      # noqa: BLE001
+        code = e.code if isinstance(e, BalanceError) else "BALANCE_CHECK_ERROR"      # only the balance module's own codes are passed on
+        return [], f"The balance (CG) check could not be run: {getattr(e, 'message', e)}", code
+
+
+STATUSES = ("PASS", "WARN", "FAIL")
+
+
+def balance_check(s, d, rules) -> dict | None:
+    """The balance_check block every view returns next to a design (None when the design is not READY):
+    {findings, counts, error, code}. findings keep their rule_id (BAL-CG-001, BAL-MASS-001 ...)."""
+    if d.status != "READY":
+        return None
+    bf, err, code = gate_balance(s, d, rules)
+    return {"findings": bf, "error": err, "code": code, "counts": {k: sum(1 for f in bf if f.get("status") == k) for k in STATUSES}}
+
+
+def check_counts(design_findings: list[dict] | None, bc: dict | None) -> dict:
+    """pass / review / fail of the stored design checks PLUS the balance (CG) checks: the same set the release gate blocks on and the
+    design page's Checks KPI shows (frontend findingCounts). `balance` says whether the balance part was included: 'checked',
+    'not_checked' (with `balance_code` / `balance_error`: the counts are then the design checks only), or 'not_ready'."""
+    out = {k: sum(1 for f in (design_findings or []) if f.get("status") == k) for k in STATUSES}
+    if bc is None:
+        return {**out, "balance": "not_ready", "balance_code": None, "balance_error": None}
+    for k in STATUSES:
+        out[k] += bc["counts"][k]
+    return {**out, "balance": "not_checked" if bc.get("error") else "checked", "balance_code": bc.get("code"), "balance_error": bc.get("error")}

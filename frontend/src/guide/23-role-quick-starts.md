@@ -12,7 +12,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 6. **Components** and **Control surfaces**: install servos, ESC, strobe; add ailerons ([Components](/guide/components), [Control surfaces](/guide/control-surfaces)).
 7. **Balance**: enter the battery and payload, save, get the CG green ([Balance](/guide/balance)).
 8. Optionally create **Variants** for other build methods ([Variants](/guide/variants)).
-9. **Submit for review** in the Release panel ([Release sign-off](/guide/release)).
+9. **Release** it in the Release panel, waiving with a reason what your company accepts ([Release sign-off](/guide/release)).
 
 ## Production engineer
 
@@ -45,8 +45,8 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 ## Reviewer / Approver
 
-1. Open **Approvals**; the number shows how many versions need you ([Release sign-off](/guide/release)).
-2. Open the design; read **Checks before release**.
+1. Open the design from its project (the designer tells you which version); there is no separate approvals page ([Release sign-off](/guide/release)).
+2. On the design page read **Checks before release**.
 3. Check the Parts, Validation, Balance and plan tabs; download the package if you want to look at files.
 4. Reviewer: **Review: approve** with what you checked, or **Reject** with what must change.
 5. Approver: **Waive...** each blocker you accept, with a real reason (it is printed on the release record).
@@ -57,7 +57,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 1. Server: create the first account (it becomes the administrator) ([Install and open](/guide/install-and-open)).
 2. **Users**: add people with the lowest role that fits their job ([Users and audit](/guide/users-and-audit)).
-3. Desktop: add a second person (approver) so releases can be signed off.
+3. Desktop: the owner releases designs alone; add other people only if your company wants them to sign in under their own names.
 4. Reset passwords and unlock accounts when asked.
 5. Back up the data folder or server database.
 6. Plan the replacement of PLACEHOLDER rule files with your engineers ([Rules](/guide/rules)).

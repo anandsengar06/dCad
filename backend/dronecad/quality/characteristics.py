@@ -433,7 +433,8 @@ def part_characteristics(B: Builder, p: QPart, cat: str, wing_like: bool, summar
                 else:
                     B.add(p, "hinge_gap", f"Hinge gap control surface to wing (feeler, 3 stations){L}", gap, feature_rule=fr, loc=loc, gauge_size=gap)
         elif k == "control_horn" and pr.get("hole_diameter_mm"):
-            B.add(p, "linkage_hole_diameter", f"Control horn hole Ø{pr['hole_diameter_mm']:g}{L}", pr["hole_diameter_mm"], feature_rule=fr, loc=loc, datum_refs="A")
+            nh = int(pr.get("hole_count", 1) or 1)
+            B.add(p, "linkage_hole_diameter", f"Control horn hole{f's ({nh})' if nh > 1 else ''} Ø{pr['hole_diameter_mm']:g}{L}", pr["hole_diameter_mm"], feature_rule=fr, loc=loc, datum_refs="A")
         elif k == "arm_slot" and pr.get("width_mm"):
             B.add(p, "servo_arm_slot_width", f"Servo arm slot width {pr['width_mm']:g}{L}", pr["width_mm"], feature_rule=fr, loc=loc, datum_refs=dref)
         elif k == "tongue" and pr.get("width_mm"):

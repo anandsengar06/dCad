@@ -202,3 +202,28 @@ class RuleSetManager:
         self._log("activated", proposal_id=proposal_id, file=p.file, author=p.author,
                   approver=p.approved_by, ruleset_id=rs.ruleset_id, base_ruleset_id=p.base_ruleset_id)
         return rs
+
+    def apply_direct(self, rel: str, new_text: str, actor: str, note: str = "", expected_ruleset_id: str | None = None) -> RuleSet:
+        """Single-person write used by the 'Fill in real rule values' screen (the owner chose no second-person approval there).
+        Same validation as the loader; an invalid text is REFUSED and nothing is written. Atomic write, snapshot, audit."""
+        if expected_ruleset_id is not None and expected_ruleset_id != self._active.ruleset_id:
+            raise ApprovalError("stale: the active rule set changed since this text was built")
+        texts = dict(self._active.texts)
+        old_text = texts.get(rel, "")
+        texts[rel] = new_text
+        rs, issues = validate_texts(texts, self.schema_dir)
+        if rs is None:
+            self._log("rejected", file=rel, author=actor, issues=[i.to_dict() for i in issues if i.severity == "ERROR"])
+            raise RuleValidationError(issues)
+        base = self._active.ruleset_id
+        target = self.rules_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(new_text)
+        os.replace(tmp, target)
+        self._snapshot(rs)
+        self._active = rs
+        self._log("activated", file=rel, author=actor, approver=None, note=note, ruleset_id=rs.ruleset_id, base_ruleset_id=base,
+                  single_person=True, diff=unified_text_diff(rel, old_text, new_text))
+        return rs

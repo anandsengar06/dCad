@@ -14,7 +14,9 @@ from dronecad.rules import harness_model as HAR
 from dronecad.rules import keepout_model as KOZ
 from dronecad.rules import remaining_model as RMN
 from dronecad.rules import vacuum_casting_model as VCS
+from dronecad.rules import monthly_quantity_model as QTY
 from dronecad.rules.loader import schema_set
+from dronecad.rules import techniques_model as TEC
 
 
 def item_props(schema, key):
@@ -55,12 +57,14 @@ def test_field_names_match(schema_dir):
         (set(s["ingest_classification"]["properties"]["mirror"]["properties"]), M.IngMirror),
         (set(s["ingest_classification"]["properties"]["interference"]["properties"]), M.IngInterference),
         (set(s["ingest_classification"]["properties"]["hardware"]["properties"]), M.IngHardware),
+        (set(s["ingest_classification"]["properties"]["small_plate"]["properties"]), M.IngSmallPlate),
         (set(s["ingest_classification"]["properties"]["tube"]["properties"]), M.IngTube),
         (set(s["ingest_classification"]["properties"]["slab"]["properties"]), M.IngSlab),
         (set(s["ingest_classification"]["properties"]["core"]["properties"]), M.IngCore),
         (set(s["ingest_classification"]["properties"]["skin"]["properties"]), M.IngSkin),
         (set(s["ingest_classification"]["properties"]["complex"]["properties"]), M.IngComplex),
         (set(s["ingest_classification"]["properties"]["block"]["properties"]), M.IngBlock),
+        (set(s["techniques"]["properties"]["make_defaults"]["properties"]), TEC.TecMakeDefaults),
         (set(s["dfm_processes"]["properties"]["plant"]["properties"]), M.DfmPlant),
         (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),
         (item_props(s["dfm_processes"], "material_prices"), M.DfmMaterialPrice),
@@ -103,6 +107,7 @@ def test_field_names_match(schema_dir):
         (set(s["changereq"]["properties"]["release"]["properties"]), CHG.ChgRelease),
         (set(s["changereq"]["properties"]["carry_over"]["properties"]), CHG.ChgCarryOver),
         (set(s["changereq"]["properties"]["tooling"]["properties"]), CHG.ChgTooling),
+        (set(s["changereq"]["properties"]["revision_match"]["properties"]), CHG.ChgRevisionMatch),
         (item_props(s["changereq"]["properties"]["tooling"], "tool_rework_cost_eur_by_family"), CHG.ToolRework),
         # canopy.yaml
         (set(s["canopy"]["properties"]["options"]["properties"]), CNP.CanopyOptions),
@@ -188,6 +193,11 @@ def test_field_names_match(schema_dir):
         (set(s["vacuum_casting"]["properties"]["undercut"]["properties"]), VCS.VcsUndercut),
         (item_props(s["vacuum_casting"]["properties"]["undercut"], "max_undercut_depth"), VCS.UndercutDepth),
         (set(s["vacuum_casting"]["properties"]["part"]["properties"]), VCS.VcsPart),
+        # monthly_quantity.yaml
+        (set(s["monthly_quantity"]["properties"]["input"]["properties"]), QTY.QtyInput),
+        (item_props(s["monthly_quantity"], "bands"), QTY.QtyBand),
+        (set(s["monthly_quantity"]["properties"]["bands"]["items"]["properties"]["processes"]["properties"]), QTY.QtyProcesses),
+        (set(s["monthly_quantity"]["properties"]["composite"]["properties"]), QTY.QtyComposite),
     ]
     for schema_fields, model in pairs:
         assert schema_fields == set(model.model_fields), model.__name__
@@ -200,7 +210,7 @@ def test_field_names_match(schema_dir):
            "payload_interfaces": PIF.PayloadInterfacesFile, "changereq": CHG.ChangeReqFile, "canopy": CNP.CanopyFile,
            "fitcheck": FIT.FitCheckFile, "sourcing": SRC.SourcingFile, "material_import": MIM.MaterialImportFile,
            "bay_generator": BGN.BayGeneratorFile, "harness": HAR.HarnessFile, "keepout": KOZ.KeepoutFile, "remaining": RMN.RemainingFile,
-           "vacuum_casting": VCS.VacuumCastingFile}
+           "vacuum_casting": VCS.VacuumCastingFile, "monthly_quantity": QTY.MonthlyQuantityFile}
     for name, model in top.items():
         assert set(s[name]["properties"]) == set(model.model_fields), name
 

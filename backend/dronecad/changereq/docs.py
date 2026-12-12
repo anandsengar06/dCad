@@ -19,7 +19,7 @@ OPTION_INPUT = {"point_masses": "point_masses", "components": "components", "mat
 FILE_DOC = [
     (r"(^|/)release_record\.", "release_record"), (r"(^|/)design_document", "design_document"), (r"(^|/)bom[._/]", "bom"),
     (r"(^|/)findings", "findings"), (r"(^|/)balance", "balance"), (r"(^|/)assembly_instructions", "assembly_instructions"),
-    (r"(^|/)production_plan", "production_plan"), (r"(^|/)tooling_list", "tooling_list"), (r"(^|/)moulding/", "moulding_report"),
+    (r"(^|/)production_plan", "production_plan"), (r"(^|/)tooling_list", "tooling_list"), (r"(^|/)moulding/", "moulding_report"), (r"(^|/)mould_pack/", "moulding_report"),
     (r"(^|/)moulding_report", "moulding_report"), (r"(^|/)cnc/", "cnc_report"), (r"(^|/)cnc_report", "cnc_report"),
     (r"(^|/)work_?inst", "work_instructions"), (r"(^|/)quality", "quality_plan"), (r"(^|/)inspection", "quality_plan"),
     (r"(^|/)variant", "variant_matrix"),

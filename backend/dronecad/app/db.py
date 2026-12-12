@@ -41,6 +41,9 @@ class Project(SoftDelete, Base):
     # Built-in demo project (docs/DEMO_PROJECT.md): demo_key is set ONLY by dronecad.demo (no API field can set or clear it).
     demo_key: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     demo_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)       # ids created so far (resume), completion flag
+    # Optional expected monthly quantity {units_per_month, composite_units_per_month, set_by, set_at}; NULL = not set (every technique
+    # choice behaves exactly as without the feature). docs/MONTHLY_QUANTITY.md
+    monthly_quantity: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     uploads: Mapped[list["Upload"]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
@@ -109,7 +112,7 @@ class Design(SoftDelete, Base):
 class DesignPart(Base):
     __tablename__ = "design_parts"
     id: Mapped[int] = mapped_column(primary_key=True)
-    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"))
+    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"), index=True)     # every design view and balance count loads parts by design
     part_no: Mapped[str] = mapped_column(String(60), index=True)
     name: Mapped[str] = mapped_column(String(300))
     kind: Mapped[str] = mapped_column(String(30))
@@ -171,6 +174,23 @@ class ChangeRequestEvent(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class ShopFloorTick(Base):
+    """Shop-floor checklist (docs/USER_GUIDE.md, Shop-floor mode): one row per tick or untick of one work-instruction step for one unit or
+    batch. Append-only (UPDATE / DELETE refused by database triggers, shopfloor_service.py); the newest row per (unit, step) is the
+    current state. `by` is the name the person typed; `account` the signed-in user (empty with no sign-in). Never changes the design."""
+    __tablename__ = "shop_floor_ticks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    design_id: Mapped[int] = mapped_column(ForeignKey("designs.id"), index=True)
+    unit: Mapped[str] = mapped_column(String(60), index=True)           # serial number or batch label typed by the person
+    step_id: Mapped[str] = mapped_column(String(20))                    # work-instruction step id, e.g. WGR-03
+    done: Mapped[bool] = mapped_column(Boolean)                         # True = ticked, False = unticked
+    by: Mapped[str] = mapped_column(String(100))
+    account: Mapped[str] = mapped_column(String(100), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    plan_sha: Mapped[str] = mapped_column(String(64))                   # the step list the tick was made against
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 def make_engine(url: str):
     kw = {"connect_args": {"check_same_thread": False, "timeout": 30}} if url.startswith("sqlite") else {}
     return create_engine(url, **kw)
@@ -183,7 +203,8 @@ def _migrate(engine) -> None:
     if cols is None:
         return
     adds = {"parent_id": "INTEGER", "kind": "VARCHAR(10) DEFAULT 'project'", "code": "VARCHAR(20) DEFAULT ''", "description": "VARCHAR(1000) DEFAULT ''",
-            "cg_target": "JSON", "demo_key": "VARCHAR(40)", "demo_state": "JSON"}
+            "cg_target": "JSON", "demo_key": "VARCHAR(40)", "demo_state": "JSON",
+            "monthly_quantity": "JSON"}
     with engine.begin() as c:
         for name, ddl in adds.items():
             if name not in cols:
@@ -193,6 +214,9 @@ def _migrate(engine) -> None:
         with engine.begin() as c:
             if "process_family" not in pcols:
                 c.execute(text("ALTER TABLE parts ADD COLUMN process_family VARCHAR(30)"))
+    if inspect(engine).has_table("design_parts"):                       # index added with the balance counts on list views (one design's parts)
+        with engine.begin() as c:
+            c.execute(text("CREATE INDEX IF NOT EXISTS ix_design_parts_design_id ON design_parts (design_id)"))
     if inspect(engine).has_table("body_material_assignments"):           # MAT-AUTO: how an assignment was made (old rows are manual)
         bcols = {c["name"] for c in inspect(engine).get_columns("body_material_assignments")}
         with engine.begin() as c:

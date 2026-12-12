@@ -1,5 +1,5 @@
 import PartThumb from "../previews/PartThumb";
-import { CLASS_COLOR } from "../components/Scene";
+import { CLASS_COLOR } from "../components/colors";
 import { useBodySkip } from "./BodySkip";
 import { bodyIndexOf } from "./helpers";
 import { SkippedChip } from "./SkipUi";

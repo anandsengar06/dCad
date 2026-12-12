@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import threading
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from dronecad import progress
 from .db import Base, now
 
-CACHE_VERSION = "mould-3"   # 3: side mechanisms per direction, open/invalid bodies not moulded, importer mirror pairs
+CACHE_VERSION = "mould-4"   # 3: side mechanisms per direction, open/invalid bodies not moulded, importer mirror pairs; 4: wall map, vents, mould pack
 _MEM: dict[str, dict] = {}
 MAX_VIEW_TRIANGLES = 40000
 MAX_PARTS = 400
@@ -93,10 +94,41 @@ def latest_choices(s, kind: str, tid: int) -> dict[str, dict]:
     return out
 
 
+_GLB_HASH: dict[tuple, object] = {}        # (path, inode, size, mtime) -> sha256 state after the GLB bytes: re-hash only a changed file
+
+
+def _glb_hasher(glb: Path):
+    st_ = glb.stat()
+    k = (str(glb), st_.st_ino, st_.st_size, st_.st_mtime_ns)
+    h = _GLB_HASH.get(k)
+    if h is None:
+        h = hashlib.sha256(glb.read_bytes())
+        if len(_GLB_HASH) >= 256:
+            _GLB_HASH.pop(next(iter(_GLB_HASH)))
+        _GLB_HASH[k] = h
+    return h.copy()
+
+
 def _cache_key(glb: Path, rs, items: list, vpm: float) -> str:
-    h = hashlib.sha256(glb.read_bytes())
+    h = _glb_hasher(glb)
     h.update(json.dumps([CACHE_VERSION, rs.ruleset_id, items, vpm], sort_keys=True, default=str).encode())
     return h.hexdigest()[:24]
+
+
+def cached_report(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], pairs: Optional[list[list[str]]] = None) -> Optional[dict]:
+    """The moulding report of exactly these rows if it was already computed (memory or disk cache), else None. Never computes: the
+    batch status board uses it to show a mould status without running the (slow, tens of seconds) analysis."""
+    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix")} for p in parts]
+    key = _cache_key(glb, rs, items + [{"mirror_pairs": pairs}], vpm)
+    rep = _MEM.get(key)
+    if rep is None and cache_dir is not None:
+        f = cache_dir / f"{key}.json"
+        if f.exists():
+            try:
+                rep = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                return None
+    return rep
 
 
 def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], only: Optional[str] = None,
@@ -172,17 +204,91 @@ def viewer_payload(rep: dict, internals: dict) -> dict:
             "ejectors": [p["location_mm"] for p in (rep.get("ejection") or {}).get("pins", [])],
             "side_actions": [{"id": s["id"], "centre_mm": s["centre_mm"], "action": s["action"], "direction": s["direction"]} for s in rep["side_actions"]],
             "parting_segments_mm": part["_pl"]["segments_mm"], "bbox_mm": rep["geometry"]["bbox_mm"]}
+    wm = rep.get("wall_map") or {}
+    base.update({"draft_rule": {"rule_id": rep["draft"]["rule_id"], "required_deg": rep["draft"]["required_deg"]},
+                 "wall_rule": {k: wm.get(k) for k in ("rule_id", "min_wall_mm", "max_wall_mm", "status")} if wm else None,
+                 "thin_spots": [s_["location_mm"] for s_ in wm.get("thin_spots") or []],
+                 "thick_spots": [s_["location_mm"] for s_ in wm.get("thick_spots") or []]})
     if len(mesh.faces) > MAX_VIEW_TRIANGLES:
-        return {**base, "positions": None, "classes": None, "note": f"{len(mesh.faces)} triangles: too many for the browser overlay; see the tables."}
+        return {**base, "positions": None, "classes": None, "draft_deg": None, "required_deg": None, "wall_mm": None,
+                "note": f"{len(mesh.faces)} triangles: too many for the browser overlay; see the tables."}
     tri = np.round(np.asarray(mesh.triangles, float).reshape(-1), 2)
-    return {**base, "positions": tri.tolist(), "classes": part["_class"].astype(int).tolist(), "note": ""}
+    wt = internals.get("wall_tri")
+    return {**base, "positions": tri.tolist(), "classes": part["_class"].astype(int).tolist(),
+            "draft_deg": np.round(np.asarray(part["_dr"], float), 2).tolist(), "required_deg": np.round(np.asarray(part["_req"], float), 2).tolist(),
+            "wall_mm": wt.tolist() if wt is not None else None, "note": ""}
+
+
+def target_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
+    """The parts of an upload / design as moulding rows (family None = not moulded, with the reason) and the stored choices.
+    Shared by the moulding routes and the batch status board (the board reads the cached report of exactly these rows)."""
+    from .db import Upload
+    ch = latest_choices(s, kind, obj.id)
+    rows = []
+    if kind == "upload":
+        src = [(p.part_no, p.name, getattr(p, "process_family", None), p.material_id, 1, False, p.part_class) for p in obj.parts]
+    else:
+        from .balance_service import mirrored_fn
+        up = s.get(Upload, obj.upload_id)
+        mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
+        from .assembly_make import as_drawn_tag             # assembly Make: bodies carried as drawn keep their confirmed process family as the tag
+        src = [(p.part_no, p.name, as_drawn_tag(p), p.material_id or None, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+    sel = q.get("part")
+    excl = {}
+    if kind == "upload":
+        from .production_service import upload_exclusions
+        excl = upload_exclusions(obj)                 # open surfaces / unaccepted invalid bodies: no volume to mould
+    for no, name, tag, mat, qty, std, kind_ in src:
+        c = ch.get(no, {})
+        ov = q if (sel is None or sel == no) else {}
+        mat2 = ov.get("material") or c.get("material") or mat
+        proc = ov.get("process") or c.get("process")
+        if no in excl:
+            fam, why = None, excl[no].replace("not costed", "not moulded", 1)
+        elif proc == "none":
+            fam, why = None, "excluded by choice"
+        elif proc:
+            fam, why = proc, "chosen process"
+        else:
+            fam, why = family_of(rs, tag, mat2, std, kind_ or "")
+        rows.append({"part_no": no, "name": name, "family": fam, "material_id": mat2, "qty": qty, "reason": why,
+                     "pull": ov.get("pull") or c.get("pull") or "auto", "eject": ov.get("eject") or c.get("eject") or "auto",
+                     "finish": ov.get("finish") or c.get("finish") or "polished",
+                     "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False))})
+    if sel is not None and sel not in {r["part_no"] for r in rows}:
+        raise HTTPException(404, f"PART_NOT_FOUND: part '{sel}' is not in {kind} {obj.id}.")
+    return rows, ch
+
+
+def target_volume(s, kind, obj, rs, q) -> float:
+    """Aircraft per month of the moulding report: the query value, else the stored production assumption, else the rule default."""
+    from .db import ProductionAssumption
+    if q.get("volume_per_month") is not None:
+        v = float(q["volume_per_month"])
+        if not (0 < v <= 10_000_000):
+            raise HTTPException(422, "BAD_VOLUME: volume_per_month must be > 0 and <= 10,000,000 aircraft per month.")
+        return v
+    a = (s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == obj.id)
+         .order_by(ProductionAssumption.id.desc()).first())
+    if a is not None and a.data.get("volume_per_month"):
+        return float(a.data["volume_per_month"])
+    return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
 
 
 # ------------------------------------------------------------------ routes
+_LOCKS: dict = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _compute_lock(kind, tid, only) -> threading.Lock:
+    """One lock per (target, part filter): a second identical request waits for the first and then hits the moulding cache."""
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault((kind, tid, only), threading.Lock())
+
+
 def install(app, st, sm, rules, get_upload, get_design, design_dir):
     from dronecad.moulding import MouldingError
     from dronecad.moulding.export import report_markdown, tooling_csv, write_package, write_part_files
-    from .db import ProductionAssumption, Upload
     from .pipeline import ensure_upload_files, upload_dir
 
     def db():
@@ -208,62 +314,26 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         return obj, rs, glb
 
     def part_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
-        ch = latest_choices(s, kind, obj.id)
-        rows = []
-        if kind == "upload":
-            src = [(p.part_no, p.name, getattr(p, "process_family", None), p.material_id, 1, False, p.part_class) for p in obj.parts]
-        else:
-            from .balance_service import mirrored_fn
-            up = s.get(Upload, obj.upload_id)
-            mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
-            src = [(p.part_no, p.name, None, p.material_id, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
-        sel = q.get("part")
-        excl = {}
-        if kind == "upload":
-            from .production_service import upload_exclusions
-            excl = upload_exclusions(obj)                 # open surfaces / unaccepted invalid bodies: no volume to mould
-        for no, name, tag, mat, qty, std, kind_ in src:
-            c = ch.get(no, {})
-            ov = q if (sel is None or sel == no) else {}
-            mat2 = ov.get("material") or c.get("material") or mat
-            proc = ov.get("process") or c.get("process")
-            if no in excl:
-                fam, why = None, excl[no].replace("not costed", "not moulded", 1)
-            elif proc == "none":
-                fam, why = None, "excluded by choice"
-            elif proc:
-                fam, why = proc, "chosen process"
-            else:
-                fam, why = family_of(rs, tag, mat2, std, kind_ or "")
-            rows.append({"part_no": no, "name": name, "family": fam, "material_id": mat2, "qty": qty, "reason": why,
-                         "pull": ov.get("pull") or c.get("pull") or "auto", "eject": ov.get("eject") or c.get("eject") or "auto",
-                         "finish": ov.get("finish") or c.get("finish") or "polished",
-                         "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False))})
-        if sel is not None and sel not in {r["part_no"] for r in rows}:
-            raise HTTPException(404, f"PART_NOT_FOUND: part '{sel}' is not in {kind} {obj.id}.")
-        return rows, ch
+        return target_rows(s, kind, obj, rs, q)
 
     def volume(s, kind, obj, rs, q) -> float:
-        if q.get("volume_per_month") is not None:
-            v = float(q["volume_per_month"])
-            if not (0 < v <= 10_000_000):
-                raise HTTPException(422, "BAD_VOLUME: volume_per_month must be > 0 and <= 10,000,000 aircraft per month.")
-            return v
-        a = (s.query(ProductionAssumption).filter(ProductionAssumption.target_kind == kind, ProductionAssumption.target_id == obj.id)
-             .order_by(ProductionAssumption.id.desc()).first())
-        if a is not None and a.data.get("volume_per_month"):
-            return float(a.data["volume_per_month"])
-        return float(rs.dfm.plant.default_volumes_per_month_count[0]) if rs.dfm else 1000.0
+        return target_volume(s, kind, obj, rs, q)
 
     @progress.tracked("moulding", kind_arg="kind", id_arg="tid")
     def run(s, kind, tid, q, only=None):
         obj, rs, glb = target(s, kind, tid)
         rows, ch = part_rows(s, kind, obj, rs, q)
         vpm = volume(s, kind, obj, rs, q)
+        from .production_service import upload_mirror_pairs
+        pairs = upload_mirror_pairs(obj) if kind == "upload" else None
+        _ = obj.id
+        # The analysis below can take tens of seconds on a cold cache: end the read transaction first so this request does not hold
+        # a pooled DB connection meanwhile (expire_on_commit=False keeps obj usable), and let identical concurrent requests share
+        # one computation instead of each running it.
+        s.commit()
         try:
-            from .production_service import upload_mirror_pairs
-            rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only,
-                                     pairs=upload_mirror_pairs(obj) if kind == "upload" else None)
+            with _compute_lock(kind, obj.id, only):
+                rep, internals = compute(rs, glb, rows, vpm, st.state_dir / "moulding_cache", only=only, pairs=pairs)
         except MouldingError as e:
             raise HTTPException(409 if e.code == "MOULDING_RULES_MISSING" else 422, f"{e.code}: {e.message} {e.hint}".strip())
         rep = {**rep, "target": {"kind": kind, "id": obj.id}, "choices": ch,
@@ -291,27 +361,35 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
             raise HTTPException(409, f"NOT_MOULDED: part '{q['part']}' is not analysed as a moulded part (see not_moulded).")
         return viewer_payload(pr, internals[q["part"]])
 
-    def export_files(s, kind, obj, rs, glb, rep, ch) -> tuple[Path, dict]:
+    def export_files(s, kind, obj, rs, glb, rep, ch) -> tuple[Path, dict, dict]:
+        """Writes moulding/ (tooling analysis, inserts, briefs) and mould_pack/ (the toolmaker hand-off: part STEP, parting / pull
+        data, wall map, accepted draft-corrected copy, summary sheet) side by side. Returns (moulding dir, its files, pack files)."""
+        from dronecad.moulding import pack as mpack
         from dronecad.moulding.tooling import part_report
         from .production_service import load_glb_meshes
-        out = (upload_dir(st.state_dir, obj.id) / "moulding") if kind == "upload" else (design_dir(obj.id) / "package" / "moulding")
+        root = upload_dir(st.state_dir, obj.id) if kind == "upload" else (design_dir(obj.id) / "package")
+        out = root / "moulding"
         if out.exists():
             import shutil
             shutil.rmtree(out)
         out.mkdir(parents=True)
         meshes = load_glb_meshes(glb)
         files: dict = {}
+        ints: dict = {}
         vpm = rep["volume"]["aircraft_per_month"]
-        for pr in rep["parts"]:
+        for pr in progress.each(rep["parts"], "Writing the tooling files and the mould pack"):
             m = meshes[pr["part_no"]]
             _, internals = part_report(m, part_no=pr["part_no"], name=pr["name"], family=pr["family"], material_id=pr["material_id"], rs=rs,
                                        pull=pr["pull"]["axis"] if pr["pull"]["chosen_by"] == "user" else "auto", eject=pr["eject"]
                                        if pr["eject_info"].get("chosen_by") == "user" else "auto", finish=pr["finish"], volume_per_month=vpm,
                                        qty=pr["qty"], draft_fix=bool((ch.get(pr["part_no"]) or {}).get("draft_fix")))
             files.update(write_part_files(out, pr, internals, rs.moulding))
-        title = f"{kind} {obj.id}"
+            ints[pr["part_no"]] = internals
+        title = f"{kind} {obj.id}" + (f" ({obj.filename})" if kind == "upload" else f" (v{obj.number})")
         files = write_package(out, rep, files, title, ch)
-        return out, files
+        steps = {} if kind == "upload" else {pr["part_no"]: root / "parts" / f"{pr['part_no']}.step" for pr in rep["parts"]}
+        pfiles = mpack.write(root / "mould_pack", rep, ints, rs.moulding, ch, steps, title)
+        return out, files, pfiles
 
     def export_ep(kind, tid, s):
         s.expire_all()
@@ -324,15 +402,17 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         if kind == "upload" and zf.exists():
             data = zf.read_bytes()
         else:
-            out, files = export_files(s, kind, obj, rs, glb, rep, ch)
+            out, files, pfiles = export_files(s, kind, obj, rs, glb, rep, ch)
             if kind == "design":
                 update_manifest(out.parent, files)
+                update_manifest(out.parent, pfiles, "mould_pack/")
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-                for p in sorted(out.rglob("*")):
-                    if p.is_file():
-                        zi = zipfile.ZipInfo(f"moulding/{p.relative_to(out).as_posix()}", date_time=(2020, 1, 1, 0, 0, 0))
-                        z.writestr(zi, p.read_bytes(), zipfile.ZIP_DEFLATED)
+                for d in (out, out.parent / "mould_pack"):
+                    for p in sorted(d.rglob("*")):
+                        if p.is_file():
+                            zi = zipfile.ZipInfo(f"{d.name}/{p.relative_to(d).as_posix()}", date_time=(2020, 1, 1, 0, 0, 0))
+                            z.writestr(zi, p.read_bytes(), zipfile.ZIP_DEFLATED)
             data = buf.getvalue()
             if kind == "upload":
                 zf.parent.mkdir(parents=True, exist_ok=True)
@@ -360,6 +440,35 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
                 s.query(MouldingChoice).filter(MouldingChoice.target_kind == kind, MouldingChoice.target_id == tid,
                                                MouldingChoice.part_no == body.part_no).order_by(MouldingChoice.id.desc()).limit(20)]
         return {"part_no": body.part_no, "current": hist[0], "history": hist}
+
+    def pack_ep(kind, tid, s):
+        """Mould pack status for the Simple card and the Moulding tab: ready / needs attention (N), the top issues in plain words with
+        their rule ids, and the files the pack holds (the written mould_pack.json when the production pack was made, else planned)."""
+        from dronecad.moulding import pack as mpack
+        s.expire_all()
+        obj, rs, rep, _, ch = run(s, kind, tid, {})
+        out = mpack.summary(rep, rs.moulding, ch)
+        root = upload_dir(st.state_dir, obj.id) if kind == "upload" else (design_dir(obj.id) / "package")
+        written = root / "mould_pack" / "mould_pack.json"
+        out["written"] = False
+        if written.exists():
+            try:
+                w = json.loads(written.read_text(encoding="utf-8"))
+                if w.get("issues") == out["issues"]:                 # the written pack matches the current analysis and choices
+                    out.update({"files": w["files"], "notes": w.get("notes") or {}, "written": True})
+            except (ValueError, KeyError):
+                pass
+        return {**out, "target": {"kind": kind, "id": obj.id}, "volume": rep["volume"]}
+
+    @app.get("/api/uploads/{uid}/moulding/pack")
+    def upload_mould_pack(uid: int, s=Depends(db)):
+        """Mould pack status (MLD-PACK-001): ready / needs_attention / no_moulded_parts, attention_count, top issues in plain words
+        with rule ids, per-part status and the file list of mould_pack/."""
+        return pack_ep("upload", uid, s)
+
+    @app.get("/api/designs/{did}/moulding/pack")
+    def design_mould_pack(did: int, s=Depends(db)):
+        return pack_ep("design", did, s)
 
     def q_of(part, pull, eject, finish, process, material, draft_fix, volume_per_month):
         return {"part": part, "pull": pull, "eject": eject, "finish": finish, "process": process, "material": material,
@@ -422,27 +531,33 @@ def install(app, st, sm, rules, get_upload, get_design, design_dir):
         try:
             obj, rs, rep, _, ch = run(s, "design", d.id, {})
             _, _, glb = target(s, "design", d.id)
-            out, files = export_files(s, "design", obj, rs, glb, rep, ch)
+            out, files, pfiles = export_files(s, "design", obj, rs, glb, rep, ch)
             update_manifest(pkg, files)
+            update_manifest(pkg, pfiles, "mould_pack/")
         except Exception as e:  # noqa: BLE001 - the package is still built; the reason is written into it, never hidden
             msg = e.detail if isinstance(e, HTTPException) else (f"{e.code}: {e.message} {e.hint}" if isinstance(e, MouldingError)
                                                                  else f"MOULDING_EXPORT_FAILED: {type(e).__name__}: {e}")
             (pkg / "moulding").mkdir(exist_ok=True)
             (pkg / "moulding" / "moulding_report.md").write_text(f"# Moulding report\n\n**NOT COMPUTED** - {msg}\n", encoding="utf-8")
             update_manifest(pkg, {"moulding_report.md": hashlib.sha256((pkg / "moulding" / "moulding_report.md").read_bytes()).hexdigest()})
+            import shutil
+            shutil.rmtree(pkg / "mould_pack", ignore_errors=True)     # never leave a stale pack next to a failed analysis
+            (pkg / "mould_pack").mkdir()
+            (pkg / "mould_pack" / "NOT_COMPUTED.txt").write_text(f"Mould pack NOT COMPUTED - {msg}\n", encoding="utf-8")
+            update_manifest(pkg, {"NOT_COMPUTED.txt": hashlib.sha256((pkg / "mould_pack" / "NOT_COMPUTED.txt").read_bytes()).hexdigest()}, "mould_pack/")
     app.state.moulding_package = package_hook
 
 
-def update_manifest(pkg: Path, files: dict) -> None:
+def update_manifest(pkg: Path, files: dict, prefix: str = "moulding/") -> None:
     mf = pkg / "manifest.json"
     if not mf.exists():
         return
     man = json.loads(mf.read_text(encoding="utf-8"))
     fl = man.setdefault("files", {})
-    for k in [k for k in fl if k.startswith("moulding/")]:
+    for k in [k for k in fl if k.startswith(prefix)]:
         fl.pop(k)
     for k, v in files.items():
-        fl[f"moulding/{k}"] = v
+        fl[f"{prefix}{k}"] = v
     mf.write_text(json.dumps(man, indent=1, sort_keys=True), encoding="utf-8")
 
 

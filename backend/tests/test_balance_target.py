@@ -38,7 +38,7 @@ def test_without_target_report_is_identical_to_before_the_feature(rules):
     for name, (inp, kw) in golden_inputs(rules).items():
         rep = balance_report(inp, **kw)
         assert "design_target" not in rep
-        assert json.loads(json.dumps(rep, sort_keys=True)) == GOLDEN[name], name      # golden produced by the code at main b8b721c
+        assert json.loads(json.dumps(rep, sort_keys=True)) == GOLDEN[name], name      # golden produced by the code at main b8b721c; ballast fields refreshed for the whole-gram rounding (fix-it)
 
 
 def test_design_suggestion_without_target_is_refused_loudly(rules):
@@ -139,7 +139,7 @@ def test_suggestion_defaults_to_design_target_and_hits_it(rules):
     # dx = (66 - 90) * 2 / 1 = -48 mm: battery 130 -> 82. Ballast at the front-most point (-50): 2 (66 - 90)/(-50 - 66) = 0.41379 kg.
     assert s["target"] == "design" and s["target_x_mm"] == 66.0 and s["target_pct_mac"] == 33.0
     assert s["move"]["shift_x_mm"] == -48.0 and s["move"]["to_x_mm"] == 82.0 and s["move"]["direction"] == "forward"
-    assert s["ballast"]["arm_x_mm"] == -50.0 and s["ballast"]["mass_g"] == 413.79
+    assert s["ballast"]["arm_x_mm"] == -50.0 and s["ballast"]["exact_mass_g"] == 413.79 and s["ballast"]["mass_g"] == 414.0   # rounded up to whole grams
     assert "design CG target BAL-TGT-001" in s["text"] and "nothing is moved" in s["text"]
     assert "suggestion" in fnd(rep, "balance.design_target")["suggested_fix"] and "Move 'Battery'" in fnd(rep, "balance.design_target")["suggested_fix"]
     # the envelope finding keeps its own (nearest-limit) suggestion, not the design one

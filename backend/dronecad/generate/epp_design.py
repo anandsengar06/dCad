@@ -58,8 +58,10 @@ def pick_epp_rules(rs):
         raise GenerationError("RULE_MISSING", f"epp.yaml names spar rule {E.spar.spar_rule_id}, which is not a tube spar rule in this rule set.",
                               "Fix spar.spar_rule_id in epp.yaml.")
     return SimpleNamespace(E=E, shell=E.shell, spar=E.spar, pk=E.pockets, fit=E.fittings, cs=E.control_surfaces, bom=E.manufacturing_bom,
+                           lnk=E.control_linkage, rjt=E.root_joint,
                            tube=tube, core_mat=rs.material(E.shell.material), tube_mat=rs.material(tube.material),
-                           cover_mat=rs.material(E.pockets.cover_material), fit_mat=rs.material(E.fittings.material))
+                           cover_mat=rs.material(E.pockets.cover_material), fit_mat=rs.material(E.fittings.material),
+                           horn_mat=rs.material(E.control_linkage.horn_material))
 
 
 def epp_mass(shape, R) -> tuple[float, str]:
@@ -292,7 +294,8 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
                "shells": info["shells"], "parting": info["parting"], "spar": info.get("spar"), "spar_axis_mm": info.get("axis"),
                "moulding": mreports, "bom": bom, "volume_per_month": vpm,
                "ruled": {"shell": R.shell.rule_id, "spar": R.spar.rule_id, "pockets": R.pk.rule_id, "fittings": R.fit.rule_id,
-                         "control_surfaces": R.cs.rule_id, "bom": R.bom.rule_id}}
+                         "control_surfaces": R.cs.rule_id, "bom": R.bom.rule_id,
+                         "control_linkage": R.lnk.rule_id, "root_joint": R.rjt.rule_id}}
     if placements:
         summary["components"] = info["components"]
     if cs_specs:
@@ -306,7 +309,7 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
 
 
 def _family(p: GenPart, R) -> tuple[str, str | None]:
-    if p.kind == "component" or p.kind == "fastener":
+    if p.kind == "component" or p.kind == "fastener" or (p.process == "purchased" and p.kind != "spar_tube"):
         return "purchased", None
     if p.kind == "spar_tube":
         return "purchased", R.bom.tube_dfm_process
@@ -416,15 +419,67 @@ def _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info):
     f0, f1 = axis.at(y0), axis.at(y0 + F.length_mm)
     fit = _cyl_between(f0, f1, ro).cut(_cyl_between(f0 - (f1 - f0) * 0.01, f1 + (f1 - f0) * 0.01, rc))
     fp0, fp1 = axis.at(y0 - 1.0), axis.at(y0 + F.length_mm + OFFSET_MM)
+    # --- wing-root joint (EPP-RJT-001): anti-rotation keys on the fitting, in the parting plane first (each shell forms half a slot)
+    RJ = R.rjt
+    a_ = (f1 - f0) / np.linalg.norm(f1 - f0)
+    u_ = np.cross(a_, [0.0, 0.0, 1.0]); u_ /= np.linalg.norm(u_)                # chordwise, in the parting plane
+    w_ = np.cross(u_, a_)                                                          # up
+    kdirs = {0: [], 2: [("aft", u_), ("fore", -u_)], 4: [("aft", u_), ("fore", -u_), ("up", w_), ("down", -w_)]}[RJ.anti_rotation_keys_count]
+    def keyed_outline(y):                                     # fitting circle + key rectangles in the section plane (x, z)
+        x_, _, z_ = axis.at(y)
+        sh_ = geom.circle(x_, z_, ro)
+        for _, d in kdirs:
+            ex = np.array([d[0], d[2]]) / (np.linalg.norm([d[0], d[2]]) or 1.0)
+            px = np.array([-ex[1], ex[0]])
+            c0 = np.array([x_, z_]) + ex * ro
+            pts = [c0 - px * RJ.key_width_mm / 2, c0 + px * RJ.key_width_mm / 2, c0 + px * RJ.key_width_mm / 2 + ex * RJ.key_height_mm,
+                   c0 - px * RJ.key_width_mm / 2 + ex * RJ.key_height_mm]
+            sh_ = sh_.union(Polygon([tuple(q) for q in pts]))
+        return sh_
+    if kdirs and not all(_section(mesh, y, y0, y1).buffer(-S.min_wall_mm).contains(keyed_outline(y)) for y in (y0, y0 + F.length_mm)):
+        findings.append(Finding("epp.root_joint", "WARN", f"The {RJ.anti_rotation_keys_count} anti-rotation keys ({RJ.key_height_mm:g} mm, {RJ.rule_id}) would leave "
+                                f"less than the {S.min_wall_mm:g} mm minimum foam wall ({S.rule_id}) at the root: the fitting has no keys and can turn in the foam.",
+                                RJ.rule_id, RJ.version, f"{base_no}-RFT", [round(float(v), 2) for v in f0],
+                                "Use a thicker root section, a smaller key_height_mm, or bond the fitting with a keyed adhesive joint."))
+        kdirs = []
+
+    def key_box(c0, d, length, r_in, r_out, width, grow=0.0):
+        mid = np.asarray(c0, float) + a_ * length / 2 + d * (r_in + r_out) / 2
+        pl = cq.Plane(origin=cq.Vector(*map(float, mid)), xDir=cq.Vector(*map(float, d)), normal=cq.Vector(*map(float, a_)))
+        return cq.Workplane(pl).rect(r_out - r_in + 2 * grow, width + 2 * grow).extrude(length / 2 + grow, both=True).val()
+    for _, d in kdirs:
+        fit = fit.fuse(key_box(f0, d, F.length_mm, ro - 0.3, ro + RJ.key_height_mm, RJ.key_width_mm))
+    Lp = float(np.linalg.norm(fp1 - fp0))
     for p in (shu, shl):
         _cut(p, lambda g: _cyl_between(fp0, fp1, ro + OFFSET_MM + g), f"the root fitting pocket from {p.part_no}")
         p.features.append(Feature("fitting_pocket", F.rule_id, F.version, {"diameter_mm": round(2 * (ro + OFFSET_MM), 3), "depth_mm": F.length_mm},
                                   [round(float(v), 2) for v in f0]))
+        for kname, d in kdirs:
+            kc = RJ.key_clearance_mm + OFFSET_MM
+            if _cut(p, lambda g: key_box(fp0, d, Lp, ro - 0.3, ro + RJ.key_height_mm + kc, RJ.key_width_mm + 2 * kc, g),
+                    f"the {kname} root-key slot from {p.part_no}") > 0:
+                p.features.append(Feature("root_key_slot", RJ.rule_id, RJ.version, {"side": kname, "width_mm": round(RJ.key_width_mm + 2 * kc, 3),
+                                                                                    "height_mm": round(RJ.key_height_mm + kc, 3), "depth_mm": F.length_mm,
+                                                                                    "moulded_in": True}, [round(float(v), 2) for v in f0]))
     parts.append(GenPart(f"{base_no}-RFT", "Root fitting (tube socket)", "root_fitting", _one_solid(fit, "root fitting"), R.fit_mat.id, "print",
                          material_rule_id=R.fit_mat.rule_id,
                          features=[Feature("root_fitting", F.rule_id, F.version, {"inner_diameter_mm": round(2 * rc, 3), "outer_diameter_mm": round(2 * ro, 3),
                                                                                   "length_mm": F.length_mm, "volume_process": "injection_moulded"},
+                                           [round(float(v), 2) for v in f0]),
+                                   Feature("root_joint", RJ.rule_id, RJ.version, {"insert_type": RJ.insert_type, "anti_rotation_keys": len(kdirs),
+                                                                                "key_sides": [k for k, _ in kdirs], "key_width_mm": RJ.key_width_mm,
+                                                                                "key_height_mm": RJ.key_height_mm, "key_clearance_mm": RJ.key_clearance_mm},
                                            [round(float(v), 2) for v in f0])]))
+    how = ("placed in the steam-chest tool before the beads fill (moulded in: the foam forms around it)" if RJ.insert_type == "moulded_in"
+           else "bonded into the moulded pocket after moulding")
+    if kdirs:
+        findings.append(Finding("epp.root_joint", "PASS", f"Root fitting {base_no}-RFT is an insert {how}, with {len(kdirs)} anti-rotation keys "
+                                f"({', '.join(k for k, _ in kdirs)}; {RJ.key_width_mm:g} x {RJ.key_height_mm:g} mm, slots +{RJ.key_clearance_mm:g} mm per side) "
+                                f"formed by the shell tools ({RJ.rule_id}).", RJ.rule_id, RJ.version, f"{base_no}-RFT", [round(float(v), 2) for v in f0]))
+    elif RJ.anti_rotation_keys_count == 0:
+        findings.append(Finding("epp.root_joint", "WARN", f"Root fitting {base_no}-RFT is an insert {how} with no anti-rotation keys ({RJ.rule_id}): only the "
+                                "bond or the foam grip stops it turning.", RJ.rule_id, RJ.version, f"{base_no}-RFT", [round(float(v), 2) for v in f0],
+                                "Set anti_rotation_keys_count to 2 in epp.yaml."))
 
 
 # ------------------------------------------------------------------ fuselage sections
@@ -686,12 +741,116 @@ def _control_surfaces(solid, mesh, rs, R, base_no, parts, info, specs):
         F.append(Finding("epp.control_surface", "PASS", f"'{sp.name}' cut from {', '.join(hosts)} along a straight hinge line (x {xa:.0f} -> {xb:.0f} mm, span {ya:.0f}..{yb:.0f} mm) "
                          f"with a {gap:g} mm gap and a {CS.tape_width_mm:g} mm tape hinge on the upper surface ({CS.rule_id}); clear of the spar channel and pockets.",
                          CS.rule_id, CS.version, no))
-        F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': deflection clearance and the servo linkage / control horn are not generated or checked for "
-                         "tape-hinged EPP surfaces.", CS.rule_id, CS.version, no, None, "Check the throw on the first article; add the horn in CAD or with the print method."))
+        F += _epp_horn(solid, mesh, rs, R, parts, info, sp.name, parts[-1], (xa, ya, zt[0]), (xb, yb, zt[1]), gap)
+        F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of tape-hinged EPP surfaces is not checked.",
+                         CS.rule_id, CS.version, no, None, "Check the throw on the first article."))
         out.append({"name": sp.name, "part_no": no, "parts": [no], "span_mm": [round(ya, 2), round(yb, 2)], "hinge_line_x_mm": [round(xa, 2), round(xb, 2)],
                     "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": 0, "pin": f"tape {CS.tape_width_mm:g} mm", "deflection_checked_deg": 0, "segment": 1,
                     "polygon_mm": [list(p) for p in sp.polygon], "hinge_type": CS.hinge_type})
     info["control_surfaces"] = out
+    return F
+
+
+def _epp_horn(solid, mesh, rs, R, parts, info, name: str, cs: GenPart, A, B, gap: float) -> list[Finding]:
+    """Control horn of a tape-hinged EPP surface (EPP-LNK-001): a plastic INSERT horn whose arm follows the printed horn rule (JNT-HRN-001)
+    and whose larger bond plate sits flush in a recess moulded into the foam surface (the recess is a feature of the surface tool, so
+    no machining or hand-cutting of foam). Pushrod to a servo pocket when one is installed; a long pushrod gets a guide-tube finding.
+    Geometry that cannot be made gives a WARN with its code (the surface stays tape-hinged and usable), never a silent skip."""
+    from .horn import build_control_horn
+    L = R.lnk
+    F: list[Finding] = []
+    hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
+    if hr is None:
+        return [Finding("epp.control_horn", "WARN", f"'{name}': joints.yaml has no control_horn rule, so no horn insert is generated.", L.rule_id, L.version,
+                        cs.part_no, None, "Add the JNT-HRN-001 control horn rule.")]
+    try:
+        hh = type(hr.typed_parameters()).model_validate({**hr.typed_parameters().model_dump(), "base_length_mm": L.base_length_mm, "base_width_mm": L.base_width_mm})
+    except ValueError as e:
+        return [Finding("epp.control_horn", "WARN", f"'{name}': the insert bond plate of {L.rule_id} does not fit the horn rule {hr.rule_id} ({e}).",
+                        L.rule_id, L.version, cs.part_no, None, "Check base_length_mm / base_width_mm in epp.yaml.")]
+    A, B = np.asarray(A, float), np.asarray(B, float)
+    servo = next((c for c in info.get("components") or [] if c.get("type") == "servo"), None)
+    yh = float(servo["span_mm"]) if servo and min(A[1], B[1]) <= servo["span_mm"] <= max(A[1], B[1]) else float((A[1] + B[1]) / 2)
+    c, tb = L.recess_clearance_mm, hh.base_thickness_mm
+    s0 = gap + c                                                  # the recess starts one hinge gap behind the hinge line
+    try:
+        hz = build_control_horn(hh, hinge_a=A, hinge_b=B, y_station=yh, seat_from_hinge_mm=s0, envelope=solid, mesh=mesh, name=name)
+        # plan frame of the horn (as generate/horn.py): d along the hinge line, n aft, O on the hinge line at the arm plane
+        dpl = (B - A)[:2] / np.linalg.norm((B - A)[:2])
+        dpl = -dpl if dpl[1] < 0 else dpl
+        n = np.array([dpl[1], -dpl[0], 0.0])
+        O = A + ((yh - A[1]) / (B[1] - A[1]) if abs(B[1] - A[1]) > 1e-9 else 0.0) * (B - A)
+        corners = [O + s_ * n + t_ * np.array([dpl[0], dpl[1], 0.0]) for s_ in (s0, s0 + hh.base_length_mm) for t_ in (-hh.base_width_mm / 2, hh.base_width_mm / 2)]
+        zs = []
+        for q in corners + [O + (s0 + hh.base_length_mm / 2) * n]:
+            zr = geom.z_range_at_x(geom.slice_polygon(mesh, float(q[1])), float(q[0]))
+            if zr is None:
+                raise GenerationError("EPP_HORN_OUTSIDE", f"'{name}': no surface section under the horn bond plate.", "Make the control surface deeper in chord.")
+            zs.append(zr)
+        z_floor = max(z[0] for z in zs) + tb + c                  # flat recess floor: the plate sits flush, the bond line takes the skin curvature
+        foam_above = min(z[1] for z in zs) - z_floor
+        if foam_above < L.min_foam_above_recess_mm - 1e-9:
+            raise GenerationError("EPP_HORN_RECESS_TOO_DEEP", f"'{name}': the {tb:g} mm horn plate recess leaves {foam_above:.1f} mm of foam to the upper "
+                                  f"surface, below the {L.min_foam_above_recess_mm:g} mm of {L.rule_id}.", "Move the hinge line forward (thicker section) or use a thinner plate.")
+        horn = hz.shape.translate(cq.Vector(0, 0, tb))            # the plate moves into the recess: its outer face is the skin
+        z_lo = min(z[0] for z in zs) - 2.0
+        pc = O + (s0 + hh.base_length_mm / 2) * n
+
+        def recess(g):
+            pl = cq.Plane(origin=cq.Vector(float(pc[0]), float(pc[1]), z_lo), xDir=cq.Vector(*map(float, n)), normal=cq.Vector(0, 0, 1))
+            return cq.Workplane(pl).rect(hh.base_length_mm + 2 * (c + g), hh.base_width_mm + 2 * (c + g)).extrude(z_floor - z_lo + g).val()
+        removed = _cut(cs, recess, f"the horn recess from {cs.part_no}")
+        clash = max(vol(horn.intersect(p.shape)) for p in parts if p.kind in ("control_surface", "foam_shell"))
+        if removed <= 0 or clash > 0.5:
+            raise GenerationError("EPP_HORN_CLASH", f"'{name}': the horn insert overlaps the foam by {clash:.1f} mm3 after the recess.", "Move the control surface.")
+    except GenerationError as e:
+        return [Finding("epp.control_horn", "WARN", f"'{name}': no horn insert generated ({e.code}: {e.message})", L.rule_id, L.version, cs.part_no, None,
+                        e.hint or "Fit a horn by hand on the first article.")]
+    hole = [float(v) for v in hz.hole_xyz]
+    hole[2] += tb
+    hloc = [round(v, 1) for v in hole]
+    kind_txt = "glued into" if L.horn_type == "bonded_insert" else "moulded into (placed in the steam-chest tool before fill)"
+    horn_no = f"{cs.part_no}-HRN"
+    params = {**hz.params, "horn_type": L.horn_type, "recess_clearance_mm": c, "recess_floor_flat": True, "foam_above_recess_mm": round(foam_above, 2),
+              "insert_part_number": L.insert_part_number or None, "arm_rule_id": hr.rule_id, "bonded_to": cs.part_no}
+    parts.append(GenPart(horn_no, f"Control horn insert for '{name}' ({'bonded' if L.horn_type == 'bonded_insert' else 'moulded-in'})", "control_horn",
+                         _one_solid(horn, f"control horn of '{name}'"), R.horn_mat.id, "print", material_rule_id=R.horn_mat.rule_id,
+                         features=[Feature("control_horn", L.rule_id, L.version, params, hloc)]))
+    cs.features.append(Feature("horn_recess", L.rule_id, L.version, {"for": horn_no, "plate_mm": [hh.base_length_mm, hh.base_width_mm, tb], "clearance_mm": c,
+                                                                     "depth_mm": round(z_floor - min(z[0] for z in zs), 2), "moulded_in": True},
+                               [round(float(v), 2) for v in pc]))
+    F.append(Finding("epp.control_horn", "PASS", f"'{name}': horn insert {horn_no} ({R.horn_mat.id}, arm per {hr.rule_id}) with a {hh.base_length_mm:g} x "
+                     f"{hh.base_width_mm:g} mm bond plate {kind_txt} a recess moulded in {cs.part_no} (+{c:g} mm per side, {foam_above:.1f} mm of foam above it, "
+                     f"{L.rule_id}). No screws into foam.", L.rule_id, L.version, horn_no, hloc))
+    if not L.insert_part_number:
+        F.append(Finding("epp.part_data", "WARN", f"'{name}': needs part data - {L.rule_id} insert_part_number is empty, so {horn_no} is a generic insert "
+                         "shape; no supplier part is assumed.", L.rule_id, L.version, horn_no, None,
+                         "Enter the horn insert part number in epp.yaml (control_linkage.insert_part_number) when the part is chosen."))
+    if servo and servo.get("arm_point_mm"):
+        ap = np.array(servo["arm_point_mm"], float)
+        hp = np.array(hole, float)
+        rod_len = float(np.linalg.norm(ap - hp))
+        pm = rs.material(hh.pushrod_material)
+        dv = (ap - hp) / max(rod_len, 1e-6)
+        stub = min(rod_len, 25.0)
+        parts.append(GenPart(f"{cs.part_no}-PRD", f"Pushrod {hh.pushrod_diameter_mm:g} mm, cut to {rod_len:.0f} mm", "dowel_pin",
+                             _cyl_between(hp, hp + dv * stub, hh.pushrod_diameter_mm / 2), pm.id, "purchased", standard=True,
+                             features=[Feature("pushrod", hr.rule_id, hr.version, {"length_mm": round(rod_len, 1), "diameter_mm": hh.pushrod_diameter_mm,
+                                                                                    "from": "horn hole", "to": servo["label"]})],
+                             mass_kg=np.pi * (hh.pushrod_diameter_mm / 2000.0) ** 2 * (rod_len / 1000.0) * pm.density_kg_m3,
+                             mass_note=f"Wire volume x {pm.id} density (full {rod_len:.0f} mm; only the first {stub:.0f} mm is drawn)", material_rule_id=pm.rule_id))
+        gid = hh.pushrod_diameter_mm + 2 * L.guide_tube_clearance_mm
+        long_ = rod_len > L.max_unsupported_pushrod_mm + 1e-9
+        F.append(Finding("epp.linkage", "WARN" if long_ else "PASS",
+                         f"'{name}': {rod_len:.0f} mm pushrod from horn {horn_no} to servo '{servo['label']}'" +
+                         (f", longer than the {L.max_unsupported_pushrod_mm:g} mm a pushrod may run unsupported in foam: run it in a guide tube "
+                          f"(bore {gid:g} mm) in a channel moulded into the shell." if long_ else
+                          f", within the {L.max_unsupported_pushrod_mm:g} mm unsupported length.") + f" ({L.rule_id}). The servo cover needs an arm exit "
+                         "slot, which is not generated.", L.rule_id, L.version, horn_no, hloc, "Cut the arm exit slot in the servo cover." if not long_ else
+                         "Add a guide-tube channel to the shell tool; cut the arm exit slot in the servo cover."))
+    else:
+        F.append(Finding("epp.linkage", "WARN", f"'{name}': horn insert {horn_no} added; no servo is installed in the wing, so no pushrod is generated.",
+                         L.rule_id, L.version, horn_no, hloc, "Install a servo in the Components tab to size the pushrod."))
     return F
 
 

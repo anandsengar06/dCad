@@ -32,6 +32,7 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 | `production_plan.md` / `.csv` / `.json` | The production plan | production engineering |
 | `assembly/` | Work instructions (`.md`, `.csv`, `.json`) and station pictures (`stations/*.svg`); fixtures when generated | assembly line |
 | `moulding/` | Moulding report, tooling list, and per part: core and cavity half STL, shrink-scaled cavity, tooling brief | toolmaker |
+| `mould_pack/` | Per moulded part: STEP, parting line and pull direction (`parting_pull.json`), wall map; a draft-corrected copy only if a person accepted it; `mould_pack_summary.html` with every finding and rule id (see Check parts for moulding) | toolmaker |
 | `cnc/` | CNC plan (`.md`, `.csv`, `.json`); DXF sheets and briefs when there are machined parts | machine shop |
 | `inspection_plan.md`, `control_plan.csv`, `characteristics.csv`, `quality_plan.json` | The quality plan | quality |
 | `fai_form.html` / `.md` | First-article inspection form to print | quality inspection |
@@ -39,6 +40,19 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 Other methods add their own files: composite designs `ply_schedule.csv` and `mould_split.csv`; foam-core designs `hotwire/` (kerf-compensated cut paths as `.csv`, `.gcode` template, `.json`) and `laser/` (rib DXF flat patterns and a sheet layout); EPP designs `epp_moulding.csv` and `parting.csv`.
 
 > **Note:** Slicing and sending to the printer are not done in DroneCAD. The hot-wire `.gcode` is a generic 4-axis template: set the feed and axis mapping for your machine.
+
+## A whole airframe (assembly Make)
+
+The pack of an assembly Make (see [Import a multi-body assembly](/guide/assembly-import)) has the same plan files, plus:
+
+| File | What it is |
+|---|---|
+| `README.md` | Ready / needs attention / failed / bought / skipped counts, the FAILED parts with their code and fix, and the table of every body |
+| `parts_status.csv` | One line per body: status, process, build (generated, as drawn, bought), files, error code and hint |
+| `parts/<part no>.step`, `.stl`, `.3mf` | Bodies made as drawn (your geometry, unchanged; `.3mf` for printed parts) |
+| `parts/<part no>/` | A section built by DroneCAD: its full package, as a single design would give |
+| `bom.csv`, `bom.xlsx` | Every part, bought ones as Bought and failed ones as FAILED |
+| `assembly_make.json` | The confirmed plan (who, volume, process and reason per body) and the result |
 
 ## Other downloads
 

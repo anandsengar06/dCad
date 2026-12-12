@@ -4,7 +4,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, PerspectiveCamera } from "@react-three/drei";
 import * as THREE from "three";
 import { useTheme } from "../store";
-import { CLASS_COLOR, GOLD } from "../components/Scene";
+import { CLASS_COLOR, GOLD } from "../components/colors";
 import { loadModel, ModelEntry, PartData, retainModel } from "./service";
 import { formatMassG, formatSizeMm, Size3, sizeFromBbox } from "./helpers";
 import type { PartActions, PartInfo } from "./PartThumb";

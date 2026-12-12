@@ -56,7 +56,7 @@ def count(rs, fname):
 
 # ---------------------------------------------------------------- shipped files
 def test_shipped_files_load_with_expected_counts(rs):
-    assert [count(rs, f) for f in NEW_FILES] == [13, 15, 6, 6, 17, 5]
+    assert [count(rs, f) for f in NEW_FILES] == [13, 15, 6, 7, 17, 5]      # changereq: + CHG-REM-001 (revision_match)
     for attr in ("connectors", "payload_bays", "payload_interfaces", "changereq", "canopy", "fitcheck"):
         assert getattr(rs, attr) is not None, attr
     assert set(NEW_FILES) <= set(rs.placeholder_files) and not rs.is_released
@@ -478,11 +478,11 @@ def _numeric_field_names(model):
 
 def test_every_numeric_field_of_the_new_models_has_a_unit_suffix():
     from dronecad.rules import (canopy_model, changereq_model, connectors_model, fitcheck_model, models, payload_bays_model,
-                                payload_interfaces_model, vacuum_casting_model)
+                                payload_interfaces_model, vacuum_casting_model, monthly_quantity_model)
     skip = {"version", "schema_version"}
     bad_names = []
     for mod in (canopy_model, changereq_model, connectors_model, fitcheck_model, payload_bays_model, payload_interfaces_model,
-                vacuum_casting_model):
+                vacuum_casting_model, monthly_quantity_model):
         for n, cls in vars(mod).items():
             if isinstance(cls, type) and cls.__module__ == mod.__name__ and hasattr(cls, "model_fields"):
                 bad_names += [f"{mod.__name__}.{n}.{f}" for f in _numeric_field_names(cls) if f not in skip and not has_valid_unit_name(f)]

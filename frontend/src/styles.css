@@ -266,7 +266,6 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent
 .usermenu > button { padding: 4px 10px 4px 4px; }
 .avatar { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; font: 600 12px var(--mono); }
 .usermenu .menu { position: absolute; right: 0; top: calc(100% + 8px); width: 360px; z-index: 30; margin: 0; }
-.navcount { margin-left: 6px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #000; font: 600 10px var(--mono); }
 .release { border-color: var(--line-strong); }
 .stateline { list-style: none; display: flex; gap: 0; padding: 0; margin: 18px 0 20px; }
 .stateline li { flex: 1; position: relative; padding-top: 18px; font: 500 11px var(--mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }

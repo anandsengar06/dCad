@@ -4,11 +4,12 @@ title: epp.yaml
 description: >-
   EPP moulded design method rules: shell material, parting plane, minimum foam wall, maximum section, fuselage wall and moulded
   skin; spar channel (structure spar rule, clearances, retention); BOM process mapping; push-fit pockets (fit allowance, keep-out
-  clearance, cable channel, plastic cover); the plastic root fitting; foam control surfaces (hinge type, gap, tape). Optional
+  clearance, cable channel, plastic cover); the plastic root fitting; foam control surfaces (hinge type, gap, tape); the control horn insert and
+  linkage of foam control surfaces; the wing-root joint insert and its anti-rotation keys. Optional
   file: without it the epp_moulded method fails with EPP_RULES_MISSING and validation warns.
 type: object
 additionalProperties: false
-required: [meta, shell, spar, manufacturing_bom, pockets, fittings, control_surfaces]
+required: [meta, shell, spar, manufacturing_bom, pockets, fittings, control_surfaces, control_linkage, root_joint]
 properties:
   meta: {$ref: 'common.schema.json#/$defs/meta'}
   shell:
@@ -109,3 +110,39 @@ properties:
         enum: [tape, living]
       hinge_gap_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       tape_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  control_linkage:
+    description: >-
+      Control horn and linkage of tape-hinged EPP control surfaces. The horn arm follows joints.yaml JNT-HRN-001; its bond plate is
+      sized here (foam bonds weakly) and sits flush in a recess moulded into the surface. insert_part_number is owner part data:
+      empty gives a "needs part data" finding, never an invented part.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, horn_type, horn_material, base_length_mm, base_width_mm, recess_clearance_mm,
+               min_foam_above_recess_mm, insert_part_number, max_unsupported_pushrod_mm, guide_tube_clearance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      horn_type: {enum: [bonded_insert, moulded_in_insert]}
+      horn_material: {$ref: 'common.schema.json#/$defs/ident'}
+      base_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      base_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      recess_clearance_mm: {type: number, minimum: 0, maximum: 2}
+      min_foam_above_recess_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      insert_part_number: {type: string, maxLength: 80}
+      max_unsupported_pushrod_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      guide_tube_clearance_mm: {type: number, minimum: 0, maximum: 2}
+  root_joint:
+    description: The plastic root fitting (fittings) as a moulded-in or bonded insert, with anti-rotation keys in the parting plane.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, insert_type, anti_rotation_keys_count, key_width_mm, key_height_mm, key_clearance_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      insert_type: {enum: [moulded_in, bonded]}
+      anti_rotation_keys_count: {enum: [0, 2, 4]}
+      key_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      key_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      key_clearance_mm: {type: number, minimum: 0, maximum: 2}

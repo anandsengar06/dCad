@@ -22,7 +22,7 @@ from .sequence import fixtures_in_loop
 
 STATION_FIXTURE = {"wing_right": "FX-WR-CRADLE", "wing_left": "FX-WL-CRADLE", "fuselage": "FX-FUS-CLAMP", "tail": "FX-TAIL-ALIGN",
                    "final": "FX-FAS-MASTER", "test": "FX-TEST"}
-EXCLUDE_FROM_PROFILE = {"component", "horn_pushrod"}
+EXCLUDE_FROM_PROFILE = {"component", "control_horn", "horn_pushrod"}
 
 
 def _r(v, n=2):

@@ -307,7 +307,10 @@ def compare(a: dict, b: dict, rules) -> dict:
         "parts": parts,
         "options": compare_options(a["design"].get("options") or {}, b["design"].get("options") or {}),
         "mass_cg": compare_mass_cg(a.get("balance"), b.get("balance"), tol),
-        "findings": compare_findings(a.get("findings") or [], b.get("findings") or []),
+        "findings": {**compare_findings(a.get("findings") or [], b.get("findings") or []),
+                     # the findings are design + balance (CG) checks; whether the balance part could be run in each version
+                     "scope": "design + balance" if (a.get("balance_check") or b.get("balance_check")) else "design",
+                     "balance_a": a.get("balance_check"), "balance_b": b.get("balance_check")},
         "bom": compare_bom(a.get("bom") or [], b.get("bom") or []),
         "cost": compare_cost(a.get("bom") or [], b.get("bom") or []),
         "tooling": compare_tooling(a.get("tooling") or [], b.get("tooling") or [], parts["rows"], pol),

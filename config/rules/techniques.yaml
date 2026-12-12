@@ -24,6 +24,12 @@ selection:
   blocking_dfm_checks: [dfm.envelope, dfm.shape, dfm.tube]   # a FAIL of these in every primary DFM process -> not_suitable
   # any other DFM FAIL on the part lowers 'recommended' to 'possible' (the change is listed as a reason)
 
+make_defaults:
+  rule_id: TEC-MAKE-001
+  version: 1
+  description: Assembly Make plan - bodies confirmed with these roles are proposed as made in-house by default (owner decision; placeholder list). The hardware size rule DFM-ASM-001 is not applied to them and, when no technique for their class is in or near its volume window, the nearest made technique is proposed instead of bought. A purchased tag or a remembered decision still wins.
+  in_house_roles: [rib_plate]
+
 techniques:
   - rule_id: TEC-PRT-001
     version: 1

@@ -24,6 +24,8 @@ The text above the cards names the part type and its size in mm, and says the si
 
 > **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
 
+> **Tip:** If the project has a monthly quantity ([How many per month](/guide/monthly-quantity)), the volume box shows that number instead and the pre-selection is the process the quantity rules recommend, with the reason in one sentence. A different card is still allowed; the choice is recorded as an override.
+
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
 ## Techniques in this version
@@ -31,7 +33,7 @@ A badge is advice, not a lock: you can still select a **Not suitable** technique
 | Technique | Generates a design? | Typical use |
 |---|---|---|
 | 3D printed | Yes (method `print`): printed segments, spar tube, joints, plates for the printer | Prototypes and small batches |
-| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting, push-fit pockets, tape-hinged control surfaces, moulding checks | Series production of foam wings and tails |
+| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting moulded in with anti-rotation keys (`EPP-RJT-001`), push-fit pockets, tape-hinged control surfaces with a bonded insert horn in a moulded recess (`EPP-LNK-001`), moulding checks and mould pack | Series production of foam wings and tails |
 | Composite layup | Yes (method `composite`): glass skins split at the chord line, carbon spar, ribs, ply schedule, mould split | Low volume, high stiffness |
 | Foam core, hot-wire cut | Yes (method `foam_plastic`): foam pieces between laser-cut plywood ribs, glass skins, cut files | Low volume foam wings |
 | Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card names the best technique DroneCAD can generate for this part at the typed volume to use meanwhile |

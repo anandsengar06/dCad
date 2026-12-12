@@ -55,6 +55,9 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 43. [Tutorial, part 1: from CAD file to a rule-checked design](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design)
 44. [Tutorial, part 2: bay, harness, mounts, checks, export and release](#44-tutorial-part-2-bay-harness-mounts-checks-export-and-rele)
 45. [Quick start (Simple mode)](#45-quick-start-simple-mode)
+46. [Fix it: let DroneCAD make a corrected copy](#46-fix-it-let-dronecad-make-a-corrected-copy)
+47. [How many per month: let the quantity pick the process](#47-how-many-per-month-let-the-quantity-pick-the-process)
+48. [Batch status board: every part on one page](#48-batch-status-board-every-part-on-one-page)
 
 ---
 
@@ -122,7 +125,6 @@ Each change that alters geometry (a component, a control surface) makes a **new 
 
 - **Projects** (the start page): upload panel, project cards, the featured design in 3D, the mission log of recent events, printers and the rule set.
 - **Techniques**: compare every manufacturing technique for a volume and part type.
-- **Approvals**: design versions waiting for review or release. A number shows how many need you.
 - **Users** (administrators only): people and roles.
 - **Audit**: the audit trail (every signed-in user can read it).
 - **Guide**: this guide. Most design tabs also have a small **? Guide** link at the top right that opens the matching page here.
@@ -187,7 +189,7 @@ DroneCAD runs a small local server on your PC and opens it in its own window (Mi
 
 #### Working as two people on one PC
 
-On the desktop app you are the **owner** and need no password. A release needs a **second named person** to review and approve (nobody may approve their own design). See [Users, roles and audit](#add-a-person) to add that person and let them **Sign in as another person** on the same PC.
+On the desktop app you are the **owner** and need no password. You can release your own designs (the release record says **Desktop owner** unless you type your name). To let other people work under their own names, see [Users, roles and audit](#add-a-person); they use **Sign in as another person** on the same PC.
 
 ### Open DroneCAD on a company server
 
@@ -208,7 +210,7 @@ Your role decides which buttons you see. The shipped roles (placeholder policy, 
 | reviewer | checker | review a submitted version (approve or reject with a comment), download |
 | approver | release authority, quality lead | review, record waivers, approve the release, release or withdraw, download |
 | rule_admin | rule owner | maintain rule files, download |
-| admin | DroneCAD administrator | everything, including users; still cannot approve their own design |
+| admin | DroneCAD administrator | everything, including users and releasing designs |
 
 Production engineers, machinists and quality staff usually work as **designer** (to save plan choices and accept work instructions) or **viewer** (read and download only). Ask your administrator which role you have: it is shown under your name in the user menu.
 
@@ -280,7 +282,7 @@ You do not have to model in aircraft axes. DroneCAD proposes a move to its **air
 | What you upload | What happens |
 |---|---|
 | One closed solid (a wing panel, a tail, a fuselage section) | Single-part flow: **Confirm detected geometry**, then **New design** to generate a manufacturing design. |
-| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it. **Design generation does not** (error `ASSEMBLY_NOT_SUPPORTED`). |
+| A STEP or IGES with **two or more** solids or surface bodies | Assembly flow: every body is read on its own on the **Assembly** page; you confirm roles, materials and process. Production, moulding, CNC, work instructions and quality plans work on it, and **Make production pack** makes the whole airframe in one pack (sections with a generator are built, other bodies, ribs and plates included, made as drawn, hardware bought). A single-section design (**New design**) is refused with `ASSEMBLY_NOT_SUPPORTED`. |
 
 ### Open surfaces: what they are and how to fix them
 
@@ -379,6 +381,8 @@ Type **Your name** and click **Confirm and build model**. The upload becomes REA
 
 To change a confirmation later, click **Re-confirm** on the project page.
 
+> **Note:** A new revision of a part uploaded into the same project is compared with the latest confirmed one. When the part type, units, orientation and shape agree (rule `CHG-REM-001`), the earlier answers are filled in and marked **same as rev N**; press **Confirm all carried over, make it** once. If the shape changed, the card says what changed and asks again. See [Assembly import](#a-new-revision-of-the-same-airframe) for assemblies.
+
 ### What to check
 
 - The planform drawing has the right shape and size (span and chords in millimetres).
@@ -408,9 +412,11 @@ You will: organise your work into projects, group a whole aircraft as a master p
 The start page (**Projects** in the top bar) shows, from top to bottom:
 
 - **Start here**: the upload panel (see [Upload and confirm](#4-upload-and-confirm-geometry)).
-- **Pipeline**: counts of files, parts, designs and open FAIL / review findings across all projects.
+- **Pipeline**: counts of files, parts, designs and open FAIL / review findings across all projects (**Checks · design + balance**: the latest design of each project, counting its design checks and its balance (centre of gravity) checks together).
 - **Overview**: the newest finished design in 3D, with its key numbers. Drag to rotate, click a part, and click once before scrolling to zoom (so the page still scrolls normally). **Open design** and **Open in 3D** go to that design. **Replay build** replays the stage animation.
-- **Projects**: one card per project with its status chip (**All checks pass**, **3 to review**, **1 failing**, **Ready to design**, **No files yet**).
+- **Projects**: one card per project with its status chip (**All checks pass**, **3 to review**, **1 failing**, **Ready to design**, **No files yet**) and **Checks** (pass / review / fail, *design + balance*).
+
+Every pass / review / fail number in DroneCAD (Projects page, project tree, the project's Designs table, variant comparison, version comparison, 3D viewer and the design page) counts the same set: the design checks plus the balance (CG) checks such as `BAL-CG-001`, which is exactly what the release panel blocks on. So a failed CG check shows up everywhere, with its rule id. When the balance check cannot be run (for example the wing planform is missing), the number is the design checks only and DroneCAD says so: **balance not checked: CODE** (for example `WING_PLAN_INVALID`). These remain rule checks, not structural analysis or airworthiness certification.
 - **Master projects**, **Mission log** (latest events, in UTC), **Printers** and **Rule set**.
 
 Create an empty project with **+ New project**, type a name and click **Create project**.
@@ -422,7 +428,7 @@ A project page has:
 - **Upload rough CAD**: add more files to the same project.
 - **Files**: every upload with its status (UPLOADED, INGESTING, AWAITING CONFIRMATION, READY, FAILED, REFERENCE) and the buttons for each step.
 - **Variants**: build variants of one source design (see [Variants](#13-build-variants)).
-- **Designs**: every design version with method, printer / material, status and rule set; **Open** opens it.
+- **Designs**: every design version with method, printer / material, status, **Checks (design + balance)** (pass / review / fail) and rule set; **Open** opens it.
 - **Mass and CG** (button, top right): the mass roll-up of all confirmed uploads.
 - **Organise / sub-projects / vault** (link under the title).
 
@@ -434,7 +440,7 @@ Use a master project for a complete aircraft, with one sub-project per assembly 
 2. On the organisation page, select the row to add under, type a name and a short **Code** (for example `WNG`) and click **+ Add sub-project**.
 3. Open each sub-project with **Open** and upload its files as usual.
 
-The project tree shows per row the latest design, part count, estimated mass, FAIL / review counts and **out of date** when a design was built with older rules. **Download master package (DRAFT)** downloads every sub-project's latest package in one file.
+The project tree shows per row the latest design, part count, estimated mass, FAIL / review counts (design + balance checks, rolled up over the sub-projects; **balance not checked: CODE** when a design's balance check could not be run) and **out of date** when a design was built with older rules. **Download master package (DRAFT)** downloads every sub-project's latest package in one file.
 
 ### The vault
 
@@ -525,7 +531,30 @@ Each included body becomes a part numbered `ASM-nnn-Bxxx`. Open surfaces and una
 
 From the project page you can now open **Production plan**, **Work instructions**, **Moulding**, **Quality plan** and **CNC** for the whole assembly.
 
-> **Note:** Design generation builds one wing, tail or fuselage section at a time. To generate a printed or moulded wing from this aircraft, export that wing as its own STEP file and upload it separately.
+### 7. Make the whole airframe in one go
+
+After confirming, the Simple workspace shows **How each part is made**: one row per included body with the proposed process and **Why?** (the reason and the rule id, for example `TEC-EPP-001` or `DFM-ASM-001`). DroneCAD proposes:
+
+- **Made in-house** for ribs and plates (role Rib / plate), even small ones and even when no technique is in its volume window (rule `TEC-MAKE-001`): a plate technique from the catalogue, made as drawn. A small flat body (a small rib or plate) is proposed as Rib / plate, not as hardware (rule `ING-CLS-SPLATE`); change the role on the confirm page if it really is a bought part, or pick **Bought** in its row.
+- **Bought (parts list only)** for hardware (rods, pins, tubes, nuts, washers), other small parts (within the hardware size rule `DFM-ASM-001`) and spar tubes.
+- A technique from the catalogue for every other body (best verdict for its part class and your volume, preferring one that uses the body's material).
+- **Built by DroneCAD** when that technique has a generator for the body (for example an EPP wing or fuselage): the section is generated exactly as a single design would be. Otherwise **As drawn**: the body is made as modelled, never changed, and checked against the technique's processes.
+
+Change any row with its drop-down (the list is paged, 20 bodies per page), then press **Make production pack** once. The page shows the progress, for example "Computing: Making the parts - step 3 of 23 - elapsed 12 s". When it is done, every body is listed as **Ready**, **Needs attention**, **Failed**, **Bought** or **Skipped**; click a count to show only those. A failed body shows its code, the message and **What to do**; the other bodies are still made, and the pack says which parts failed. **Download production pack** gives one zip with every part, the parts list and the work instructions (see [The export package](#22-the-export-package)). Each Make is a new version of the design; release works as for any design.
+
+> **Note:** Rule-checked only: not a structural analysis and not an airworthiness certification. You can still export one wing as its own STEP file and make it as a single design when you need its options (components, control surfaces).
+
+### A new revision of the same airframe
+
+Upload the new file into the **same project**. DroneCAD compares it with the latest confirmed upload of the same kind (an assembly with an assembly, a part with a part) and shows **You have made this before** in place of the body list, for example "21 parts same as rev 3 — answers carried over · 2 changed · 1 new · 1 removed".
+
+- A body is **Same** when its name and its shape (volume, surface area, size and position) match a body of the earlier revision within the tolerances of rule `CHG-REM-001`. Its earlier answers (part type, material, skip or delete, and the process and build in the make plan) are carried over and marked **same as rev N**.
+- A body is **Changed** when its name matches but its shape does not. The row lists what changed (for example "volume 1.2 → 2 cm³ (+67 %)") and asks again. Press **Keep as rev N** to reuse the earlier answer anyway, or set it yourself.
+- A body is **New** when no earlier body has its name. When a new body has the same shape as a removed one, the row says "was it renamed?". Answer it like any other body.
+- **Removed** lists the bodies of the earlier revision that are not in the new file.
+- Units and orientation carry over only when the new file agrees: the same units and an overall size that fits, the same detected orientation. Otherwise the units are asked again and every body is checked again.
+
+Use the filters (**To answer**, **Same**, **Changed**, **New**, **Removed**) to look at one group. Answer the highlighted rows, then press **Confirm all carried over** once. Nothing is used before that press; your name, the earlier revision and every carried answer are written to the audit log. **Compare with** picks another earlier upload of the project; **Check every body myself instead** shows the normal body list. In **How each part is made**, carried rows show **same as rev N** and the reason names the revision.
 
 ### What to check
 
@@ -544,6 +573,13 @@ From the project page you can now open **Production plan**, **Work instructions*
 | Total mass says "lower bound" | Some included bodies have no material or an untrusted volume. Set a material or the default material. |
 | A technique choice says "Enter your name below" | Type your name in the Confirm box; the technique is saved with it. |
 | `TOO_MANY_PARTS` in a plan | The plan handles a limited number of parts. Plan sub-assemblies as separate uploads. |
+| `MAKE_PLAN_STALE` on Make | Bodies, materials or skips changed since the plan was shown. The plan reloads; check it and press Make again. |
+| `MAKE_CANNOT_GENERATE` | That process has no generator for this body. Choose **As drawn** or another process. |
+| A body is **Failed** (for example `SPAR_DOES_NOT_FIT`) | Read **What to do** on its row. Choose **As drawn** or another process for it (**Make it another way**), or fix the body in CAD, then Make again. |
+| `REVISION_MATCH_STALE` | The new upload or the earlier one changed since the comparison was shown. The page reloads the comparison; check it and press **Confirm all carried over** again. |
+| `REVISION_ANSWERS_MISSING` | Some changed or new bodies have no answer yet. Answer the highlighted rows (filter **To answer**). |
+| `REVISION_UNITS_UNCONFIRMED` | The units of the new file do not agree with the earlier revision. Check the size and confirm the units. |
+| `REMEMBER_RULES_MISSING` | The rule set has no `revision_match` rule (`CHG-REM-001`). Tell your rule administrator; confirm the bodies yourself meanwhile. |
 
 ---
 
@@ -573,6 +609,8 @@ The text above the cards names the part type and its size in mm, and says the si
 
 > **Note:** Until you click a card, DroneCAD pre-selects your **last choice** on this computer (the technique you last clicked or generated with, if DroneCAD can generate it for this part) or, the first time, the **best suitable technique it can generate** for the volume shown (Recommended before Possible). A line under the volume box says which and why. The volume you last typed is remembered too; the default is **1000** aircraft per month, where the pre-selection is usually **EPP moulded**. Check the selected card before you press **Generate design**.
 
+> **Tip:** If the project has a monthly quantity ([How many per month](#47-how-many-per-month-let-the-quantity-pick-the-process)), the volume box shows that number instead and the pre-selection is the process the quantity rules recommend, with the reason in one sentence. A different card is still allowed; the choice is recorded as an override.
+
 A badge is advice, not a lock: you can still select a **Not suitable** technique that has a generator (for example 3D printed for a prototype run at 1000 per month).
 
 ### Techniques in this version
@@ -580,7 +618,7 @@ A badge is advice, not a lock: you can still select a **Not suitable** technique
 | Technique | Generates a design? | Typical use |
 |---|---|---|
 | 3D printed | Yes (method `print`): printed segments, spar tube, joints, plates for the printer | Prototypes and small batches |
-| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting, push-fit pockets, tape-hinged control surfaces, moulding checks | Series production of foam wings and tails |
+| EPP moulded | Yes (method `epp_moulded`): two moulded EPP shells, spar channel and tube, root fitting moulded in with anti-rotation keys (`EPP-RJT-001`), push-fit pockets, tape-hinged control surfaces with a bonded insert horn in a moulded recess (`EPP-LNK-001`), moulding checks and mould pack | Series production of foam wings and tails |
 | Composite layup | Yes (method `composite`): glass skins split at the chord line, carbon spar, ribs, ply schedule, mould split | Low volume, high stiffness |
 | Foam core, hot-wire cut | Yes (method `foam_plastic`): foam pieces between laser-cut plywood ribs, glass skins, cut files | Low volume foam wings |
 | Injection-moulded plastic shell | No: **definition only** | Shown for comparison; the card names the best technique DroneCAD can generate for this part at the typed volume to use meanwhile |
@@ -671,6 +709,7 @@ If generation fails, the page says **Design could not be generated** with a red 
    - the message with the measured values,
    - **Fix:** a suggested change (for WARN and FAIL),
    - **Show in 3D** when the finding belongs to one part: it opens the viewer with that part selected.
+   - **Fix it** when DroneCAD can make the change itself; it previews the change and makes a corrected copy as a new version (see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy)). **Fix all that can be fixed (N)** is next to the filter buttons.
 3. Decide for each FAIL: change the design (options, components, a new upload) or, if your approver agrees, it can be waived at release with a written reason.
 
 > **Note:** Every design has one WARN that never goes away: "Structural strength and deflection are NOT analysed". It is there on purpose, because DroneCAD checks rules only.
@@ -772,7 +811,7 @@ If you choose **Wing only (no fuselage)** with the quick-release box ticked, not
 | Code | Meaning and fix |
 |---|---|
 | `UPLOAD_NOT_CONFIRMED` | Confirm the geometry first. |
-| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Export one wing, tail or fuselage section as its own STEP. |
+| `ASSEMBLY_NOT_SUPPORTED` | The upload is a multi-body file. Use **Make production pack** for the whole airframe ([Import a multi-body assembly](#6-import-a-multi-body-assembly)), or export one section as its own STEP. |
 | `UNSUPPORTED_PART_CLASS` | Only wings, tails and fuselage sections are generated; components are installed into a section. |
 | `SEGMENTS_DO_NOT_FIT` | The fixed segment count does not fit the printer. Use more segments (or automatic), or a larger printer. |
 | `SPAR_DOES_NOT_FIT` | The spar tube from the rules does not fit inside the section. Thicker airfoil, smaller tube (rule change), thinner skin. |
@@ -838,6 +877,8 @@ With **CAD-style steps** and the slider above zero, a step list appears (for exa
 - **Save this explode** and **Restore saved**: keep your arrangement for this design. It is saved in this browser on this computer only, not in the design.
 
 ### Part details (right)
+
+Above the part details, **Checks** shows the design's pass / review / fail counts (design + balance, the same numbers as the design page) and any balance (CG) WARN or FAIL with its rule id, or **balance not checked: CODE** when the balance check could not be run.
 
 Click a part to see its type (3D printed or purchased), material and rule, process, mass, volume, print orientation and supports, the **Checks** for that part and its **Generated features** with the rule ids. In the upload viewer you can change the part's **Material** here (this updates the mass).
 
@@ -976,8 +1017,8 @@ Starting it a little further out fixed it.
 ### Limits
 
 - Straight hinge lines only; one segment per surface.
-- What the tab's **Linkage** note says depends on the method. On printed wings a **control horn** is printed onto the lower surface of the control surface (rule `JNT-HRN-001`). A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
-- On **EPP moulded** wings the surface gets a tape hinge only: no control horn or pushrod is generated and the deflection clearance is not checked (WARN `epp.control_surface_motion`). Add the horn in CAD, or use the 3D printed method.
+- What the tab's **Linkage** note says depends on the method. On printed wings the **control horn** is its own printed part (`...-CSnn-HRN`, listed in the parts and the BOM) that you bond to the lower skin of the control surface: a base plate with rounded corners seated on the skin, an arm that tapers to a round tip, root fillets, and the clevis hole(s) in line with the hinge line so the throw is equal up and down. Every dimension, including the number of clevis holes for throw adjustment, comes from rule `JNT-HRN-001`. A **pushrod** (part `...-PRD`, listed with its cut length; only its first 25 mm is drawn) is added only when a servo is installed in the wing near the surface (its pocket starts between the surface's inboard end and 200 mm past its outboard end); otherwise a WARN `control_surface.linkage` says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.
+- On **EPP moulded** wings the surface gets a tape hinge and a **horn insert** (`...-CSnn-HRN`): the printed horn arm of `JNT-HRN-001` on a larger bond plate that sits in a recess moulded into the foam surface (rule `EPP-LNK-001`: plate size, recess clearance, the foam that must stay above the recess). No screws go into the foam. If the surface is too thin for the recess, a WARN `epp.control_horn` says so (code `EPP_HORN_RECESS_TOO_DEEP`) and no horn is added. While `insert_part_number` in `EPP-LNK-001` is empty, a WARN `epp.part_data` says the horn is a generic shape and needs part data (no supplier part is assumed). A pushrod with a guide-tube note is added only when a servo is installed nearby (`epp.linkage`). The deflection clearance is still not checked (WARN `epp.control_surface_motion`).
 - On **composite** and **foam core** wings (control surfaces added through the API; the tab is not shown for these methods) a printed horn is bonded to the lower skin and a pushrod is added when a servo is installed nearby; the servo-arm exit through the skin and the arm / horn throw are not modelled.
 - Rule-checked, not structurally analysed.
 
@@ -1044,9 +1085,11 @@ The **Suggestion** card proposes how to bring the CG inside the range:
 
 A real example from a demo wing with a 180 g battery at x = 60 mm:
 
-> Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 216.5 g ballast at x 0.9 mm (front-most modelled point) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
+> Move 'Battery' (180 g) 118.3 mm forward (x 60.0 -> -58.3 mm) to bring the CG from 42.8% to 33.0% MAC; or add 217 g ballast at x 0.9 mm (front-most modelled point) (rounded up to whole grams so the CG lands clear of the warn margin) (target 33.0% MAC = aft limit - margin). Suggestion only: nothing is moved or saved.
 
-Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save.
+The ballast mass is rounded up to whole grams (and, if needed, one gram more at a time) so the centre of gravity lands clear of the warn margin rather than exactly on its edge, which the check would still count as a warning. If no whole-gram amount at that position lands it clear, the suggestion says so.
+
+Nothing is changed for you. Check the item really fits at the new position, then change the point mass yourself and save. Or use **Fix it** on the centre-of-gravity problem: it adds a point mass **Ballast (suggested)** with exactly the suggested mass and x position to a corrected copy (a new version); the version you are on is not changed. It is still a suggestion: check that the ballast fits and can be fixed in place. See [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy).
 
 ### Optional: a design CG target
 
@@ -1119,7 +1162,7 @@ Each variant is generated as an ordinary design version, tagged with the variant
 
 Click **Compare** next to the set (or the link in the green box).
 
-- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), findings, and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
+- **Side by side**: design version and status, mass, CG x and CG % MAC, part counts, process families, unit cost and tooling (tick **DFM cost estimate** and set **Volume / month**), **Checks P/W/F (design + balance)** (the design checks plus the balance (CG) checks of each variant's design, the same numbers as its design page; **balance not checked: CODE** when it could not run), and the balance suggestion. Differences from the reference variant are coloured; amber means beyond the comparison threshold (`VAR-CMP-001`).
 - **One battery position for every variant** (`VAR-BAL-001`): the battery window that works for all variants and how far to move it in each.
 - **Interfaces**: checks that the root joint, spar, servo pockets, hinge lines and mounting holes are identical within tolerance (`VAR-IFC-*`), and the shared hardware (`VAR-HW-*`).
 - **Combined BOM**: every part with variant part numbers, quantity per variant and **used in variants**; filter **all**, **common** or **specific**.
@@ -1215,7 +1258,7 @@ Limits: placeholder costs; joints inferred from touching boxes; ribs, bosses, ga
 
 ## 15. Check parts for moulding
 
-You will: check whether each part can be moulded (injection, EPP / EPO bead foam, or composite layup mould): pull direction, parting line, draft, undercuts and side actions, gates, clamp force and press, shrink, ejection, and get the tooling list and tooling export for your toolmaker.
+You will: check whether each part can be moulded (injection, EPP / EPO bead foam, or composite layup mould): pull direction, parting line, draft, undercuts and side actions, gates, clamp force and press, shrink, ejection, wall thickness and vents, and get the tooling list, the tooling export and the **mould pack** for your toolmaker.
 
 ### Where
 
@@ -1231,13 +1274,32 @@ You will: check whether each part can be moulded (injection, EPP / EPO bead foam
 3. **Tooling list**: one row per mould with its parts, kind, cavities, tools, slides / lifters, mould size and mass, SPI class, press, clamp force, cycle time and status (PASS or FAIL). Mirror pairs share a family mould.
 4. Click a part button (it shows the family, pull axis and FAIL / WARN counts) to open its detail card:
    - **Pull direction** (rule, auto, Z, Y, X), **Ejection side** (rule, auto, + axis, − axis), **Finish** (polished or textured cosmetic side; textured needs more draft), and **derived draft-corrected variant**.
-   - The 3D overlay colours faces by draft (below the rule's minimum stands out) and undercuts, with markers for gates, weld lines, ejector pins and fill guns.
-   - Key numbers: **Parting line** length (flat plane or STEPPED), **Side actions** (slides / lifters and undercut area), **Gates · flow / wall** (injection), **Clamp force** and the press that fits, **Foam wall** and fill guns (bead foam), **Draft** (minimum and the number of regions below the rule).
-   - Tool, cycle and loading, **Shrink** (part size to cavity size for key dimensions), **Warpage** (length / wall ratio against the limit), **Ejection**, **Draft correction**.
+   - The 3D overlay has three views (buttons above it) and a **parting line** tick box:
+     - **Pull / undercut**: cavity and core faces with enough draft, faces below the rule's minimum draft, and undercuts, with markers for gates, weld lines, ejector pins and fill guns.
+     - **Draft map**: every face coloured against the rule's minimum draft (the legend names the rule, for example `MLD-DFT-INJ`): red undercut (negative draft), amber below the rule, light green at the rule (up to 1° above), green comfortably above.
+     - **Wall map**: wall thickness against the rule's wall range (`MLD-WALL-INJ` for injection, `MLD-WALL-FOAM` for EPP / EPO): red thin, amber close to the minimum, green in range, purple thick, grey not measured; red and purple dots mark the worst thin and thick spots.
+     - **parting line**: shows or hides the white parting line for the chosen pull direction.
+   - Key numbers: **Parting line** length (flat plane or STEPPED), **Side actions** (slides / lifters and undercut area), **Gates · flow / wall** (injection), **Clamp force** and the press that fits, **Foam wall** and fill guns (bead foam), **Wall map** (measured minimum and maximum, the rule range, the share of thin and thick wall and the p90 / p10 uniformity ratio), **Draft** (minimum and the number of regions below the rule).
+   - Tool, cycle and loading, **Shrink** (part size to cavity size for key dimensions), **Warpage** (length / wall ratio against the limit), **Air vents** (injection, `MLD-VNT-INJ`) or **Steam vents** (EPP / EPO, `MLD-VNT-FOAM`): how many and where, **Ejection**, **Draft correction**.
    - Tables: **Gates and weld lines**, **Bead-foam moulding** hints, **Undercuts and shut-offs** (where, area, slide or lifter direction, risk), **Draft deficiencies** (where, side, area, actual and required draft).
    - **Findings** (WARN / FAIL first, then the PASS list) with rule ids, locations and fixes.
 5. When the choices are right, type your name and click **Accept these choices**. The accepted choices are stored with your name and time (append-only) and used in exports.
 6. Download **moulding_report.md**, **tooling_list.csv**, or **Tooling export (core / cavity, briefs)**: a ZIP with core and cavity insert STL (and STEP for small parts), a tooling brief for the toolmaker, the report and the tooling list.
+
+### The mould pack
+
+The **mould pack** card at the top of the tab says **Mould pack ready** or **Mould pack needs attention (N)**, lists every issue in plain words (open **Why?** for the finding, the fix and its rule id) and lists the files of the `mould_pack/` folder. The folder is written into the production pack (design package) and the tooling export ZIP:
+
+| File | What |
+|---|---|
+| `<part>/<part>.step` | The part as made (a copy of the package STEP, or a STEP from the mesh; an STL with a note for very large meshes). |
+| `<part>/parting_pull.json` | Pull direction, ejection and cavity halves, parting line or plane, undercuts and shut-offs, draft summary, ejection, vents and shrink. |
+| `<part>/wall_map.json` | The wall-thickness samples (x, y, z, wall in mm) and the summary against the rule. |
+| `<part>/<part>_draft_corrected.stl` and `draft_correction_change.json` | Only when a person accepted the draft-corrected variant (**Accept these choices** with the box ticked): the change record names who and when. |
+| `mould_pack.json` | Status, every issue with its rule id, per-part status, the file list. |
+| `mould_pack_summary.html` | One summary sheet for the toolmaker with every finding and its rule id and the PLACEHOLDER warning. Open it in a browser; print it to PDF if you need a PDF. |
+
+In **Simple mode** the result page shows the same card, with the top issues only (`MLD-PACK-001` sets how many). It does not appear when no part is moulded.
 
 ### The draft-corrected variant
 
@@ -1245,13 +1307,15 @@ Ticking **derived draft-corrected variant** asks DroneCAD to make a **copy** of 
 
 ### Limits
 
-No mould-flow, cooling or warp simulation; no CAM, cooling channel, runner or slide design; straight X / Y / Z pulls only; faces from the mesh; one shrink value per material; flat parting lines need closed solids. Every pressure, limit, shrink and press is a PLACEHOLDER example until your engineers release `moulding.yaml`.
+No mould-flow, cooling or warp simulation; no CAM, cooling channel, runner or slide design; straight X / Y / Z pulls only; faces from the mesh; one shrink value per material; flat parting lines need closed solids. The wall map samples the surface (inward rays, capped by the largest sphere that fits) and is an estimate; vent counts are notes, not a vent design. Rule-checked is not a structural analysis, not a mould-flow simulation, not a tool design approval and not an airworthiness certification. Every pressure, limit, shrink and press is a PLACEHOLDER example until your engineers release `moulding.yaml`.
 
 ### What to check
 
 - Tooling list status: PASS for every mould.
 - Draft deficiencies and undercuts: each one is either fixed in CAD or accepted with a slide / lifter.
 - Gates: flow / wall ratio within the limit (green).
+- Wall map: no red (thin: short shot, or poor EPP bead fill) or purple (thick: sink marks, voids, long cooling) areas, or each one is accepted.
+- The mould pack card says **Mould pack ready**, or every issue it lists is understood.
 - A press is found for each injection mould ("NONE FITS" means none in the rules is big enough).
 
 ### If something goes wrong
@@ -1261,6 +1325,8 @@ No mould-flow, cooling or warp simulation; no CAM, cooling channel, runner or sl
 | `MOULDING_RULES_MISSING` | The rule set has no `moulding.yaml`. |
 | `MOULD_PARTING_NOT_PLANAR`, `MOULD_NO_PARTING_LINE` | Try another pull direction; the part may need a stepped parting line or a split. |
 | `MOULD_DRAFT_CURVED_FACE`, `MOULD_DRAFT_COMPLEX_VERTEX`, `MOULD_DRAFT_OPEN_MESH` | The automatic draft copy cannot handle this face; add draft in CAD. |
+| Wall map "not measured" | The mesh is open or has inverted faces; repair it (closed solid, outward normals) and run again. |
+| `mould_pack/NOT_COMPUTED.txt` in the package | The moulding check failed while the pack was made; the file says why. Open the Moulding tab to see the error. |
 | `TOO_MANY_PARTS` | Run it per sub-assembly upload. |
 | "No moulded parts" | No part is a moulding candidate (purchased parts and machined parts are listed under **Not moulded** with the reason). |
 
@@ -1352,6 +1418,30 @@ Download **assembly_work_instructions.md**, **.csv** or **.json**. There is **no
 
 > **Warning:** A step with **torque missing** says **STOP** in its instructions: there is no torque rule for that thread and material. Do not guess a value on the line; ask your engineers to add the rule.
 
+### Shop-floor mode
+
+For production staff: the same steps as big picture cards in assembly order, with a tick-off checklist for each aircraft or batch. It works on a tablet and a phone, in the light and dark themes, and prints.
+
+**Where:** on a made design in Simple mode, press **Shop floor: assembly steps** (below the download button). In Advanced mode, the **Shop floor** button at the top of the design page. This works for a single-part design and for a whole airframe made with one assembly Make.
+
+1. Each card shows a **picture** (the whole assembly in grey, the parts of this step in gold), the step text, the **parts and quantities**, **tools and consumables** (adhesive with clamp and cure time, threadlocker), **torque**, the **check** to make, protection, and **Why?** with the rule ids the step came from.
+2. Type **Your name** and the **Serial number or batch** (for example `SN-0001` or `BATCH-12A`), then press **Open checklist**.
+3. Press **Tick done** on each step when it is finished. The card turns green and shows who ticked it and when. The bar shows **n of N steps done** and the next step to do.
+4. Ticked by mistake? Press **Done** again to untick. The untick is recorded as well: the **Tick history** keeps every tick and untick, nothing is erased.
+5. **Print steps** prints every step (one card per block, with the rule ids) through the browser. Print with a serial open to get a traveller with the ticks so far.
+
+Ticks are stored on the server with the typed name and time, so another tablet or a reload shows the same checklist. Ticking never changes the design. A design that is not released shows **Not released**: use those steps for pilot builds only. A tick made before the steps changed (for example after a rule change) is marked **ticked against an earlier version of the steps**.
+
+> **Note:** Rule-checked is not structural analysis, not airworthiness. Torque, cure and labour values stay PLACEHOLDER until engineers release real ones.
+
+| Code | Fix |
+|---|---|
+| `SHOP_UNIT_REQUIRED`, `SHOP_BAD_UNIT` | Type a serial or batch label: 1 to 60 letters, digits, spaces or `. _ / # -`. |
+| `SHOP_NAME_REQUIRED` | Type your name before ticking. |
+| `SHOP_ALREADY_TICKED`, `SHOP_NOT_TICKED` | Someone else changed the step: reload the page. |
+| `SHOP_UNKNOWN_STEP` | The steps changed (rule set or joint choices): reload the page. |
+| `SHOP_NOT_READY` | The design is not made yet (or failed). |
+
 ### How DroneCAD builds the sequence
 
 It finds joints from parts that touch (confirmed by the surface distance), applies the joining rules per pair of process families, and orders the steps per station with precedence rules (for example hardware before closing a shell). The left wing reuses the right wing's part numbers as its mirror image.
@@ -1435,27 +1525,28 @@ Uploads have no generated features, so no hole stacks (interfaces come from touc
 
 ## 19. Release sign-off
 
-You will: take a design version from READY to RELEASED with named people: submit it for review, review it, record waivers, approve it and release it, then download the frozen package and its release record.
+You will: release a design version yourself: check what blocks it, waive what your company accepts (with a reason), click **Release**, then download the frozen package and its release record.
 
 ### The states
 
-DRAFT → **READY** (generated) → **IN REVIEW** (submitted) → **APPROVED** → **RELEASED** → SUPERSEDED (when a newer version of the same part is released) or WITHDRAWN.
+DRAFT → **READY** (generated) → **RELEASED** → SUPERSEDED (when a newer version of the same part is released) or WITHDRAWN.
 
-A reviewer can **reject** (back to READY). The submitter, the author or an approver can **recall** a version in review or approved (back to READY; that round's reviews and approvals no longer count).
+With the shipped policy one click takes a READY version to RELEASED. The steps in between (IN REVIEW, APPROVED) are still recorded in **History**, and they show on the state line only when your company's policy asks for reviews or approvals by other people (see below).
 
 ![The Release sign-off panel: state line, checks before release, sign-off and the buttons for your next step.](../frontend/public/guide/release.png)
 
-### The rules (separation of duties)
+### The rules (policy REL-SOD-001)
 
 With the shipped placeholder policy `REL-SOD-001`:
 
-- 1 review and 1 approval are needed.
-- The **author** may not review, approve or release their own design.
-- The **submitter** may not approve it either.
-- These rules apply to administrators too.
-- Comments: at least 3 characters for reviews; waiver reasons at least 20 characters.
+- **One person** may release their own design: no second person, no separate review or approval. This works signed in, on the desktop app and with sign-in switched off.
+- Every blocking check below still blocks. A waiver needs a reason of at least 20 characters and is kept on the release record.
+- Your role needs the **approve_release** permission (admin and approver; everybody on the desktop app and with sign-in off). Viewers cannot release.
+- Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in off, the typed name or *not named*.
 
-The panel shows the policy at the top right, and **Why a button is disabled** under the buttons. Buttons that are not your step are hidden.
+The panel shows the policy at the top right. A company can still ask for a second person by editing `release_policy` in `roles.yaml` (reviews, approvals, whether the author or submitter may approve); the panel then shows the steps **Submit for review**, **Review**, **Approve release** and **Release**, and the server refuses a step that breaks the policy with `SEPARATION_OF_DUTIES`.
+
+There is no separate Approvals page: release (and, with such a policy, review and approval) is done on the design's own page, in the **Release sign-off** panel. An old link to `/approvals` opens the projects page.
 
 ### Checks before release
 
@@ -1463,32 +1554,20 @@ These **block** approval and release until fixed or waived:
 
 | Blocker | Meaning | How to clear it |
 |---|---|---|
-| **FAIL findings** | The design or its balance check has FAIL findings (listed) | Fix the design in a new version, or an approver waives with a reason |
+| **FAIL findings** | The design or its balance check has FAIL findings (listed) | Fix the design in a new version, or waive it with a reason |
 | **Rules changed since generation** | The rule set changed after this version was made | Generate a new version with the current rules, or waive |
-| **Placeholder rule values** | The rule set still has PLACEHOLDER files | Your engineers release the rule files, or an approver waives |
+| **Placeholder rule values** | The rule set still has PLACEHOLDER files | Your engineers fill in real values and release the files on [Rule values](#fill-in-real-rule-values), or an approver waives |
 
-With the rule files shipped with DroneCAD, **Placeholder rule values** is always there: a release needs a waiver until real rule values are released. **Review** and **Release approval** show as "pending" until they are done.
+With the rule files shipped with DroneCAD, **Placeholder rule values** is always there: a release needs a waiver until real rule values are released on the Rule values page.
 
 A waiver is tied to exactly what it waived (those FAIL findings, that rule set, those placeholder files). If they change, the waiver no longer applies.
 
 ### Step by step
 
-**Designer (author):**
-
-1. Open the design version and check the tabs.
-2. In **Release sign-off**, click **Submit for review**, add an optional note for the reviewers, click **Submit**. Point masses are now frozen. Reviewers and approvers see it in **Approvals**.
-
-**Reviewer (another person):**
-
-3. Open **Approvals** in the top bar (the number shows how many need you) and click the design.
-4. Check the BOM, the findings, the plates, the balance...
-5. Click **Review: approve** and say what you checked, or **Reject** and say what must change.
-
-**Approver (another person, not the author or submitter):**
-
-6. For each blocking check you accept, click **Waive...**, type the reason (at least 20 characters) and click **Record waiver**. The waiver appears with your name on the release record.
-7. Click **Approve release** (optional comment). The version is now frozen: point masses, components and control surfaces can no longer change.
-8. Click **Release**. DroneCAD checks everything again, verifies every package file against its manifest, and writes the **release record**.
+1. Open the design version and check the tabs (BOM, findings, plates, balance...).
+2. In **Release sign-off**, read **Checks before release**. For each blocking check you accept, type the reason in the box next to it (at least 20 characters). A check that cannot be waived must be fixed in a new version.
+3. Optional: type **Your name** (desktop app or sign-in off) and a **Note**.
+4. Click **Release**. DroneCAD checks everything again, records your waivers, freezes the version (point masses, components and control surfaces can no longer change), verifies every package file against its manifest and writes the **release record**. If anything fails, nothing is recorded and the message says why with its code.
 
 ### After release
 
@@ -1496,13 +1575,11 @@ A waiver is tied to exactly what it waived (those FAIL findings, that rule set, 
 - The released package is frozen: downloads give exactly the same files every time. The documents inside were generated before sign-off and still say DRAFT; the release record is what makes exactly these files released.
 - **History** lists every step with who, when, the comment and the state change.
 - To change a frozen version, click **Create new version**: it copies the options (point masses, components, control surfaces) into a new version and regenerates it.
-- **Withdraw release** (approver, with a reason) marks it WITHDRAWN everywhere; the record and files stay.
+- **Withdraw release** (with a reason) marks it WITHDRAWN everywhere; the record and files stay.
 
 ### On the desktop app
 
-You work as the owner. A second named person must review and approve. Add them on the **Users** page (role **approver** or **reviewer**), then they use **Sign in as another person** in the user menu on the same PC (see [Users, roles and audit](#add-a-person)). When they finish, **Sign out (back to ...)** returns to you.
-
-> **Note:** In a development setup with logins switched off ("auth off" in the top bar), release is refused with `RELEASE_NEEDS_IDENTITY`, because sign-off needs named people.
+You work as the owner and release your own designs; the record says **Desktop owner** unless you type your name. Other people are only needed if your company changes the policy (see [Users, roles and audit](#add-a-person)).
 
 ### What to check
 
@@ -1514,15 +1591,15 @@ You work as the owner. A second named person must review and approve. Add them o
 | Code | Meaning and fix |
 |---|---|
 | `RELEASE_BLOCKED` | A blocking check is not fixed or waived. The message lists them. |
-| `SEPARATION_OF_DUTIES` | You are the author or submitter. Another person must do this step. |
-| `PERMISSION_DENIED` | Your role does not allow this step (for example a designer approving). |
+| `SEPARATION_OF_DUTIES` | Only with a company policy that asks for a second person: you are the author or submitter, so another person must do this step. |
+| `RELEASE_POLICY_NOT_ONE_PERSON` | Your company's policy asks for reviews or approvals by other people, so the one-click **Release** is off. Use the separate steps. |
+| `PERMISSION_DENIED` | Your role does not allow this step (for example a viewer releasing). |
 | `COMMENT_REQUIRED` | Type a longer comment or reason. |
 | `NOT_WAIVABLE`, `NOTHING_TO_WAIVE` | That check cannot be waived, or it is not blocking now. |
 | `ALREADY_REVIEWED`, `ALREADY_APPROVED` | You already did this step in this round. |
 | `DESIGN_FROZEN` | Approved and released versions cannot change. Create a new version. |
 | `NEWER_RELEASE_EXISTS` | A newer version of the same part is released. Withdraw it first, or release a new version. |
 | `PACKAGE_INTEGRITY_FAILED` | A package file does not match its manifest. Regenerate the design and try again; tell your administrator. |
-| `RELEASE_NEEDS_IDENTITY` | Logins are switched off. Use a server with logins, or the desktop app. |
 
 ---
 
@@ -1625,21 +1702,39 @@ The **Rule set** box at the bottom of the Projects page shows the active rule se
 
 ### Who changes rules, and how
 
-Rule changes follow **propose → approve by a different person → activate**, and every step is logged. Only people with the **edit_rules** permission (roles **rule_admin** and **admin**) may change rules.
+Changes to the rules themselves (adding or removing rules, texts and choices) follow **propose → approve by a different person → activate**, and every step is logged. Filling in real numbers on the **Rule values** page below is a one-person step: you enter the value and its source, DroneCAD checks it and writes it. Only people with the **edit_rules** permission (roles **rule_admin** and **admin**; everybody with sign-in off or on the desktop app) may change rules.
 
-> **Note:** This version of DroneCAD has **no screen** for proposing, approving or activating rule changes. Your rule administrator does this with the rule tools that come with DroneCAD (the `validate-rules` check and the rule manager; see the technical documents in the `docs` folder). If you think a rule value is wrong, give your rule administrator the rule id shown next to the finding.
+### Fill in real rule values
+
+The **Rule values** page (Advanced mode: **Rule values** in the top bar; also the **Rules** chip and the **Fill in real rule values** link on the release panel's *Placeholder rule values* blocker) is where engineers replace the PLACEHOLDER examples with real company values.
+
+1. Pick a rule file on the left (on a phone: the **Rule file** list). The file shows its progress, for example **balance: 0 of 9 values confirmed**.
+2. Each value shows its **rule id**, the rule's description, the **current value** with its **unit** (from the field name: `_mm` is millimetres, `_pct_mac` is % of the mean aerodynamic chord, `_g` is grams ...) and how many stored designs cite the rule. *Not set (PLACEHOLDER)* means the file has no number yet.
+3. Type the **real value** and its **source / justification** (datasheet, test report, drawing or calculation, with its revision or date). DroneCAD never fills these in or suggests a number: the value and the source come from you. To confirm a value that is already right, type the same number with its source.
+4. Click **Preview impact**. The values are checked exactly like the rule loader checks a rule file (schema, rule model, cross-file checks); problems show as a CODE, a message and how to fix it, and an invalid value cannot be applied. A valid preview lists the stored designs the change touches.
+5. Click **Apply**. DroneCAD checks the values again, writes the file (comments and order kept), bumps its `file_version`, records each value's source, who entered it, the date and the change id (`RVC-...`) in the file (`meta.value_confirmations`), writes an audit entry and activates the new rule set: the **Rules** chip shows a new id and new designs record it. An invalid value is never written.
+6. When every value of a file is confirmed, click **Release this file**: its status becomes **RELEASED** (and its version goes to 1.0.0). Once every file is released, the *Placeholder rule values* release blocker goes away.
+
+This page needs **one person** and no approval. Who is recorded: the signed-in person's name; on the desktop app **Desktop owner**, or the name you type in the optional **Your name** box; with sign-in switched off, the typed name or *not named*. Releasing a design is also a one-person step (see [Release sign-off](#19-release-sign-off)).
+
+Only numbers (and PLACEHOLDER number slots) are counted as values; texts, choices and yes/no flags are not. A value someone later changes by hand in the file is no longer counted as confirmed. Every applied change is listed under **History** on the page.
 
 When the desktop app is updated, your rule files are backed up to `config-backup-<old version>` and the new version's files are installed (see [Install and open](#update-to-a-newer-version)).
 
 ### What to check
 
-- The Rules chip: **placeholder** means example values.
+- The Rules chip: **placeholder** means example values. Click it to open the Rule values page.
 - Designs you rely on do not show **rules changed since**.
 
 ### If something goes wrong
 
 - `*_RULES_MISSING` (for example `DFM_RULES_MISSING`, `CNC_RULES_MISSING`, `MOULDING_RULES_MISSING`, `QUALITY_RULES_MISSING`, `WORKINST_RULES_MISSING`, `BALANCE_RULES_MISSING`, `EPP_RULES_MISSING`, `TECHNIQUES_RULES_MISSING`, `VARIANT_RULES_MISSING`): that optional rule file is not in the active rule set. The file ships with DroneCAD; your rule administrator adds it through the approval flow.
 - `RULE_MISSING`: a specific rule a generator needs is missing (the message names it).
+- `RULE_SCHEMA_INVALID`, `RULE_MODEL_INVALID`, `RULE_CROSSREF_INVALID` (summed up as `RULE_VALUES_INVALID`): the value you typed would break the rule file (out of range, inconsistent with another value of the rule, or with another file). Nothing was written. Correct it and preview again.
+- `RULE_VALUE_NOT_NUMBER`, `RULE_VALUE_SOURCE_MISSING`: type the number only, and say where it comes from.
+- `RULE_VALUES_STALE`: the file changed since you opened the page (someone else applied a value, or it was edited by hand). Nothing was written; reload the page and enter your value again.
+- `RULE_VALUES_NOT_ALL_CONFIRMED`: a file can only be released when every value is confirmed.
+- `RULE_WRITE_MISMATCH`: DroneCAD could not write the value safely into the file's text; nothing was written. Report it with the rule id and field.
 
 ---
 
@@ -1677,6 +1772,7 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 | `production_plan.md` / `.csv` / `.json` | The production plan | production engineering |
 | `assembly/` | Work instructions (`.md`, `.csv`, `.json`) and station pictures (`stations/*.svg`); fixtures when generated | assembly line |
 | `moulding/` | Moulding report, tooling list, and per part: core and cavity half STL, shrink-scaled cavity, tooling brief | toolmaker |
+| `mould_pack/` | Per moulded part: STEP, parting line and pull direction (`parting_pull.json`), wall map; a draft-corrected copy only if a person accepted it; `mould_pack_summary.html` with every finding and rule id (see Check parts for moulding) | toolmaker |
 | `cnc/` | CNC plan (`.md`, `.csv`, `.json`); DXF sheets and briefs when there are machined parts | machine shop |
 | `inspection_plan.md`, `control_plan.csv`, `characteristics.csv`, `quality_plan.json` | The quality plan | quality |
 | `fai_form.html` / `.md` | First-article inspection form to print | quality inspection |
@@ -1684,6 +1780,19 @@ This is the real content of a demo printed wing with a strobe and an aileron:
 Other methods add their own files: composite designs `ply_schedule.csv` and `mould_split.csv`; foam-core designs `hotwire/` (kerf-compensated cut paths as `.csv`, `.gcode` template, `.json`) and `laser/` (rib DXF flat patterns and a sheet layout); EPP designs `epp_moulding.csv` and `parting.csv`.
 
 > **Note:** Slicing and sending to the printer are not done in DroneCAD. The hot-wire `.gcode` is a generic 4-axis template: set the feed and axis mapping for your machine.
+
+### A whole airframe (assembly Make)
+
+The pack of an assembly Make (see [Import a multi-body assembly](#6-import-a-multi-body-assembly)) has the same plan files, plus:
+
+| File | What it is |
+|---|---|
+| `README.md` | Ready / needs attention / failed / bought / skipped counts, the FAILED parts with their code and fix, and the table of every body |
+| `parts_status.csv` | One line per body: status, process, build (generated, as drawn, bought), files, error code and hint |
+| `parts/<part no>.step`, `.stl`, `.3mf` | Bodies made as drawn (your geometry, unchanged; `.3mf` for printed parts) |
+| `parts/<part no>/` | A section built by DroneCAD: its full package, as a single design would give |
+| `bom.csv`, `bom.xlsx` | Every part, bought ones as Bought and failed ones as FAILED |
+| `assembly_make.json` | The confirmed plan (who, volume, process and reason per body) and the result |
 
 ### Other downloads
 
@@ -1718,7 +1827,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 6. **Components** and **Control surfaces**: install servos, ESC, strobe; add ailerons ([Components](#10-install-components), [Control surfaces](#11-add-control-surfaces)).
 7. **Balance**: enter the battery and payload, save, get the CG green ([Balance](#12-check-the-balance-cg)).
 8. Optionally create **Variants** for other build methods ([Variants](#13-build-variants)).
-9. **Submit for review** in the Release panel ([Release sign-off](#19-release-sign-off)).
+9. **Release** it in the Release panel, waiving with a reason what your company accepts ([Release sign-off](#19-release-sign-off)).
 
 ### Production engineer
 
@@ -1751,8 +1860,8 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 ### Reviewer / Approver
 
-1. Open **Approvals**; the number shows how many versions need you ([Release sign-off](#19-release-sign-off)).
-2. Open the design; read **Checks before release**.
+1. Open the design from its project (the designer tells you which version); there is no separate approvals page ([Release sign-off](#19-release-sign-off)).
+2. On the design page read **Checks before release**.
 3. Check the Parts, Validation, Balance and plan tabs; download the package if you want to look at files.
 4. Reviewer: **Review: approve** with what you checked, or **Reject** with what must change.
 5. Approver: **Waive...** each blocker you accept, with a real reason (it is printed on the release record).
@@ -1763,7 +1872,7 @@ You will: find the handful of steps your job needs, with links to the detailed p
 
 1. Server: create the first account (it becomes the administrator) ([Install and open](#2-install-and-open)).
 2. **Users**: add people with the lowest role that fits their job ([Users and audit](#20-users-roles-and-the-audit-trail)).
-3. Desktop: add a second person (approver) so releases can be signed off.
+3. Desktop: the owner releases designs alone; add other people only if your company wants them to sign in under their own names.
 4. Reset passwords and unlock accounts when asked.
 5. Back up the data folder or server database.
 6. Plan the replacement of PLACEHOLDER rule files with your engineers ([Rules](#21-rules-and-the-rule-set)).
@@ -1824,7 +1933,7 @@ Back to v1 (project page, **Designs**, v1, **Open**). A second try at 30 % span,
 
 **Control surfaces** tab, **From numbers**: name "Aileron", **Span from %** 55, **to %** 90, **Hinge at chord %** 72, **Generate & check**.
 
-It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 5 WARN / 0 FAIL**. One new WARN says a control horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized.
+It **failed** with `COS_ACROSS_JOINT`: the aileron (y 330..540 mm) reached the segment joint at 320 mm plus its 8.4 mm bulkhead. Starting further out fixed it: **65 % to 90 %** gave a READY version with the aileron `WNG-001-CS01` (span 390–540 mm, 3 × 2 mm pin hinges), panel mass **508.6 g**, **18 PASS / 6 WARN / 0 FAIL**. The control horn is its own small printed part, `WNG-001-CS01-HRN`, bonded under the aileron. One new WARN says the horn is placed but no pushrod is generated because no servo is installed in the wing; install a servo in the Components tab if you want the pushrod sized. Another says the horn needs a little support material when printed (its clevis holes run sideways).
 
 ### 6. Balance
 
@@ -1845,12 +1954,10 @@ The battery bay allows it, so x is changed to −60 mm and saved: CG **32.4 % MA
 
 ### 8. Release
 
-1. Designer: **Submit for review** in the Release sign-off panel.
-2. Reviewer (another person): **Approvals**, open the design, **Review: approve** with a comment saying what was checked.
-3. Approver (another person): the shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release. If your company accepts a prototype release on example values, the approver clicks **Waive...** and writes why (for example "Prototype for ground tests only; rule values to be released before series production"). Then **Approve release** and **Release**.
+1. Open the Release sign-off panel of the design. The shipped rules are PLACEHOLDER, so **Placeholder rule values** blocks the release.
+2. If your company accepts a prototype release on example values, type why in the box next to that check (for example "Prototype for ground tests only; rule values to be released before series production").
+3. Click **Release**. One person does this; the release record keeps your name, the waiver and its reason.
 4. Download the **released package** and the **Release record (.md)**.
-
-On the desktop app the second and third person sign in with **Sign in as another person** (see [Users, roles and audit](#add-a-person)).
 
 ### What to check
 
@@ -1892,7 +1999,10 @@ You will: find what an error code means and what to do about it. Every error in 
 | Code | Cause | Fix |
 |---|---|---|
 | `UPLOAD_NOT_CONFIRMED` | The geometry is not confirmed | **Review geometry** and confirm |
-| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one design | Upload one wing, tail or fuselage section per STEP file |
+| `ASSEMBLY_NOT_SUPPORTED` | A multi-body file cannot be generated as one section design | Use **Make production pack** on the assembly (one pack for every body), or upload one section per STEP file |
+| `MAKE_PLAN_STALE` | The assembly changed after the make plan was shown | Check the reloaded plan and press **Make production pack** again |
+| `MAKE_CANNOT_GENERATE` | The chosen process has no generator for that body | Choose **As drawn** or another process for the body |
+| `SPAR_DOES_NOT_FIT` (one body of an assembly Make) | The section is too thin for the spar tube of that technique | Make that body **As drawn** or choose another process; the other bodies are made anyway |
 | `UNSUPPORTED_PART_CLASS` | The part class cannot be generated (for example a component) | Set the right class, or install the component into a wing |
 | `SEGMENTS_DO_NOT_FIT` | The chosen number of segments does not fit the printer | Use automatic segments, more segments or a larger printer |
 | `SPAR_DOES_NOT_FIT`, `SPAR_TOO_THIN`, `SECTION_TOO_THIN` | The section is too thin for the spar or the structure | Thicker section, or a smaller tube / thinner skin through a rule change |
@@ -1949,9 +2059,9 @@ The first time you open a large assembly (dozens of bodies) the app reads the fi
 | Code | Fix |
 |---|---|
 | `RELEASE_BLOCKED` | Fix or waive each blocking check ([Release sign-off](#19-release-sign-off)) |
-| `SEPARATION_OF_DUTIES` | Another person must do this step (not the author or submitter) |
+| `SEPARATION_OF_DUTIES` | Only with a company policy asking for a second person: another person must do this step |
+| `RELEASE_POLICY_NOT_ONE_PERSON` | Your company's policy asks for other people, so use the separate release steps |
 | `PERMISSION_DENIED` | Your role does not allow it; ask an administrator |
-| `RELEASE_NEEDS_IDENTITY` | Logins are switched off; sign-off needs named people |
 | `NEWER_RELEASE_EXISTS` | A newer version is released; withdraw it first or release a new version |
 | `PACKAGE_INTEGRITY_FAILED` | A package file changed; regenerate and tell your administrator |
 | `COMMENT_REQUIRED` | Write a longer comment or reason |
@@ -2287,7 +2397,7 @@ Every row names the rule that produced it (`CHG-*`, or the original rule id of a
 
 - **Geometry**: parts added, removed or changed by part number (volume, bounding box, centroid, mass, material, process, features). Differences inside the tolerances of `CHG-TOL-001` are not changes.
 - **Mass and CG**: total mass, CG position and CG in % MAC for both versions, with a warning when a change is larger than the `CHG-TOL-001` thresholds.
-- **Findings**: new, resolved and changed FAIL and WARN findings with their rule ids.
+- **Findings**: pass / review / fail of N and N+1 (design + balance checks; **balance not checked: CODE** when a version's balance check could not run), then new, resolved and changed FAIL and WARN findings with their rule ids, including balance findings such as `BAL-CG-001`.
 - **Bill of materials and cost**: what changed per part, including the sourcing columns. The cost delta uses recorded unit prices only, per currency. A purchased part without a price is listed as unpriced; nothing is estimated.
 - **Tooling and process**: only the moulds and CNC programs that are new, obsolete or affected by a changed part. **No EUR value** is shown unless the company enables it in the rules (`CHG-TLG-001`) and has entered the rework costs.
 - **Documents out of date** (`CHG-DOC-001`): for each document (design document, BOM, findings, balance, assembly instructions, production plan, moulding report, tooling list, CNC report, work instructions, quality plan, release record, variant matrix) whether it is *up to date* or *out of date* and why. For a released base version the report lists the files of its released package that must be **reissued** from the new version. The released package itself is never changed. Files that are not covered by the dependency map are listed so you can judge them by hand.
@@ -2732,7 +2842,7 @@ You need a role that can upload, generate designs and edit point masses (for exa
 ### What it contains
 
 - A rough wing, a fuselage section and a tail, uploaded and confirmed, plus a 24-body mini assembly with roles and a default material per body.
-- A printed wing with a strobe hatch, an aileron with hinge and horn, and quick-release joints.
+- A printed wing with a strobe hatch, an aileron with a pin hinge and a separate printed control horn bonded under it, and quick-release joints.
 - A printed fuselage with a battery pocket and quick-release pin, a flight-controller point mass, motor and landing-gear mounts, a recovery hatch, a harness plan and an antenna keep-out where a GPS antenna sits too close to a carbon tube (the overlap is flagged).
 - A bay check, a swappable bay with canopy and a fit-check set. Its record has entries that say DEMO: nothing was printed or tried, and they never approve a real design.
 - A thicker sample wing where the generator **refuses** the servo pocket (the sample servo's screw holes lie outside its own opening: the demo shows the refusal and what to fix), and a printed tail with a spar.
@@ -2767,7 +2877,7 @@ You will: follow the whole path once, with real screens and the real button name
 
 > **Warning:** DroneCAD **rule-checks** your design against a configured rule set. It is **not a structural analysis** (no FEA, no CFD, no flutter or stiffness check) and **not an airworthiness certification** or a permit to fly. A PASS means "meets the rule", never "is strong enough" or "is safe to fly". Every rule value that ships with DroneCAD is a **PLACEHOLDER** (an example) until your engineers release real ones, so every number in this tutorial is a demonstration. The grey line under the menu bar says so on every page.
 
-DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. A release needs a **named second person**, and the server enforces that (step 14 in [part 2](#14-release-needs-a-named-second-person)).
+DroneCAD also does **not** slice or print for you, write CNC or G-code programs, design moulds, give real quotes, or invent datasheet, supplier or material data. What you type, such as a battery's mass, is what it uses. One person can release their own design, but only when every blocking check is fixed or waived with a written reason, and the server enforces that (step 14 in [part 2](#14-release-a-design-yourself)).
 
 ### How to follow along
 
@@ -2782,9 +2892,9 @@ Screens below come from a real run on a throw-away server (guide screenshots use
 
 - **Windows desktop app:** start **DroneCAD** from the Start menu. It opens in its own window and you work as the **owner**, without a password.
 - **Company server:** open the address from your IT team and sign in. On a brand-new server the first page says **Create the administrator**; the first account becomes the administrator.
-- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` the release workflow is refused with `RELEASE_NEEDS_IDENTITY`, because a release records named people.
+- **What `DRONECAD_AUTH` means** (only your IT team sets it): `on` is the server default (accounts and passwords), `local` is the desktop (the owner needs no password; other people use **Sign in as another person**), `off` is for development and tests only: everybody has every permission and a chip says **AUTH OFF** in the top bar. With `off` a release is recorded under the name you type, or as *not named*.
 
-The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Approvals, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](#2-install-and-open).
+The top bar then shows the menu (Projects, Techniques, Sourcing, Materials, Bay, Fit-check, Checks, Changes, Rule values, Users, Audit, Demo project, Trash, Guide), the **dark / light** switch, the **Rules** chip and your user menu. More in [Install and open](#2-install-and-open).
 
 ### 2. Create a project
 
@@ -2888,7 +2998,7 @@ Continue with [part 2: bay, harness, mounts, checks, export and release](#44-tut
 
 ## 44. Tutorial, part 2: bay, harness, mounts, checks, export and release
 
-You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, the release workflow with a named second person, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) if you have not made a design yet.
+You will: continue the tutorial with the printable bay and canopy and its fit-check, the harness and antenna keep-out, mounts and the recovery hatch, the Checks page, the export package, releasing a design yourself, the Trash, where rules live and a table of the errors you are most likely to meet. Start with [part 1](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) if you have not made a design yet.
 
 > **Warning:** Everything here is a rule check on PLACEHOLDER values, not structural analysis, not RF analysis, not electrical design and not airworthiness certification. The demo project's numbers are illustrative, not datasheet data. Open **Demo project** in the top bar (or [/demo](/demo)) and press **Show me** to see each screen with the demo data.
 
@@ -2947,20 +3057,20 @@ On the design page click **Download package** (header), or open the **Export** t
 
 For a printed wing the zip holds, among others: `README.txt` and `manifest.json` (sha256 of every file); `parts/` (a STEP and an STL per part); `print/` and `plates/*.3mf` (open in Bambu Studio or OrcaSlicer); `assembly.step`; `bom.csv` and `bom.xlsx`; `findings.csv` (every check with its rule id); `design_document.md`; `balance.json`; the production, moulding, CNC, work-instruction and quality files; and `fai_form.html`. A harness, keep-out, mount or recovery input adds its own tables. The full list is in [The export package](#22-the-export-package). DroneCAD does not slice or print: the 3MF goes to your slicer.
 
-### 14. Release needs a named second person
+### 14. Release a design yourself
 
-A design moves **DRAFT, READY, IN REVIEW, APPROVED, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: 1 review, 1 approval, the author may not approve and the submitter may not approve), **Checks before release**, **Sign-off** and **History**.
+A design moves **DRAFT, READY, RELEASED**. The **Release sign-off** panel on the design page shows the state, the policy (`REL-SOD-001`: one person may release their own design; the checks still block), **Checks before release**, **Release** and **History**.
 
-1. **Submit for review**: the designer adds a note and clicks **Submit**. Point masses freeze.
-2. **Review: approve** (or **Reject**): a **different** person opens **Approvals** (top bar) and reviews with a comment.
-3. **Waive...** : for each blocking check an approver accepts, with a written reason of at least 20 characters. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files, or an approver waives it. FAIL findings (including balance) block too.
-4. **Approve release**, then **Release**: an approver who is neither the author nor the submitter. The server writes the release record (sha256 of the record and the package) and freezes the package.
+1. Read **Checks before release**. With the shipped rules, **Placeholder rule values** always blocks until your engineers release real rule files; FAIL findings (including balance) and rules changed since generation block too.
+2. For each blocking check you accept, type the reason in the box next to it (at least 20 characters). Until every blocking check has a reason, **Release** stays disabled and says which ones are missing.
+3. Optional: **Your name** (desktop app or sign-in off; otherwise your user name is used) and a **Note**.
+4. Click **Release**. The server checks everything again, records the waivers, freezes the version and writes the release record (sha256 of the record and the package). If anything fails, nothing is recorded.
 
-![After Submit for review: the panel shows IN REVIEW, the blocker, and why the author's own buttons are disabled.](../frontend/public/guide/tut-release-review.png)
+![One-person release: the placeholder-rules check with its waiver reason typed next to it, and the Release button.](../frontend/public/guide/tut-release-one-person.png)
 
-**Why the app blocks you:** release records who checked and who approved, so one person cannot do both. In the run above, the author's own **Review: approve** is disabled with the reason `SEPARATION_OF_DUTIES: 'root' is the author of design v1 and cannot review it (policy REL-SOD-001...)`. This is enforced by the server on every request, not only by hiding buttons, and it applies to administrators too. With sign-in switched off the release refuses with `RELEASE_NEEDS_IDENTITY`. On the desktop app a second person is added on the **Users** page and uses **Sign in as another person** in the user menu on the same PC. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
+**Why the app can still block you:** the checks are enforced by the server on every request, not only by hiding buttons. A viewer cannot release (`PERMISSION_DENIED`). If your company edits `roles.yaml` to ask for a second person, the panel shows the separate steps instead and refuses a step that breaks that policy with `SEPARATION_OF_DUTIES`. The demo project can never be released: its buttons say "Demo project: cannot be released" and the server answers `DEMO_PROJECT_NOT_RELEASABLE`.
 
-> **Note:** A release is a record that named people approved this version under this rule set. It is not an airworthiness certification. See [Release sign-off](#19-release-sign-off) and [Users, roles and audit](#20-users-roles-and-the-audit-trail).
+> **Note:** A release is a record of who released this version, with which waivers, under this rule set. It is not an airworthiness certification. See [Release sign-off](#19-release-sign-off) and [Users, roles and audit](#20-users-roles-and-the-audit-trail).
 
 ### 15. Delete, the Trash and restore
 
@@ -2988,7 +3098,7 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 |---|---|---|
 | `OPEN_SHELL` | Upload | The part is not a closed solid. Close the surfaces in your CAD ([Prepare your CAD file](#3-prepare-your-cad-file)). |
 | `UPLOAD_NOT_CONFIRMED` | New design | Confirm the geometry first (step 3). |
-| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file cannot be one design: export a single wing, tail or fuselage section. |
+| `ASSEMBLY_NOT_SUPPORTED` | New design | A multi-body file is made with **Make production pack** (whole airframe), or export a single wing, tail or fuselage section. |
 | `SEGMENTS_DO_NOT_FIT` | Generate | The fixed segment count does not fit the printer: use automatic or a larger printer. |
 | `MATERIAL_NOT_ON_PRINTER` | Generate | Pick a material the printer allows. |
 | `COMPONENT_DOES_NOT_FIT` | Components | Move the component toward the root (thicker section) or choose a smaller one. |
@@ -2998,11 +3108,10 @@ Every error shows a **code**, a message and a hint. These are real codes from th
 | `POINT_MASS_INVALID` | Balance | A point-mass row has a missing name or a non-number. |
 | `BAY_SHELL_DOES_NOT_FIT` | Bay generator | The printed shell is larger than the fuselage section: see the shortfall in the message. |
 | `RELEASE_BLOCKED` | Release | A blocking check is not fixed or waived: the message lists them. |
-| `SEPARATION_OF_DUTIES` | Release | You are the author or submitter: another person must do this step. |
+| `SEPARATION_OF_DUTIES` | Release | Only with a company policy asking for a second person: another person must do this step. |
 | `PERMISSION_DENIED` | Anywhere | Your role does not allow this step. |
 | `COMMENT_REQUIRED` | Review, waiver | Type a longer comment or reason. |
 | `DESIGN_FROZEN` | Edit | In review, approved or released versions cannot change: create a new version. |
-| `RELEASE_NEEDS_IDENTITY` | Release | Sign-in is off: use a server with logins, or the desktop app. |
 | `DEMO_PROJECT_NOT_RELEASABLE` | Demo | By design: the demo can never be released. |
 | `ITEM_IN_TRASH` | Any link | The item is in the Trash: restore it. |
 | `DELETE_BLOCKED_RELEASED` | Delete | Reviewed or released versions are never removed: withdraw first. |
@@ -3049,14 +3158,14 @@ You will: go from a CAD file to a downloaded production pack in three clicks, us
 
 ### Reading the issues
 
-Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you: the advice is for you to act on in your CAD file, and then you drop the file again. When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
+Problems are grouped per part and per kind, in one plain sentence and a **What to do** line, for example "Lower foam shell is too thin: 2.48 mm, needs at least 6 mm. What to do: Thicken to at least 6 mm or use smaller beads." Every problem has a What to do line; when the check has no specific advice it says to ask an engineer and points to Details. Nothing is changed for you unless you ask: the advice is for you to act on in your CAD file, and then you drop the file again. Where DroneCAD can make the change itself (accept print supports, add the suggested ballast) the problem has a **Fix it** button: it shows a preview and then makes a corrected copy as a new version, see [Fix it](#46-fix-it-let-dronecad-make-a-corrected-copy). When two checks say the same thing about the same part (for example two wall-thickness rules) they are shown as one line. **Details** under each problem has the rule ids (and how many checks were merged, and the measured position) and opens the matching tab of the full design page. Click an issue to see the part in 3D; when the check measured a spot, a red dot marks it. **Status:** *Ready*, *Needs attention* (at least one check failed) or *Can't be made* (generation failed; the message says why and has a fix button).
 
-- **Release:** one line with the real release state, for example "Waiting for a second person to approve". The author may not approve their own design, and placeholder rule values block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
+- **Release:** one line with the real release state, for example "Not released yet. You can release it yourself once nothing blocks it.". Placeholder rule values and failed checks block the release, exactly as in Advanced mode. **Approval and release** shows the full sign-off panel.
 - **More** has Print plan, work instructions, the production plan, the full 3D viewer and the full design page with every tab.
 
 ### Whole assemblies
 
-For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. The big button on the right is **Download production plan**. A whole assembly gets a plan and work instructions, not generated parts: DroneCAD generates a full production pack only for one wing, tail or fuselage section, so for an assembly there is no Make button.
+For a file with many bodies you first get a list with a tick box for each body (untick the ones you do not want), the material suggestion as a preview, and one **Use suggested materials** button (it changes nothing until you press it, and **Undo** puts the parts back). Then **Looks right**. The workspace then shows every part with its picture; **Leave out of the build** on a row removes a body from the mass and plans (you can include it again) while **Hide in view** only changes the screen. On the right, **How each part is made** lists every body with the proposed process (Built by DroneCAD, As drawn, or Bought) and **Why?**; change a row if it is wrong, then press the one big button, **Make production pack**. The progress shows while it works. The result lists each body as **Ready**, **Needs attention**, **Failed** (with what to do), **Bought** or **Skipped**, and one **Download production pack** gives every part, the parts list and the work instructions in one zip. A body that cannot be made does not stop the others; the pack says which ones failed. The production plan alone is under **More**.
 
 ### When something goes wrong
 
@@ -3065,3 +3174,176 @@ Every message starts with a plain sentence, then the error CODE (for example `NO
 ### Advanced mode
 
 The **Advanced** switch in the header shows every page and tab exactly as before. Your choice is remembered in this browser. Add `?advanced=1` or `?simple=1` to the address to force a mode. The [tutorial](#43-tutorial-part-1-from-cad-file-to-a-rule-checked-design) covers Advanced mode in depth. Library (Materials, Techniques, Sourcing, Rules) and **Advanced tools** (Bay, Fit-check, Checks, Changes, Audit, Trash, Users, Demo project) are in the Simple header menus.
+
+---
+
+## 46. Fix it: let DroneCAD make a corrected copy
+
+You will: use the **Fix it** button on a problem DroneCAD can fix itself, read the preview, make a corrected copy as a new version, and read the result.
+
+### What Fix it does
+
+Many problems come with a **What to do** line. For some of them the change is a setting of DroneCAD's own generator or of the design record, so DroneCAD can make it for you. Those problems get a **Fix it** button next to What to do.
+
+Fix it never changes your file or the version you are looking at. It makes a **corrected copy**: the next version number, made by the normal generation job, and **every check runs again** with the same rules. The new version says at the top what it is, for example "Corrected copy of v1: Accept supports on Segment 2 (WNG-001-S02) (PRC-PRINT-001)", and the audit trail records who made it and what changed.
+
+These are rule checks, not a structural analysis or an airworthiness certification. That stays true for a corrected copy.
+
+### Which problems have a Fix it button
+
+| Problem | Rule | What Fix it changes |
+|---|---|---|
+| A printed part needs supports | `PRC-PRINT-001` | Records that this part is printed with supports (tree supports). No geometry changes; the print notes and the check say "supports accepted". |
+| The centre of gravity is outside the allowed range (or inside the warn margin) | `BAL-CG-001` | Adds a point mass named **Ballast (suggested)** with exactly the mass and x position the balance suggestion computed, on the centre line at the current CG height. |
+| A printed design could not be made because the segments do not fit the printer (`SEGMENTS_DO_NOT_FIT`) | printer rule, for example `PRN-H2S-001` | Sets the number of segments to automatic: the generator picks the fewest segments that fit the printer. |
+
+Everything else keeps its What to do line and has no button, because DroneCAD would have to change the shape you drew or invent a value. For example a foam wall that is too thin comes from the outer shape you drew, so you thicken it in your CAD; parts of a whole-airframe Make that are made **as drawn** are never edited.
+
+### Use it
+
+1. Open the design. In the problem list, click **Fix it** next to What to do.
+2. The preview shows what will change: the setting, the old value crossed out and the new value with its unit, the rule that asked for it, and where the value comes from. For ballast it also says: suggestion only, check that it physically fits.
+3. Click **Make corrected copy**, or **Cancel** to change nothing.
+4. The workspace switches to the new version while it is made. When it is ready, the top line says for example "Corrected copy of v1: 1 problem fixed, 3 left". If a fix did not clear its problem, it says so plainly with the check that is still open.
+
+The suggested ballast is rounded up to whole grams (one gram more at a time if needed) so the centre of gravity lands clear of the warn margin, not on its edge; the preview shows the exact and the rounded mass. So the ballast copy normally clears the balance problem. If no whole-gram amount at that position can clear it, the preview says so and the result reports the problem as still open (for example "It is now a warning instead of a failure, but still open").
+
+**Fix all that can be fixed (N)** at the top of the problem list shows every fix that can go into one corrected copy, in one preview, and makes one new version. A ballast is left out of Fix all when another fix changes the parts, because the ballast is computed from this version's masses; apply it on the corrected copy, where it is computed again.
+
+The full design page (Advanced mode) has the same **Fix it** button on each finding of the **Validation** tab, and **Fix all that can be fixed (N)** next to the filter buttons.
+
+### When something goes wrong
+
+- `FIX_STALE`: the version changed after you opened the preview (for example someone edited the point masses). Open the preview again.
+- `FIX_NOT_AVAILABLE`: that fix is not offered on this version (any more). Follow the What to do line.
+- `FIX_ALREADY_MADE`: the same corrected copy already exists; the message names the version to open.
+- `FIX_CONFLICT`: a ballast and a fix that changes the parts were chosen together. Apply the other fix first.
+- `FIX_NOT_READY`: the version is still being made. Wait until it is ready.
+
+Every message has the CODE, the detail and how to fix it.
+
+---
+
+## 47. How many per month: let the quantity pick the process
+
+You will: tell DroneCAD once how many aircraft the project makes per month, read the process it recommends for each part and why, and choose another way when you need to.
+
+### What it does
+
+How a part should be made depends mostly on how many you make. A few a month are printed; tens a month pay for soft tooling (hot-wire foam cores, silicone moulds for vacuum casting); hundreds and thousands a month pay for moulded EPP and injection-moulded plastic. You type the number once for the project, in **How many per month?**, and DroneCAD picks the process for every part from the list of techniques it already knows (the [techniques](#7-choose-a-manufacturing-technique) list). It does not invent new processes.
+
+Each recommendation is one sentence with the rules it comes from, for example:
+
+> Wings at about 1,500 a month: EPP moulded, because at thousands a month hard tools give the lowest cost per part and the most repeatable parts (QTY-BND-005, TEC-EPP-001).
+
+The break points are rule values in `monthly_quantity.yaml`. They are **PLACEHOLDER examples** until your engineers replace them with your own plant and supplier experience; the screen says so next to the sentence.
+
+These are rule checks. A recommendation is not a quote, not a process qualification, not a structural analysis and not an airworthiness certification.
+
+### Set the number
+
+1. Open your part (or whole airframe) in the Simple workspace.
+2. Under the big button, type the number in **How many per month?**, for example `1500`, and press Enter (or click somewhere else). It is saved on the project, so every part of the project uses it.
+3. The line under it shows the recommendation for this part in one sentence. The big button then makes the part that way.
+
+To go back to choosing by hand, empty the field and press Enter. **Not set** means DroneCAD behaves exactly as before the quantity existed: your last choice on this computer, else the best technique at the default volume.
+
+### Example break points (PLACEHOLDER)
+
+| Per month | Band (rule) | Wings, tail, control surfaces | Fuselage | Fittings | Ribs and plates | Spars |
+|---|---|---|---|---|---|---|
+| 1-9 | Prototype (`QTY-BND-001`) | 3D printed | 3D printed | 3D printed | CNC routed plate | Purchased tube |
+| 10-99 | Small series, soft tooling (`QTY-BND-002`) | Foam core, hot-wire cut | Vacuum cast (silicone mould) | Vacuum cast (silicone mould) | CNC routed plate | Purchased tube |
+| 100-299 | Pre-series, bridge (`QTY-BND-003`) | Foam core, hot-wire cut | 3D printed | 3D printed | CNC routed plate | Purchased tube |
+| 300-999 | Volume (`QTY-BND-004`) | EPP moulded | EPP moulded | CNC milled metal fitting | CNC routed plate | Purchased tube |
+| 1,000-20,000 | Full volume (`QTY-BND-005`) | EPP moulded | EPP moulded | Injection-moulded plastic | CNC routed plate | Purchased tube |
+
+When a recommended process has no generator in DroneCAD yet (vacuum casting, injection moulding), the sentence says so and DroneCAD makes the stand-in that the technique rule names (usually the 3D-printed version) so you can still fit-check the part.
+
+When the rule set loads, DroneCAD checks that the bands cover the whole accepted range with no gap or overlap, that every technique exists and makes that kind of part, and that no band asks for a technique its own volume window calls not suitable. A rule file that fails these checks is never used.
+
+### Choose another way
+
+Click **Make it another way** and pick a technique. Your choice is kept. The line says plainly that you chose something other than the recommendation, and when you make the part the choice is **recorded with your name**, the recommended technique and the rule. The project page lists every recorded override. Nothing is changed silently, and your CAD file is never changed.
+
+### Composite variant (Advanced)
+
+If part of the monthly quantity is the premium composite variant (`variants.yaml`), open the project page, find **Monthly quantity** and type how many of them are composite. Wings, tail and control surfaces of those units are then recommended as composite layup (`QTY-CMP-001`), up to the composite limit in the rule; above it the screen says composite is not recommended at that rate.
+
+### Details for engineers (Advanced)
+
+The project page has a **Monthly quantity** card with:
+
+- the quantity, who set it and when;
+- the whole band table from the rule file, with the current band highlighted;
+- the recommendation per part, the technique's own verdict at this quantity (the same screening as the techniques page), and tooling facts read from `dfm_processes.yaml`: tooling cost range, tooling lead time and how many months one tool lasts at this quantity (tool life shots times cavities divided by the monthly quantity, one part per aircraft assumed). No cost is invented: every number is an existing rule value;
+- what was chosen for each part and whether it follows the recommendation;
+- every recorded override.
+
+When nothing else is given, the [production plan](#14-plan-production) also uses the project's monthly quantity as its volume and says so in its notes.
+
+### If something goes wrong
+
+- **BAD_QUANTITY**: the number is outside the accepted range (`QTY-INP-001`, 1 to 20,000 in the example rules) or not a whole number. Type a whole number in the range.
+- **QUANTITY_RULES_MISSING**: the active rule set has no `monthly_quantity.yaml`. Ask an engineer to add it, or clear the quantity to choose by hand as before.
+
+---
+
+## 48. Batch status board: every part on one page
+
+You will: see every part of your made designs on one page, with how it is made, its material, where it stands, how many you need per month and how many aircraft are built, and download the list as a spreadsheet.
+
+### What it shows
+
+Open **Batch board** in the top bar (Simple and Advanced). One line per part:
+
+| Column | What it says | Where the value comes from |
+|---|---|---|
+| **Part** | Part number, name, project, file and design version | The made design (its parts list) |
+| **Process** | 3D print, EPP mould, Injection mould, Composite, Bought, or Made in-house (plate cut, machined, foam cut, vacuum cast ...) | The process stored with the part; for a whole-airframe Make, the technique you confirmed per body |
+| **Material** | The material id | The material assigned to the part |
+| **Status** | Not made yet, Being made, Failed, Made (not released), Released | The design version and its release |
+| **Per month** | Parts needed per month | The project's [monthly quantity](#47-how-many-per-month-let-the-quantity-pick-the-process) times the quantity per aircraft (a mirrored wing panel counts twice) |
+| **Checks** | Number of rule-check FAIL and WARN for the part | The design's own rule checks |
+| **Mould** | Mould pack ready, or needs attention (n), for moulded parts | The last [mould check](#15-check-parts-for-moulding) of this version |
+| **Built** | Aircraft or batches started on the shop floor, and how many are complete | The [shop-floor](#shop-floor-mode) ticks |
+
+Which version is shown: the newest **released** version of each file, because that is what production builds. If there is none, the newest made version. When a newer version exists, the line says so (for example *Newer version v4 is being made*). Files that are confirmed but not made yet are listed as **Not made yet**.
+
+The board is **read-only**. Opening it, filtering it or downloading it changes nothing: no design, no tick, no choice.
+
+> **Note:** Rule-checked is not structural analysis, not airworthiness. Rule values stay PLACEHOLDER until engineers release real ones.
+
+### Find parts
+
+- **Search**: type a part number, a name or a material. The list updates as you type.
+- **Process** and **Status**: pick one to show only those parts. The number after each choice is how many parts have it. **Needs attention** shows parts with a FAIL, a failed Make or a mould pack that needs attention.
+- **Sort by**: project and part number (the default), name, process, status, most per month first, or most problems first.
+- **Clear filters** shows everything again. The filters are in the page address, so you can bookmark a filtered board or send the link.
+
+On a phone or a small tablet every part is a card with the same lines.
+
+### "Not set" and "Not checked yet"
+
+DroneCAD never fills in a value it does not have. Hold the mouse over the grey text (or read the list under the board) for the reason:
+
+- **Material: not set**: no material is assigned to the part. Assign one on the Materials step of the upload.
+- **Per month: not set**: the project has no monthly quantity. Type it in **How many per month?** For a part that is not made yet, the quantity per aircraft comes from the made design.
+- **Mould: Not checked yet**: the mould check has not been run for this version. Open the design's Moulding tab, or make the production pack, once. The board does not run the check itself because it can take tens of seconds per design.
+- **Built: complete: not checked yet**: open the shop-floor page of the design once, so the board knows how many steps a complete aircraft has.
+
+### Download the list
+
+**Download CSV** saves exactly what you see (the same filters and order) as `batch_status_board.csv`, one row per part, with the rule ids and the word *not set* where a value is missing. The last line repeats the rule-checked note.
+
+### Details for engineers (Advanced)
+
+Advanced mode adds the **quantity per aircraft**, the process detail with the technique rule id, the material rule id, the monthly quantity rule (`QTY-INP-001`), and the rule ids of every FAIL / WARN and of the mould pack issues (`MLD-PACK-001` and the moulding rules).
+
+The API is `GET /api/board` with the same filters (`project_id`, `process`, `status`, `q`, `sort`) and `format=csv`.
+
+| Code | Fix |
+|---|---|
+| `BOARD_PROJECT_NOT_FOUND` | The project was moved to the trash or deleted: pick another one or show all projects. |
+| `BOARD_BAD_PROCESS`, `BOARD_BAD_STATUS`, `BOARD_BAD_SORT` | The address has a filter value the board does not know: press **Clear filters**. |
+| `BOARD_SEARCH_TOO_LONG` | Search for a part number or a few words (at most 200 characters). |

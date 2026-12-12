@@ -79,17 +79,23 @@ def latest_design(s, pid: int) -> Design | None:
     return s.query(Design).filter(Design.project_id == pid, Design.status == "READY").order_by(Design.id.desc()).first()
 
 
-def node(s, p: Project, active_ruleset: str) -> dict:
-    """One tree node with own numbers and rolled-up numbers of the whole subtree."""
-    kids = [node(s, c, active_ruleset) for c in children(s, p.id)]
+def node(s, p: Project, rules) -> dict:
+    """One tree node with own numbers and rolled-up numbers of the whole subtree. `rules` is the RuleManager.
+    warn / fail are the review / fail counts of the latest READY design's checks PLUS its balance (CG) checks (the release gate's set,
+    balance_service.check_counts). When the balance check could not be run the node says so (own.balance_not_checked = the error code)
+    and total.balance_not_checked counts those designs in the subtree: they are never silently counted as zero findings."""
+    from .balance_service import balance_check, check_counts
+    active_ruleset = rules.active.ruleset_id
+    kids = [node(s, c, rules) for c in children(s, p.id)]
     d = latest_design(s, p.id)
     own_mass = sum((x.mass_kg or 0) * x.qty for x in d.parts) if d else 0.0
     own_parts = sum(x.qty for x in d.parts) if d else 0
-    fin = (d.summary or {}).get("findings", {}) if d else {}
+    cc = check_counts(d.findings, balance_check(s, d, rules)) if d else None
     n = {"id": p.id, "name": p.name, "code": p.code, "kind": p.kind, "description": p.description, "parent_id": p.parent_id,
          "uploads": len(p.uploads), "design": None if not d else {"id": d.id, "number": d.number, "method": d.method, "state": d.state,
-                                                                "stale": bool(d.ruleset_id and d.ruleset_id != active_ruleset)},
-         "own": {"parts": own_parts, "mass_kg": own_mass, "warn": fin.get("WARN", 0), "fail": fin.get("FAIL", 0)},
+                                                                "stale": bool(d.ruleset_id and d.ruleset_id != active_ruleset), "checks": cc},
+         "own": {"parts": own_parts, "mass_kg": own_mass, "pass": cc["PASS"] if cc else 0, "warn": cc["WARN"] if cc else 0, "fail": cc["FAIL"] if cc else 0,
+                 "balance_not_checked": cc["balance_code"] if cc and cc["balance"] == "not_checked" else None},
          "children": kids}
     n["total"] = {"subprojects": sum(1 + k["total"]["subprojects"] for k in kids),
                   "designs": (1 if d else 0) + sum(k["total"]["designs"] for k in kids),
@@ -97,6 +103,9 @@ def node(s, p: Project, active_ruleset: str) -> dict:
                   "mass_kg": own_mass + sum(k["total"]["mass_kg"] for k in kids),
                   "warn": n["own"]["warn"] + sum(k["total"]["warn"] for k in kids),
                   "fail": n["own"]["fail"] + sum(k["total"]["fail"] for k in kids),
+                  "pass": n["own"]["pass"] + sum(k["total"]["pass"] for k in kids),
+                  "balance_not_checked": int(n["own"]["balance_not_checked"] is not None) + sum(k["total"]["balance_not_checked"] for k in kids),
+                  "checks_scope": "design + balance",
                   "stale": int(bool(n["design"] and n["design"]["stale"])) + sum(k["total"]["stale"] for k in kids)}
     return n
 
@@ -138,7 +147,7 @@ def vault(state_dir: Path, s, p: Project) -> dict:
     return {"project_id": p.id, "projects": out, "files": sum(x["files"] for x in out)}
 
 
-def master_zip(state_dir: Path, s, p: Project, active_ruleset: str) -> bytes:
+def master_zip(state_dir: Path, s, p: Project, rules) -> bytes:
     """<master>/<code-name>/<category>/<file> plus a combined nomenclature. Marked DRAFT: nothing here is released."""
     root = f"{slug(p.code or p.name)}-DRAFT"
     buf = io.BytesIO()
@@ -157,10 +166,12 @@ def master_zip(state_dir: Path, s, p: Project, active_ruleset: str) -> bytes:
         sio = io.StringIO()
         csv.writer(sio).writerows(rows)
         z.writestr(f"{root}/MASTER_NOMENCLATURE.csv", sio.getvalue())
-        tree = node(s, p, active_ruleset)
+        tree = node(s, p, rules)
         z.writestr(f"{root}/README.txt",
                    "DRAFT / UNRELEASED master package. Generated from placeholder-rule designs unless every design shows a released rule set.\n"
                    "Rule-checked is not structurally analysed. This is not an airworthiness certification.\n"
                    f"Sub-projects: {tree['total']['subprojects']}  Designs: {tree['total']['designs']}  Parts: {tree['total']['parts']}  "
-                   f"Mass estimate: {tree['total']['mass_kg'] * 1000:.0f} g  Out-of-date designs: {tree['total']['stale']}\n")
+                   f"Mass estimate: {tree['total']['mass_kg'] * 1000:.0f} g  Out-of-date designs: {tree['total']['stale']}\n"
+                   f"Checks (design + balance): {tree['total']['fail']} FAIL / {tree['total']['warn']} REVIEW"
+                   + (f"  Balance not checked: {tree['total']['balance_not_checked']} design(s)" if tree['total']['balance_not_checked'] else "") + "\n")
     return buf.getvalue()

@@ -62,6 +62,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/components"): "generate_design",
     ("POST", "/api/designs/{did}/control-surfaces"): "generate_design",
     ("POST", "/api/designs/{did}/new-version"): "generate_design",
+    ("POST", "/api/designs/{did}/fixes/apply"): "generate_design",          # make a corrected copy (new version) with chosen fixes
     ("PUT", "/api/designs/{did}/point-masses"): "edit_point_masses",
     ("PUT", "/api/designs/{did}/harness"): "edit_point_masses",                  # harness / keep-out inputs are design inputs like point masses (no new permission)
     ("POST", "/api/designs/{did}/harness/pinouts/import"): "edit_point_masses",
@@ -75,6 +76,9 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/designs/{did}/release/approve"): "approve_release",
     ("POST", "/api/designs/{did}/release/release"): "approve_release",
     ("POST", "/api/designs/{did}/release/withdraw"): "approve_release",
+    ("POST", "/api/designs/{did}/release/now"): "approve_release",        # one person: submit + waivers + approve + release
+    ("POST", "/api/designs/{did}/shop-floor/ticks"): "view",       # shop-floor checklist: production staff tick steps; never changes the design (append-only ticks)
+    ("GET", "/api/board"): "view",                                 # batch status board: read-only (CSV export included; it changes nothing)
     ("POST", "/api/designs/{did}/bay/check"): "view",              # read-only sizing / fit check (nothing is stored)
     ("POST", "/api/designs/{did}/bay-sets"): "generate_design",    # printable bay / canopy / fit-check set (baygen_service.py); a NEW part set, the design is not changed
     ("POST", "/api/bay-sets/{sid}/point-masses"): "edit_point_masses",   # adds the set's masses to the design on an explicit action only
@@ -119,12 +123,13 @@ PREFIX_PERMISSIONS: list[tuple[str, str, str]] = [
     ("*", "/api/", "manage_users"),
 ]
 # Routes whose handlers write their own (richer) audit entries.
-SELF_AUDITED = re.compile(r"^/api/(auth/|users|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/)")
+SELF_AUDITED = re.compile(r"^/api/(auth/|users|rules/values|designs/\{did\}/release/|designs/\{did\}/new-version|designs/\{did\}/change-requests|change-requests|materials/import|uploads/\{uid\}/materials|uploads/\{uid\}/orientation|uploads/\{uid\}/bodies/|uploads/\{uid\}/revision-match)")
 # Routes that audit their own SUCCESS with a richer entry (a refused attempt still gets the generic 'refused' entry).
 SELF_AUDITED_OK = {("DELETE", "/api/projects/{pid}"), ("DELETE", "/api/uploads/{uid}"), ("DELETE", "/api/designs/{did}"),
                    ("POST", "/api/trash/{batch}/restore"), ("DELETE", "/api/trash/{batch}"), ("DELETE", "/api/trash")}
 SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/bay-sets"), ("POST", "/api/bay-sets/{sid}/point-masses"), ("POST", "/api/bay-sets/{sid}/fitcheck/print"),
                     ("POST", "/api/bay-sets/{sid}/fitcheck/events"), ("POST", "/api/bay-sets/{sid}/fitcheck/waivers"), ("POST", "/api/bay-sets/{sid}/fitcheck/attachments")}
+SELF_AUDITED_OK |= {("POST", "/api/designs/{did}/fixes/apply")}              # corrected copy: own audit entry with the fixes (fixit_service.py)
 # Edits refused once a design version is frozen: route -> states in which it is refused.
 FROZEN_EDITS = {
     ("PUT", "/api/designs/{did}/point-masses"): ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN"),
@@ -173,6 +178,19 @@ class Principal:
 
 
 ANONYMOUS = Principal("anonymous", "Anonymous (auth off)", "admin", frozenset(ALL_PERMISSIONS), None, "anonymous")
+
+
+def who(p, typed: str = "") -> tuple[str, str]:
+    """(name recorded with the change, role). Signed-in users are recorded by their user name (a typed name cannot override it);
+    the desktop owner as 'Desktop owner' (or the typed name); with authentication off the typed name, else 'not named'."""
+    typed = " ".join((typed or "").split())[:100]
+    if p is None:
+        return typed or "not named", ""
+    if p.anonymous:
+        return typed or "not named (authentication off)", ""
+    if p.source == "local_owner":
+        return typed or "Desktop owner", p.role
+    return p.username, p.role
 
 
 def http_error(status: int, code: str, message: str, hint: str = "") -> HTTPException:

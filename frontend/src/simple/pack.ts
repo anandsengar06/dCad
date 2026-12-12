@@ -55,6 +55,7 @@ export function usePack(did: number, enabled: boolean) {
     t0.current = Date.now();
     setState({ phase: "preparing", text: "Starting...", seconds: 0, error: null, filename: "" });
     const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;      // nobody is looking: no progress requests while the tab is hidden
       let best: Progress | null = null;
       for (const a of ANALYSES) {
         try { const p = await progressApi.get("design", did, a); if (p.status === "running" && (!best || p.elapsed_s < best.elapsed_s)) best = p; } catch { /* progress is optional */ }

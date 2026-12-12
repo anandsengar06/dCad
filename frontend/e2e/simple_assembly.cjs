@@ -1,5 +1,5 @@
 // Simple mode, multi-body file: drop -> list with tick boxes -> material suggestion (preview, then 'Use suggested materials') -> Looks right ->
-// summary -> the workspace (3D view, parts with thumbnails, skip) -> make.
+// the make plan (one process per body, one Make button) -> the workspace (3D view, parts with thumbnails, skip).
 // Usage: node e2e/simple_assembly.cjs <baseUrl> <assembly.step> <outDir> <EXAMPLE_materials.csv>   (fresh server; samples/demo/mini_uav_assembly.step)
 // Before the browser starts it imports samples/demo/EXAMPLE_materials.csv (values labelled EXAMPLE, illustrative, not datasheet data) and releases the
 // materials as a second person, exactly as a user would on the Materials page, so the released library has materials and the suggestion button appears.
@@ -54,9 +54,13 @@ const j = async (base, m, u, b) => { const r = await fetch(base + u, { method: m
   await p.getByTestId("simple-assembly-summary").waitFor({ timeout: 300000 });
   assert((await p.getByText("not a structural analysis", { exact: false }).count()) >= 1);
   await p.screenshot({ path: path.join(out, "asm_summary.png"), fullPage: true });
-  // one obvious next action: the production plan; and the plain reason why there is no "make parts" button for an assembly
-  assert.match(await p.getByTestId("asm-why-plan").textContent(), /plan, not new parts/);
-  const [dlPlan] = await Promise.all([p.waitForEvent("download", { timeout: 120000 }), p.getByRole("button", { name: "Download production plan" }).or(p.getByRole("link", { name: "Download production plan" })).click()]);
+  // one obvious next action: Make production pack (the whole airframe in one go, e2e/assembly_make.cjs makes it); the plan alone is under More
+  await p.getByTestId("make-plan").waitFor({ timeout: 120000 });
+  assert(await p.getByTestId("make-pack-btn").isVisible(), "one 'Make production pack' button");
+  assert.match(await p.getByTestId("make-plan-summary").textContent(), /built by DroneCAD|made as drawn|bought/);
+  assert((await p.getByTestId("mk-row").count()) >= 10, "a process per body is listed");
+  await p.getByTestId("simple-assembly-summary").getByTestId("more").locator("summary").click();
+  const [dlPlan] = await Promise.all([p.waitForEvent("download", { timeout: 120000 }), p.getByRole("button", { name: "Production plan only (.md)" }).or(p.getByRole("link", { name: "Production plan only (.md)" })).click()]);
   assert(/\.md$/.test(dlPlan.suggestedFilename()), "production plan downloads: " + dlPlan.suggestedFilename());
   const uid = Number(/uploads\/(\d+)/.exec(p.url())[1]);
   // the applied materials are really on the bodies (server state), and the library only offered released ones

@@ -164,13 +164,19 @@ def balance_of(d, up, rs) -> dict:
         return {"error": {"code": e.code, "message": e.message, "hint": getattr(e, "hint", "")}}
 
 
-def snapshot(s, d, rs) -> dict:
+def snapshot(s, d, rs, rules=None) -> dict:
+    """`rules` (the RuleManager) adds the balance (CG) findings exactly as the release gate evaluates them to the design findings, so the
+    findings delta and its counts are design + balance like every other pass / review / fail view (balance_service.balance_check)."""
+    from .balance_service import balance_check
     parts = part_rows(d)
     ch = stored_choices(s, d.id)
+    bc = balance_check(s, d, rules) if rules is not None else None
+    keys = ("check", "status", "rule_id", "part_no", "message")
     return {"design": {"id": d.id, "number": d.number, "state": effective_state(d), "method": d.method, "ruleset_id": d.ruleset_id,
                        "options": d.options or {}},
             "parts": parts, "balance": balance_of(d, s.get(Upload, d.upload_id), rs),
-            "findings": [{k: f.get(k) for k in ("check", "status", "rule_id", "part_no", "message")} for f in (d.findings or [])],
+            "findings": [{k: f.get(k) for k in keys} for f in [*(d.findings or []), *((bc or {}).get("findings") or [])]],
+            "balance_check": None if bc is None else {"status": "not_checked" if bc["error"] else "checked", "code": bc["code"], "error": bc["error"]},
             "bom": bom_rows(s, d, rs), "tooling": tooling_rows(parts, ch, rs), "choices": ch}
 
 
@@ -204,7 +210,7 @@ def compare_designs(s, rules, a_id: int, b_id: int) -> dict:
     if a.project_id != b.project_id:
         raise ChangeReqError("COMPARE_DIFFERENT_PROJECT", f"design {a_id} belongs to project {a.project_id} and design {b_id} to project {b.project_id}.",
                              "Only versions of the same project can be compared.")
-    sa, sb = snapshot(s, a, rs), snapshot(s, b, rs)
+    sa, sb = snapshot(s, a, rs, rules), snapshot(s, b, rs, rules)
     cmp = diff_mod.compare(sa, sb, cf)
     docs = docs_mod.staleness(cmp, cf, released_info(s, a, b))
     carry = carry_mod.offers(cmp, sa["choices"], sb["choices"], cf.carry_over)
