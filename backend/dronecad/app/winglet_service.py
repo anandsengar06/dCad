@@ -34,7 +34,7 @@ from dronecad.rules.values import RuleValueError, bump, rewrite, unit_of
 from dronecad.rules.winglets_model import OPTIONAL, OWNER_RULE_RE, PARAMS, REQUIRED
 
 from . import audit
-from .access import current, http_error, who
+from .access import current, who
 
 RULE_FILE = "winglets.yaml"
 NOT_ANALYSIS = "Rule-checked only: not an aerodynamic or structural analysis and not an airworthiness certification."
@@ -42,6 +42,11 @@ MIN_SOURCE = 5
 MAX_STEP_BYTES = 50 * 1024 * 1024
 TYPE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 NONE_ID = "none"
+
+
+def wg_error(status: int, code: str, message: str, hint: str = "") -> HTTPException:
+    """Errors of this service as {code, message, hint} (the shape GenerationError.to_dict() gives), so every refusal reads the same."""
+    return HTTPException(status, {"code": code, "message": message, "hint": hint})
 
 
 class TipIn(BaseModel):
@@ -145,7 +150,7 @@ def next_owner_rule_id(W) -> str:
     used = {int(t.rule_id[-3:]) for t in W.owner_types if OWNER_RULE_RE.match(t.rule_id)}
     n = next((k for k in range(1, 1000) if k not in used), None)
     if n is None:
-        raise http_error(409, "WINGLET_TYPES_FULL", "All 999 owner winglet rule ids are used.", "Edit an existing type instead of adding one.")
+        raise wg_error(409, "WINGLET_TYPES_FULL", "All 999 owner winglet rule ids are used.", "Edit an existing type instead of adding one.")
     return f"WGL-OWN-{n:03d}"
 
 
@@ -179,7 +184,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
     def W_or_http():
         rs = rules.active
         if getattr(rs, "winglets", None) is None:
-            raise http_error(409, "WINGLET_RULES_MISSING", f"Rule set {rs.ruleset_id} has no winglets.yaml, so no tip can be generated.",
+            raise wg_error(409, "WINGLET_RULES_MISSING", f"Rule set {rs.ruleset_id} has no winglets.yaml, so no tip can be generated.",
                              "Add config/rules/winglets.yaml through the rule approval flow.")
         return rs, rs.winglets
 
@@ -204,7 +209,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
     def eligible_or_http(s, d):
         ok, code, words = eligibility(s, d)
         if not ok:
-            raise http_error(422, code, words, "Pick a tip on a printed, EPP moulded or composite wing design.")
+            raise wg_error(422, code, words, "Pick a tip on a printed, EPP moulded or composite wing design.")
 
     def wing_geometry(up):
         """(solid, mesh) of the confirmed wing (normalised, design frame)."""
@@ -212,11 +217,11 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
 
         from dronecad.generate.orientation import tessellate
         if up.status != "READY" or not up.parts:
-            raise http_error(409, "UPLOAD_NOT_CONFIRMED", "The wing geometry is not confirmed yet.", "Confirm the geometry first.")
+            raise wg_error(409, "UPLOAD_NOT_CONFIRMED", "The wing geometry is not confirmed yet.", "Confirm the geometry first.")
         ensure_upload_files(st.state_dir, up.id)
         stp = upload_dir(st.state_dir, up.id) / "normalized.step"
         if not stp.exists():
-            raise http_error(422, "NO_B_REP", "This upload has no B-rep to build a tip on.", "Upload the wing as STEP.")
+            raise wg_error(422, "NO_B_REP", "This upload has no B-rep to build a tip on.", "Upload the wing as STEP.")
         solid = cq.importers.importStep(str(stp)).val().Solids()[0]
         return solid, tessellate(solid, 0.05)
 
@@ -261,7 +266,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         d = get_design(s, did)
         rs, W = W_or_http()
         if W.type(type_id) is None:
-            raise http_error(404, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{type_id}' is not in winglets.yaml.", "Pick a tip from the list.")
+            raise wg_error(404, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{type_id}' is not in winglets.yaml.", "Pick a tip from the list.")
         up = get_upload(s, d.upload_id)
         cache = Path(st.state_dir) / "winglet_previews" / f"u{up.id}-{rs.ruleset_id}-{type_id}.glb"
         if not cache.exists():
@@ -291,17 +296,17 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         cur = (d.options or {}).get("wingtip") or {}
         if body.type_id == NONE_ID:
             if not cur:
-                raise http_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the drawn tip (no generated tip).", "Pick a tip to add one.")
+                raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the drawn tip (no generated tip).", "Pick a tip to add one.")
             return new_version(s, d, None, by, p, {"wingtip": None, "was": cur})
         eligible_or_http(s, d)
         rs, W = W_or_http()
         t = W.type(body.type_id)
         if t is None:
             known = ", ".join(x.id for x in W.all_types())
-            raise http_error(422, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{body.type_id}' is not in winglets.yaml (known: {known}).",
+            raise wg_error(422, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{body.type_id}' is not in winglets.yaml (known: {known}).",
                              "Pick a tip from the list; a type that failed validation is never offered.")
         if cur.get("type_id") == t.id and cur.get("rule_version") == t.version:
-            raise http_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the {t.label.lower()}.", "Pick another tip, or open this version.")
+            raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the {t.label.lower()}.", "Pick another tip, or open this version.")
         tip = {"type_id": t.id, "label": t.label, "rule_id": t.rule_id, "rule_version": t.version}
         return new_version(s, d, tip, by, p, {"wingtip": tip, "was": cur or None})
 
@@ -312,13 +317,13 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         DroneCAD's frame is applied); 'dronecad': drawn on the wing STEP DroneCAD exports. Checked now; never scaled or reshaped."""
         data = await file.read()
         if not data:
-            raise http_error(422, "WINGLET_STEP_INVALID", "The file is empty.", "Choose the winglet STEP file again.")
+            raise wg_error(422, "WINGLET_STEP_INVALID", "The file is empty.", "Choose the winglet STEP file again.")
         if len(data) > MAX_STEP_BYTES:
-            raise http_error(413, "WINGLET_STEP_TOO_LARGE", f"The file is {len(data) / 1e6:.1f} MB; at most {MAX_STEP_BYTES / 1e6:.0f} MB.",
+            raise wg_error(413, "WINGLET_STEP_TOO_LARGE", f"The file is {len(data) / 1e6:.1f} MB; at most {MAX_STEP_BYTES / 1e6:.0f} MB.",
                              "Export the winglet alone, without other bodies.")
         name = Path(file.filename or "winglet.step").name[:120]
         if not name.lower().endswith((".step", ".stp")):
-            raise http_error(422, "WINGLET_STEP_INVALID", f"'{name}' is not a STEP file (.step / .stp).", "Export the winglet as STEP.")
+            raise wg_error(422, "WINGLET_STEP_INVALID", f"'{name}' is not a STEP file (.step / .stp).", "Export the winglet as STEP.")
         p = current(request)
         with sm() as s:
             d = get_design(s, did)
@@ -343,7 +348,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
                     "rule_version": W.step_upload.version, "step_id": sid, "step_sha256": sha, "step_name": name, "frame": frame, "check": rep}
             cur = (d.options or {}).get("wingtip") or {}
             if cur.get("step_id") == sid:
-                raise http_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already uses this winglet file.", "Open this version.")
+                raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already uses this winglet file.", "Open this version.")
             return new_version(s, d, tipd, created_by.strip(), p, {"wingtip": {k: v for k, v in tipd.items() if k != "check"}, "check": rep})
 
     # ---------------------------------------------------------------- the owner's winglet types (one person, rule-value flow)
@@ -352,17 +357,17 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         types = owner_dicts(W)
         if editing is None:
             if W.type(body.id) is not None:
-                raise http_error(409, "WINGLET_TYPE_EXISTS", f"A winglet type with id '{body.id}' already exists.", "Pick another id, or edit that type.")
+                raise wg_error(409, "WINGLET_TYPE_EXISTS", f"A winglet type with id '{body.id}' already exists.", "Pick another id, or edit that type.")
             rid, ver = next_owner_rule_id(W), 1
         else:
             old = next((t for t in types if t["id"] == editing), None)
             if old is None:
                 if W.type(editing) is not None:
-                    raise http_error(409, "WINGLET_TYPE_BUILTIN", f"'{editing}' is a built-in type; its values are changed on the Rule values page "
+                    raise wg_error(409, "WINGLET_TYPE_BUILTIN", f"'{editing}' is a built-in type; its values are changed on the Rule values page "
                                      f"({RULE_FILE}, {W.type(editing).rule_id}).", "Open Rule values, winglets.yaml.")
-                raise http_error(404, "WINGLET_TYPE_UNKNOWN", f"No owner winglet type '{editing}'.", "Reload the Winglet types page.")
+                raise wg_error(404, "WINGLET_TYPE_UNKNOWN", f"No owner winglet type '{editing}'.", "Reload the Winglet types page.")
             if body.id != editing and W.type(body.id) is not None:
-                raise http_error(409, "WINGLET_TYPE_EXISTS", f"A winglet type with id '{body.id}' already exists.", "Keep the id or pick another.")
+                raise wg_error(409, "WINGLET_TYPE_EXISTS", f"A winglet type with id '{body.id}' already exists.", "Keep the id or pick another.")
             rid, ver = old["rule_id"], int(old["version"]) + 1
         t = {"rule_id": rid, "version": ver, "description": body.description.strip(), "id": body.id, "label": body.label.strip(), "shape": body.shape,
              "params": {k: float(v) for k, v in body.params.items()}, "source": source, "added_by": by, "added_at": when, "change_id": change_id}
@@ -425,7 +430,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
                                           "hint": "Correct the values listed below and try again.", "issues": errs})
             except ApprovalError:
                 s.rollback()
-                raise http_error(409, "RULE_VALUES_STALE", "the rule set changed while this type was being saved; nothing was written.",
+                raise wg_error(409, "RULE_VALUES_STALE", "the rule set changed while this type was being saved; nothing was written.",
                                  "Reload the page and save again.")
             except HTTPException:
                 s.rollback()
