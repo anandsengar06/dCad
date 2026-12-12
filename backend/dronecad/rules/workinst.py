@@ -19,7 +19,7 @@ Seconds = Annotated[float, Field(ge=0, le=10_000_000)]
 Text = Annotated[str, Field(min_length=1, max_length=600)]
 Texts = Annotated[list[Text], Field(max_length=20)]
 Method = Literal["screw", "heat_set_insert", "snap_fit", "press_fit", "alignment_pin", "bond", "hot_melt_weld", "insert_moulded",
-                 "quick_release_pin", "hinge_pin", "place"]
+                 "quick_release_pin", "hinge_pin", "place", "tape_hinge"]
 Family = Literal["printed", "foam_moulded", "injection_moulded", "composite", "plate_cut", "purchased", "hardware", "component", "unknown"]
 Category = Literal["spar", "sleeve", "rib", "core", "segment", "insert", "pin", "component", "cable", "skin", "hinge_fitting", "control_surface",
                    "control_horn", "hinge_pin", "horn_pushrod", "hatch", "fastener", "quick_release", "other"]
@@ -46,7 +46,7 @@ class WiZoning(Rule):
 
 
 class WiClassEntry(Strict):
-    source: Literal["part_no_regex", "design_kind", "upload_role"]
+    source: Literal["part_no_regex", "design_kind", "design_feature", "upload_role"]
     value: Annotated[str, Field(min_length=1, max_length=200)]
     category: Category
     family: Optional[Family] = None
@@ -107,6 +107,21 @@ class WiStation(Rule):
     code: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
     name: Text
     target_time_s: Seconds
+
+
+class WiHingeTape(Rule):
+    """WI-TAPE-001: the tape hinge of a foam (EPP) control surface - taped to the wing along the hinge line, never glued."""
+    feature: Ident                                    # generator feature that marks a tape-hinged surface (epp_design: 'tape_hinge')
+    tape_type: Text                                   # owner's choice of tape (type / supplier part number); placeholder text until chosen
+    width_mm: PosMm
+    overlap_each_side_mm: PosMm                       # tape on the foam on each side of the hinge gap
+
+    @model_validator(mode="after")
+    def _check(self):
+        if 2 * self.overlap_each_side_mm >= self.width_mm:
+            raise ValueError(f"2 x overlap_each_side_mm ({2 * self.overlap_each_side_mm:g}) must be less than width_mm ({self.width_mm:g}): "
+                             "the tape must also bridge the hinge gap")
+        return self
 
 
 class WiSequencing(Rule):
@@ -191,6 +206,7 @@ class WorkInstFile(Strict):
     quality: WiQuality
     safety: WiSafety
     fixtures: WiFixtures
+    hinge_tape: Optional[WiHingeTape] = None
 
     @model_validator(mode="after")
     def _check(self):
@@ -297,6 +313,9 @@ def run_workinst_crossrefs(w: WorkInstFile | None, joints_file=None, checks_file
     for k, n in Counter(s.code for s in w.stations).items():
         if n > 1:
             err("stations", f"station code '{k}' is used {n} times (checkpoint ids would collide)", None)
+    if "tape_hinge" in methods and w.hinge_tape is None:
+        err("hinge_tape", "joining method 'tape_hinge' is defined but there is no hinge_tape rule: tape-hinge steps would have no tape data",
+            None, "WARNING")
     for m in METHODS:
         if m not in methods:
             err("joining_methods", f"method '{m}' has no joining rule (a joint override to it would be refused)", None, "WARNING")

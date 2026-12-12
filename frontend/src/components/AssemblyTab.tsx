@@ -7,7 +7,7 @@ import PartThumb from "../previews/PartThumb";
 
 const min = (s: number | null | undefined, d = 1) => (s == null ? "-" : (s / 60).toFixed(d));
 const METHOD_LABEL: Record<string, string> = { screw: "screw", heat_set_insert: "insert", snap_fit: "snap", press_fit: "press fit", alignment_pin: "pins",
-  bond: "bond", hot_melt_weld: "weld", insert_moulded: "moulded-in", quick_release_pin: "QR pin", hinge_pin: "hinge pin", place: "place" };
+  bond: "bond", hot_melt_weld: "weld", insert_moulded: "moulded-in", quick_release_pin: "QR pin", hinge_pin: "hinge pin", place: "place", tape_hinge: "tape hinge" };
 
 /** Station timeline: one block per station, width proportional to its work content. */
 function Timeline({ stations, sel, onSel }: { stations: WiStation[]; sel: string; onSel: (c: string) => void }) {

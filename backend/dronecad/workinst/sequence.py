@@ -15,7 +15,7 @@ from .parts import WiPart, spatial_key
 
 METHOD_TITLE = {"screw": "Screw", "heat_set_insert": "Heat-set insert", "snap_fit": "Snap fit", "press_fit": "Press fit",
                 "alignment_pin": "Alignment pins", "bond": "Bond", "hot_melt_weld": "Hot-melt / weld", "insert_moulded": "Insert-moulded (check)",
-                "quick_release_pin": "Quick-release pin", "hinge_pin": "Hinge pin", "place": "Place"}
+                "quick_release_pin": "Quick-release pin", "hinge_pin": "Hinge pin", "place": "Place", "tape_hinge": "Tape hinge"}
 SUB_ZONES = ("wing_right", "wing_left", "fuselage", "tail")
 
 
@@ -169,6 +169,16 @@ class StepBuilder:
                     instr.append("Screw torque into tapped metal by thread size: " + "; ".join(
                         f"M{t.thread_diameter_mm:g} {t.torque_n_m:g} N m +/- {t.tolerance_pct:g} % ({t.rule_id}, threadlocker {t.threadlocker})" for t in cnc.joint_torque) + ".")
                     rule_ids |= {t.rule_id for t in cnc.joint_torque}
+            t = j.get("tape")
+            if j["method"] == "tape_hinge" and t:            # tape data (WI-TAPE-001); never an adhesive
+                if t.get("rule_id"):
+                    instr.append(f"Hinge tape ({t['rule_id']}): {t['tape_type']}; {t['width_mm']:g} mm wide, at least {t['overlap_each_side_mm']:g} mm on "
+                                 f"each part across the{' ' + format(t['gap_mm'], 'g') + ' mm' if t.get('gap_mm') is not None else ''} hinge gap, along the whole hinge line"
+                                 + (f" ({t['hinge_length_mm']:g} mm)" if t.get("hinge_length_mm") else "") + (f" on the {t['side']}" if t.get("side") else "") + ".")
+                else:
+                    instr.append("STOP - hinge tape not defined (no hinge_tape rule in workinst.yaml): ask engineering (see finding WI_TAPE_RULE_MISSING). Do not glue the hinge.")
+                if t.get("free_across_gap"):
+                    instr.append(f"Do not tape or glue {', '.join(t['free_across_gap'])} to the surface: it stays free across the hinge gap.")
             m = w.method(j["method"])
             if j["method"] == "screw":                 # per screw, each screw counted once in the step
                 new = [x for x in hw if x.category == "fastener" and x.part_no not in counted]
