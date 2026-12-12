@@ -506,11 +506,12 @@ def merge(host, tool, what: str, code: str = "WINGLET_MERGE_FAILED", hint: str =
 # ------------------------------------------------------------------ uploaded STEP winglets
 def _face_outline(face, n_per_edge: int = 40) -> Optional[Polygon]:
     """Outer wire of a planar face projected on (x, z)."""
+    w = face.outerWire()                                          # sampled along the whole wire (edge order and direction as the wire runs:
+    m = max(3, n_per_edge * len(w.Edges()))                       # a STEP round trip can store edges reversed)
     pts = []
-    for e in face.outerWire().Edges():
-        for t in np.linspace(0.0, 1.0, n_per_edge, endpoint=False):
-            p = e.positionAt(float(t))
-            pts.append((p.x, p.z))
+    for t in np.linspace(0.0, 1.0, m, endpoint=False):
+        p = w.positionAt(float(t))
+        pts.append((p.x, p.z))
     if len(pts) < 3:
         return None
     p = Polygon(pts)
@@ -713,11 +714,13 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
     if attach == "own_part":
         if tip is None:
             tip = build_tip(mesh, spec, W).solid                        # starts on the tip face: no overlap with the segment
-        key, pocket, kp = _locating_key(F, M, spec)
+            if bore is not None and tip.intersect(bore).Solids():
+                tip = geom.largest_solid(geom.checked_boolean("cut", tip, bore, "WINGLET_KEY_FAILED", "clearing the spar end in the tip", "Report this."))
+        key, pocket, probe, kp = _locating_key(F, M, spec)
         if bore is not None:
             key = geom.largest_solid(geom.checked_boolean("cut", key, bore, "WINGLET_KEY_FAILED", "clearing the spar bore at the locating key", "Report this."))
-        inside = tip.intersect(pocket)
-        if not inside.Solids() or abs(inside.Volume() - pocket.Volume()) > 0.01 * pocket.Volume():
+        inside = tip.intersect(probe)
+        if not inside.Solids() or abs(_avol(inside) - probe.Volume()) > 0.01 * probe.Volume():
             raise GenerationError("WINGLET_KEY_DOES_NOT_FIT", f"The {M.key_width_mm:g} x {kp['length_mm']:.1f} x {M.key_depth_mm:g} mm locating key pocket "
                                   f"({M.rule_id}) does not lie inside the {spec.label.lower()} with {M.key_min_wall_mm:g} mm of wall.",
                                   f"Reduce key_depth_mm / key_width_mm in {M.rule_id}, or set print_attach to merge_if_fits.")
@@ -753,7 +756,7 @@ def print_fit_finding(parts: list, summary: dict, R) -> Finding:
 
 
 def _spar_bore(info: dict, R, F: TipFrame):
-    """The spar tube's hole near the tip face (spar axis, tube radius + hole clearance), from 10 mm inside the wing to the tip face."""
+    """The spar tube's hole near the tip face (spar axis, tube radius + hole clearance), from 10 mm inside the wing to just past the spar end."""
     ax = info.get("axis")
     if not ax or getattr(R, "spar", None) is None:
         return None
@@ -761,8 +764,11 @@ def _spar_bore(info: dict, R, F: TipFrame):
     d = (p1 - p0) / np.linalg.norm(p1 - p0)
     if abs(d[1]) < 1e-6:
         return None
+    if d[1] < 0:
+        d = -d
     a = p1 + d * ((F.y1 - 10.0 - p1[1]) / d[1])
-    L = 10.0 / d[1]
+    y_end = max(F.y1, float(max(p0[1], p1[1]))) + 0.5              # to just past the spar end (it may stand a little proud of the tip face)
+    L = (y_end - (F.y1 - 10.0)) / d[1]
     r = R.spar.outer_diameter_mm / 2 + R.proc.hole_clearance_mm
     return cq.Solid.makeCylinder(r, L, cq.Vector(*map(float, a)), cq.Vector(*map(float, d)))
 
@@ -795,7 +801,9 @@ def _locating_key(F: TipFrame, M, spec: TipSpec):
     _, xc, zc = best
     key = geom.box_at(xc - L / 2, xc + L / 2, F.y1 - 0.5, F.y1 + d, zc - w / 2, zc + w / 2)
     pocket = geom.box_at(xc - L / 2 - c, xc + L / 2 + c, F.y1 - 0.2, F.y1 + d + c, zc - w / 2 - c, zc + w / 2 + c)
-    return key, pocket, {"length_mm": round(L, 2), "width_mm": w, "depth_mm": d, "x_mm": round(xc, 3), "z_mm": round(zc, 3)}
+    # the pocket with its wall all round, from the tip face outward: this must lie wholly inside the tip
+    probe = geom.box_at(xc - L / 2 - c - wall, xc + L / 2 + c + wall, F.y1, F.y1 + d + c + wall, zc - w / 2 - c - wall, zc + w / 2 + c + wall)
+    return key, pocket, probe, {"length_mm": round(L, 2), "width_mm": w, "depth_mm": d, "x_mm": round(xc, 3), "z_mm": round(zc, 3)}
 
 
 # ------------------------------------------------------------------ EPP moulded wings
