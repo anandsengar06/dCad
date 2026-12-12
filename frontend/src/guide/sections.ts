@@ -78,6 +78,7 @@ export const TASKS: { label: string; to: string }[] = [
   { label: "generate a design and read the checks", to: "/guide/generate-and-validate" },
   { label: "add a servo, ESC or strobe", to: "/guide/components" },
   { label: "add an aileron or flap", to: "/guide/control-surfaces" },
+  { label: "pick a wingtip or winglet, or use your own winglet STEP", to: "/guide/wingtips" },
   { label: "check the centre of gravity", to: "/guide/balance" },
   { label: "check that a battery or payload fits its bay", to: "/guide/bay-check" },
   { label: "size a motor, propeller or landing-gear mount and check propeller clearance", to: "/guide/mounts" },
