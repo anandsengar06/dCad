@@ -49,3 +49,28 @@
 }
 @media (max-width: 480px) { .rv-inputs { grid-template-columns: minmax(0, 1fr); } .rv-filter input[type=search] { width: 100%; } }
 .rv-name { max-width: 420px; margin: 0 0 12px; }
+/* Processes we use (owner's checklist) and the "Not used here" group */
+.rv-procs { margin: 0 0 16px; }
+.rv-procs > summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.rv-procs-why, .rv-procs-info { font-size: 12px; margin: 8px 0; }
+.rv-proclist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 10px 0; }
+.rv-proc { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
+.rv-proc input { margin-top: 3px; flex: none; }
+.rv-proc > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rv-proc-files { font: 500 11px var(--mono); overflow-wrap: anywhere; }
+.rv-proc-used { font-size: 12px; color: var(--muted); } .rv-proc-used.on { color: var(--accent-ink); font-weight: 600; }
+.rv-hidden { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.rv-hidden > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 8px; }
+.rv-hidden-why { font-size: 12px; margin: 4px 8px 6px; }
+.rv-usednote { grid-column: 1 / -1; font-size: 11px; color: var(--warn); }
+.rv-filenote { margin: 10px 0 0; font-size: 13px; }
+/* one source for many values */
+.rv-bulk { display: grid; gap: 6px; padding: 10px 12px; margin: 6px 0 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); }
+.rv-bulk-note { font-size: 12px; margin: 0; }
+.rv-bulksrc input { width: 100%; min-width: 0; }
+.rv-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+.rv-pick input { flex: none; width: 18px; height: 18px; margin: 0; }
+@media (max-width: 900px) {
+  .rv-hidden .rv-filelist { display: none; }
+  .rv-hidden { display: none; }
+}
