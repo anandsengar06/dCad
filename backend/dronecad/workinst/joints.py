@@ -343,6 +343,9 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
         keys = next(((g.get("params") or {}).get("locating_keys") for g in gs if (g.get("params") or {}).get("locating_keys")), None)
         if keys:
             j["locating_keys"] = keys
+        tip = next(((g.get("params") or {}).get("wingtip") for g in gs if (g.get("params") or {}).get("wingtip")), None)
+        if tip:                                                    # printed wingtip on its locating key (winglets.yaml WGL-MFG-001)
+            j["wingtip"] = tip
         if (j["a"], j["b"]) in gen_only:
             j["basis"] = (f"joined by the generator ({', '.join(f'{g['id']} {g['joint_type']}' for g in gs)}); " + j["basis"]).rstrip("; ")
             j["rule_ids"] = sorted(set(j["rule_ids"]) | set(j["sized_by"]))

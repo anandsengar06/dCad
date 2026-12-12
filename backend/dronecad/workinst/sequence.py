@@ -167,6 +167,12 @@ class StepBuilder:
                              "its socket, shells flush all round the parting line, before the joint is closed.")
                 if lk.get("rule_id"):
                     rule_ids.add(lk["rule_id"])
+            wt = j.get("wingtip")
+            if wt:                                          # printed wingtip on its locating key (winglets.yaml WGL-MFG-001)
+                instr.append(f"Wingtip ({wt.get('rule_id')}): dry-fit {b.part_no} on the {wt.get('key_length_mm'):g} x {wt.get('key_width_mm'):g} mm locating key "
+                             f"on the tip face of {a.part_no} first - it must push fully home with the leading edges in line and no step at the joint. "
+                             "Then glue it on the key and the joint face. Left and right tips are mirror images (the left one ends in -P): use the one for this wing side.")
+                rule_ids |= {x for x in (wt.get("rule_id"), wt.get("type_rule_id")) if x}
             cj = j.get("cnc_joint")
             if cj:                                          # machined part joint (cnc.yaml CNC-JNT-*)
                 instr.append(f"{cj['joint']} ({cj['rule_id']}): {cj['instruction']}")
