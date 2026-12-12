@@ -850,6 +850,7 @@ Parts are listed by **item number**. Numbers follow the assembly structure: `1` 
 - **Search parts**: type part of a name, label, part number or item number.
 - The selected row shows the whole part name (wrapped) with its buttons on a second line; other rows show a shortened name (hover for the full name).
 - Per row: **hide / show**, **T** (cycle the part's transparency), **iso** (isolate: show only this part; click again to undo).
+- Hidden parts, and parts outside the isolated one, cannot be clicked: a click in the 3D view only selects a part you can see.
 - Above the list:
   - **Hide all**, **Show all**, **Invert** (swap hidden and shown), **Only selected** (hide everything except the selected part),
   - **X-ray all** with a slider for how transparent everything is,

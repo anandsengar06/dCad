@@ -8,6 +8,7 @@ import { viewMatrix } from "../orientation";
 
 import { CLASS_COLOR, GOLD } from "./colors";
 import { creasedNormals, simplifyEdges } from "./viewerGeometry";
+import { partOf, pickPart } from "./viewerPick";
 export { CLASS_COLOR, GOLD };
 // Directions are camera positions in aircraft axes (X aft, Y starboard, Z up). "front" looks at the nose.
 const DIRS: Record<ViewName, [number, number, number]> = {
@@ -92,14 +93,6 @@ function BalanceMarks({ o, r }: { o: BalanceOverlay; r: number }) {
   useEffect(() => () => disposeGroup(group), [group]);
   return <primitive object={group} />;
 }
-
-const partOf = (o: THREE.Object3D, known: Set<string>): string | null => {
-  for (let n: THREE.Object3D | null = o; n; n = n.parent) {
-    const nm = n.name.replace(/__edges$/, "");
-    if (known.has(nm)) return nm;
-  }
-  return null;
-};
 
 /** Bounding box of an object in the model's OWN frame (relative to `root`), so explode, drag and bounds stay in model space
  *  when the whole model is turned by the orientation panel (the turn is a transform of the parent group, never of the geometry). */
@@ -308,6 +301,8 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
         }
         m.material = mat;
         m.visible = visible;
+        // a hidden / non-isolated part is never ray-cast, so it cannot be clicked through the parts in front of it
+        m.raycast = visible ? THREE.Mesh.prototype.raycast : noRaycast;
         m.renderOrder = sel ? 2 : 0;
       } else if ((o as THREE.Line).isLine) {
         const sel = part === selected;
@@ -322,7 +317,8 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    select(partOf(e.object, known));
+    // nearest SHOWN part along the ray: hidden and non-isolated parts are skipped (also guarded by their no-op raycast above)
+    select(pickPart(e.intersections, known, hidden, isolated));
   };
   return (
     <>
