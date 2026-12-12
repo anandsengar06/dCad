@@ -16,7 +16,7 @@ ACTOR = "DEMO builder"
 TAG = f"DEMO ({ILLUSTRATIVE})"
 # Illustrative inputs. NONE of these is datasheet or measured data.
 PACK = {"kind": "battery", "name": f"Illustrative pack ({ILLUSTRATIVE})", "length_mm": 70, "width_mm": 40, "height_mm": 30, "mass_g": 200, "cell_format": "pouch"}
-STROBE = {"component_id": "strobe_light_led", "label": "Strobe", "span_frac": 0.22, "chord_frac": 0.55, "retention": "screws"}
+STROBE = {"component_id": "strobe_light_led", "label": "Strobe", "span_frac": 0.22, "chord_frac": 0.55}   # retention: the design default (auto = snap-fit where it passes)
 SERVO_CHORD_FRAC = 0.37
 AILERON = {"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.95, "hinge_chord_frac": 0.72}
 BATTERY = {"component_id": "battery_4s_1500", "label": "Battery", "span_frac": 0.2, "chord_frac": 0.5}

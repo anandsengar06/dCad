@@ -52,7 +52,7 @@ def availability(up, vdef) -> tuple[bool, str]:
 # ------------------------------------------------------------------ validation of shared inputs
 def validate_shared(values: dict, fields: list[str], rs) -> dict:
     """Normalise and validate shared-input values (422 VariantError with the generator's own message on a bad value)."""
-    from dronecad.generate.components import with_default_retention
+    from dronecad.generate.components import DEFAULT_RETENTION, with_default_retention
     from dronecad.generate.model import GenerationError
     from dronecad.mass.balance import BalanceError, parse_point_masses
     out = prop.shared_inputs(values, fields)
@@ -67,7 +67,7 @@ def validate_shared(values: dict, fields: list[str], rs) -> dict:
                 raise VariantError("VARIANT_BAD_INPUT", f"Unknown component '{c.get('component_id') if isinstance(c, dict) else c}'.",
                                    f"Known: {', '.join(sorted(rs.components))}.")
         try:
-            out["components"] = with_default_retention(out["components"], out.get("default_retention") or values.get("default_retention") or "screws")
+            out["components"] = with_default_retention(out["components"], out.get("default_retention") or values.get("default_retention") or DEFAULT_RETENTION)
         except GenerationError as e:
             raise VariantError("VARIANT_BAD_INPUT", e.message, e.hint) from None
     if "control_surfaces" in out and not isinstance(out["control_surfaces"], list):
@@ -201,7 +201,7 @@ class VariantService:
     def _options(self, up, vdef, shared: dict, rs, vs) -> dict:
         o = vdef.design_options
         opts = {"printer_id": None, "material_id": None, "segments": None, "infill_pct": None, "fuselage_upload_id": None, "wing_x_mm": None,
-                "components": shared.get("components", []), "default_retention": shared.get("default_retention", "screws"),
+                "components": shared.get("components", []), "default_retention": shared.get("default_retention", "auto"),
                 "control_surfaces": shared.get("control_surfaces", []), "quick_release": bool(shared.get("quick_release"))}
         if vdef.design_method == "print":
             try:

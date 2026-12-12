@@ -60,7 +60,7 @@ class DesignIn(BaseModel):
     wing_x_mm: Optional[float] = None
     components: list[dict] = Field(default_factory=list, description="components to install: [{component_id, label, span_frac, chord_frac, rotate_90}]")
     quick_release: bool = Field(False, description="tool-free quick-release segment joints (plug-and-play)")
-    default_retention: Literal["screws", "snap", "auto"] = Field("screws", description="hatch cover retention for components that do not set their own 'retention'")
+    default_retention: Literal["screws", "snap", "auto"] = Field("auto", description="hatch cover retention for components that do not set their own 'retention'; default auto = snap-fit where the JNT-SNP-001 check passes, otherwise screws")
     control_surfaces: list[dict] = Field(default_factory=list, description="control surfaces: [{name, polygon_mm} or {name, span_from_frac, span_to_frac, hinge_chord_frac}] (composite/foam_plastic here; print via /control-surfaces)")
     created_by: str = Field(min_length=1)
 
@@ -78,10 +78,10 @@ class ComponentsIn(BaseModel):
 
 def _with_retention(items, default):
     """Fill each component's 'retention' from the design default; 422 with the actionable message on a bad value."""
-    from dronecad.generate.components import with_default_retention
+    from dronecad.generate.components import DEFAULT_RETENTION, with_default_retention
     from dronecad.generate.model import GenerationError
     try:
-        return with_default_retention(items, default or "screws")
+        return with_default_retention(items, default or DEFAULT_RETENTION)
     except GenerationError as e:
         raise HTTPException(422, f"{e.message} {e.hint}")
 
@@ -734,7 +734,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         n = next_design_number(s, old.project_id)
         d = Design(project_id=old.project_id, upload_id=old.upload_id, number=n, method=old.method, created_by=body.created_by.strip(),
                    options={**old.options, "components": _with_retention(body.components, body.default_retention or old.options.get("default_retention")),
-                            "default_retention": body.default_retention or old.options.get("default_retention") or "screws", "previous_design_id": old.id})
+                            "default_retention": body.default_retention or old.options.get("default_retention") or "auto", "previous_design_id": old.id})
         s.add(d); s.commit()
         runner.enqueue("generate", d.id)
         s.refresh(d)

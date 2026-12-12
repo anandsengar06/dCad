@@ -924,17 +924,17 @@ Installing a component creates a **new design version**. DroneCAD regenerates ev
 3. **Span %**: where along the half-span, from the root (0) to the tip (100).
 4. **Chord %**: where along the chord, from the leading edge (0) to the trailing edge (100).
 5. Tick **Rotate 90°** to turn the component in the wing plane (useful in thin sections).
-6. **Retention** of the hatch cover:
+6. **Retention** of the hatch cover (the default is **Auto: snap-fit where it passes**):
+   - **Auto: snap-fit where it passes (default)**: snap-fit when every snap check passes and the component type does not need positive clamping; otherwise screws. The reason is shown in the table (hover over the Retention cell).
    - **Screws**: the cover is screwed to a frame. The pilot holes the screws cut their thread into are sized from the screw's fastener rule (`pilot_hole_diameter_mm` in the fastener library, for example `FST-M2-8`), and the hatch frame feature names that rule.
    - **Snap-fit**: flexible beams in the cover click into grooves. DroneCAD checks the beam strain against the material's allowable strain (rule `JNT-SNP-001`).
-   - **Auto (by rules)**: snap-fit when every snap check passes and the component type does not need positive clamping; otherwise screws. The reason is shown in the table (hover over the Retention cell).
 7. Click **Install & regenerate**. You are taken to the new version when it is built.
 
 To remove a component, click **Remove & regenerate** on its row. That also makes a new version.
 
 > **Note:** The battery, flight controller and whip antenna are fuselage components, so they are not offered for a wing. Enter the battery and other heavy items as **point masses** in the [Balance](#12-check-the-balance-cg) tab.
 
-For EPP moulded designs, components sit in **push-fit pockets** with plastic covers (rule `EPP-PKT-001`); snap-fit hatches are only generated for printed wings, so choose **Screws** or **Auto** there.
+For EPP moulded designs, components sit in **push-fit pockets** with plastic covers (rule `EPP-PKT-001`); snap-fit hatches are only generated for printed wings, so choose **Screws** or **Auto** (the default) there.
 
 ### When it does not fit
 

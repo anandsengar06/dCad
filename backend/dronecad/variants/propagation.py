@@ -16,7 +16,7 @@ import json
 
 from . import finding
 
-DEFAULTS = {"components": [], "control_surfaces": [], "quick_release": False, "default_retention": "screws", "point_masses": []}
+DEFAULTS = {"components": [], "control_surfaces": [], "quick_release": False, "default_retention": "auto", "point_masses": []}
 FROZEN_NEW_VERSION = ("APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN")          # /components & /control-surfaces are refused
 FROZEN_POINT_MASSES = ("IN_REVIEW", "APPROVED", "RELEASED", "SUPERSEDED", "WITHDRAWN")   # PUT /point-masses is refused
 

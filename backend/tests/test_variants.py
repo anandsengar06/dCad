@@ -183,7 +183,7 @@ FIELDS = ["components", "control_surfaces", "quick_release", "default_retention"
 
 def test_propagation_plan_respects_divergence_frozen_and_point_masses(R):
     base = P.shared_inputs({}, FIELDS)
-    assert base == {"components": [], "control_surfaces": [], "quick_release": False, "default_retention": "screws", "point_masses": []}
+    assert base == {"components": [], "control_surfaces": [], "quick_release": False, "default_retention": "auto", "point_masses": []}
     new = {**base, "components": [{"component_id": "servo_micro_9g", "label": "S"}], "point_masses": [{"name": "Battery", "mass_g": 300}]}
     v = lambda k, **kw: {"key": k, "design_id": 1, "state": "READY", "status": "READY", "inputs": base, **kw}
     acts = P.plan_actions(new, ["components", "point_masses"], [
@@ -377,7 +377,7 @@ def test_api_variant_set_flow_compare_propagate_diverge_package(api):
     assert sorted(app.state.variants.runner.jobs) == sorted(("generate", i) for i in did.values())
     d_f = c.get(f"/api/designs/{did['foam_plastic']}").json()
     assert d_f["method"] == "foam_plastic" and d_f["options"]["variant"] == {"set_id": sid, "variant_id": "foam_plastic", "part_suffix": "VF", "rule_id": "VAR-DEF-FOAM"}
-    assert d_f["options"]["components"][0]["retention"] == "screws" and d_f["options"]["point_masses"][0]["mass_g"] == 300.0
+    assert d_f["options"]["components"][0]["retention"] == "auto" and d_f["options"]["point_masses"][0]["mass_g"] == 300.0
     assert c.get(f"/api/designs/{did['composite']}").json()["options"]["components"] == d_f["options"]["components"]       # same shared inputs
 
     cmp0 = c.get(f"/api/variant-sets/{sid}?dfm=false").json()

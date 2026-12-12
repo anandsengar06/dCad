@@ -50,6 +50,10 @@ class Placement:
 
 
 RETENTION_CHOICES = ("screws", "snap", "auto")
+# Default for user-facing inputs (new designs, component edits, variant shared inputs): snap-fit where the JNT-SNP-001 check passes and the
+# component is not flagged for positive clamping, otherwise screws (with the reason). Screws stay selectable. Direct generator calls
+# (Placement.parse without a default) keep "screws" so a placement never changes retention silently.
+DEFAULT_RETENTION = "auto"
 
 
 def check_retention(value, what: str = "retention") -> str:

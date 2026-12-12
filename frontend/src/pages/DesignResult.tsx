@@ -109,7 +109,7 @@ function ComponentsTab({ d }: { d: Design }) {
   const current = (d.options?.components as any[] | undefined) ?? [];
   const [cid, setCid] = useState(""); const [label, setLabel] = useState("");
   const [span, setSpan] = useState(22); const [chord, setChord] = useState(45); const [rot, setRot] = useState(false);
-  const [ret, setRet] = useState<"screws" | "snap" | "auto">("screws");
+  const [ret, setRet] = useState<"screws" | "snap" | "auto">("auto");   // default: snap-fit where the JNT-SNP-001 check passes, otherwise screws
   const mut = useMutation({ mutationFn: (list: unknown[]) => api.setComponents(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
   const wingOnly = (defs ?? []).filter((c) => c.sections.includes("wing"));
   const dm = prev?.summary ? (d.summary!.panel_mass_kg - prev.summary.panel_mass_kg) * 1000 : null;
@@ -135,7 +135,7 @@ function ComponentsTab({ d }: { d: Design }) {
           <label>Span % <input aria-label="Span percent" type="number" min={0} max={100} value={span} onChange={(e) => setSpan(Number(e.target.value))} style={{ width: 70 }} /></label>
           <label>Chord % <input aria-label="Chord percent" type="number" min={0} max={100} value={chord} onChange={(e) => setChord(Number(e.target.value))} style={{ width: 70 }} /></label>
           <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={rot} onChange={(e) => setRot(e.target.checked)} />Rotate 90°</label>
-          <label>Retention <select aria-label="Retention" value={ret} onChange={(e) => setRet(e.target.value as "screws" | "snap" | "auto")}><option value="screws">Screws</option><option value="snap">Snap-fit</option><option value="auto">Auto (by rules)</option></select></label>
+          <label>Retention <select aria-label="Retention" value={ret} onChange={(e) => setRet(e.target.value as "screws" | "snap" | "auto")}><option value="auto">Auto: snap-fit where it passes (default)</option><option value="screws">Screws</option><option value="snap">Snap-fit</option></select></label>
           <button className="accent" disabled={!cid || mut.isPending}
             onClick={() => mut.mutate([...current, { component_id: cid, label, span_frac: span / 100, chord_frac: chord / 100, rotate_90: rot, retention: ret }])}>Install &amp; regenerate</button>
         </div>
