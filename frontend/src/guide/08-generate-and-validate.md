@@ -80,7 +80,7 @@ Use this to print a wing together with the fuselage section it sits on, with a t
 | Seat pad (in the fuselage segment, `FUS-001-S01`) | A flat pad on the fuselage skin where the wing root sits. Thickness from the doubler rule `JNT-WF-002`. |
 | Spar sleeve `WNG-001-SLV` and its boss | A purchased aluminium tube inside the fuselage, held in a printed boss. |
 | Extended spar tube `WNG-001-SPAR` | The wing's carbon tube is extended inboard into the sleeve (engagement 55 mm in the example). |
-| Alignment dowels `WNG-001-PIN01/02` and `WNG-001-DWL01/02` | Blind dowels in the pad and the wing root. They carry the twist about the tube. |
+| Alignment dowels `WNG-001-PIN01/02` and `WNG-001-DWL01/02` | Blind dowels in the pad and the wing root. They carry the twist about the tube. Each dowel is rounded **up** to the next stocked length in `JNT-DWL-001` (joints.yaml `dowel_pin_stock`, placeholder list until you enter the lengths you buy); the extra length goes into the hole on the wing side. If no stocked length is long enough the design fails with `DOWEL_LENGTH_NOT_STOCKED`; if the rounded-up dowel would need a hole deeper than the bulkhead allows it fails with `DOWEL_TOO_LONG_FOR_BULKHEAD`. |
 | Root quick-release pin `WNG-001-QR00` and its collar | One ball-lock cross pin through a printed collar on the boss, the sleeve and the spar tube (`JNT-QR-002`). It replaces the root screws and inserts. |
 | Segment pin `WNG-001-QR01` | The ordinary segment-joint pin between wing segments 1 and 2 (`JNT-QR-001`). |
 | Access hatch `FUS-001-ACC01` and its screws `FUS-001-ACC01-SCR` | A square opening in the fuselage top skin over the root pin (pin head plus hand clearance), with a printed frame and a flush cover held by four screws (`JNT-ACC-001`). |

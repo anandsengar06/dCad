@@ -116,6 +116,15 @@ def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | 
             if mat_ids is not None and f.material not in mat_ids:
                 err("joints.yaml", f"fastener_library[{i}].material",
                     f"material '{f.material}' is not defined in materials.yaml", f.rule_id)
+        for i, d in enumerate(j.dowel_pin_stock or []):
+            if mat_ids is not None and d.material not in mat_ids:
+                err("joints.yaml", f"dowel_pin_stock[{i}].material", f"material '{d.material}' is not defined in materials.yaml", d.rule_id)
+        for i, jt in enumerate(j.joint_types):
+            if jt.joint_type == "alignment_pins" and isinstance(jt.parameters, dict):
+                dia, pmat = jt.parameters.get("pin_diameter_mm"), jt.parameters.get("pin_material")
+                if isinstance(dia, (int, float)) and j.dowel_stock(float(dia), str(pmat)) is None:
+                    err("joints.yaml", f"joint_types[{i}].parameters.pin_diameter_mm",
+                        f"no dowel_pin_stock entry for {dia:g} mm {pmat} dowels: their standard lengths are unknown, so the pins cannot be sized", jt.rule_id)
         for i, r in enumerate(j.edge_distance_rules):
             if mat_ids is not None and r.material not in mat_ids:
                 err("joints.yaml", f"edge_distance_rules[{i}].material",

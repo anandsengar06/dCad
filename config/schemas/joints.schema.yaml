@@ -32,6 +32,28 @@ properties:
             Pilot / tap-drill hole a screw cuts its thread into (printed hatch frames, laminate hatch doublers). Must be smaller than
             thread_diameter_mm. Required for a screw used as a hatch retention screw (the generator fails with PILOT_HOLE_RULE_MISSING otherwise).
           $ref: 'common.schema.json#/$defs/positive_mm'
+  dowel_pin_stock:
+    description: >-
+      Standard (stocked) dowel pin lengths per diameter and material. Generated alignment dowels (JNT-SS-002, JNT-WF-003 style
+      alignment_pins joints) are rounded UP to the next listed length; the generator fails with DOWEL_LENGTH_NOT_STOCKED when none is
+      long enough and DOWEL_STOCK_MISSING when no entry matches the pin diameter and material.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [rule_id, version, description, diameter_mm, material, standard_lengths_mm]
+      properties:
+        rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+        version: {$ref: 'common.schema.json#/$defs/rule_version'}
+        description: {$ref: 'common.schema.json#/$defs/description'}
+        diameter_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+        material: {$ref: 'common.schema.json#/$defs/ident'}
+        standard_lengths_mm:
+          description: Stocked lengths, strictly ascending.
+          type: array
+          minItems: 1
+          items: {$ref: 'common.schema.json#/$defs/positive_mm'}
   edge_distance_rules:
     type: array
     minItems: 1

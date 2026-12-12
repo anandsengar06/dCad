@@ -95,6 +95,39 @@ def test_every_feature_traces_to_a_rule(h2s, rs):
     assert kinds["tongue"] == "JNT-SS-001" and kinds["pin_hole"] == "JNT-SS-002" and kinds["spar_hole"] == "STR-SPR-001"
 
 
+def test_segment_dowel_pins_are_rounded_up_to_a_stocked_length(h2s, rs):
+    """Dowel pins are bought parts: their length is the shortest stocked length (dowel_pin_stock) that is at least the joint bulkhead
+    thickness, the pin holes are half that deep on each side, and the pin cites both the joint rule and the stock rule."""
+    pp = next(j for j in rs.joints.joint_types if j.rule_id == "JNT-SS-002").typed_parameters()
+    st = rs.joints.dowel_stock(pp.pin_diameter_mm, pp.pin_material)
+    pins = [p for p in h2s.parts if p.kind == "dowel_pin"]
+    assert pins and st is not None
+    for p in pins:
+        fd = next(f for f in p.features if f.kind == "dowel_pin")
+        need, L = fd.params["required_length_mm"], fd.params["length_mm"]
+        assert L in st.standard_lengths_mm and L >= need and all(x < need - 1e-3 for x in st.standard_lengths_mm if x < L)
+        assert fd.rule_id == "JNT-SS-002" and fd.params["stock_rule_id"] == st.rule_id
+        fs = next(f for f in p.features if f.kind == "dowel_standard_length")
+        assert fs.rule_id == st.rule_id and fs.rule_version == st.version
+        assert f"x {L:g} mm" in p.name
+    holes = [f for q in printed(h2s) for f in q.features if f.kind == "pin_hole"]
+    assert holes and all(f.params["depth_mm"] == pytest.approx(L / 2) for f in holes)
+
+
+def test_dowel_stock_missing_or_too_short_fails_loudly(rs):
+    from types import SimpleNamespace
+    from dronecad.generate.model import GenerationError, stock_dowel
+    pin_rule = next(j for j in rs.joints.joint_types if j.rule_id == "JNT-SS-002")
+    st = rs.joints.dowel_stock(pin_rule.typed_parameters().pin_diameter_mm, pin_rule.typed_parameters().pin_material)
+    assert stock_dowel(rs, pin_rule, st.standard_lengths_mm[0] + 0.1, "t") == (float(st.standard_lengths_mm[1]), st)
+    with pytest.raises(GenerationError) as ei:
+        stock_dowel(rs, pin_rule, max(st.standard_lengths_mm) + 1, "t")
+    assert ei.value.code == "DOWEL_LENGTH_NOT_STOCKED" and st.rule_id in ei.value.hint
+    with pytest.raises(GenerationError) as ei:
+        stock_dowel(SimpleNamespace(joints=rs.joints.model_copy(update={"dowel_pin_stock": None})), pin_rule, 5.0, "t")
+    assert ei.value.code == "DOWEL_STOCK_MISSING" and ei.value.hint
+
+
 def test_ribs_sit_on_the_rule_grid_and_holes_respect_rules(h2s, rs):
     lh = rs.structure.lightening_hole_rules[-1]
     for p in printed(h2s):
@@ -366,6 +399,16 @@ def test_joint_features_exist_on_both_sides_with_matching_counts(asm, rs):
     pins_f = sum(f.kind == "pin_hole" and f.rule_id == "JNT-WF-003" for f in fus)
     pins_w = sum(f.kind == "pin_hole" and f.rule_id == "JNT-WF-003" for f in wng)
     assert pins_f == pins_w == 2
+    # alignment dowels: rounded UP to a stocked length; the extra length goes into the wing root bulkhead
+    jp = next(j for j in rs.joints.joint_types if j.rule_id == "JNT-WF-003").typed_parameters()
+    st = rs.joints.dowel_stock(jp.pin_diameter_mm, jp.pin_material)
+    for d in [p for p in asm.parts if "-DWL" in p.part_no]:
+        fd = next(f for f in d.features if f.kind == "dowel_pin")
+        assert fd.params["length_mm"] in st.standard_lengths_mm and fd.params["length_mm"] >= fd.params["required_length_mm"] and fd.params["stock_rule_id"] == st.rule_id
+    pad_depths = sorted(f.params["depth_mm"] for f in fus if f.kind == "pin_hole" and f.rule_id == "JNT-WF-003")
+    wing_depths = sorted(f.params["depth_mm"] for f in wng if f.kind == "pin_hole" and f.rule_id == "JNT-WF-003")
+    lengths = sorted(next(f for f in d.features if f.kind == "dowel_pin").params["length_mm"] for d in asm.parts if "-DWL" in d.part_no)
+    assert all(w >= 6.0 - 1e-6 for w in wing_depths) and sum(pad_depths) + sum(wing_depths) == pytest.approx(sum(lengths), abs=0.05)
     ids = {f.kind: f.rule_id for f in fus + wng}
     assert ids["bolt_hole"] == "JNT-WF-002" and ids["sleeve_bore"] == "JNT-WF-001" and ids["insert_hole"] == "JNT-WF-002"
     assert all(rs.trace(f.rule_id).version == f.rule_version for p in asm.parts for f in p.features)

@@ -37,6 +37,7 @@ def test_field_names_match(schema_dir):
         (item_props(s["structure"], "deflection_rules"), M.DeflectionRule),
         (item_props(s["joints"], "fastener_library"), M.Fastener),
         (item_props(s["joints"], "edge_distance_rules"), M.EdgeDistanceRule),
+        (item_props(s["joints"], "dowel_pin_stock"), M.DowelPinStock),
         (item_props(s["joints"], "joint_types"), M.JointType),
         (item_props(s["airworthiness_checks"], "checks"), M.Check),
         (item_props(s["printers"], "printers"), M.Printer),

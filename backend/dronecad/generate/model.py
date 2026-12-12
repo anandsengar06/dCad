@@ -27,6 +27,24 @@ def pilot_hole_mm(fastener, where: str) -> float:
     return float(d)
 
 
+def stock_dowel(rs, pin_rule, need_mm: float, where: str):
+    """Round a dowel pin UP to the next stocked length (joints.yaml dowel_pin_stock). Returns (length_mm, stock rule).
+    Fails loudly when no stock entry matches the pin diameter + material, or when no stocked length is long enough."""
+    pp = pin_rule.typed_parameters()
+    st = rs.joints.dowel_stock(pp.pin_diameter_mm, pp.pin_material) if rs.joints is not None else None
+    if st is None:
+        raise GenerationError("DOWEL_STOCK_MISSING", f"{where}: no dowel_pin_stock entry for {pp.pin_diameter_mm:g} mm {pp.pin_material} dowels "
+                              f"({pin_rule.rule_id}), so their standard length cannot be chosen.",
+                              f"Add a dowel_pin_stock entry (diameter_mm {pp.pin_diameter_mm:g}, material {pp.pin_material}) with the lengths you stock "
+                              "to config/rules/joints.yaml through the rule approval flow.")
+    L = st.length_for(need_mm)
+    if L is None:
+        raise GenerationError("DOWEL_LENGTH_NOT_STOCKED", f"{where}: the dowel pins need at least {need_mm:.1f} mm, longer than the longest stocked "
+                              f"{pp.pin_diameter_mm:g} mm dowel ({max(st.standard_lengths_mm):g} mm, {st.rule_id}).",
+                              f"Add a longer standard length to {st.rule_id} in config/rules/joints.yaml through the rule approval flow.")
+    return L, st
+
+
 @dataclass
 class Feature:
     """One generated feature, traceable to the rule that produced it."""
