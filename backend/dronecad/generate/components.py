@@ -18,7 +18,7 @@ import numpy as np
 from shapely.geometry import box as sbox
 
 from . import geom
-from .model import Feature, Finding, GenerationError, GenPart
+from .model import Feature, Finding, GenerationError, GenPart, pilot_hole_mm
 
 FACE_AXES = {"x": ("y", "z"), "y": ("x", "z"), "z": ("x", "y")}      # in-plane (u, v) axes of a face normal to x / y / z
 
@@ -195,6 +195,7 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
             hole_fids = [h.fastener for h in comp.mounting_pattern.holes]
             rf = rs.fastener(hole_fids[0]) if hole_fids else None
             if rf is not None:
+                pilot_hole_mm(rf, f"'{label}' hatch screws")                            # fail before any CAD work when the rule has no pilot size
                 ed = next((e_ for e_ in rs.joints.edge_distance_rules if e_.material == R.material.id), None)
                 efac = ed.min_edge_distance_diameters if ed else 2.5
                 lip = 2.0 * efac * rf.thread_diameter_mm                                  # screw centres sit at lip/2, so each is one edge distance from both edges
@@ -260,16 +261,17 @@ def integrate_components(parts: list[GenPart], mesh, rs, R, info: dict, placemen
             rf, lip, depth = retention["fastener"], retention["lip"], retention["depth"]
             rx0, rx1, ry0, ry1 = retention["box"]
             sp = [(env[0][0] - lip / 2, env[0][1] - lip / 2), (env[1][0] + lip / 2, env[0][1] - lip / 2), (env[0][0] - lip / 2, env[1][1] + lip / 2), (env[1][0] + lip / 2, env[1][1] + lip / 2)]
-            pil, clr = rf.thread_diameter_mm / 2, rf.thread_diameter_mm / 2 + R.proc.hole_clearance_mm
+            pil, clr = pilot_hole_mm(rf, f"'{label}' hatch screws") / 2, rf.thread_diameter_mm / 2 + R.proc.hole_clearance_mm
             for (px, py) in sp:
                 zr_ = geom.z_range_at_x(geom.slice_polygon(mesh, float(py)), float(px))
                 zl = (zr_[0] if zr_ else zlo_all + 5)
                 host.shape = _safe_cut(host.shape, cq.Solid.makeCylinder(pil, rf.length_mm, cq.Vector(px, py, zl), cq.Vector(0, 0, 1)), 'a hatch screw pilot hole')
                 cover.shape = _safe_cut(cover.shape, cq.Solid.makeCylinder(clr, 8.0, cq.Vector(px, py, zl - 2.0), cq.Vector(0, 0, 1)), 'a hatch cover screw hole')
             cover.features.append(Feature("hatch_retention", comp.rule_id, comp.version, {"screws": 4, "fastener": rf.id, "lip_mm": round(lip, 2), "recess_depth_mm": depth}, [round(float(xc), 2), round(float(yc), 2), round(float(floor_z), 2)]))
-            host.features.append(Feature("hatch_frame", comp.rule_id, comp.version, {"lip_mm": round(lip, 2), "pilot_diameter_mm": round(2 * pil, 2)}, [round(float(xc), 2), round(float(yc), 2), round(float(floor_z), 2)]))
+            host.features.append(Feature("hatch_frame", comp.rule_id, comp.version, {"lip_mm": round(lip, 2), "pilot_diameter_mm": round(2 * pil, 2), "pilot_rule_id": rf.rule_id, "fastener": rf.id}, [round(float(xc), 2), round(float(yc), 2), round(float(floor_z), 2)]))
             fm_ = rs.material(rf.material)
-            parts.append(GenPart(f"{wing_no}-{tag}-RSC", f"Hatch retention screw {rf.id} for {label}", "fastener", cq.Solid.makeCylinder(rf.thread_diameter_mm / 2, rf.length_mm, cq.Vector(sp[0][0], sp[0][1], zl - 2.0 + 0.0), cq.Vector(0, 0, 1)),
+            # the screw is drawn at its pilot (thread core) diameter: the thread it cuts into the pilot hole is not modelled as an overlap
+            parts.append(GenPart(f"{wing_no}-{tag}-RSC", f"Hatch retention screw {rf.id} for {label}", "fastener", cq.Solid.makeCylinder(pil, rf.length_mm, cq.Vector(sp[0][0], sp[0][1], zl - 2.0 + 0.0), cq.Vector(0, 0, 1)),
                                  fm_.id, "purchased", qty=4, standard=True, features=[Feature("fastener", rf.rule_id, rf.version, {"fastener_id": rf.id, "length_mm": rf.length_mm, "count": 4, "role": "hatch retention"})],
                                  mass_kg=rf.mass_g / 1000.0, mass_note=f"Mass from fastener rule {rf.rule_id}", material_rule_id=fm_.rule_id))
             findings.append(Finding("component.hatch_retention", "PASS", f"'{label}': the hatch cover is held by 4 x {rf.id} into a solid printed frame; screw centres {lip / 2:.1f} mm from the opening and recess edges = {retention['efac']:g} x {rf.thread_diameter_mm:g} mm edge distance (rule {retention['ed'].rule_id if retention['ed'] else 'default'}). Torque is not specified by the rules."

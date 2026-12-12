@@ -23,7 +23,7 @@ Installing a component creates a **new design version**. DroneCAD regenerates ev
 4. **Chord %**: where along the chord, from the leading edge (0) to the trailing edge (100).
 5. Tick **Rotate 90°** to turn the component in the wing plane (useful in thin sections).
 6. **Retention** of the hatch cover:
-   - **Screws**: the cover is screwed to a frame.
+   - **Screws**: the cover is screwed to a frame. The pilot holes the screws cut their thread into are sized from the screw's fastener rule (`pilot_hole_diameter_mm` in the fastener library, for example `FST-M2-8`), and the hatch frame feature names that rule.
    - **Snap-fit**: flexible beams in the cover click into grooves. DroneCAD checks the beam strain against the material's allowable strain (rule `JNT-SNP-001`).
    - **Auto (by rules)**: snap-fit when every snap check passes and the component type does not need positive clamping; otherwise screws. The reason is shown in the table (hover over the Retention cell).
 7. Click **Install & regenerate**. You are taken to the new version when it is built.
@@ -54,6 +54,7 @@ Open the version you started from again (project page, **Designs**) and try a ne
 | `SNAP_FIT_STRAIN_EXCEEDED` | The snap beam would bend too much for the material | Use Screws, or ask your rule administrator about the beam length or undercut in `JNT-SNP-001` |
 | `SNAP_FIT_CLAMP_REQUIRED` | The rules require screws for this component type | Use Screws |
 | `SNAP_FIT_PRINT_ONLY` | Snap-fit is only made on printed wings | Use Screws or Auto |
+| `PILOT_HOLE_RULE_MISSING` | The hatch screw's fastener rule has no pilot hole size | Ask your rule administrator to add `pilot_hole_diameter_mm` to that fastener in `joints.yaml` |
 | `COMPONENTS_WING_ONLY`, `COMPONENT_NOT_FOR_WING` | Not available for this part or this component | Use a wing design / another component |
 
 ## What to check

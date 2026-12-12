@@ -125,6 +125,11 @@ def run_crossref_checks(data: dict, m: MaterialsFile | None, p: ProcessesFile | 
             if jt.joint_type in ("bolt_pattern", "hatch_retention", "access_hatch") and fast_ids is not None and prm.get("fastener") not in fast_ids:
                 err("joints.yaml", f"joint_types[{i}].parameters.fastener",
                     f"fastener '{prm.get('fastener')}' is not in the fastener library", jt.rule_id)
+            elif jt.joint_type in ("hatch_retention", "access_hatch") and fast_ids is not None:
+                f_ = next(f for f in j.fastener_library if f.id == prm.get("fastener"))
+                if f_.pilot_hole_diameter_mm is None:
+                    err("joints.yaml", f"joint_types[{i}].parameters.fastener",
+                        f"hatch screw '{f_.id}' ({f_.rule_id}) has no pilot_hole_diameter_mm: its pilot / tap-drill holes cannot be sized", jt.rule_id)
             for key in ("sleeve_material", "pin_material", "doubler_material"):
                 if key in prm and mat_ids is not None and prm[key] not in mat_ids:
                     err("joints.yaml", f"joint_types[{i}].parameters.{key}",

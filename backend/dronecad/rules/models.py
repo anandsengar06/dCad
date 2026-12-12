@@ -251,6 +251,14 @@ class Fastener(Rule):
     head_height_mm: NonNegMm
     mass_g: Annotated[float, Field(gt=0, le=1000000)]
     tool: Annotated[str, Field(min_length=1)]
+    pilot_hole_diameter_mm: Optional[PosMm] = None     # pilot / tap-drill hole the screw cuts its thread into (hatch frames, doublers)
+
+    @model_validator(mode="after")
+    def _check_pilot(self):
+        if self.pilot_hole_diameter_mm is not None and self.pilot_hole_diameter_mm >= self.thread_diameter_mm:
+            raise ValueError(f"pilot_hole_diameter_mm ({self.pilot_hole_diameter_mm:g}) must be smaller than thread_diameter_mm ({self.thread_diameter_mm:g}): "
+                             "the screw must cut a thread into the hole wall")
+        return self
 
 
 class EdgeDistanceRule(Rule):

@@ -16,6 +16,17 @@ class GenerationError(Exception):
         return {"code": self.code, "message": self.message, "hint": self.hint}
 
 
+def pilot_hole_mm(fastener, where: str) -> float:
+    """Pilot / tap-drill diameter a screw cuts its thread into, from its fastener rule (joints.yaml pilot_hole_diameter_mm).
+    Never guessed from the thread size: a fastener without it fails loudly."""
+    d = getattr(fastener, "pilot_hole_diameter_mm", None)
+    if d is None:
+        raise GenerationError("PILOT_HOLE_RULE_MISSING", f"{where}: fastener '{fastener.id}' ({fastener.rule_id}) has no pilot_hole_diameter_mm, so its "
+                              "pilot / tap-drill hole cannot be sized.", f"Add pilot_hole_diameter_mm to {fastener.rule_id} in config/rules/joints.yaml "
+                              "through the rule approval flow.")
+    return float(d)
+
+
 @dataclass
 class Feature:
     """One generated feature, traceable to the rule that produced it."""

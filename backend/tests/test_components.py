@@ -70,6 +70,15 @@ def test_every_new_feature_traces_to_a_component_rule_and_no_failures(with_strob
     assert {"hatch_frame", "hatch_retention"} <= kinds_all and any(p.part_no.endswith("-RSC") and p.qty == 4 for p in with_strobe.parts)
 
 
+def test_hatch_screw_pilot_holes_are_sized_from_the_fastener_rule(with_strobe, rs):
+    """The hatch screw pilot hole comes from the fastener rule (joints.yaml pilot_hole_diameter_mm), not from the thread size,
+    and the hatch_frame feature cites that fastener rule."""
+    fr = next(f for p in with_strobe.parts for f in p.features if f.kind == "hatch_frame")
+    fast = rs.fastener(fr.params["fastener"])
+    assert fast.pilot_hole_diameter_mm is not None and fast.pilot_hole_diameter_mm < fast.thread_diameter_mm
+    assert fr.params["pilot_rule_id"] == fast.rule_id and fr.params["pilot_rule_id"] in rs.rule_index
+
+
 def test_the_pocket_does_not_cut_the_spar_and_hatch_plugs_the_hole(with_strobe, base):
     w = {p.part_no: p for p in with_strobe.parts}
     b = {p.part_no: p for p in base.parts}

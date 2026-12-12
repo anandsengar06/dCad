@@ -29,7 +29,7 @@ from shapely.geometry import box as sbox
 from . import geom
 from .components import FACE_AXES, Placement, _cable_axes
 from .composite_wing import laminate
-from .model import Feature, Finding, GenerationError, GenPart
+from .model import Feature, Finding, GenerationError, GenPart, pilot_hole_mm
 
 CUTTABLE_KINDS = ("skin", "rib", "foam_core")
 SPAR_KINDS = ("spar_tube", "spar_web", "spar_cap")
@@ -375,7 +375,7 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
             doubler = GenPart(dno, f"Hatch doubler ring for {label}", "hatch_doubler", built["ring"], dmat.id, "composite",
                               features=[Feature("hatch_doubler", jr.rule_id, jr.version, {"for": label, "thickness_mm": t_d, "outer_mm": [round(db[1] - db[0], 2), round(db[3] - db[2], 2)],
                                                                                           "opening_mm": [round(float(size[0]), 2), round(float(size[1]), 2)], "lip_mm": round(lip, 2), "lip_x_mm": round(plan["lip_x"], 2), "lip_y_mm": round(plan["lip_y"], 2), "screw_layout": plan["layout"], "bond_width_mm": plan["bond"],
-                                                                                          "bonded_to": lower.part_no, "screws": 4, "tapped": rf.id, "tapped_hole_diameter_mm": rf.thread_diameter_mm},
+                                                                                          "bonded_to": lower.part_no, "screws": 4, "tapped": rf.id, "tapped_hole_diameter_mm": pilot_hole_mm(rf, f"'{label}' hatch screws"), "pilot_rule_id": rf.rule_id},
                                                 [round(float(xc), 2), round(float(yc), 2), round(float(floor_z), 2)]),
                                         Feature("layup", ply.rule_id, ply.version, {"plies": dlam["plies"], "angles_deg": dlam["angles_deg"]})],
                               material_rule_id=dmat.rule_id)
@@ -383,7 +383,8 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
             info["layup"].append({"part_no": dno, "name": doubler.name, "material": dmat.id, "material_rule_id": dmat.rule_id, "process_rule_id": ply.rule_id,
                                   "target_thickness_mm": t_d, "area_mm2_per_ply": round(doubler.shape.Volume() / t_d, 1), **dlam})
             fm_ = rs.material(rf.material)
-            screws = cq.Compound.makeCompound([cq.Solid.makeCylinder(rf.thread_diameter_mm / 2, rf.length_mm, cq.Vector(px, py, pz), cq.Vector(0, 0, 1)) for px, py, pz in plan["screws"]])
+            # drawn at the tap-drill (thread core) diameter: the thread cut into the doubler is not modelled as an overlap
+            screws = cq.Compound.makeCompound([cq.Solid.makeCylinder(pilot_hole_mm(rf, f"'{label}' hatch screws") / 2, rf.length_mm, cq.Vector(px, py, pz), cq.Vector(0, 0, 1)) for px, py, pz in plan["screws"]])
             parts.append(GenPart(f"{base_no}-{tag}-RSC", f"Hatch retention screw {rf.id} for {label}", "fastener", screws, fm_.id, "purchased", qty=4, standard=True,
                                  features=[Feature("fastener", rf.rule_id, rf.version, {"fastener_id": rf.id, "length_mm": rf.length_mm, "count": 4, "role": "hatch retention, tapped into " + dno})],
                                  mass_kg=rf.mass_g / 1000.0, mass_note=f"Mass from fastener rule {rf.rule_id}", material_rule_id=fm_.rule_id))
@@ -592,13 +593,13 @@ def _build_retention(plan, parts, lower, lower_before, holes, env, zc, zlo_all, 
     """CAD for the retention, on copies only. Returns new shapes {ring, cover, lower, others[(part, shape, what)]}; raises _NoRetention or
     GenerationError (kernel failure). Every cut is one tool at a time and volume-checked (_cut_checked)."""
     cb, db, t_d, rf = plan["cbox"], plan["dbox"], plan["t_d"], plan["fastener"]
-    r = rf.thread_diameter_mm / 2
+    r = pilot_hole_mm(rf, f"'{label}' hatch screws") / 2                   # tap-drill hole from the fastener rule
     Z = cq.Vector(0, 0, 1)
     ym0, ym1 = float(mesh.bounds[0][1]), float(mesh.bounds[1][1])
     ys = sorted({min(max(v, ym0 + 0.05), ym1 - 0.05) for v in (db[2] - 1.0, (db[2] + db[3]) / 2, db[3] + 1.0)})
     loft_a = geom.loft_polygons([(y, geom.inset(geom.slice_polygon(mesh, y), skin_t, "skin", y)) for y in ys], 160)                 # inner skin surface
     loft_b = geom.loft_polygons([(y, geom.inset(geom.slice_polygon(mesh, y), skin_t + t_d, "hatch doubler", y)) for y in ys], 160)  # doubler inner surface
-    # doubler ring = (inside the skin) - (inside the doubler surface) within the footprint, minus the opening and the screw holes (tapped, nominal diameter)
+    # doubler ring = (inside the skin) - (inside the doubler surface) within the footprint, minus the opening and the screw holes (tap drill from the fastener rule)
     d_full = loft_a.intersect(geom.box_at(db[0], db[1], db[2], db[3], zlo_all, zc))
     if _vol(d_full) <= EPS_MM3:
         raise _NoRetention("the doubler footprint does not meet the lower skin")
