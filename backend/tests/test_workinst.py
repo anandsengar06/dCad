@@ -644,7 +644,8 @@ def test_generated_sample_wing(rs):
     from dronecad.generate.print_wing import PrintOptions
     from dronecad.geometry.ingest import load_cad
     L = load_cad(ROOT / "samples" / "cad" / "wing_rough.step")
-    res = build_print_design(L.solids[0], L.mesh, rs, PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing", quick_release=True,
+    from conftest import with_joint_classes
+    res = build_print_design(L.solids[0], L.mesh, with_joint_classes(rs, wing_segment="field"), PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing", quick_release=True,
                              components=[{"component_id": "strobe_light_led", "label": "Wing strobe", "span_frac": 0.22, "chord_frac": 0.45}])
     names = describe(res.parts)
     meshes = {p.part_no: tessellate(p.shape, 0.1) for p in res.parts}

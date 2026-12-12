@@ -7,6 +7,8 @@ First principles of the joint:
   4. A printed hole needs edge distance (rule JNT-ED-*, e/d times the pin diameter) or it tears out, so the boss is sized from that rule.
   5. A ball-lock pin is released by hand in seconds; the tube is drilled once at the listed position.
 The generator adds the boss and the cross hole to each outboard segment, a pin part per joint, and the tube drilling positions. Rule-checked only.
+Only FIELD joints get a pin (JNT-FLD-001, generate.field_joints): segment joints closed once at the factory do not. The class and the reason of
+every segment joint are reported (findings, info["joint_classes"]).
 """
 from __future__ import annotations
 
@@ -17,7 +19,8 @@ from . import geom
 from .model import Feature, Finding, GenJoint, GenPart
 
 
-def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict, base_no: str):
+def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict, base_no: str, required: dict[int, str] | None = None):
+    """`required`: joint index -> reason, segment joints another field joint relies on (the wing-root pin needs joint 1 pinned)."""
     findings: list[Finding] = []
     summary: list[dict] = []
     axis, cuts, B = info.get("axis"), info["cuts"], info["bulkhead_mm"]
@@ -26,6 +29,11 @@ def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict
     qj = next((j for j in rs.joints.joint_types if j.joint_type == "quick_release" and j.applies_to == "section_section"), None)
     if qj is None:
         return findings, summary
+    from .field_joints import classify_section_joints
+    classes, cf = classify_section_joints(rs, "wing_segment", list(cuts), f"Wing {base_no}", required)
+    findings += cf
+    info["joint_classes"] = classes
+    field = {d["joint"]: d for d in classes if d["joint_class"] == "field"}
     qp = qj.typed_parameters()
     pin = rs.fastener(qp.pin_fastener)
     ed = next((e for e in rs.joints.edge_distance_rules if e.material == R.material.id), None)
@@ -41,6 +49,8 @@ def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict
     tube = next((p for p in parts if p.kind == "spar_tube"), None)
     tube_y0 = tube.shape.BoundingBox().ymin if tube else float(p0[1])
     for i, c in enumerate(cuts[1:-1], 1):
+        if i not in field:                                           # factory joint: no quick-release (reported by the classification finding)
+            continue
         host = next((p for p in parts if p.kind == "print_segment" and "-CS" not in p.part_no and abs(p.shape.BoundingBox().ymin - c) < B + 2.0 and p.shape.BoundingBox().ymin > cuts[i - 1] + 1), None)
         if host is None:
             continue
@@ -78,9 +88,10 @@ def integrate_quick_release(parts: list[GenPart], solid, mesh, rs, R, info: dict
         drill = round(float(y_h) - tube_y0, 1)
         e_ok = e >= ef * d - 1e-9
         findings.append(Finding("joint.quick_release", "PASS" if e_ok else "FAIL",
-                                f"Joint {i} (y={c:.0f} mm): tool-free {pin.id} through a {2 * boss_r:.1f} mm boss; hole centre {e:.1f} mm from the boss end = {ef:g} x {d:g} mm edge distance (rule {ed.rule_id if ed else 'default'}). Drill the spar tube {2 * hole_r:.1f} mm at {drill:.1f} mm from its root end.",
+                                f"Joint {i} (y={c:.0f} mm, field joint: {field[i]['reason']}): tool-free {pin.id} through a {2 * boss_r:.1f} mm boss; hole centre {e:.1f} mm from the boss end = {ef:g} x {d:g} mm edge distance (rule {ed.rule_id if ed else 'default'}). Drill the spar tube {2 * hole_r:.1f} mm at {drill:.1f} mm from its root end.",
                                 qj.rule_id, qj.version, host.part_no, [round(float(sx), 1), round(float(y_h), 1), round(float(sz), 1)]))
-        summary.append({"joint": i, "y_mm": round(c, 1), "tube_drill_from_root_end_mm": drill, "hole_diameter_mm": round(2 * hole_r, 2), "pin": pin.id, "edge_distance_mm": round(e, 2), "part_no": f"{base_no}-QR{i:02d}"})
+        summary.append({"joint": i, "y_mm": round(c, 1), "tube_drill_from_root_end_mm": drill, "hole_diameter_mm": round(2 * hole_r, 2), "pin": pin.id, "edge_distance_mm": round(e, 2), "part_no": f"{base_no}-QR{i:02d}",
+                        "joint_class": "field", "reason": field[i]["reason"], "classification_rule_id": field[i]["rule_id"]})
     # poka-yoke: if the alignment pins are symmetric about the section centre the segment could be fitted rotated; report honestly
     for h in [p for p in parts if p.kind == "print_segment" and "-CS" not in p.part_no]:
         xs = sorted(f.location_mm[0] for f in h.features if f.kind == "pin_hole" and f.location_mm)

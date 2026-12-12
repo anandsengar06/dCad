@@ -54,6 +54,31 @@ properties:
           type: array
           minItems: 1
           items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  joint_classification:
+    description: >-
+      Field joints (taken apart in the field) versus factory joints (closed once at the factory), by joint location. Tool-free
+      quick-release is generated only on field joints. transport_split (wing_segment / fuselage_section only) makes field joints of
+      just the section splits needed to keep every panel within max_transport_length_mm, chosen from the root end; the others are
+      factory joints. Required when quick-release is requested (FIELD_JOINT_RULE_MISSING otherwise).
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, locations]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      locations:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [location, joint_class, reason]
+          properties:
+            location: {enum: [wing_fuselage, tail_boom, wing_segment, fuselage_section]}
+            joint_class: {enum: [field, factory, transport_split]}
+            reason: {type: string, minLength: 3, maxLength: 300}
+            max_transport_length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
   edge_distance_rules:
     type: array
     minItems: 1

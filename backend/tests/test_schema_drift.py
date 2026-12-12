@@ -38,6 +38,8 @@ def test_field_names_match(schema_dir):
         (item_props(s["joints"], "fastener_library"), M.Fastener),
         (item_props(s["joints"], "edge_distance_rules"), M.EdgeDistanceRule),
         (item_props(s["joints"], "dowel_pin_stock"), M.DowelPinStock),
+        (set(s["joints"]["properties"]["joint_classification"]["properties"]), M.JointClassification),
+        (item_props(s["joints"]["properties"]["joint_classification"], "locations"), M.JointClassEntry),
         (item_props(s["joints"], "joint_types"), M.JointType),
         (item_props(s["airworthiness_checks"], "checks"), M.Check),
         (item_props(s["printers"], "printers"), M.Printer),

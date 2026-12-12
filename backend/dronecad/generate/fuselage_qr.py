@@ -10,6 +10,7 @@ dowels hold them in line. What is missing is a tool-free AXIAL retention. First 
   3. The pin position is scanned deterministically across the section, clear of the tongue, the dowel holes, every cable channel and the section sides by
      the rule's min_feature_gap_mm; no room refuses with FQR_NO_ROOM.
   4. The hole is blind from the top skin (pin length deep), so the bottom skin stays closed and the pin cannot fall out downwards.
+Only FIELD joints get pins (JNT-FLD-001, generate.field_joints); factory section joints are reported and left closed.
 Runs in the GENERATOR frame (barrel along +Y); the caller rotates the parts back. Rule-checked only: no strength claim.
 """
 from __future__ import annotations
@@ -65,7 +66,14 @@ def integrate_fuselage_quick_release(parts: list[GenPart], solid, mesh, rs, R, i
     zlo, zhi = float(mesh.bounds[0][2]), float(mesh.bounds[1][2])
     seg = [p for p in parts if p.kind == "print_segment" and p.part_no.startswith(base_no) and "-HCH" not in p.part_no and "-CS" not in p.part_no]
     fm = rs.material(pin.material)
+    from .field_joints import classify_section_joints
+    classes, cf = classify_section_joints(rs, "fuselage_section", list(cuts), f"Fuselage {base_no}")
+    findings += cf
+    info["joint_classes"] = classes
+    field = {d["joint"]: d for d in classes if d["joint_class"] == "field"}
     for i, c in enumerate(cuts[1:-1], 1):
+        if i not in field:                                               # factory joint: no quick-release (JNT-FLD-001)
+            continue
         lo = next((p for p in seg if p.shape.BoundingBox().ymin < c - 1.0 and p.shape.BoundingBox().ymax >= c - 0.5 and p.shape.BoundingBox().ymax < c + B + 1.0), None)
         hi = next((p for p in seg if abs(p.shape.BoundingBox().ymin - c) < 1.0), None)
         if lo is None or hi is None:
@@ -119,9 +127,10 @@ def integrate_fuselage_quick_release(parts: list[GenPart], solid, mesh, rs, R, i
             parts[-1].joints.append(GenJoint("quick_release_pin", lo.part_no, hi.part_no, Q.rule_id, Q.version, hardware=[no],
                                              params={"pin": pin.id, "joint": i, "hole_diameter_mm": round(2 * r_h, 2), "depth_mm": round(depth, 1)}))
             findings.append(Finding("joint.fuselage_quick_release", "PASS",
-                                    f"Fuselage joint {i} (y={c:.0f} mm): tool-free {pin.id} in the joint plane at x={x:.0f} mm, blind from the top skin ({depth:.0f} mm), through both {B:.1f} mm bulkheads; "
+                                    f"Fuselage joint {i} (y={c:.0f} mm, field joint: {field[i]['reason']}): tool-free {pin.id} in the joint plane at x={x:.0f} mm, blind from the top skin ({depth:.0f} mm), through both {B:.1f} mm bulkheads; "
                                     f"edge distance {B:.1f} mm >= {e_req:.1f} mm ({ef:g} x {d:g} mm, rule {ed.rule_id if ed else 'default'}); clear of the tongue, dowels and cables by {Q.min_feature_gap_mm:g} mm. "
                                     "Retention is by the pin in double shear; no strength is claimed.", Q.rule_id, Q.version, hi.part_no, [round(float(x), 1), round(float(c), 1), round(ztop, 1)]))
             summary.append({"joint": i, "y_mm": round(c, 1), "x_mm": round(float(x), 1), "pin": pin.id, "hole_diameter_mm": round(2 * r_h, 2), "depth_mm": round(depth, 1),
-                            "edge_distance_mm": round(B, 2), "edge_required_mm": round(e_req, 2), "part_no": no, "rule_id": Q.rule_id})
+                            "edge_distance_mm": round(B, 2), "edge_required_mm": round(e_req, 2), "part_no": no, "rule_id": Q.rule_id,
+                            "joint_class": "field", "reason": field[i]["reason"], "classification_rule_id": field[i]["rule_id"]})
     return findings, summary

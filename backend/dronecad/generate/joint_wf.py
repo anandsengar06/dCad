@@ -106,18 +106,24 @@ def _edge_factor(rs: RuleSet, material_id: str, fallback: float | None = None):
 
 
 # ------------------------------------------------------------------ wing extras (wing frame, before positioning)
-def _wing_extras(wing_parts, wing_solid, wing_mesh, rs, R, info, wing_no, opts, placements, cs_specs, quick_release):
-    """Components, control surfaces and segment quick-release on the wing in its own frame. Returns (findings, summary, notes)."""
+def _wing_extras(wing_parts, wing_solid, wing_mesh, rs, R, info, wing_no, opts, placements, cs_specs, quick_release, qj2=None):
+    """Components, control surfaces and segment quick-release on the wing in its own frame. Returns (findings, summary, notes).
+    With a root quick-release (qj2) segment joint 1 is a field joint whatever JNT-FLD-001 says: the root pin relies on it."""
     findings: list[Finding] = []
     summ: dict = {}
     notes: list[str] = []
     if quick_release:
         from .quick_release import integrate_quick_release
-        qf, qsum = integrate_quick_release(wing_parts, wing_solid, wing_mesh, rs, R, info, wing_no)
+        req = {1: f"holds the wing root segment on the spar tube for the tool-free wing-to-fuselage field joint ({qj2.rule_id})"} if qj2 is not None else None
+        qf, qsum = integrate_quick_release(wing_parts, wing_solid, wing_mesh, rs, R, info, wing_no, required=req)
         findings += qf
+        if info.get("joint_classes"):
+            summ["joint_classes"] = info["joint_classes"]
         if qsum:
             summ["quick_release"] = qsum
-            notes.append(f"Plug-and-play: {len(qsum)} tool-free quick-release wing segment joint(s); drill the spar tube at the listed positions.")
+            notes.append(f"Plug-and-play: {len(qsum)} tool-free quick-release wing segment field joint(s) (JNT-FLD-001); drill the spar tube at the listed positions.")
+        elif info.get("joint_classes"):
+            notes.append("Quick-release: no wing segment joint is a field joint (JNT-FLD-001); the segments are joined at the factory.")
     if placements:
         from .components import integrate_components
         cf, placed = integrate_components(wing_parts, wing_mesh, rs, R, info, placements, wing_no, wing_solid)
@@ -196,6 +202,12 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
     if edge is None:
         raise GenerationError("RULE_MISSING", f"No edge-distance rule for material '{mat.id}' in joints.yaml.", "Add an edge_distance_rules entry for it.")
     qj2 = _qr_root_rule(rs) if quick_release else None
+    root_field = None
+    if quick_release:                                                       # the root pin only on a FIELD wing-to-fuselage joint (JNT-FLD-001)
+        from .field_joints import is_field
+        root_field = is_field(rs, "wing_fuselage", f"Wing root {wing_no}")
+        if not root_field[0]:
+            qj2 = None
     collar_r0 = 0.0
     if qj2 is not None:
         qp2 = qj2.typed_parameters()
@@ -251,7 +263,7 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
         raise GenerationError("QR_ROOT_NOT_CAPTURED", f"The wing prints as a single segment, so nothing would hold it on the spar tube once the root screws are replaced by the {qj2.rule_id} cross pin "
                               "(the root segment is held between the seat pad and the pinned segment 2).", "Use 2 or more wing segments, or turn quick-release off.")
     # components, control surfaces and segment quick-release on the wing in its own frame (identical to a stand-alone wing)
-    extra, summ_x, extra_notes = _wing_extras(wing_parts, wing_solid, wing_mesh, rs, wing_info["rules"], wing_info, wing_no, opts, placements, cs_specs, quick_release)
+    extra, summ_x, extra_notes = _wing_extras(wing_parts, wing_solid, wing_mesh, rs, wing_info["rules"], wing_info, wing_no, opts, placements, cs_specs, quick_release, qj2)
     if qj2 is not None and not any(q["joint"] == 1 for q in summ_x.get("quick_release", [])):
         raise GenerationError("QR_ROOT_NOT_CAPTURED", f"The root cross pin ({qj2.rule_id}) relies on segment 2 being pinned to the spar tube by the section quick-release rule, but no section quick-release joint was generated.",
                               "Add the section_section quick_release rule (JNT-QR-001) to joints.yaml, or turn quick-release off.")
@@ -577,7 +589,7 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
                                     "Reach it through the open fuselage end, or add a wing_fuselage access_hatch rule (like JNT-ACC-001) to joints.yaml to generate a hatch over the pin."))
         else:
             findings += _access_findings(ac, qa, qj2, qpin, fus_no, wing_no, hseg)
-        root_qr_sum = {"joint": 0, "location": "wing root (fuselage sleeve boss)", "y_mm": round(qr["y"], 1), "tube_drill_from_root_end_mm": qr["tube_drill_mm"],
+        root_qr_sum = {"joint": 0, "location": "wing root (fuselage sleeve boss)", "joint_class": "field", "reason": root_field[1], "classification_rule_id": root_field[2].rule_id, "y_mm": round(qr["y"], 1), "tube_drill_from_root_end_mm": qr["tube_drill_mm"],
                        "sleeve_drill_from_outboard_end_mm": qr["sleeve_drill_mm"], "hole_diameter_mm": round(2 * qr["hole_r"], 2), "pin": qpin.id,
                        "edge_distance_mm": round(qr["d_e"], 2), "part_no": f"{wing_no}-QR00", "rule_id": qj2.rule_id}
 
@@ -618,7 +630,9 @@ def build_wing_fuselage_design(wing_solid, wing_mesh, fus_solid, fus_mesh, rs: R
         "(mass of the left pad/boss is not yet added).",
         f"Joint rules: {jl.rule_id} (sleeve), {jb.rule_id} (bolts), {jp.rule_id} (pins)." if qr is None else
         f"Joint rules: {jl.rule_id} (sleeve), {jp.rule_id} (pins), {qj2.rule_id} (tool-free root cross pin replaces the {jb.rule_id} screws; the {jb.rule_id} doubler still sizes the seat pad)."]
-    if quick_release and qj2 is None:
+    if quick_release and root_field is not None and not root_field[0]:
+        notes.append(f"The wing-to-fuselage joint is a factory joint ({root_field[2].rule_id}: {root_field[1]}): the wing root keeps its screws, no root quick-release.")
+    elif quick_release and qj2 is None:
         notes.append("No wing_fuselage quick_release rule in the rule set: the wing root keeps its screws; only the wing segment joints are tool-free.")
     if summ_x:
         notes.append(f"Component, control-surface and quick-release positions in the summary are in the wing's own frame (y = span from the wing root); the wing is moved by {[round(float(v), 2) for v in off]} mm in the assembly.")

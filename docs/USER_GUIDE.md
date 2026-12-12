@@ -718,7 +718,15 @@ Examples of checks on a printed wing: material allowed on the printer, nozzle su
 
 ### Quick-release segment joints
 
-For 3D printed wings, the option **Plug-and-play: tool-free quick-release pin at every segment joint (JNT-QR-001)** (on by default) puts a ball-lock pin through a boss on the spar tube at each segment joint. The edge distance comes from the rule, the spar tube is drilled in the CAD, and the drill positions are listed in the `joint.quick_release` check. The parts appear as `...-QR01`, `...-QR02` in the Parts tab.
+For 3D printed wings, the option **Plug-and-play: tool-free quick-release pin at every segment joint (JNT-QR-001)** (on by default) puts a ball-lock pin through a boss on the spar tube at a segment joint. The edge distance comes from the rule, the spar tube is drilled in the CAD, and the drill positions are listed in the `joint.quick_release` check. The parts appear as `...-QR01`, `...-QR02` in the Parts tab.
+
+**Only field joints get a quick-release pin.** A field joint is one you take apart in the field (wing off the fuselage, tail boom off, a wing split for transport). A factory joint is closed once at the factory, for example a print split that only exists because the printer is too small; it gets no pin. Rule `JNT-FLD-001` (joints.yaml `joint_classification`) says which is which:
+
+- wing to fuselage and tail boom: field joints;
+- wing segments: only the splits needed so that no wing panel is longer than the transport length (placeholder 1500 mm) are field joints, chosen from the root; the others are factory joints;
+- printed fuselage sections: factory joints.
+
+The check `joint.field_classification` lists every segment joint with its class and the reason, and each quick-release line says why that joint got a pin. A short wing that fits the transport length in one piece gets no segment pins at all. A panel that is still longer than the transport length (no joint inside it) is a FAIL. If the rule is missing, quick-release stops with `FIELD_JOINT_RULE_MISSING`.
 
 This option is about the wing segment joints. When the wing is also mounted on a fuselage, the same tick-box adds a tool-free root pin (see "Mount a wing on a fuselage" below). A control surface must stay clear of a quick-release boss (`COS_HITS_QR_BOSS`).
 

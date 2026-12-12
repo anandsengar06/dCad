@@ -447,7 +447,8 @@ def test_heavy_generated_wing_design_quality_plan(rs):
     from dronecad.generate.print_wing import PrintOptions
     from dronecad.geometry.ingest import load_cad
     L = load_cad(ROOT / "samples" / "cad" / "wing_rough.step")
-    d = build_print_design(L.solids[0], L.mesh, rs, PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing",
+    from conftest import with_joint_classes
+    d = build_print_design(L.solids[0], L.mesh, with_joint_classes(rs, wing_segment="field"), PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing",
                            components=[{"component_id": "strobe_light_led", "label": "Wing strobe", "span_frac": 0.22, "chord_frac": 0.45, "retention": "snap"}],
                            control_surfaces=[{"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.92, "hinge_chord_frac": 0.72}], quick_release=True)
     lim = sorted({p.min_draft_deg for p in rs.dfm.processes if p.min_draft_deg > 0})

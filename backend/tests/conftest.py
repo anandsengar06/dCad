@@ -30,3 +30,14 @@ def rules_copy(tmp_path):
     dst = tmp_path / "rules"
     shutil.copytree(CONFIG / "rules", dst)
     return dst
+
+
+def with_joint_classes(rs, **classes):
+    """Deep copy of a rule set whose JNT-FLD-001 joint classification sets the given locations to 'field' or 'factory'
+    (e.g. with_joint_classes(rs, wing_segment="field")), to exercise the quick-release generators on every joint."""
+    import copy
+    rs2 = copy.deepcopy(rs)
+    jc = rs2.joints.joint_classification
+    locs = [e.model_copy(update={"joint_class": classes[e.location], "max_transport_length_mm": None}) if e.location in classes else e for e in jc.locations]
+    object.__setattr__(jc, "locations", locs)                     # rule models are frozen
+    return rs2

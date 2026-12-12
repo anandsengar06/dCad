@@ -75,9 +75,13 @@ def integrate_fuselage(parts, solid, mesh, rs, info: dict, base_no: str, compone
             from .fuselage_qr import integrate_fuselage_quick_release
             qf, qsum = integrate_fuselage_quick_release(parts, solid_g, mesh_g, rs, R, info, base_no)
             findings += qf
+            if info.get("joint_classes"):
+                extra["joint_classes"] = info["joint_classes"]
             if qsum:
                 extra["quick_release"] = [{**q, "x_mm": round(-q["x_mm"], 1), "y_mm_original_x": q["y_mm"]} for q in qsum]
                 notes.append(f"Plug-and-play: {len(qsum)} tool-free quick-release pin(s) at the fuselage section joints (rule {qsum[0]['rule_id']}).")
+            elif info.get("joint_classes"):
+                notes.append("Quick-release: no fuselage section joint is a field joint (JNT-FLD-001), so the sections are joined at the factory and get no quick-release pins.")
             else:
                 findings.append(Finding("joint.fuselage_quick_release", "WARN", "Quick-release was requested but the fuselage is a single section: there is no joint to release.", None, None, None, None,
                                         "Use more sections (a larger fuselage or a smaller printer) or turn quick-release off."))

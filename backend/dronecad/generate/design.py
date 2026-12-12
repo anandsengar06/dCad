@@ -135,9 +135,13 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
         qf, qsum = integrate_quick_release(parts, solid, mesh, rs, info["rules"], info, base_no)
         guard("adding the quick-release joints")
         extra += qf
+        if info.get("joint_classes"):
+            info.setdefault("summary_extra", {})["joint_classes"] = info["joint_classes"]
         if qsum:
             info.setdefault("summary_extra", {})["quick_release"] = qsum
-            notes = list(notes) + [f"Plug-and-play: {len(qsum)} tool-free quick-release joint(s); drill the spar tube at the listed positions."]
+            notes = list(notes) + [f"Plug-and-play: {len(qsum)} tool-free quick-release field joint(s) (JNT-FLD-001); drill the spar tube at the listed positions."]
+        elif info.get("joint_classes"):
+            notes = list(notes) + ["Quick-release: no wing segment joint is a field joint (JNT-FLD-001), so the segments are joined at the factory and get no quick-release pins."]
     if components:
         from .components import Placement, integrate_components
         if kind != "wing":

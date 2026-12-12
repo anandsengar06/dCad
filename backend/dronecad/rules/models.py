@@ -454,12 +454,47 @@ class DowelPinStock(Rule):
         return next((float(L) for L in self.standard_lengths_mm if L >= need_mm - 1e-3), None)
 
 
+JointLocation = Literal["wing_fuselage", "tail_boom", "wing_segment", "fuselage_section"]
+
+
+class JointClassEntry(Strict):
+    """How joints at one location are classified: field (taken apart in the field), factory (closed once) or transport_split."""
+    location: JointLocation
+    joint_class: Literal["field", "factory", "transport_split"]
+    reason: Annotated[str, Field(min_length=3, max_length=300)]
+    max_transport_length_mm: Optional[PosMm] = None
+
+
+class JointClassification(Rule):
+    """JNT-FLD-001: field versus factory joints. Quick-release is generated only on field joints."""
+    locations: Annotated[list[JointClassEntry], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        seen = [e.location for e in self.locations]
+        if len(set(seen)) != len(seen):
+            raise ValueError("joint_classification.locations: each location may be listed once")
+        for e in self.locations:
+            if e.joint_class == "transport_split":
+                if e.location not in ("wing_segment", "fuselage_section"):
+                    raise ValueError(f"joint_classification: transport_split applies to wing_segment / fuselage_section only, not {e.location}")
+                if e.max_transport_length_mm is None:
+                    raise ValueError(f"joint_classification: {e.location} is transport_split but has no max_transport_length_mm")
+            elif e.max_transport_length_mm is not None:
+                raise ValueError(f"joint_classification: max_transport_length_mm is only used with transport_split ({e.location})")
+        return self
+
+    def entry(self, location: str) -> Optional[JointClassEntry]:
+        return next((e for e in self.locations if e.location == location), None)
+
+
 class JointsFile(Strict):
     meta: Meta
     fastener_library: Annotated[list[Fastener], Field(min_length=1)]
     edge_distance_rules: Annotated[list[EdgeDistanceRule], Field(min_length=1)]
     joint_types: Annotated[list[JointType], Field(min_length=1)]
     dowel_pin_stock: Optional[list[DowelPinStock]] = None
+    joint_classification: Optional[JointClassification] = None
 
     def dowel_stock(self, diameter_mm: float, material: str) -> Optional[DowelPinStock]:
         return next((d for d in self.dowel_pin_stock or [] if abs(d.diameter_mm - diameter_mm) < 1e-6 and d.material == material), None)

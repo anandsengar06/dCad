@@ -7,7 +7,7 @@ from dronecad.generate.print_wing import PrintOptions
 from dronecad.geometry.ingest import load_cad
 from dronecad.rules import load_ruleset
 
-from conftest import CONFIG, ROOT
+from conftest import CONFIG, ROOT, with_joint_classes
 
 OPTS = PrintOptions("bambu_a1", "pla")
 BAT = {"component_id": "battery_4s_1500", "label": "Battery", "span_frac": 0.2, "chord_frac": 0.5}
@@ -26,7 +26,19 @@ def fus():
 
 @pytest.fixture(scope="module")
 def built(rs, fus):
-    return build_print_design(fus[0], fus[1], rs, OPTS, "FUS-001", "fuselage", components=[BAT], quick_release=True)
+    # the shipped JNT-FLD-001 makes printed fuselage section joints factory joints (no pin): here they are field joints
+    return build_print_design(fus[0], fus[1], with_joint_classes(rs, fuselage_section="field"), OPTS, "FUS-001", "fuselage", components=[BAT], quick_release=True)
+
+
+def test_factory_section_joints_get_no_quick_release(rs, fus):
+    """Shipped rule: printed fuselage section joints are factory joints, so quick-release adds no pin and says why (JNT-FLD-001)."""
+    d = build_print_design(fus[0], fus[1], rs, OPTS, "FUS-001", "fuselage", quick_release=True)
+    assert not any("-QR" in p.part_no for p in d.parts) and "quick_release" not in d.summary
+    jc = d.summary["joint_classes"]
+    assert [c["joint_class"] for c in jc] == ["factory"] * len(jc) and jc and all(c["rule_id"] == "JNT-FLD-001" and c["reason"] for c in jc)
+    f = next(f for f in d.findings if f.check == "joint.field_classification")
+    assert f.status == "PASS" and f.rule_id == "JNT-FLD-001" and "0 of" in f.message
+    assert any("no fuselage section joint is a field joint" in n for n in d.notes)
 
 
 def test_quick_release_pin_hole_and_part(built, rs):
@@ -38,7 +50,8 @@ def test_quick_release_pin_hole_and_part(built, rs):
     assert qr["edge_required_mm"] == pytest.approx(7.5)        # pla 2.5 x 3 mm (JNT-ED)
     assert any(p.part_no == "FUS-001-QR01" and p.kind == "fastener" for p in built.parts)
     f = next(f for f in built.findings if f.check == "joint.fuselage_quick_release")
-    assert f.status == "PASS" and f.rule_id == "RMN-FQR-001"
+    assert f.status == "PASS" and f.rule_id == "RMN-FQR-001" and "field joint" in f.message
+    assert qr["joint_class"] == "field" and qr["classification_rule_id"] == "JNT-FLD-001"
     # pin lies in the joint plane (the file frame has the fuselage along x, joint at x = 160)
     pin = next(p for p in built.parts if p.part_no == "FUS-001-QR01")
     bb = pin.shape.BoundingBox()
