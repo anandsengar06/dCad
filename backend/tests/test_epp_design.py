@@ -216,3 +216,18 @@ def test_package_and_source_untouched(flow):
     orig = flow["st"].state_dir / "uploads" / str(up["id"]) / "original.step"
     assert up["sha256"] == flow["src_sha"] == hashlib.sha256(orig.read_bytes()).hexdigest()
     assert hashlib.sha256((CAD / "wing_rough.step").read_bytes()).hexdigest() == flow["src_sha"]
+
+
+def test_work_instructions_tape_the_surface_and_follow_the_spar_retention(flow, rs):
+    """Real EPP design -> work instructions: the aileron is tape-hinged to the upper shell (WI-TAPE-001, never glued) and the spar
+    tube step follows the retention chosen in epp.yaml (EPP-SPR-001 -> WI-SPR-001), not a fixed step."""
+    r = flow["c"].get(f"/api/designs/{flow['d']['id']}/work-instructions", params={"volume_per_month": 3000})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    J = {j["key"]: j for j in p["joints"]}
+    cs = [j for j in p["joints"] if "WNG-001-CS01" in (j["a"], j["b"]) and "WNG-001-CS01-HRN" not in (j["a"], j["b"])]
+    assert cs and all(j["method"] == "tape_hinge" and j["adhesive"] is None for j in cs)
+    assert J.get("WNG-001-CS01|WNG-001-SHU", {}).get("method") == "tape_hinge" and "WNG-001-CS01|WNG-001-SHL" not in J
+    row = rs.workinst.spar_retention.for_value(rs.epp.spar.retention)
+    tube = [j for j in p["joints"] if "WNG-001-SPAR" in (j["a"], j["b"]) and {j["a"], j["b"]} & {"WNG-001-SHU", "WNG-001-SHL"}]
+    assert tube and all(j["method"] == row.method and j["adhesive"] == row.adhesive and "WI-SPR-001" in j["rule_ids"] for j in tube)

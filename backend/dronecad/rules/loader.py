@@ -264,7 +264,8 @@ def validate_texts(texts: dict[str, str], schema_dir: Path) -> tuple[RuleSet | N
     issues += run_roles_crossrefs(models.get("roles.yaml"))
     issues += run_moulding_crossrefs(models.get("moulding.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"))
     issues += run_variants_crossrefs(models.get("variants.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"), models.get("printers.yaml"))
-    issues += run_workinst_crossrefs(models.get("workinst.yaml"), models.get("joints.yaml"), models.get("airworthiness_checks.yaml"), models.get("balance.yaml"))
+    issues += run_workinst_crossrefs(models.get("workinst.yaml"), models.get("joints.yaml"), models.get("airworthiness_checks.yaml"), models.get("balance.yaml"),
+                                     models.get("epp.yaml"))
     issues += run_quality_crossrefs(models.get("quality.yaml"), models.get("dfm_processes.yaml"), models.get("airworthiness_checks.yaml"))
     issues += run_techniques_crossrefs(models.get("techniques.yaml"), models.get("materials.yaml"), models.get("dfm_processes.yaml"))
     issues += run_epp_crossrefs(models.get("epp.yaml"), models.get("materials.yaml"), models.get("structure.yaml"), models.get("moulding.yaml"),

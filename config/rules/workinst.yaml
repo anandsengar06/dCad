@@ -9,7 +9,7 @@
 meta:
   schema_version: 1
   file: workinst
-  file_version: 0.1.1
+  file_version: 0.1.2
   status: PLACEHOLDER
   description: Assembly work instructions, joining, torque, adhesive cure, stations, precedence, fixtures (placeholder example values).
   owner: engineering@example.com
@@ -450,6 +450,16 @@ hinge_tape:
   tape_type: "TO BE CHOSEN BY THE OWNER - hinge tape type and supplier part number (placeholder, no tape is assumed)"
   width_mm: 19                              # PLACEHOLDER; compared with EPP-CS-001 tape_width_mm on the generated surface
   overlap_each_side_mm: 8                   # PLACEHOLDER tape on the foam on each side of the hinge gap
+spar_retention:
+  rule_id: WI-SPR-001
+  version: 1
+  description: The spar-tube retention chosen in epp.yaml (EPP-SPR-001 retention, recorded on the shells' spar_channel feature) decides the step that holds the tube in the shells - glue, retaining snap / clip in the shells, or friction fit (placeholder mapping; the foam-safe adhesive is a placeholder).
+  feature: spar_channel
+  param: retention
+  methods:
+    - {retention: bond, method: bond, adhesive: foam_safe_ca}
+    - {retention: snap, method: snap_fit}
+    - {retention: friction_fit, method: press_fit}
 safety:
   rule_id: WI-PPE-001
   version: 1

@@ -54,7 +54,9 @@ properties:
         $ref: 'common.schema.json#/$defs/positive_mm'
       tip_closure_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
       axial_clearance_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
-      retention: {enum: [bond, snap]}
+      retention:
+        description: How the tube is held in the channel; decides the work-instruction step (workinst.yaml spar_retention WI-SPR-001).
+        enum: [bond, snap, friction_fit]
   manufacturing_bom:
     type: object
     additionalProperties: false
