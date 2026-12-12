@@ -17,7 +17,8 @@ const MassPage = lazy(() => import("./pages/Mass"));
 const DesignWorkspace = lazy(() => import("./pages/DesignWorkspace"));
 const DesignResult = lazy(() => import("./pages/DesignResult"));
 const DesignViewer = lazy(() => import("./pages/DesignViewer"));
-const ShopFloor = lazy(() => import("./shopfloor/ShopFloor"));        // shop-floor mode: picture steps + tick-off checklist (same page in Simple and Advanced)
+const ShopFloor = lazy(() => import("./shopfloor/ShopFloor"));
+const BatchBoard = lazy(() => import("./board/BatchBoard"));          // batch status board: every part, process, status, monthly quantity (read-only)        // shop-floor mode: picture steps + tick-off checklist (same page in Simple and Advanced)
 const VariantSetPage = lazy(() => import("./pages/Variants"));
 const Techniques = lazy(() => import("./pages/Techniques"));
 const Remaining = lazy(() => import("./pages/Remaining"));
@@ -106,7 +107,7 @@ export default function App() {
         <button className="sm menubtn" aria-expanded={menuOpen} aria-controls="topmenu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         <div id="topmenu" className={"topmenu" + (menuOpen ? " open" : "")}>
           {/* Audit: the audit page and GET /api/audit have no extra permission (any signed-in user may read the trail), so the link shows for everyone the app lets in */}
-          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink>{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
+          {adv ? <nav className="nav"><NavLink to="/" end>Projects</NavLink><NavLink to="/board" data-testid="nav-board">Batch board</NavLink><NavLink to="/techniques">Techniques</NavLink><NavLink to="/sourcing">Sourcing</NavLink><NavLink to="/materials">Materials</NavLink><NavLink to="/bay">Bay</NavLink><NavLink to="/fit-check">Fit-check</NavLink><NavLink to="/remaining">Checks</NavLink><NavLink to="/change-requests">Changes</NavLink><NavLink to="/rule-values" data-testid="nav-rule-values">Rule values</NavLink>{can(me, "manage_users") && <NavLink to="/users">Users</NavLink>}<NavLink to="/audit">Audit</NavLink><NavLink to="/demo" data-testid="nav-demo">Demo project</NavLink><NavLink to="/trash">Trash</NavLink><NavLink to="/guide">Guide</NavLink></nav>
             : <SimpleNav />}
           <span className="spacer" />
           <ThemeToggle />
@@ -141,6 +142,7 @@ export default function App() {
           <Route path="/fit-check/:sid" element={<FitCheck />} />
           <Route path="/designs/:did/view" element={<DesignViewer />} />
           <Route path="/designs/:did/shop-floor" element={<ShopFloor />} />
+          <Route path="/board" element={<BatchBoard />} />
           <Route path="/designs/:did/payload" element={<PayloadSwap />} />
           <Route path="/variant-sets/:sid" element={<VariantSetPage />} />
           <Route path="/techniques" element={<Techniques />} />

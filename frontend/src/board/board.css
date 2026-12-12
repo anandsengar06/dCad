@@ -1,0 +1,50 @@
+/* Batch status board: one read-only table; big plain type in Simple mode, cards on a phone, more columns in Advanced. */
+.bb-wrap { max-width: 1400px; margin: 0 auto; }
+.bb-wrap h1 { font-size: clamp(28px, 5vw, 44px); margin-bottom: 10px; overflow-wrap: anywhere; }
+.bb-small { font-size: 13px; margin: 4px 0; overflow-wrap: anywhere; }
+.bb-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 16px 0 10px; padding: 14px; border: 1px solid var(--line); background: var(--softer); border-radius: var(--r-sm); }
+.bb-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink2); flex: 1 1 170px; min-width: 0; }
+.bb-field input, .bb-field select { width: 100%; min-height: 44px; }
+.bb-search { flex: 2 1 240px; }
+.bb-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bb-actions .btn, .bb-actions button { min-height: 44px; display: inline-flex; align-items: center; }
+.bb-count { font-size: 15px; margin: 8px 0; }
+.bb-empty { font-size: 17px; color: var(--ink2); padding: 24px 0; }
+.bb-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.bb-table th { font: 600 12px var(--font-head); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bb-table th.num, .bb-table td.num { text-align: right; }
+.bb-table td { overflow-wrap: break-word; }
+.bb-table .chip { white-space: nowrap; }
+.bb-table td code { white-space: nowrap; }
+.bb-built { min-width: 110px; }
+.bb-part { min-width: 200px; }
+.bb-pno code { font-size: 14px; font-weight: 600; }
+.bb-name { font-weight: 600; margin: 2px 0; }
+.bb-where { font-size: 12px; } .bb-where a { color: inherit; }
+.bb-rnote { font-size: 12px; color: var(--warn); margin-top: 4px; }
+.bb-notset { color: var(--muted); font-style: italic; border-bottom: 1px dotted var(--muted); cursor: help; }
+.bb-rules { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .bb-rules code { font-size: 11px; }
+.bb-legend { margin-top: 18px; font-size: 14px; color: var(--ink2); } .bb-legend h2 { font-size: 16px !important; margin-bottom: 6px; } .bb-legend ul { padding-left: 20px; }
+.bb-legend li { margin: 4px 0; }
+
+/* Simple mode: bigger type for the shop floor, tablet friendly */
+.bb-wrap.simple .bb-table td { font-size: 16px; padding: 14px 12px; }
+.bb-wrap.simple .bb-name { font-size: 17px; }
+.bb-wrap.simple .chip { font-size: 14px; padding: 5px 12px; }
+.bb-wrap.adv .bb-table td { font-size: 14px; padding: 8px 10px; }
+
+/* Phone and narrow tablet: every row is a card, every cell a labelled line */
+@media (max-width: 900px) {
+  .bb-tablewrap { border: 0; background: transparent; overflow: visible; }
+  .bb-table, .bb-table tbody, .bb-table tr, .bb-table td { display: block; width: 100%; }
+  .bb-table thead { display: none; }
+  .bb-table tr { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); margin: 0 0 12px; padding: 6px 4px; }
+  .bb-table td { border-bottom: 1px solid var(--line2); display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: start; }
+  .bb-table td:last-child { border-bottom: 0; }
+  .bb-table td::before { content: attr(data-label); font: 600 12px var(--font-head); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding-top: 2px; }
+  .bb-table td.num { text-align: left; }
+  .bb-table td.bb-part { display: block; } .bb-table td.bb-part::before { display: none; }
+  .bb-table td > * { min-width: 0; justify-self: start; }
+  .bb-table .chip { white-space: normal; }
+  .bb-actions { flex: 1 1 100%; } .bb-actions .btn, .bb-actions button { flex: 1 1 auto; justify-content: center; }
+}
