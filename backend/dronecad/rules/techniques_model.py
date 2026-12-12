@@ -167,7 +167,7 @@ class EppSpar(Rule):
     channel_min_wall_mm: PosMm
     tip_closure_mm: NonNegMm
     axial_clearance_mm: NonNegMm
-    retention: Literal["bond", "snap"]
+    retention: Literal["bond", "snap", "friction_fit"]
 
 
 class EppBom(Rule):

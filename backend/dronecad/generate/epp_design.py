@@ -407,6 +407,10 @@ def _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info):
     if SP.retention == "snap":
         findings.append(Finding("epp.spar_retention", "WARN", "Spar retention 'snap' is recorded but snap features are not generated in the shells; "
                                 "design them with the tool maker.", SP.rule_id, SP.version, shu.part_no))
+    elif SP.retention == "friction_fit" and SP.channel_radial_clearance_mm > 0:
+        findings.append(Finding("epp.spar_retention", "WARN", f"Spar retention 'friction_fit' is recorded but the channel has {SP.channel_radial_clearance_mm:g} mm "
+                                "radial clearance, so nothing grips the tube.", SP.rule_id, SP.version, shu.part_no, None,
+                                "Set channel_radial_clearance_mm to 0 (or a crush value agreed with the moulder) or use retention 'bond'."))
 
     # --- plastic root fitting (tube socket) moulded into the shells
     F = R.fit

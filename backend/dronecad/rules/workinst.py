@@ -124,6 +124,33 @@ class WiHingeTape(Rule):
         return self
 
 
+class WiSparRetentionMethod(Strict):
+    retention: Ident                                  # value of the generator feature parameter (epp.yaml spar.retention)
+    method: Method
+    adhesive: Optional[Ident] = None
+
+
+class WiSparRetention(Rule):
+    """WI-SPR-001: the spar-tube retention chosen in the design (epp.yaml EPP-SPR-001 retention, recorded on the shells' spar
+    channel feature) decides the joining method of the tube to the shells."""
+    feature: Ident
+    param: Ident
+    methods: Annotated[list[WiSparRetentionMethod], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        for k, n in Counter(m.retention for m in self.methods).items():
+            if n > 1:
+                raise ValueError(f"retention '{k}' is mapped {n} times")
+        for m in self.methods:
+            if m.method == "bond" and not m.adhesive:
+                raise ValueError(f"retention '{m.retention}' is bonded but names no adhesive")
+        return self
+
+    def for_value(self, v) -> Optional[WiSparRetentionMethod]:
+        return next((m for m in self.methods if m.retention == v), None)
+
+
 class WiSequencing(Rule):
     category_order: Annotated[list[Category], Field(min_length=1)]
     hardware_rule_id: RuleId
@@ -207,6 +234,7 @@ class WorkInstFile(Strict):
     safety: WiSafety
     fixtures: WiFixtures
     hinge_tape: Optional[WiHingeTape] = None
+    spar_retention: Optional[WiSparRetention] = None
 
     @model_validator(mode="after")
     def _check(self):
@@ -265,7 +293,7 @@ def _category_cycle(rules: list[WiPrecedence]) -> list[str] | None:
     return None
 
 
-def run_workinst_crossrefs(w: WorkInstFile | None, joints_file=None, checks_file=None, balance_file=None) -> list[ValidationIssue]:
+def run_workinst_crossrefs(w: WorkInstFile | None, joints_file=None, checks_file=None, balance_file=None, epp_file=None) -> list[ValidationIssue]:
     """Every method used has a joining rule; every adhesive referenced exists; bond pairs name an adhesive; regexes compile;
     the category precedence graph is acyclic; the sequencing tie-breaker lists every category; test references exist."""
     if w is None:
@@ -313,6 +341,18 @@ def run_workinst_crossrefs(w: WorkInstFile | None, joints_file=None, checks_file
     for k, n in Counter(s.code for s in w.stations).items():
         if n > 1:
             err("stations", f"station code '{k}' is used {n} times (checkpoint ids would collide)", None)
+    if w.spar_retention is not None:
+        for i, m in enumerate(w.spar_retention.methods):
+            if m.method not in methods:
+                err(f"spar_retention.methods[{i}].method", f"method '{m.method}' has no joining_methods rule", w.spar_retention.rule_id)
+            if m.adhesive and m.adhesive not in adhesives:
+                err(f"spar_retention.methods[{i}].adhesive", f"adhesive '{m.adhesive}' is not defined in adhesives", w.spar_retention.rule_id)
+        if epp_file is not None and w.spar_retention.for_value(epp_file.spar.retention) is None:
+            err("spar_retention.methods", f"epp.yaml spar retention '{epp_file.spar.retention}' ({epp_file.spar.rule_id}) has no work-instruction "
+                "method here: the spar tube step of an EPP wing could not follow it", w.spar_retention.rule_id)
+    elif epp_file is not None:
+        err("spar_retention", "no spar_retention rule: the spar tube step of an EPP wing falls back to the process-family pair rule instead of "
+            "the retention chosen in epp.yaml", None, "WARNING")
     if "tape_hinge" in methods and w.hinge_tape is None:
         err("hinge_tape", "joining method 'tape_hinge' is defined but there is no hinge_tape rule: tape-hinge steps would have no tape data",
             None, "WARNING")

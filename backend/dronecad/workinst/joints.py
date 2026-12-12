@@ -8,6 +8,8 @@
    A TAPE-HINGED control surface (generator feature named by WI-TAPE-001, e.g. an EPP surface) is taped, never glued, to the
    part it was cut from on the tape side (its 'hinge_cut' host); the other hinge-cut host is free across the hinge gap (no joint,
    noted on the tape joint);
+   A spar tube in a part whose spar-channel feature records the retention chosen in the design (EPP-SPR-001: bond / snap /
+   friction fit) is joined by the method WI-SPR-001 maps that retention to, not by the family pair rule;
 4. hardware with a single host is a 'fit into' joint (insert into its boss, pin into its hole);
 5. accepted choices (overrides keyed 'PARTA|PARTB') replace the inferred method, recorded as such.
 Every joint carries the rule ids that decided it."""
@@ -141,6 +143,30 @@ def tape_hinges(parts: list[WiPart], pairs: set, w, findings: list) -> tuple[dic
     return taped, free
 
 
+def spar_retention(w, A: WiPart, B: WiPart, findings: list, warned: set):
+    """(mapping row, retention value, feature) when A/B is a spar in a part whose spar-channel feature records its retention; the
+    row is None (WARN once per part) when WI-SPR-001 has no row for that value. None when the rule or the feature is absent."""
+    rule = getattr(w, "spar_retention", None)
+    if rule is None:
+        return None
+    for host, spar in ((A, B), (B, A)):
+        if spar.category != "spar" or host.hardware:
+            continue
+        f = _feature(host, rule.feature)
+        if f is None or (f.get("params") or {}).get(rule.param) is None:
+            continue
+        v = f["params"][rule.param]
+        row = rule.for_value(v)
+        if row is None and host.part_no not in warned:
+            warned.add(host.part_no)
+            findings.append({"status": "WARN", "check": "workinst.spar_retention", "code": "WI_SPAR_RETENTION_UNMAPPED", "rule_id": rule.rule_id,
+                             "part_no": host.part_no, "message": f"{host.part_no}: the spar retention '{v}' ({f.get('rule_id')}) has no method in "
+                             f"{rule.rule_id}; the tube joint falls back to the process-family pair rule.",
+                             "hint": f"Add a row for retention '{v}' to spar_retention in workinst.yaml."})
+        return row, v, f
+    return None
+
+
 def key_of(a: str, b: str) -> str:
     return "|".join(sorted((a, b)))
 
@@ -185,6 +211,7 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
             hs = hosts[h.part_no]
             pairs |= {(hs[i], hs[j]) for i in range(len(hs)) for j in range(i + 1, len(hs))}
     taped, free = tape_hinges(parts, pairs, w, findings)
+    spr_warned: set = set()
     joints: list[dict] = []
     used_hw: set = set()
     for a, b in sorted(pairs):
@@ -207,6 +234,12 @@ def build_joints(parts: list[WiPart], w, overrides: Optional[dict] = None, meshe
                           + (f" ({t['rule_id']})" if t["rule_id"] else "")
                           + (f"; free across the hinge gap from {', '.join(t['free_across_gap'])} (no joint)" if t["free_across_gap"] else ""))
             j["rule_ids"] = sorted({r for r in (t["rule_id"], t["feature_rule_id"]) if r})
+        elif (sr := spar_retention(w, A, B, findings, spr_warned)) is not None and sr[0] is not None:   # retention chosen in the design
+            row, v, f = sr
+            j["method"], j["adhesive"] = row.method, row.adhesive
+            j["basis"] = f"spar retention '{v}' chosen in the design ({f.get('rule_id')}) -> {row.method} ({w.spar_retention.rule_id})"
+            j["rule_ids"] = sorted({r for r in (w.spar_retention.rule_id, f.get("rule_id")) if r})
+            j["spar_retention"] = v
         elif cnc is not None and "machined" in (A.family, B.family):     # metal-to-plastic / foam joint of a machined part (CNC-JNT-*)
             other = B.family if A.family == "machined" else A.family
             jr = cnc.joint_rule(other)

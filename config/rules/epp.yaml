@@ -7,7 +7,7 @@
 meta:
   schema_version: 1
   file: epp
-  file_version: 0.1.0
+  file_version: 0.1.1
   status: PLACEHOLDER
   description: EPP moulded shells, spar channel, push-fit pockets, fittings and control surfaces (placeholder example values).
   owner: engineering@example.com
@@ -33,7 +33,7 @@ spar:
   channel_min_wall_mm: 3.0                  # foam above / below the tube; locally thinner than shell.min_wall_mm, reported by the moulding check
   tip_closure_mm: 4.0                       # the channel stops this far inside the tip so the tube cannot slide out
   axial_clearance_mm: 1.0                   # tube end to channel end
-  retention: bond                           # bond | snap: how the two shells hold the tube
+  retention: bond                           # bond | snap | friction_fit: how the two shells hold the tube; decides the work-instruction step (workinst.yaml WI-SPR-001)
 manufacturing_bom:
   rule_id: EPP-BOM-001
   version: 1

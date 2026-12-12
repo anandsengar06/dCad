@@ -75,8 +75,8 @@ def test_rule_file_validates_counts_and_traces(rs):
     assert w is not None and "workinst.yaml" in rs.placeholder_files
     n = sum(1 for r in rs.rule_index.values() if r.file == "workinst.yaml")
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
-    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape
-    assert n == 69
+    # + 1 sequencing + 12 precedence + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
+    assert n == 70
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 
@@ -99,6 +99,8 @@ def test_schema_and_model_field_names_agree(schema_dir):
     assert set(props["fixtures"]["properties"]["drill_template"]["properties"]) == set(M.WiDrillTemplate.model_fields)
     assert set(props["fixtures"]["properties"]) == set(M.WiFixtures.model_fields)
     assert set(props["hinge_tape"]["properties"]) == set(M.WiHingeTape.model_fields)
+    assert set(props["spar_retention"]["properties"]) == set(M.WiSparRetention.model_fields)
+    assert set(props["spar_retention"]["properties"]["methods"]["items"]["properties"]) == set(M.WiSparRetentionMethod.model_fields)
     assert set(s["$defs"]["method"]["enum"]) == set(M.METHODS) and set(s["$defs"]["category"]["enum"]) == set(M.CATEGORIES)
 
 
@@ -162,15 +164,16 @@ def test_control_horn_gets_its_own_bond_step(rs):
     assert "bond" in st["methods"] and st["adhesives"]
 
 
-def epp_wing_parts(tape_width_mm=19):
+def epp_wing_parts(tape_width_mm=19, retention="bond"):
     """A fabricated EPP wing (epp_design feature layout): two moulded shells, the spar tube, a tape-hinged foam aileron cut from both
     shells (hinge_cut on each shell, tape on the upper surface) and its insert horn."""
     cut = {"kind": "hinge_cut", "rule_id": "EPP-CS-001", "params": {"for": "Aileron", "gap_mm": 1.0, "hinge_type": "tape"}}
+    ch = {"kind": "spar_channel", "rule_id": "EPP-SPR-001", "params": {"retention": retention, "tube_rule": "STR-SPR-001"}}
     return [
         P("WNG-001-SHU", "foam_shell", [0, 0, 0, 300, 600, 20], family="foam_moulded", label="Upper foam shell",
-          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "upper"}}, cut]),
+          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "upper"}}, cut, ch]),
         P("WNG-001-SHL", "foam_shell", [0, 0, -20, 300, 600, 0], family="foam_moulded", label="Lower foam shell",
-          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "lower"}}, cut]),
+          features=[{"kind": "epp_shell", "rule_id": "EPP-SHL-001", "params": {"half": "lower"}}, cut, ch]),
         P("WNG-001-SPAR", "spar_tube", [100, 0, -5, 110, 590, 5], label="Spar tube"),
         P("WNG-001-CS01", "control_surface", [300.5, 400, -15, 360, 590, 15], family="foam_moulded", label="Aileron",
           features=[{"kind": "epp_control_surface", "rule_id": "EPP-CS-001", "params": {"name": "Aileron", "hinge_type": "tape", "gap_mm": 1.0}},
@@ -215,6 +218,30 @@ def test_tape_width_mismatch_and_missing_tape_rule_warn(rs, texts, schema_dir):
     assert any(f["code"] == "WI_TAPE_RULE_MISSING" for f in p2["findings"])
     st = next(s for s in next(s for s in p2["stations"] if s["code"] == "WGR")["steps"] if any(x["part_no"] == "WNG-001-CS01" for x in s["parts"]))
     assert st["methods"] == ["tape_hinge"] and any(i.startswith("STOP - hinge tape not defined") for i in st["instructions"])
+
+
+@pytest.mark.parametrize("retention,method,adhesive", [("bond", "bond", "foam_safe_ca"), ("snap", "snap_fit", None), ("friction_fit", "press_fit", None)])
+def test_epp_spar_retention_drives_the_tube_step(rs, retention, method, adhesive):
+    """The spar-tube retention chosen in epp.yaml (recorded on the shells' spar_channel feature) decides the step (WI-SPR-001)."""
+    p = run(rs, epp_wing_parts(retention=retention))
+    J = {j["key"]: j for j in p["joints"]}
+    for k in ("WNG-001-SHL|WNG-001-SPAR", "WNG-001-SHU|WNG-001-SPAR"):
+        assert J[k]["method"] == method and J[k]["adhesive"] == adhesive and J[k]["spar_retention"] == retention
+        assert {"WI-SPR-001", "EPP-SPR-001"} <= set(J[k]["rule_ids"]) and "WI-PAIR-FOAM-TUBE" not in J[k]["rule_ids"]
+    steps = [s for s in next(s for s in p["stations"] if s["code"] == "WGR")["steps"] if any(x["part_no"] == "WNG-001-SHL" for x in s["parts"])]
+    assert method in steps[0]["methods"] and "WI-SPR-001" in steps[0]["rule_ids"]
+
+
+def test_unmapped_spar_retention_warns_and_falls_back(rs, texts, schema_dir):
+    p = run(rs, epp_wing_parts(retention="magnets"))
+    f = next(f for f in p["findings"] if f["code"] == "WI_SPAR_RETENTION_UNMAPPED")
+    assert f["rule_id"] == "WI-SPR-001" and "magnets" in f["message"] and f["hint"]
+    J = {j["key"]: j for j in p["joints"]}
+    assert "WI-PAIR-FOAM-TUBE" in J["WNG-001-SHL|WNG-001-SPAR"]["rule_ids"]
+    t = dict(texts)                                    # epp.yaml retention without a work-instruction method: the rule set is refused
+    t["workinst.yaml"] = t["workinst.yaml"].replace("    - {retention: bond, method: bond, adhesive: foam_safe_ca}\n", "")
+    rs2, issues = validate_texts(t, schema_dir)
+    assert rs2 is None and any(i.file == "workinst.yaml" and i.rule_id == "WI-SPR-001" and "bond" in i.message for i in issues)
 
 
 def test_mirror_station_kitting_and_tests(rs):
