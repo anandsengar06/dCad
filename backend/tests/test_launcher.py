@@ -37,6 +37,18 @@ def test_upgrade_backs_up_user_rules_and_installs_shipped(tmp_path):
     assert (data / "config-backup-1.0" / "rules" / "x.yaml").read_text() == "a: edited\n"
 
 
+def test_changed_shipped_rules_upgrade_without_a_version_bump(tmp_path):
+    data = tmp_path / "data"; data.mkdir()
+    cfg = launcher.prepare_config(_shipped(tmp_path), data, "1.0")
+    (cfg / "rules" / "x.yaml").write_text("a: edited\n")
+    (data / "config.version").write_text("1.0")                                 # a stamp written by an older launcher (version only)
+    cfg2 = launcher.prepare_config(_shipped(tmp_path, "a: 2\n"), data, "1.0")
+    assert (cfg2 / "rules" / "x.yaml").read_text() == "a: 2\n"
+    assert (data / "config-backup-1.0" / "rules" / "x.yaml").read_text() == "a: edited\n"
+    assert launcher.prepare_config(_shipped(tmp_path, "a: 2\n"), data, "1.0") == cfg2  # unchanged shipped files: no second backup
+    assert not (data / "config-backup-1.0-2").exists()
+
+
 def test_read_instance_tolerates_missing_and_broken_files(tmp_path):
     assert launcher.read_instance(tmp_path) is None
     (tmp_path / "instance.json").write_text("not json")
