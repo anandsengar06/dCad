@@ -14,7 +14,7 @@ from dronecad.generate.print_wing import PrintOptions
 from dronecad.geometry.ingest import load_cad
 from dronecad.rules import load_ruleset
 
-from conftest import CONFIG, ROOT
+from conftest import CONFIG, ROOT, with_joint_classes
 
 CAD = ROOT / "samples" / "cad"
 OPTS = PrintOptions("bambu_h2s", "petg")
@@ -47,14 +47,14 @@ def base(rs, wing, fuse):
 @pytest.fixture(scope="module")
 def full(rs, wing, fuse):
     """Control surface + quick-release (segment joints and tool-free root)."""
-    return build_wing_fuselage_design(*wing, *fuse, rs, OPTS, "WNG-001", "FUS-001", control_surfaces=[AIL], quick_release=True)
+    return build_wing_fuselage_design(*wing, *fuse, with_joint_classes(rs, wing_segment="field"), OPTS, "WNG-001", "FUS-001", control_surfaces=[AIL], quick_release=True)
 
 
 @pytest.fixture(scope="module")
 def comp(rs, wing, fuse):
     """Component installed in the mounted wing (with quick-release). Returns the design or the GenerationError."""
     try:
-        return build_wing_fuselage_design(*wing, *fuse, rs, OPTS, "WNG-001", "FUS-001", components=[STROBE], quick_release=True)
+        return build_wing_fuselage_design(*wing, *fuse, with_joint_classes(rs, wing_segment="field"), OPTS, "WNG-001", "FUS-001", components=[STROBE], quick_release=True)
     except GenerationError as e:
         return e
 
@@ -348,6 +348,8 @@ def test_component_in_the_root_joint_zone_is_refused(rs, wing, fuse):
 # ---------------------------------------------------------------- API
 def test_api_quick_release_and_component_and_control_surface_versions_on_a_mounted_wing(tmp_path):
     shutil.copytree(CONFIG, tmp_path / "config")
+    j = tmp_path / "config" / "rules" / "joints.yaml"                    # every wing segment joint a field joint (JNT-FLD-001), as the fixtures above
+    j.write_text(j.read_text().replace("{location: wing_segment, joint_class: transport_split, max_transport_length_mm: 1500,", "{location: wing_segment, joint_class: field,"))
     st = Settings.from_env(state_dir=tmp_path / "state", config_dir=tmp_path / "config", job_backend="inline", database_url=f"sqlite:///{tmp_path}/t.db")
     c = TestClient(create_app(st))
     pid = c.post("/api/projects", json={"name": "AsmX"}).json()["id"]

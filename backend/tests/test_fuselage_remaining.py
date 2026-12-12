@@ -81,5 +81,5 @@ def test_thin_bulkhead_refuses_the_pin_instead_of_thickening(rs, fus):
     rs2, issues = validate_texts(texts, CONFIG / "schemas")
     assert rs2 is not None, issues
     with pytest.raises(GenerationError) as e:
-        build_print_design(fus[0], fus[1], rs2, OPTS, "FUS-001", "fuselage", quick_release=True)
+        build_print_design(fus[0], fus[1], with_joint_classes(rs2, fuselage_section="field"), OPTS, "FUS-001", "fuselage", quick_release=True)
     assert e.value.code == "QR_BULKHEAD_TOO_THIN" and e.value.hint

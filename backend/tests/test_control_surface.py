@@ -14,7 +14,7 @@ from dronecad.generate.print_wing import PrintOptions
 from dronecad.geometry.ingest import load_cad
 from dronecad.rules import load_ruleset
 
-from conftest import CONFIG, ROOT
+from conftest import CONFIG, ROOT, with_joint_classes
 
 CAD = ROOT / "samples" / "cad"
 OPTS = PrintOptions("bambu_h2s", "petg")
@@ -162,7 +162,7 @@ def test_strobe_then_aileron_on_a_quick_release_wing_stays_inside_the_wing(rs, w
     from dronecad.generate.design import _proud_features
     from dronecad.generate.orientation import tessellate
     mesh = tessellate(wing[0], 0.05)                                                # as the API pipeline does after re-importing normalized.step
-    r = build_print_design(wing[0], mesh, rs, OPTS, "WNG-001", "wing", components=[GUIDE_STROBE], control_surfaces=[GUIDE_AIL], quick_release=True)
+    r = build_print_design(wing[0], mesh, with_joint_classes(rs, wing_segment="field"), OPTS, "WNG-001", "wing", components=[GUIDE_STROBE], control_surfaces=[GUIDE_AIL], quick_release=True)
     fails = [(f.check, f.message) for f in r.findings if f.status == "FAIL"]
     assert not fails, fails
     env = geom.exact_bbox(wing[0])
