@@ -5,15 +5,21 @@ export interface RvError { status: number; code: string; message: string; hint: 
 export interface RvIssue { code: string; message: string; hint: string; severity?: string; rule_id?: string | null; field?: string; path?: string; line?: number | null }
 /** recorded_as: the name stored with each value; name_field: show the optional "Your name" box (auth off / desktop owner). */
 export interface RvYou { recorded_as: string; name_field: boolean; mode: string }
-export interface RvFileInfo { file: string; status: "PLACEHOLDER" | "RELEASED"; file_version: string; description: string; total: number; confirmed: number;
+/** process: the one process a process-specific file belongs to (null = general file, never hidden). hidden: listed under
+ *  "Not used here" (owner did not tick the process and no READY design cites the file). designs_using: READY designs citing it. */
+export interface RvVisibility { process: string | null; process_label: string; process_off: boolean; hidden: boolean; designs_using: number }
+export interface RvFileInfo extends RvVisibility { file: string; status: "PLACEHOLDER" | "RELEASED"; file_version: string; description: string; total: number; confirmed: number;
   placeholders_left: number; release: { allowed: boolean; code: string | null; reason: string } }
-export interface RvOverview { ruleset_id: string; disclaimer: string; mode: string; you: RvYou; files: RvFileInfo[];
-  totals: { files: number; released: number; values: number; confirmed: number } }
+/** chosen false = the owner never chose: nothing is hidden. options[].designs: READY stored designs with a part made that way (information only). */
+export interface RvProcesses { chosen: boolean; processes: string[] | null; updated_by: string | null; updated_at: string | null;
+  options: { key: string; label: string; files: string[]; designs: number }[] }
+export interface RvOverview { ruleset_id: string; disclaimer: string; mode: string; you: RvYou; files: RvFileInfo[]; processes: RvProcesses;
+  totals: { files: number; released: number; values: number; confirmed: number; to_fill: number; to_fill_all: number; hidden_files: number; hidden_values: number } }
 export interface RvConfirmation { rule: string; field: string; value: string; unit: string; source: string; entered_by: string; entered_at: string; change_id: string }
 export interface RvValue { file: string; rule_id: string; rule_version: number; rule_description: string; field: string; path: string; value: number | string;
   unit: string; unit_suffix: string; line: number; placeholder: boolean; confirmed: RvConfirmation | null; confirmation_outdated: RvConfirmation | null;
   used_by_designs: number }
-export interface RvEdit { rule_id: string; field: string; old: number | string; new: string; unit: string; source: string; path?: string }
+export interface RvEdit { rule_id: string; field: string; old: number | string; new: string; unit: string; source: string; path?: string; unchanged?: boolean }
 export interface RvRuleChange { rule_id: string; kind: string; file: string; fields: Record<string, { old: unknown; new: unknown }> }
 export interface RvImpact { method: string; designs_checked: number; note: string;
   designs_affected: { design_id: number; project_id: number; number: number; affected_parts: { part_no: string; name: string }[]; design_level_rules: { rule_id: string }[] }[] }
@@ -24,7 +30,8 @@ export interface RvChange { id: number; change_id: string; kind: "values" | "rel
 export interface RvFile extends RvFileInfo { ruleset_id: string; disclaimer: string; you: RvYou; values: RvValue[]; changes: RvChange[] }
 export interface RvPreview { valid: boolean; issues: RvIssue[]; rule_changes: RvRuleChange[]; affected_parts: RvImpact | null; text_diff: string;
   base_ruleset_id: string; candidate_ruleset_id: string | null; candidate_note?: string; edits: RvEdit[] }
-/** expected: the value shown on the page; the server refuses with RULE_VALUES_STALE if the file changed meanwhile. */
+/** expected: the value shown on the page; the server refuses with RULE_VALUES_STALE if the file changed meanwhile.
+ *  source: empty = use the change's source_all ("Source for selected values"). */
 export interface EditIn { rule_id: string; field: string; value: string; source: string; expected?: string }
 
 async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -49,8 +56,10 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 export const rvApi = {
   overview: () => call<RvOverview>("/api/rules/values"),
   file: (file: string) => call<RvFile>(`/api/rules/values/file?file=${encodeURIComponent(file)}`),
-  preview: (file: string, edits: EditIn[], name: string) => call<RvPreview>("/api/rules/values/preview", "POST", { file, edits, name }),
-  apply: (file: string, edits: EditIn[], reason: string, name: string) => call<RvChange>("/api/rules/values/apply", "POST", { file, edits, reason, name }),
+  preview: (file: string, edits: EditIn[], name: string, source_all = "") => call<RvPreview>("/api/rules/values/preview", "POST", { file, edits, name, source_all }),
+  apply: (file: string, edits: EditIn[], reason: string, name: string, source_all = "") => call<RvChange>("/api/rules/values/apply", "POST", { file, edits, reason, name, source_all }),
+  processes: () => call<RvProcesses>("/api/rules/values/processes"),
+  setProcesses: (processes: string[], name: string) => call<RvProcesses>("/api/rules/values/processes", "PUT", { processes, name }),
   release: (file: string, reason: string, name: string) => call<RvChange>("/api/rules/values/release", "POST", { file, reason, name }),
   changes: (file?: string) => call<RvChange[]>(`/api/rules/values/changes${file ? `?file=${encodeURIComponent(file)}` : ""}`),
 };
