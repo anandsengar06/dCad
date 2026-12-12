@@ -148,6 +148,26 @@ properties:
       key_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       key_height_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       key_clearance_mm: {type: number, minimum: 0, maximum: 2}
+  cover_family:
+    description: >-
+      Optional. Standard access cover sizes for EPP pockets: the smallest opening (by area) that exposes the push-fit pocket and keeps the
+      foam rules is used and reported; when none fits, the pocket keeps its own cover and a WARN says why.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, sizes_mm, allow_rotation]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      sizes_mm:
+        type: array
+        minItems: 1
+        items:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      allow_rotation: {type: boolean}
   locating_keys:
     description: >-
       Moulded-in locating keys (male drafted boss on one shell, female socket with clearance in the other) on the parting faces of

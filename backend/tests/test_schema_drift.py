@@ -70,6 +70,7 @@ def test_field_names_match(schema_dir):
         (set(s["ingest_classification"]["properties"]["block"]["properties"]), M.IngBlock),
         (set(s["techniques"]["properties"]["make_defaults"]["properties"]), TEC.TecMakeDefaults),
         (set(s["epp"]["properties"]["locating_keys"]["properties"]), TEC.EppLocatingKeys),
+        (set(s["epp"]["properties"]["cover_family"]["properties"]), TEC.EppCoverFamily),
         (set(s["epp"]["properties"]["root_joint"]["properties"]), TEC.EppRootJoint),
         (set(s["dfm_processes"]["properties"]["plant"]["properties"]), M.DfmPlant),
         (set(s["dfm_processes"]["properties"]["assembly"]["properties"]), M.DfmAssembly),

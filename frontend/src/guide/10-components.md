@@ -34,7 +34,7 @@ To remove a component, click **Remove & regenerate** on its row. That also makes
 
 > **Note:** The battery, flight controller and whip antenna are fuselage components, so they are not offered for a wing. Enter the battery and other heavy items as **point masses** in the [Balance](/guide/balance) tab.
 
-For EPP moulded designs, components sit in **push-fit pockets** with plastic covers (rule `EPP-PKT-001`); snap-fit hatches are only generated for printed wings, so choose **Screws** or **Auto** (the default) there.
+For EPP moulded designs, components sit in **push-fit pockets** with plastic covers (rule `EPP-PKT-001`); snap-fit hatches are only generated for printed wings, so choose **Screws** or **Auto** (the default) there. **Standard covers:** so that a few cover tools serve every aircraft, the app uses the smallest cover from the standard size list (rule `EPP-CVR-001`, placeholder sizes) that shows the whole pocket and still keeps the foam rules (inside the wing, foam wall to the root, tip, spar and other pockets, and a cover of full thickness). The access opening is made larger to match, and `epp.cover_standard` (PASS) names the size. If no standard size fits, the pocket keeps its own cover and a WARN lists why each size was refused.
 
 ## When it does not fit
 

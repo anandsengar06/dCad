@@ -243,6 +243,18 @@ class EppLocatingKeys(Rule):
         return self
 
 
+class EppCoverFamily(Rule):
+    """EPP-CVR-001: standard access cover sizes [chordwise, spanwise] for EPP pockets."""
+    sizes_mm: Annotated[list[Annotated[list[PosMm], Field(min_length=2, max_length=2)]], Field(min_length=1)]
+    allow_rotation: bool
+
+    @model_validator(mode="after")
+    def _uniq(self):
+        if len({tuple(x) for x in self.sizes_mm}) != len(self.sizes_mm):
+            raise ValueError("cover_family: sizes_mm lists the same size twice")
+        return self
+
+
 class EppFile(Strict):
     meta: Meta
     shell: EppShell
@@ -254,6 +266,7 @@ class EppFile(Strict):
     control_linkage: EppControlLinkage
     root_joint: EppRootJoint
     locating_keys: Optional[EppLocatingKeys] = None
+    cover_family: Optional[EppCoverFamily] = None
 
     @model_validator(mode="after")
     def _check(self):

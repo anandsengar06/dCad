@@ -7,7 +7,7 @@
 meta:
   schema_version: 1
   file: epp
-  file_version: 0.1.2
+  file_version: 0.1.3
   status: PLACEHOLDER
   description: EPP moulded shells, spar channel, push-fit pockets, fittings and control surfaces (placeholder example values).
   owner: engineering@example.com
@@ -104,3 +104,16 @@ locating_keys:
   chord_positions_pct: [15, 45, 70]         # PLACEHOLDER lifting surfaces: chordwise candidates per station, first that fits is used
   male_half_lifting: lower                  # lower | upper: shell that carries the male bosses on a lifting surface
   male_half_fuselage: left                  # left | right: shell that carries the male bosses on a fuselage section
+cover_family:
+  rule_id: EPP-CVR-001
+  version: 1
+  description: Standard access cover / hatch sizes for EPP pockets, so a few cover tools serve every design - the smallest standard opening that exposes the pocket and still fits the foam is used (placeholder).
+  sizes_mm:                                 # PLACEHOLDER [chordwise, spanwise] opening sizes of the standard covers
+    - [30, 30]
+    - [40, 30]
+    - [50, 40]
+    - [60, 40]
+    - [80, 50]
+    - [100, 60]
+    - [120, 80]
+  allow_rotation: true                      # PLACEHOLDER a standard cover may be used turned 90 degrees

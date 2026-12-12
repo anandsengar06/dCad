@@ -265,3 +265,27 @@ def test_generator_joint_list_reaches_the_work_instructions(flow):
     st = next(s for x in p["stations"] for s in x["steps"] if sh["id"] in s["joints"])
     assert any("moulded locating keys (EPP-KEY-001)" in t for t in st["instructions"])
     assert all(g["wi_joint"] for g in p["generator_joints"]), [g for g in p["generator_joints"] if not g["wi_joint"]]
+
+
+def test_pocket_covers_are_standard_sizes_or_say_why_not(flow, rs):
+    """EPP-CVR-001: each pocket cover is the smallest standard size that exposes the pocket and keeps the foam rules (reported, the
+    opening enlarged to it), or a WARN says why no standard size fits."""
+    fam = rs.epp.cover_family
+    sizes = {tuple(float(v) for v in s) for s in fam.sizes_mm} | ({(float(b), float(a)) for a, b in fam.sizes_mm} if fam.allow_rotation else set())
+    comps = flow["d"]["summary"]["components"]
+    fs = [f for f in flow["d"]["findings"] if f["check"] == "epp.cover_standard"]
+    assert len(fs) == len(comps) and all(f["rule_id"] == "EPP-CVR-001" for f in fs)
+    for c in comps:
+        cov = next(p for p in flow["d"]["parts"] if p["part_no"] == c["cover"])
+        f = next(f for f in fs if f["part_no"] == c["cover"])
+        std = next((x for x in cov["features"] if x["kind"] == "standard_cover"), None)
+        if f["status"] == "PASS":
+            assert std is not None and tuple(std["params"]["size_mm"]) in sizes and "Standard access cover" in cov["name"]
+            sx, sy = std["params"]["size_mm"]
+            px, py = std["params"]["pocket_opening_mm"]
+            assert sx >= px - 1e-6 and sy >= py - 1e-6                                       # exposes the whole pocket
+            bb = flow["shapes"][c["cover"]].BoundingBox()
+            cc = rs.epp.pockets.cover_clearance_mm
+            assert bb.xlen == pytest.approx(sx - 2 * cc, abs=0.05) and bb.ylen == pytest.approx(sy - 2 * cc, abs=0.05)
+        else:
+            assert f["status"] == "WARN" and std is None and f["suggested_fix"]

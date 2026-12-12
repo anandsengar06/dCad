@@ -112,3 +112,17 @@ def test_cut_gauges_are_fixtures_with_files_and_kitting_steps(rs, tmp_path):
     write_fixture_files(plan["fixtures"], tmp_path, rs.workinst)
     assert {x["name"] for x in fx["FX-CUT-PGT6-36"]["files"]} == {"FX-CUT-PGT6-36.step", "FX-CUT-PGT6-36.stl"}
     assert not fx["FX-CUT-SPAR10-600"]["files"]
+
+
+def test_standard_epp_cover_picks_the_smallest_fitting_size_or_says_why(rs):
+    from dronecad.generate.epp_cover import pick_standard_cover
+    fam = rs.epp.cover_family
+    ok = lambda sx, sy: None
+    ch, why = pick_standard_cover(fam, 35.0, 28.0, ok)
+    assert ch["size_mm"] == [40.0, 30.0] and why == []                                    # smallest by area that exposes 35 x 28
+    ch, why = pick_standard_cover(fam, 28.0, 38.0, ok)
+    assert ch["size_mm"] == [30.0, 40.0] and ch["turned"] is True                          # turned 90 degrees (allow_rotation)
+    ch, why = pick_standard_cover(fam, 35.0, 28.0, lambda sx, sy: None if sx >= 50 else "runs outside the wing section")
+    assert ch["size_mm"][0] >= 50 and why and "runs outside the wing section" in why[0]
+    ch, why = pick_standard_cover(fam, 500.0, 500.0, ok)
+    assert ch is None and "larger than every standard cover" in why[0]

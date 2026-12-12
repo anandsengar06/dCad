@@ -779,6 +779,44 @@ def _pockets(solid, mesh, rs, R, base_no, parts, info, placements, section):
             if all(env[0][i] < e[1][i] + S.min_wall_mm and env[1][i] > e[0][i] - S.min_wall_mm for i in range(3)):
                 raise GenerationError("COMPONENTS_COLLIDE", f"'{label}' pocket is closer than {S.min_wall_mm:g} mm to another installed component's pocket.",
                                       "Change span_frac or chord_frac of one of them.")
+        # --- standard access cover (EPP-CVR-001): the smallest standard opening that exposes the pocket and keeps the foam rules
+        opening = (float(pocket[0][0]), float(pocket[1][0]), float(pocket[0][1]), float(pocket[1][1]))
+        std_cover, cover_reasons = None, []
+        from .epp_cover import cover_family_rule, pick_standard_cover
+        CR = cover_family_rule(rs)
+        if CR is not None:
+            pcx, pcy = float(c[0]), float(c[1])
+            z_col = float(pocket[0][2])
+
+            def _opening_ok(sx, sy):
+                ox0, ox1, oy0, oy1 = pcx - sx / 2, pcx + sx / 2, pcy - sy / 2, pcy + sy / 2
+                if oy0 < y0 + S.min_wall_mm or oy1 > y1 - S.min_wall_mm:
+                    return f"leaves less than {S.min_wall_mm:g} mm of foam to the root or tip ({S.rule_id})"
+                for yy in (oy0, pcy, oy1):
+                    sec = _section(mesh, yy, y0, y1)
+                    for xx in (ox0, pcx, ox1):
+                        q = geom.z_range_at_x(sec, float(xx))
+                        if q is None:
+                            return "runs outside the wing section"
+                        if q[0] > max(zs) + 1e-6:
+                            return "the lower surface rises under it, so the cover would be thinner than the rule"
+                for yy in (oy0, (oy0 + oy1) / 2, oy1):
+                    sx_, _, sz_ = axis.at(float(yy))
+                    dx = max(ox0 - sx_, 0.0, sx_ - ox1)
+                    dz = max(zlo_all - sz_, 0.0, sz_ - z_col)
+                    if (dx * dx + dz * dz) ** 0.5 < keep + (R.fit.wall_mm if yy < y0 + R.fit.length_mm else 0.0):
+                        return f"comes within {(dx * dx + dz * dz) ** 0.5:.1f} mm of the spar axis ({SP.rule_id} needs {keep:.1f} mm)"
+                for e in taken:
+                    if ox0 < e[1][0] + S.min_wall_mm and ox1 > e[0][0] - S.min_wall_mm and oy0 < e[1][1] + S.min_wall_mm and oy1 > e[0][1] - S.min_wall_mm \
+                            and zlo_all < e[1][2] and z_col > e[0][2]:
+                        return "is closer than the foam wall to another pocket"
+                return None
+
+            std_cover, cover_reasons = pick_standard_cover(CR, opening[1] - opening[0], opening[3] - opening[2], _opening_ok)
+            if std_cover is not None:
+                sx, sy = std_cover["size_mm"]
+                opening = (pcx - sx / 2, pcx + sx / 2, pcy - sy / 2, pcy + sy / 2)
+                env = (np.minimum(env[0], [opening[0], opening[2], zlo_all]), np.maximum(env[1], [opening[1], opening[3], env[1][2]]))
         taken.append(env)
         # --- cable channel from the connector exit to the root (checked before any CAD)
         ce = comp.connector_exit
@@ -803,10 +841,10 @@ def _pockets(solid, mesh, rs, R, base_no, parts, info, placements, section):
                                       f"{SP.channel_min_wall_mm:g} mm of foam near y={yy:.0f} mm.", "Move the component (chord_frac nearer the thickest part of the section).")
         # --- cover plate: outer face = the outer mould line, inner face flat at the highest outer point + cover thickness
         cc = PK.cover_clearance_mm
-        cover = _one_solid(solid.intersect(_box(pocket[0][0] + cc, pocket[1][0] - cc, pocket[0][1] + cc, pocket[1][1] - cc, zlo_all, z_cover)), f"cover for {label}")
+        cover = _one_solid(solid.intersect(_box(opening[0] + cc, opening[1] - cc, opening[2] + cc, opening[3] - cc, zlo_all, z_cover)), f"cover for {label}")
         # --- cut: body pocket, keep-out zones, access column, cable channel; each tool alone, volume-checked, from every shell it reaches
         tools = [("push-fit pocket", lambda g: _box(pocket[0][0] - g, pocket[1][0] + g, pocket[0][1] - g, pocket[1][1] + g, pocket[0][2] - g, pocket[1][2] + g)),
-                 ("access column", lambda g: _box(pocket[0][0] - g, pocket[1][0] + g, pocket[0][1] - g, pocket[1][1] + g, zlo_all, pocket[0][2] + 0.5 + g))]
+                 ("access column", lambda g: _box(opening[0] - g, opening[1] + g, opening[2] - g, opening[3] + g, zlo_all, pocket[0][2] + 0.5 + g))]
         for nm, lo, hi in zones:
             tools.append((f"keep-out zone {nm}", lambda g, lo=lo, hi=hi: _box(lo[0] - g, hi[0] + g, lo[1] - g, hi[1] + g, lo[2] - g, hi[2] + g)))
         tools.append(("cable channel", lambda g: geom.cylinder_y(ex, ez, y0 - 1.0, ey + g, r_ch + g)))
@@ -834,8 +872,23 @@ def _pockets(solid, mesh, rs, R, base_no, parts, info, placements, section):
         cov = GenPart(f"{base_no}-HCH{tag}", f"Access cover for {label}", "hatch_cover", cover, R.cover_mat.id, "print", material_rule_id=R.cover_mat.rule_id,
                       features=[Feature("pocket_cover", PK.rule_id, PK.version, {"for": label, "min_thickness_mm": PK.cover_thickness_mm, "clearance_mm": cc,
                                                                                 "retention": PK.cover_retention, "outer_face": "outer mould line",
-                                                                                "volume_process": "injection_moulded"},
+                                                                                "volume_process": "injection_moulded",
+                                                                                "opening_mm": [round(opening[1] - opening[0], 2), round(opening[3] - opening[2], 2)]},
                                         [round(float(xc), 2), round(float(yc), 2), round(float(z_cover), 2)])])
+        if std_cover is not None:
+            cov.name = f"Standard access cover {std_cover['name']} for {label}"
+            cov.features.append(Feature("standard_cover", CR.rule_id, CR.version, {"size_mm": std_cover["size_mm"], "turned_90": std_cover["turned"],
+                                                                                   "pocket_opening_mm": [round(float(pocket[1][0] - pocket[0][0]), 2), round(float(pocket[1][1] - pocket[0][1]), 2)]}))
+            F.append(Finding("epp.cover_standard", "PASS", f"'{label}': standard access cover {std_cover['name']} ({CR.rule_id}) used for the "
+                             f"{pocket[1][0] - pocket[0][0]:.1f} x {pocket[1][1] - pocket[0][1]:.1f} mm pocket: the smallest standard size that exposes the pocket and keeps "
+                             f"the foam rules; the access opening was enlarged to it (generated)."
+                             + (f" Smaller standard sizes refused: {'; '.join(cover_reasons)}." if cover_reasons else ""), CR.rule_id, CR.version, cov.part_no,
+                             [round(float(xc), 1), round(float(yc), 1), round(float(z_cover), 1)]))
+        elif CR is not None:
+            F.append(Finding("epp.cover_standard", "WARN", f"'{label}': no standard access cover fits ({CR.rule_id}): " + "; ".join(cover_reasons)
+                             + ". The pocket keeps its own cover (one more cover tool).", CR.rule_id, CR.version, cov.part_no,
+                             [round(float(xc), 1), round(float(yc), 1), round(float(z_cover), 1)],
+                             "Move the component, or add a standard cover size to epp.yaml cover_family through the rule approval flow."))
         parts.append(cov)
         bshape = _box(*[v for pair in zip(body[0], body[1]) for v in pair])
         parts.append(GenPart(f"{base_no}-{tag}", f"{label} ({comp.display_name})", "component", bshape, "component", "purchased", standard=True,
