@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { creasedNormals, simplifyEdges } from "../components/viewerGeometry";
+import { creasedNormals, simplifyEdges, VIEWER_NORMAL_CELL_M } from "../components/viewerGeometry";
 import { CLASS_COLOR } from "../components/colors";
 import { Cancelled, QueueHandle, Size3, ThemeName, WorkQueue, thumbKey } from "./helpers";
 
@@ -61,7 +61,7 @@ export class ModelEntry {
         if (EDGE.test(o.name) || EDGE.test(o.parent?.name ?? "") || !m.geometry?.attributes?.position) continue;
         if (!m.userData.creased) {
           m.userData.creased = true;
-          try { const old = m.geometry; m.geometry = creasedNormals(old, THREE.MathUtils.degToRad(32)); if (m.geometry !== old) old.dispose(); } catch { /* keep the original normals */ }
+          try { const old = m.geometry; m.geometry = creasedNormals(old, THREE.MathUtils.degToRad(32), VIEWER_NORMAL_CELL_M); if (m.geometry !== old) old.dispose(); } catch { /* keep the original normals */ }
         }
         m.geometry.computeBoundingBox();
         box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld));

@@ -7,7 +7,7 @@ import { buildSteps, ExplodeStep, PartBox } from "./explode";
 import { viewMatrix } from "../orientation";
 
 import { CLASS_COLOR, GOLD } from "./colors";
-import { creasedNormals, simplifyEdges } from "./viewerGeometry";
+import { creasedNormals, simplifyEdges, VIEWER_NORMAL_CELL_M } from "./viewerGeometry";
 import { partOf, pickPart } from "./viewerPick";
 export { CLASS_COLOR, GOLD };
 // Directions are camera positions in aircraft axes (X aft, Y starboard, Z up). "front" looks at the nose.
@@ -147,7 +147,7 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
       if (m.isMesh && !o.name.endsWith("__edges") && m.geometry?.attributes?.position) {
         try {
           const orig = m.geometry;
-          m.geometry = creasedNormals(orig, THREE.MathUtils.degToRad(32));  // a non-indexed copy for an indexed original (the cached file stays as is)
+          m.geometry = creasedNormals(orig, THREE.MathUtils.degToRad(32), VIEWER_NORMAL_CELL_M);  // a non-indexed copy for an indexed original (the cached file stays as is)
           if (m.geometry !== orig) m.userData.ownGeometry = true;
         } catch { /* keep original */ }
       }

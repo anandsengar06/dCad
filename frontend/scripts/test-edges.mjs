@@ -64,5 +64,26 @@ await t("creasedNormals gives exactly the normals of three's toCreasedNormals", 
     for (let i = 0; i < got.length; i++) if (!Object.is(got[i], want[i])) assert.fail(`normal ${i} differs: ${got[i]} vs ${want[i]}`);
   }
 });
+await t("creasedNormals with a fine cell keeps a smooth fine mesh smooth (no 1 cm blotches) and still keeps creases", () => {
+  // a 5 cm sphere meshed finely (like a wingtip in metres): with the 1 cm default, corners 1 cm apart share one averaged normal
+  const g = new THREE.SphereGeometry(0.025, 160, 120);
+  const fine = creasedNormals(g.clone(), Math.PI / 180 * 32, 1e-4), coarse = creasedNormals(g.clone(), Math.PI / 180 * 32);
+  const worst = (geo) => {   // largest angle between a corner normal and the true sphere normal there (deg)
+    const p = geo.getAttribute("position"), nn = geo.getAttribute("normal"); let w = 0;
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getY(i), p.getZ(i));
+      const c = (p.getX(i) * nn.getX(i) + p.getY(i) * nn.getY(i) + p.getZ(i) * nn.getZ(i)) / r;
+      w = Math.max(w, Math.acos(Math.min(1, c)) * 180 / Math.PI);
+    }
+    return w;
+  };
+  assert.ok(worst(fine) < 2, `fine cell: ${worst(fine)} deg`);
+  assert.ok(worst(coarse) > 5, `the 1 cm cell blurs it: ${worst(coarse)} deg`);
+  const box = creasedNormals(new THREE.BoxGeometry(0.01, 0.01, 0.01, 4, 4, 4), Math.PI / 180 * 32, 1e-4).getAttribute("normal");
+  for (let i = 0; i < box.count; i++) {
+    const m = Math.max(Math.abs(box.getX(i)), Math.abs(box.getY(i)), Math.abs(box.getZ(i)));
+    assert.ok(Math.abs(m - 1) < 1e-6, "a box keeps flat faces with sharp creases");
+  }
+});
 rmSync(dir, { recursive: true, force: true });
 console.log(`${n} edge tests passed`);

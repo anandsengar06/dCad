@@ -40,13 +40,19 @@ export function simplifyEdges(geo: THREE.BufferGeometry, minLen: number): THREE.
   return g;
 }
 
+/** Corners of the shown meshes closer than this (m) share one normal: 0.1 mm, finer than any displayed feature. */
+export const VIEWER_NORMAL_CELL_M = 1e-4;
+
 /** Same result as three's BufferGeometryUtils.toCreasedNormals (same 1 cm position hash, same face-normal maths in double precision, same
  *  summation order, so the normals are bit-identical), written with flat typed arrays and one hash per corner instead of two string hashes
  *  and a Vector3 per face. On a 110 000-triangle printed part the three.js version blocked the page for about 0.7 s each time a viewer opened.
- *  Returns a non-indexed geometry with a `normal` attribute (an indexed input is not changed). */
-export function creasedNormals(geometry: THREE.BufferGeometry, creaseAngle: number): THREE.BufferGeometry {
+ *  Returns a non-indexed geometry with a `normal` attribute (an indexed input is not changed).
+ *  cellSize (scene units, metres here): corners closer than this share a normal. Left out, it is three's 1 cm; the viewer passes
+ *  VIEWER_NORMAL_CELL_M, because a 1 cm cell averages the normals of a small, finely meshed part (a wingtip) over 1 cm patches and the
+ *  smooth surface shows blotches. */
+export function creasedNormals(geometry: THREE.BufferGeometry, creaseAngle: number, cellSize?: number): THREE.BufferGeometry {
   const creaseDot = Math.cos(creaseAngle);
-  const mul = (1 + 1e-10) * 1e2;
+  const mul = (1 + 1e-10) * (cellSize === undefined ? 1e2 : 1 / cellSize);
   const res = geometry.index ? geometry.toNonIndexed() : geometry;
   const pos = res.attributes.position as THREE.BufferAttribute;
   const count = pos.count, nTri = Math.floor(count / 3);
