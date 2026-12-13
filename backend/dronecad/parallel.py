@@ -10,6 +10,9 @@ depends on how many cores the PC has or which worker finished first.
 * Serial fallback, same results: one item, `DRONECAD_WORKERS=1`, inside a worker, or when the pool cannot be started / breaks
   (logged once). An exception raised by `fn` itself is re-raised in the caller, exactly as in the serial loop.
 * `DRONECAD_WORKERS=<n>` sets the number of workers (default: CPU cores - 1, at most 6).
+* A spawned worker imports the program's main script again: every script that ends up calling pmap (the desktop launcher,
+  your own tools) must keep its work under `if __name__ == "__main__":`, or each worker runs the whole script again. The packaged
+  desktop app also needs `multiprocessing.freeze_support()` there (desktop/launcher.py).
 """
 from __future__ import annotations
 
