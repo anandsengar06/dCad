@@ -3,7 +3,7 @@
 WGL-SEL-001 which tip is recommended and where a tip can be generated, WGL-GEO-001 how the tip is built from the wing's tip section,
 WGL-RNG-001 the allowed range of every type parameter, the built-in types (WGL-PLN-001 plain rounded cap, WGL-BLD-001 blended winglet,
 WGL-RKD-001 raked tip), the owner's own types (WGL-OWN-nnn, written by the Winglet types page), WGL-MFG-001 how a tip is made per build
-method and WGL-STP-001 the checks on an uploaded winglet STEP.
+method, WGL-STP-001 the checks on an uploaded winglet STEP and WGL-AERO-001 the cruise estimate shown when picking a tip.
 
 Every type is checked here when the file loads: the parameters its shape needs are present, the ones it cannot use are absent, each
 value lies inside WGL-RNG-001 and a blended winglet's blend radius fits inside its height. A file with one bad type does not load, so an
@@ -175,6 +175,40 @@ class WglStepUpload(Rule):
         return self
 
 
+class WglAero(Rule):
+    """WGL-AERO-001: the cruise estimate shown when picking a tip (vortex lattice + skin friction): default cruise point, accepted input
+    ranges, drag model values and the lattice grid. An estimate only: not CFD or flight test."""
+    default_mass_kg: Annotated[float, Field(gt=0, le=1000)]
+    min_mass_kg: Annotated[float, Field(gt=0, le=1000)]
+    max_mass_kg: Annotated[float, Field(gt=0, le=1000)]
+    default_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
+    min_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
+    max_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
+    default_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
+    min_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
+    max_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
+    min_density_kg_m3: Annotated[float, Field(gt=0, le=2)]
+    max_density_kg_m3: Annotated[float, Field(gt=0, le=2)]
+    max_cruise_cl: Annotated[float, Field(gt=0, le=3)]
+    skin_friction_coefficient: Annotated[float, Field(gt=0, le=0.1)]
+    form_factor: Annotated[float, Field(ge=1, le=3)]
+    tip_form_factor: Annotated[float, Field(ge=1, le=3)]
+    rest_of_aircraft_parasitic_ratio: Annotated[float, Field(ge=0, le=20)]
+    span_panels_half: Annotated[int, Field(ge=8, le=200, multiple_of=2)]
+    chord_panels: Annotated[int, Field(ge=1, le=20)]
+    wing_sections_count: Annotated[int, Field(ge=4, le=100)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        for lo, d, hi in (("min_mass_kg", "default_mass_kg", "max_mass_kg"), ("min_cruise_speed_mps", "default_cruise_speed_mps", "max_cruise_speed_mps"),
+                          ("min_altitude_m", "default_altitude_m", "max_altitude_m")):
+            if not (getattr(self, lo) <= getattr(self, d) <= getattr(self, hi)) or getattr(self, lo) >= getattr(self, hi):
+                raise ValueError(f"{lo} <= {d} <= {hi} is required, with {lo} < {hi}")
+        if self.min_density_kg_m3 >= self.max_density_kg_m3:
+            raise ValueError("min_density_kg_m3 must be < max_density_kg_m3")
+        return self
+
+
 def type_problems(t: WingletType, R: WglRanges) -> list[str]:
     """Every reason `t` is not usable under the ranges R (empty = fine). Also used by the Winglet types page preview."""
     out = []
@@ -202,6 +236,7 @@ class WingletsFile(Strict):
     owner_types: Annotated[list[WingletType], Field(max_length=200)]
     manufacturing: WglManufacturing
     step_upload: WglStepUpload
+    aero: WglAero
 
     @model_validator(mode="after")
     def _check(self):
