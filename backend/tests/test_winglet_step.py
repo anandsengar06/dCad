@@ -116,7 +116,7 @@ def test_api_good_upload_is_merged_as_a_new_version(api, env, tmp_path):
     assert d2["status"] == "READY", d2.get("error")
     assert d2["number"] == d1["number"] + 1 and d2["options"]["previous_design_id"] == d1["id"]
     s = d2["summary"]["wingtip"]
-    assert s["type_id"] == "step" and s["attach"] == "moulded_with_shells"
+    assert s["type_id"] == "step" and s["attach"] == "printed_plug_bond" and s["make"] == "print"   # WGL-MFG-002 default: printed tip
     F = {f["check"]: f for f in d2["findings"] if f["check"].startswith("wingtip.")}
     assert F["wingtip.step_root"]["status"] == "PASS" and F["wingtip.parameters"]["message"].startswith("Uploaded winglet used exactly as drawn")
     assert all(f["rule_id"] for f in F.values())
