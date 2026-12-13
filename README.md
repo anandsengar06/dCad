@@ -18,7 +18,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 ```bash
 # backend + built frontend on one port
 (cd frontend && npm ci && npm run build)
-JOB_BACKEND=thread .venv/bin/uvicorn dronecad.app.main:app_factory --factory --port 8000   # http://localhost:8000
+JOB_BACKEND=process .venv/bin/uvicorn dronecad.app.main:app_factory --factory --port 8000   # http://localhost:8000
 # frontend dev server with hot reload (proxies /api to :8000)
 (cd frontend && npm run dev)                                                                  # http://localhost:5173
 # browser end-to-end test (needs the server above and Playwright's Chromium)
@@ -31,7 +31,7 @@ download the DRAFT package and open `plates/plate_01.3mf` in Bambu Studio.
 
 Try it: create a project, upload `samples/cad/wing_rough_in_metres.step`, confirm the unit scale, pick `epp_30`, open the viewer.
 `wing_rough_misoriented.step` shows the axis proposal; `bad_open_shell.step` shows a loud failure.
-Config: `DRONECAD_CONFIG_DIR`, `DRONECAD_STATE_DIR`, `DATABASE_URL`, `JOB_BACKEND` (`inline|thread|dramatiq`), `REDIS_URL`.
+Config: `DRONECAD_CONFIG_DIR`, `DRONECAD_STATE_DIR`, `DATABASE_URL`, `JOB_BACKEND` (`inline|thread|process|dramatiq`; default `process`: designs build in their own processes), `REDIS_URL`.
 
 ## Dashboard theme
 One SpaceX-style theme in two variants, switched in the header: **dark** (default; black, hairlines, condensed caps, mono data, live pipeline profile,

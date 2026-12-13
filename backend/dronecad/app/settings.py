@@ -12,7 +12,7 @@ class Settings:
     config_dir: Path
     state_dir: Path
     database_url: str
-    job_backend: str            # inline | thread | dramatiq
+    job_backend: str            # inline | thread | process (designs in worker processes, the default) | dramatiq
     redis_url: str
     max_upload_mb: int = 200
     auth: str = "on"              # on (accounts + login) | local (desktop: single owner, no login; named users for sign-off) | off (dev/tests)
@@ -26,7 +26,7 @@ class Settings:
             config_dir=Path(over.get("config_dir") or os.environ.get("DRONECAD_CONFIG_DIR", ROOT / "config")),
             state_dir=state,
             database_url=over.get("database_url") or os.environ.get("DATABASE_URL", f"sqlite:///{state}/dronecad.db"),
-            job_backend=over.get("job_backend") or os.environ.get("JOB_BACKEND", "thread"),
+            job_backend=over.get("job_backend") or os.environ.get("JOB_BACKEND", "process"),
             redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
             auth=_auth_mode(over.get("auth") or os.environ.get("DRONECAD_AUTH", "on")),
             local_user=(over.get("local_user") or os.environ.get("DRONECAD_LOCAL_USER") or _os_user()).strip()[:100],

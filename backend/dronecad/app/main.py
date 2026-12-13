@@ -168,7 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = make_engine(st.database_url)
     sm = make_sessionmaker(engine)
     rules = RuleSetManager(st.config_dir / "rules", st.config_dir / "schemas", st.state_dir / "rules_state")
-    runner = JobRunner(st.job_backend, sm, st.state_dir, lambda: rules.active, st.redis_url)
+    runner = JobRunner(st.job_backend, sm, st.state_dir, lambda: rules.active, st.redis_url, database_url=st.database_url)
     from .impact import trace_impact
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
     app = FastAPI(title="DroneCAD API", version="0.5.1")
