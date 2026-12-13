@@ -301,7 +301,7 @@ def test_production_api_on_design_and_package(tmp_path):
     c = TestClient(app)
     p = c.get(f"/api/designs/{did}/production", params={"volume_per_month": 1000}).json()
     rows = {r["part_no"]: r for r in p["parts"]}
-    assert set(rows) == set(meshes)
+    assert set(rows) == set(meshes) | {"WNG-001-S01-P"}                    # the handed segment also gets its own port part number (WI-HAND-001)
     assert rows["WNG-001-SPAR"]["qty"] == 2 and rows["WNG-001-SPAR"]["geometry"]["tube"]["od_mm"] == pytest.approx(18, abs=1e-3)
     assert rows["WNG-001-M3"]["category"] == "purchased_hardware" and rows["WNG-001-M3"]["make_buy"] == "buy"
     assert rows["WNG-001-S01"]["chosen_process"] and rows["WNG-001-S01"]["ranking"]
