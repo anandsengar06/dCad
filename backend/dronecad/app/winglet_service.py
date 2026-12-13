@@ -23,6 +23,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
+import numpy as np
+
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -285,6 +287,107 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
             export_glb(geos, tmp)
             tmp.replace(cache)
         return Response(cache.read_bytes(), media_type="model/gltf-binary", headers={"Cache-Control": "private, max-age=3600"})
+
+    # ---------------------------------------------------------------- cruise estimate per tip (WGL-AERO-001)
+    def _json_cache(path: Path, make):
+        import json
+        if path.exists():
+            return json.loads(path.read_text())
+        data = make()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, sort_keys=True))
+        tmp.replace(path)
+        return data
+
+    def _made_mass_kg(d) -> float:
+        return sum((p.mass_kg or 0.0) * (p.qty or 1) for p in d.parts if p.process != "purchased" and not p.standard and p.mass_kg)
+
+    def _aircraft_mass(s, d, up, rs) -> tuple[Optional[float], str]:
+        """The design's balance total (structure + point masses) when point masses are entered; else None (the rule default is used)."""
+        from .balance_service import derived_point_masses, design_balance, mass_rows
+        n = len((d.options or {}).get("point_masses") or []) + len(derived_point_masses(d))
+        if not n:
+            return None, ""
+        try:
+            rep = design_balance(d, up, mass_rows(s, d), rs)
+        except Exception:  # noqa: BLE001 - no balance: the rule default is used and said so
+            return None, ""
+        return rep["total_mass_g"] / 1000.0, f"design balance (structure + {n} point masses)"
+
+    @app.get("/api/designs/{did}/wingtip/aero")
+    def tip_aero(did: int, mass_kg: Optional[str] = None, speed_mps: Optional[str] = None, altitude_m: Optional[str] = None,
+                 density_kg_m3: Optional[str] = None, s=Depends(db)):
+        """Cruise estimate of every tip against the wing as drawn (vortex lattice + skin friction, WGL-AERO-001): induced and total
+        drag, L/D, range / endurance, root bending and added mass. Geometry and lattice solutions are cached per wing, rule set and type;
+        the cruise point is applied per request. An estimate only: not CFD or flight test."""
+        from dronecad.analysis import wingtip_aero as wa
+        d = get_design(s, did)
+        eligible_or_http(s, d)
+        rs, W = W_or_http()
+        A = W.aero
+        up = get_upload(s, d.upload_id)
+        base_d = d
+        prev_id = (d.options or {}).get("previous_design_id")
+        if (d.options or {}).get("wingtip") and prev_id:
+            try:
+                base_d = get_design(s, prev_id)
+            except HTTPException:
+                base_d = d
+        dm, dsrc = _aircraft_mass(s, d, up, rs)
+        try:
+            inp = wa.resolve_inputs(A, mass_kg, speed_mps, altitude_m, density_kg_m3, dm, dsrc)
+        except GenerationError as e:
+            raise gen_http(e)
+        cdir = Path(st.state_dir) / "winglet_aero"
+        key = f"u{up.id}-{rs.ruleset_id}-{wt.GEOMETRY_TAG}-{wa.MODEL_TAG}"
+        geo = {}
+
+        def mesh_solid():
+            if "m" not in geo:
+                geo["s"], geo["m"] = wing_geometry(up)
+            return geo["s"], geo["m"]
+
+        def make_wing():
+            solid, mesh = mesh_solid()
+            surf, wet, tipface = wa.wing_surface(mesh, W)
+            fine, coarse = wa.unit_solutions(surf, A)
+            return {"le": surf.le.tolist(), "te": surf.te.tolist(), "wet_half_m2": wet, "tip_face_m2": tipface,
+                    "volume_m3": solid.Volume() / 1e9, "sols": [wa.sol_to_json(fine), wa.sol_to_json(coarse)]}
+
+        try:
+            wing = _json_cache(cdir / f"{key}-wing.json", make_wing)
+            wsurf = wa.Surface(np.array(wing["le"]), np.array(wing["te"]))
+            base = wa.TipAero("none", "No tip (as drawn)", "", 0, wsurf, sols=tuple(wa.sol_from_json(x) for x in wing["sols"]))
+            made = _made_mass_kg(base_d)
+            kg_m3 = made / wing["volume_m3"] if wing["volume_m3"] > 0 else 0.0
+            tips, notes = [], []
+            for t in W.all_types():
+                spec = wt.resolve_spec(rs, {"type_id": t.id})
+
+                def make_tip(spec=spec):
+                    _, mesh = mesh_solid()
+                    g = wa.tip_geometry(mesh, spec, W, wing["tip_face_m2"])
+                    fine, coarse = wa.unit_solutions(wa.join(wsurf, g), A, base.sols[0]["root"])
+                    return {**g, "sols": [wa.sol_to_json(fine), wa.sol_to_json(coarse)]}
+                g = _json_cache(cdir / f"{key}-{t.id}.json", make_tip)
+                if g.get("lower_fin_left_out"):
+                    notes.append(f"{t.label}: the lower fin is not modelled in the estimate.")
+                tips.append(wa.TipAero(t.id, t.label, t.rule_id, t.version, wa.join(wsurf, g), g["added_wetted_m2"], g["volume_m3"] * kg_m3,
+                                       sols=tuple(wa.sol_from_json(x) for x in g["sols"])))
+            out = wa.compare(base, tips, inp, A, wing["wet_half_m2"])
+        except GenerationError as e:
+            raise gen_http(e)
+        bom_added = None
+        if base_d is not d:
+            bom_added = round(((d.summary or {}).get("panel_mass_kg", 0.0) - (base_d.summary or {}).get("panel_mass_kg", 0.0)) * 1000.0, 1)
+        cur = (d.options or {}).get("wingtip") or {}
+        out.update({"design_id": d.id, "current_type_id": cur.get("type_id"), "bom_added_mass_per_tip_g": bom_added,
+                    "mass_estimate": {"kg_per_m3": round(kg_m3, 2), "made_mass_g": round(made * 1000.0, 1), "from_design_id": base_d.id,
+                                      "words": (f"tip volume x {kg_m3:.0f} kg/m3 (this design's made-part mass {made * 1000.0:.0f} g / "
+                                                f"the wing volume, BOM of design v{base_d.number})")},
+                    "notes": notes, "status": rs.data[RULE_FILE]["meta"]["status"], "ruleset_id": rs.ruleset_id})
+        return out
 
     # ---------------------------------------------------------------- choosing a tip (new design version)
     @app.post("/api/designs/{did}/wingtip")
