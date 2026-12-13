@@ -48,15 +48,22 @@ class WglSelection(Rule):
 
 
 class WglGeometry(Rule):
-    """WGL-GEO-001: tip section, flat-tip test, overlap, sampling and the blend-radius limit."""
+    """WGL-GEO-001: tip section, flat-tip test, overlap, sampling, the rounded end, smoothing and the blend-radius / surface-kink limits."""
     tip_section_offset_mm: Annotated[float, Field(gt=0, le=10)]
     flat_tip_inboard_pct_semispan: Annotated[float, Field(gt=0, le=30)]
     flat_tip_min_chord_ratio: Annotated[float, Field(gt=0, le=1)]
-    root_overlap_mm: Annotated[float, Field(gt=0, le=5)]
     ring_points_count: Annotated[int, Field(ge=24, le=400)]
     bend_stations_count: Annotated[int, Field(ge=3, le=40)]
     fin_stations_count: Annotated[int, Field(ge=2, le=40)]
+    cap_stations_count: Annotated[int, Field(ge=4, le=40)]
     min_blend_radius_thickness_ratio: Annotated[float, Field(ge=1, le=10)]
+    end_cap_length_pct_chord: Annotated[float, Field(gt=0, le=100)]
+    end_cap_centre_pct_chord: Annotated[float, Field(ge=20, le=80)]
+    end_cap_planform_exponent_ratio: Annotated[float, Field(ge=2, le=8)]
+    sweep_blend_pct: Annotated[float, Field(gt=0, le=100)]
+    wing_slope_fade_pct_chord: Annotated[float, Field(gt=0, le=200)]
+    section_smoothing_mm: Annotated[float, Field(ge=0, le=0.5)]
+    max_surface_kink_deg: Annotated[float, Field(gt=0, le=30)]
 
 
 class WglRanges(Rule):

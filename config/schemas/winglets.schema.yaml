@@ -65,8 +65,10 @@ properties:
   geometry:
     type: object
     additionalProperties: false
-    required: [rule_id, version, description, tip_section_offset_mm, flat_tip_inboard_pct_semispan, flat_tip_min_chord_ratio, root_overlap_mm,
-               ring_points_count, bend_stations_count, fin_stations_count, min_blend_radius_thickness_ratio]
+    required: [rule_id, version, description, tip_section_offset_mm, flat_tip_inboard_pct_semispan, flat_tip_min_chord_ratio,
+               ring_points_count, bend_stations_count, fin_stations_count, cap_stations_count, min_blend_radius_thickness_ratio,
+               end_cap_length_pct_chord, end_cap_centre_pct_chord, end_cap_planform_exponent_ratio, sweep_blend_pct, wing_slope_fade_pct_chord,
+               section_smoothing_mm, max_surface_kink_deg]
     properties:
       rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
       version: {$ref: 'common.schema.json#/$defs/rule_version'}
@@ -74,11 +76,18 @@ properties:
       tip_section_offset_mm: {type: number, exclusiveMinimum: 0, maximum: 10}
       flat_tip_inboard_pct_semispan: {type: number, exclusiveMinimum: 0, maximum: 30}
       flat_tip_min_chord_ratio: {type: number, exclusiveMinimum: 0, maximum: 1}
-      root_overlap_mm: {type: number, exclusiveMinimum: 0, maximum: 5}
       ring_points_count: {type: integer, minimum: 24, maximum: 400}
       bend_stations_count: {type: integer, minimum: 3, maximum: 40}
       fin_stations_count: {type: integer, minimum: 2, maximum: 40}
+      cap_stations_count: {type: integer, minimum: 4, maximum: 40}
       min_blend_radius_thickness_ratio: {type: number, minimum: 1, maximum: 10}
+      end_cap_length_pct_chord: {type: number, exclusiveMinimum: 0, maximum: 100}
+      end_cap_centre_pct_chord: {type: number, minimum: 20, maximum: 80}
+      end_cap_planform_exponent_ratio: {type: number, minimum: 2, maximum: 8}
+      sweep_blend_pct: {type: number, exclusiveMinimum: 0, maximum: 100}
+      wing_slope_fade_pct_chord: {type: number, exclusiveMinimum: 0, maximum: 200}
+      section_smoothing_mm: {type: number, minimum: 0, maximum: 0.5}
+      max_surface_kink_deg: {type: number, exclusiveMinimum: 0, maximum: 30}
   ranges:
     type: object
     additionalProperties: false

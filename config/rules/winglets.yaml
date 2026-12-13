@@ -30,11 +30,18 @@ geometry:
   tip_section_offset_mm: 0.5                # PLACEHOLDER the tip section is taken this far inside the wing tip face
   flat_tip_inboard_pct_semispan: 5          # PLACEHOLDER a second section this far inboard tells a cut-off tip from an already shaped one
   flat_tip_min_chord_ratio: 0.8             # PLACEHOLDER tip chord / inboard chord below this = the wing already has a shaped tip: refused
-  root_overlap_mm: 0.5                      # PLACEHOLDER a merged tip reaches this far into the wing so the fuse never leaves a gap
-  ring_points_count: 96                     # PLACEHOLDER points around each tip station
-  bend_stations_count: 8                    # PLACEHOLDER stations through the blend of a blended winglet
-  fin_stations_count: 5                     # PLACEHOLDER stations along the straight part of a fin or a raked tip
+  ring_points_count: 96                     # PLACEHOLDER points around each tip section curve (the smooth section spline passes through them)
+  bend_stations_count: 12                   # PLACEHOLDER sections through the blend of a blended winglet
+  fin_stations_count: 6                     # PLACEHOLDER sections along the straight part of a fin or a raked tip
+  cap_stations_count: 10                    # PLACEHOLDER sections through the rounded end of every tip
   min_blend_radius_thickness_ratio: 1.2     # PLACEHOLDER the blend radius must be at least this times the tip thickness (else the loft folds)
+  end_cap_length_pct_chord: 30              # PLACEHOLDER rounded end of a fin or raked tip: this long, in % of the end chord
+  end_cap_centre_pct_chord: 50              # PLACEHOLDER the rounded end closes on this point of the chord (% from the leading edge)
+  end_cap_planform_exponent_ratio: 3        # PLACEHOLDER planform of the rounded end: 2 = ellipse, higher = fuller (squarer) end
+  sweep_blend_pct: 50                       # PLACEHOLDER raked tip: the sweep grows from zero over this % of its straight length
+  wing_slope_fade_pct_chord: 40             # PLACEHOLDER the wing's own sweep, dihedral and taper carry into the tip and fade out over this % of the chord
+  section_smoothing_mm: 0.02                # PLACEHOLDER the tip section from the wing mesh is smoothed by about this much (removes mesh facets)
+  max_surface_kink_deg: 2                   # PLACEHOLDER largest allowed bend of the surface where the tip meets the wing (WARN above)
 
 ranges:
   rule_id: WGL-RNG-001
