@@ -14,6 +14,7 @@ from dronecad import progress
 from dronecad.dfm import DfmError
 from dronecad.dfm.geometry import GeoConfig, analyse, shape_key
 from dronecad.dfm.plan import PartIn, production_plan
+from dronecad.parallel import pmap
 
 MAX_PARTS = 2000
 CACHE_VERSION = "dfm-geo-4"        # 2: + rotational (turned part) measurement; 3: undercut samples off triangle edges, per-part errors; 4: shape_key
@@ -44,6 +45,15 @@ def _signature(m: trimesh.Trimesh) -> str:
     return hashlib.sha256(repr(key).encode()).hexdigest()[:16]
 
 
+def _measure_one(job: tuple) -> dict:
+    """One part's DFM measurement (a worker process may run it): the dict, or {'error': ...} for an unmeasurable part."""
+    _sig, m, pull, draft_limits, cfg = job
+    try:
+        return analyse(m, pull, draft_limits, cfg).to_dict()
+    except Exception as e:  # noqa: BLE001 - one unmeasurable part must not abort the whole plan; it is reported
+        return {"error": f"MEASUREMENT_FAILED: {type(e).__name__}: {e}"}
+
+
 def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float], cache_dir: Path | None) -> dict[str, dict | None]:
     data = glb.read_bytes()
     cfg = GeoConfig()
@@ -59,20 +69,27 @@ def measure(glb: Path, part_nos: list[str], pull: str, draft_limits: list[float]
             if len(meshes) > MAX_PARTS:
                 raise DfmError("TOO_MANY_PARTS", f"The model has {len(meshes)} parts; the production plan handles up to {MAX_PARTS}.",
                                "Plan sub-assemblies separately.")
-            by_sig: dict[str, dict] = {}
-            cached = {}
-            for no in progress.each(sorted(meshes), "Measuring parts (draft, undercuts, sharp corners, wall)"):
+            names = sorted(meshes)
+            sigs: dict[str, str] = {}
+            todo: list[tuple] = []                        # one measurement per distinct shape, in part-number order
+            for no in names:
                 m = meshes[no]
                 if not len(m.faces) or not float(m.area) > 0:
+                    continue
+                sigs[no] = sig = _signature(m)
+                if sig not in {t[0] for t in todo}:
+                    todo.append((sig, m, pull, draft_limits, cfg))
+            progress.stage("Measuring parts (draft, undercuts, sharp corners, wall)", len(todo))
+            done = pmap(_measure_one, todo, on_done=progress.step)           # several cores; same results, same order (dronecad/parallel.py)
+            by_sig = {t[0]: r for t, r in zip(todo, done)}
+            cached = {}
+            for no in names:
+                m = meshes[no]
+                if no not in sigs:
                     cached[no] = {"error": "MESH_EMPTY: the stored mesh has no triangles with area; the part cannot be measured."}
                     continue
-                sig = _signature(m)
-                if sig not in by_sig:
-                    try:
-                        by_sig[sig] = analyse(m, pull, draft_limits, cfg).to_dict()
-                    except Exception as e:  # noqa: BLE001 - one unmeasurable part must not abort the whole plan; it is reported
-                        by_sig[sig] = {"error": f"MEASUREMENT_FAILED: {type(e).__name__}: {e}"}
-                cached[no] = by_sig[sig] if "error" in by_sig[sig] else {**_moved(by_sig[sig], m.bounds[0]), "shape_key": shape_key(m)}
+                g = by_sig[sigs[no]]
+                cached[no] = g if "error" in g else {**_moved(g, m.bounds[0]), "shape_key": shape_key(m)}
             if f:
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(json.dumps(cached, sort_keys=True), encoding="utf-8")

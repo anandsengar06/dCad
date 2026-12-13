@@ -328,12 +328,42 @@ def axis_first_hits(origins: np.ndarray, k: int, sign: float, tris: np.ndarray, 
     ukeys, inv = np.unique(rkey[ids], return_inverse=True)
     starts = np.searchsorted(keys, ukeys, side="left")
     stops = np.searchsorted(keys, ukeys, side="right")
-    for j in range(len(ukeys)):
-        cand = tri_rep[starts[j]:stops[j]]
-        if len(cand) == 0:
-            continue
-        rays = ids[inv == j]
-        out[rays] = first_hits(origins[rays], np.tile(d, (len(rays), 1)), tris[cand], t_min, chunk_elems)
+    # every (ray, candidate triangle) pair at once instead of one Python call per grid cell; the arithmetic per pair is the same
+    # as first_hits (same operations in the same order), so the distances are bit-identical (tests/test_dfm_raycast_speed.py)
+    v0 = tris[:, 0]
+    e1 = tris[:, 1] - v0
+    e2 = tris[:, 2] - v0
+    ncand = (stops - starts)[inv]
+    pos = 0
+    budget = max(1, int(chunk_elems))
+    while pos < len(ids):                                   # blocks of rays whose pair count stays within the memory budget
+        c = np.cumsum(ncand[pos:])
+        end = pos + max(1, int(np.searchsorted(c, budget, side="right")))
+        r_ids, n_c = ids[pos:end], ncand[pos:end]
+        st = starts[inv[pos:end]]
+        npair = int(n_c.sum())
+        if npair:
+            ray_of = np.repeat(np.arange(len(r_ids)), n_c)
+            off = np.arange(npair) - np.repeat(np.cumsum(n_c) - n_c, n_c)
+            tri = tri_rep[np.repeat(st, n_c) + off]
+            o = origins[r_ids][ray_of]
+            dd = np.broadcast_to(d, o.shape)
+            E1, E2, V0 = e1[tri], e2[tri], v0[tri]
+            p = np.cross(dd, E2)
+            det = np.einsum("rk,rk->r", p, E1)
+            ok = np.abs(det) > 1e-12
+            iv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+            sv = o - V0
+            u = np.einsum("rk,rk->r", sv, p) * iv
+            q = np.cross(sv, E1)
+            v = np.einsum("rk,rk->r", dd, q) * iv
+            t = np.einsum("rk,rk->r", E2, q) * iv
+            hit = ok & (u >= -1e-9) & (v >= -1e-9) & (u + v <= 1 + 1e-9) & (t > t_min)
+            t = np.where(hit, t, np.inf)
+            best = np.full(len(r_ids), np.inf)
+            np.minimum.at(best, ray_of, t)
+            out[r_ids] = best
+        pos = end
     return out
 
 

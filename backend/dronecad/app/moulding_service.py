@@ -131,6 +131,19 @@ def cached_report(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optio
     return rep
 
 
+def _mould_one(job: tuple) -> tuple:
+    """One part's moulding report (a worker process may run it): ('ok', report, internals) or ('error', code, message)."""
+    from dronecad.moulding import MouldingError
+    from dronecad.moulding.tooling import part_report
+    p, m, rs, vpm = job
+    try:
+        r, i = part_report(m, part_no=p["part_no"], name=p["name"], family=p["family"], material_id=p["material_id"], rs=rs,
+                           pull=p["pull"], eject=p["eject"], finish=p["finish"], volume_per_month=vpm, qty=p["qty"], draft_fix=p["draft_fix"])
+    except MouldingError as e:
+        return ("error", e.code, e.message)
+    return ("ok", r, i)
+
+
 def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], only: Optional[str] = None,
             pairs: Optional[list[list[str]]] = None) -> tuple[dict, dict]:
     """parts: [{part_no, name, family, material_id, qty, pull, eject, finish, draft_fix, reason}] (family None = not moulded).
@@ -156,17 +169,20 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
             raise MouldingError("TOO_MANY_PARTS", f"The model has {len(meshes)} parts; the moulding report handles up to {MAX_PARTS}.",
                                 "Run it per sub-assembly upload.")
         reps, notm, pins = [], [], []
-        for p in progress.each(parts, "Moulding checks per part (parting, undercuts, draft, gates)"):
+        jobs = [(p, meshes.get(p["part_no"]), rs, vpm) for p in parts if p["family"] is not None and meshes.get(p["part_no"]) is not None]
+        progress.stage("Moulding checks per part (parting, undercuts, draft, gates)", len(jobs))
+        from dronecad.parallel import pmap
+        done = dict(zip([j[0]["part_no"] for j in jobs], pmap(_mould_one, jobs, on_done=progress.step)))   # several cores, same results
+        for p in parts:
             m = meshes.get(p["part_no"])
             if p["family"] is None or m is None:
                 notm.append({"part_no": p["part_no"], "name": p["name"], "reason": p["reason"] if m is not None else "no mesh in the stored model"})
                 continue
-            try:
-                r, i = part_report(m, part_no=p["part_no"], name=p["name"], family=p["family"], material_id=p["material_id"], rs=rs,
-                                   pull=p["pull"], eject=p["eject"], finish=p["finish"], volume_per_month=vpm, qty=p["qty"], draft_fix=p["draft_fix"])
-            except MouldingError as e:
-                notm.append({"part_no": p["part_no"], "name": p["name"], "reason": f"{e.code}: {e.message}"})
+            res = done[p["part_no"]]
+            if res[0] == "error":
+                notm.append({"part_no": p["part_no"], "name": p["name"], "reason": f"{res[1]}: {res[2]}"})
                 continue
+            _, r, i = res
             r["selection_reason"] = p["reason"]
             reps.append(r)
             internals[p["part_no"]] = i

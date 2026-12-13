@@ -370,6 +370,8 @@ def selftest(root: Path, data: Path, full: bool = False) -> int:
         import cadquery as cq                                                   # the CAD kernel must load in the frozen app
         assert cq.Workplane("XY").box(1, 1, 1).val().Volume() > 0.99
         import dronecad.rules.loader  # noqa: F401
+        from dronecad.parallel import self_check                                # worker processes must start in the frozen app (freeze_support)
+        print(self_check())
         if full:
             full_build_check(base, root)
         print("selftest OK")
@@ -477,4 +479,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()             # a worker process of the packaged app (dronecad/parallel.py) starts here, not the launcher
     raise SystemExit(main())
