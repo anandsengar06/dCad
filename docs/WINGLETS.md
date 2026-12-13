@@ -78,13 +78,47 @@ Package: `package/wingtip/tip.step` (the tip alone, starboard) and `package/wing
 * rule ids `WGL-OWN-001 ... 999` are allocated automatically; an edit raises the type's `version`;
 * anything invalid is never written, so it is never offered. Built-in types are changed on the Rule values page.
 
+## Cruise estimate (WGL-AERO-001, backend/dronecad/analysis/wingtip_aero.py)
+
+`GET /api/designs/{did}/wingtip/aero?mass_kg=&speed_mps=&altitude_m=&density_kg_m3=` compares every tip with the wing as drawn, at
+the same cruise speed and air density, with lift = weight (aircraft mass + both tips). Shown under the tip cards (a table in Advanced
+mode, one line per tip in Simple mode) and on the version that has a tip. Every number cites `WGL-AERO-001` and its version.
+
+* **Lifting surface**: chord lines (leading edge to trailing edge) of the wing panel from `wing_sections_count` mesh slices, then the
+  tip's own sections (its real cant, sweep, toe-out, taper, height and rounded end). Mirrored about y = 0 (a lone panel is a whole
+  wing; a root off the centre line is bridged as carry-through). Flat panels: camber is left out (it shifts the angle of attack, not
+  the induced drag at a given lift). A blended type's lower fin is not modelled (said in the notes).
+* **Vortex lattice**: `span_panels_half` x `chord_panels` horseshoe vortices per half (sin spacing towards the tip), bound leg on the
+  panel quarter chord, control point at three quarters; the trailing legs follow the panel edges to the trailing edge and then run
+  straight aft (so they never pass through a twisted or canted panel behind); one dense solve; numpy only, no randomness, outputs
+  rounded. A twisted wing (2 degrees washout) gives the same e within 0.01 on 24, 48 and 96 span panels.
+* **Forces** in the Trefftz plane; the induced drag is Richardson-extrapolated from the grid and the half-as-fine grid (the discrete
+  sheet converges as 1/n). Validation (tests/test_wingtip_aero.py): an elliptic wing gives e = 1.00 (within 0.01); rectangular wings
+  of aspect ratio 6, 8, 10 give e = 0.984, 0.972, 0.960, within 0.045 of Prandtl's lifting line (0.954, 0.937, 0.921: a lifting-surface
+  model sits a few hundredths above lifting-line theory for rectangular wings); a winglet lowers the induced drag; byte-identical reruns.
+* **Parasitic drag**: q x `skin_friction_coefficient` x `form_factor` x wetted area for the wing (mesh area without the root face),
+  `rest_of_aircraft_parasitic_ratio` x that for the rest of the aircraft, plus q x Cf x `tip_form_factor` x the tip's added wetted
+  area (tip surface - its root face - the wing tip face it covers).
+* **Outputs** (each tip vs no tip, %): induced drag, total cruise drag, L/D, range / endurance at the same speed, battery or fuel and
+  propulsion (scales with 1 / drag), root bending moment of one half about the wing root (a load estimate only, never a strength
+  check); span efficiency e with the wing's own span and area as reference; added mass of both tips.
+* **Added mass** before a tip is chosen: tip volume x (this design's made-part mass from its BOM / the wing volume). On a version with
+  a tip, the BOM difference to the version it was chosen on is shown as well.
+* **Inputs**: aircraft mass (the design's balance total when point masses are entered, else `default_mass_kg`), cruise speed
+  (`default_cruise_speed_mps`), altitude (`default_altitude_m`, standard atmosphere) or a typed air density; each range-checked
+  (`WINGTIP_AERO_INPUT_INVALID`, `WINGTIP_AERO_INPUT_OUT_OF_RANGE`), and a cruise lift coefficient above `max_cruise_cl` is refused
+  (`WINGTIP_AERO_CL_TOO_HIGH`). Geometry and lattice solutions are cached per wing, rule set and tip geometry; the cruise point is applied
+  per request.
+* Wording shown with every result: "Estimate from a vortex-lattice model at the cruise point - not CFD or flight test. Rule-checked
+  ≠ structural analysis ≠ airworthiness."
+
 ## Placeholder values (owner data needed)
 
-Every number in `config/rules/winglets.yaml` is PLACEHOLDER: the built-in shape values (owner's starting values: blended 12 % half-span, 15° cant, 35° sweep, 40 % tip chord, 2° toe-out; raked 7 % span, 55° sweep, 30 % chord; plain cap 12 % chord), the blend radius (35 % of the height), the parameter ranges, the flat-tip test, the sampling counts, the rounded-end shape (length, centre, planform exponent), the raked sweep blend, the wing-slope fade, the section smoothing, the surface-kink limit, the locating-key size and clearance, the minimum tip thickness per process and the STEP match tolerances.
+Every number in `config/rules/winglets.yaml` is PLACEHOLDER: the built-in shape values (owner's starting values: blended 12 % half-span, 15° cant, 35° sweep, 40 % tip chord, 2° toe-out; raked 7 % span, 55° sweep, 30 % chord; plain cap 12 % chord), the blend radius (35 % of the height), the parameter ranges, the flat-tip test, the sampling counts, the rounded-end shape (length, centre, planform exponent), the raked sweep blend, the wing-slope fade, the section smoothing, the surface-kink limit, the locating-key size and clearance, the minimum tip thickness per process, the STEP match tolerances, and every cruise-estimate value (`WGL-AERO-001`: default mass, speed and altitude, accepted input ranges, maximum cruise CL, skin friction, form factors, rest-of-aircraft drag ratio, lattice grid and wing slices).
 
 ## Limitations
 
-* No aerodynamic, load or flutter check of any tip. Rule-checked only.
+* The cruise estimate is a vortex-lattice model at one cruise point: no viscous effects beyond a flat skin-friction value, no stall, no camber, no fuselage interference, no CFD or flight test; the root bending is a load estimate, not a strength check. No flutter check of any tip. Rule-checked only.
 * The tip surface is smooth (one B-spline face) and leaves the wing tangent to it within `max_surface_kink_deg`, measured against the wing mesh: a coarse wing mesh or a wing whose tip section changes sharply near the tip gives a larger bend (WARN). The joint itself is position-continuous only to the mesh slice (about 0.1 mm); the CAD fuse joins the tip's flat root face to the wing's flat tip face face to face (the tip does not reach into the wing: there it would run almost exactly along the wing skin, which the kernel cannot join reliably). The root outline is the smoothed tip section, within about 0.3 mm of the raw mesh slice on the sample wing.
 * The rounded end closes on one point: the surface there is smooth to the eye, but it is a pole of the B-spline surface (as on any lofted dome).
 * Strong raked values (high sweep with a small tip chord) make the leading and trailing edges converge fast; the rounded end is then shortened so they do not cross, and the end looks more pointed.

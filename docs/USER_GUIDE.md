@@ -3399,7 +3399,7 @@ The API is `GET /api/board` with the same filters (`project_id`, `process`, `sta
 
 ## 49. Wingtips and winglets: pick the tip shape
 
-You will: pick the shape of a wing tip (plain rounded cap, blended winglet or raked tip), see a small 3D preview of each, use your own winglet drawn in CAD, and add new winglet types for everyone to use.
+You will: pick the shape of a wing tip (plain rounded cap, blended winglet or raked tip), see a small 3D preview of each, see how much drag each tip saves at cruise (an estimate), use your own winglet drawn in CAD, and add new winglet types for everyone to use.
 
 ### Pick a tip
 
@@ -3410,7 +3410,7 @@ You will: pick the shape of a wing tip (plain rounded cap, blended winglet or ra
 
 DroneCAD makes a **new design version** with the tip. The version you were on stays exactly as it was, and so does your uploaded CAD. Pick another tip later and you get another new version. **Go back to the tip as drawn** makes a version without a generated tip.
 
-The tip is built from your wing's own tip shape: the same airfoil, continued outward. Your wing must end in a flat, cut-off tip. If it already has a shaped tip, DroneCAD says so (`WINGLET_TIP_NOT_FLAT`) and does not cut your wing.
+The tip is built from your wing's own tip shape: the same airfoil, continued outward as one smooth surface that runs on from the wing without a step and ends in a rounded end. Your wing must end in a flat, cut-off tip. If it already has a shaped tip, DroneCAD says so (`WINGLET_TIP_NOT_FLAT`) and does not cut your wing.
 
 | Tip | What it looks like | Starting values (PLACEHOLDER) |
 |---|---|---|
@@ -3419,6 +3419,26 @@ The tip is built from your wing's own tip shape: the same airfoil, continued out
 | **Raked** | The wing carries on outward with a strongly swept-back leading edge | About 7 % more span, leading edge swept 55°, end chord about 30 % |
 
 > **Note:** Rule-checked is not structural analysis, not airworthiness. The tip values are PLACEHOLDER until engineers release real ones. DroneCAD does not check how the tip flies.
+
+### How much does each tip save? (cruise estimate)
+
+Under the tip cards, **Cruise estimate** compares each tip with your wing as drawn (no tip), at the same cruise speed and with the same aircraft weight (plus the mass of both tips).
+
+* **Simple mode** shows one line per tip, for example *about 6% less drag at cruise (estimate)*.
+* **Advanced mode** shows a table: induced drag, total cruise drag, L/D, range / endurance, root bending and the added mass of both tips, each tip with its rule id.
+
+| Column | What it means |
+|---|---|
+| Induced drag | The drag that comes from making lift (the wing tip vortex). Tips mostly lower this one. |
+| Total cruise drag | Induced drag plus skin-friction drag of the wing, the tip's extra surface and the rest of the aircraft. |
+| L/D | Lift divided by drag: higher is better. |
+| Range / endurance | How much further or longer the aircraft flies at the same speed with the same battery or fuel. |
+| Root bending | How much more the wing root is bent at cruise: a tip moves load outward. A load estimate only, never a strength check. |
+| Added mass | Both tips, worked out from this design's BOM. After you pick a tip, the new version shows the mass from its own BOM. |
+
+The estimate uses the cruise point shown above the table: aircraft mass, cruise speed and altitude (the air density comes from the standard atmosphere). The aircraft mass is the design's balance total when point masses are entered, otherwise a default. Type your own values and press **Update estimate**; **Use the defaults** goes back. A value outside the allowed range is refused with the reason (`WINGTIP_AERO_INPUT_OUT_OF_RANGE`), and a cruise point where the wing would be close to stall is refused too (`WINGTIP_AERO_CL_TOO_HIGH`).
+
+> **Note:** Estimate from a vortex-lattice model at the cruise point - not CFD or flight test. Rule-checked is not structural analysis, not airworthiness. The model values (skin friction, form factor, default cruise point; rule `WGL-AERO-001`) are PLACEHOLDER until engineers release real ones on the [Rule values](#21-rules-and-the-rule-set) page.
 
 ### How the tip is made
 
@@ -3470,4 +3490,5 @@ Saving works like the [Rule values](#21-rules-and-the-rule-set) page: one person
 | `WINGLET_PARAM_OUT_OF_RANGE` | The bend is too tight for this wing's thickness: pick another tip, or raise the blend radius of the type |
 | `WINGLET_LOFT_FAILED` | The tip shape could not be built cleanly: pick another tip or change the type's values |
 | `WINGLET_METHOD_NOT_SUPPORTED` | Tips are made for printed, EPP moulded and composite wings, not foam + plastic or a joined wing + fuselage design |
+| `WINGTIP_AERO_INPUT_OUT_OF_RANGE` | A cruise value is outside the allowed range: type a value inside the range the message gives |
 | `WINGLET_KEY_DOES_NOT_FIT` | The printed tip is too thin for its locating key: change the key size in the rules, or let it print with the segment |
