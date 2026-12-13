@@ -27,6 +27,50 @@ export interface WgTypeBody { id: string; label: string; description: string; sh
 export interface WgPreview { valid: boolean; issues: { code: string; message: string; hint: string }[]; type: (WgTypeBody & { rule_id: string; version: number }) | null; disclaimer?: string }
 export interface WgSaved { change_id: string; type: WgTypeBody & { rule_id: string; version: number }; ruleset_id: string; file_version: string; disclaimer: string }
 
+export interface WgAeroVs { induced_drag_pct: number; total_drag_pct: number; l_over_d_pct: number; range_endurance_pct: number; root_moment_pct: number }
+export interface WgAeroRow {
+  type_id: string; label: string; rule_id: string; rule_version: number; cl: number; cdi: number; e: number; alpha_deg: number;
+  induced_drag_n: number; parasitic_drag_n: number; tip_parasitic_drag_n: number; total_drag_n: number; l_over_d: number; weight_n: number;
+  root_moment_nm: number; added_mass_g: number; added_mass_per_tip_g: number; added_wetted_cm2: number; span_m: number; vs_no_tip: WgAeroVs;
+}
+export interface WgAeroInputs { mass_kg: number; mass_source: string; speed_mps: number; speed_source: string; altitude_m: number | null; density_kg_m3: number; density_source: string }
+export interface WgAero {
+  inputs: WgAeroInputs; reference: { area_m2: number; span_m: number; aspect_ratio: number; wing_wetted_m2: number };
+  model: Record<string, number>; rows: WgAeroRow[]; note: string; rule_id: string; rule_version: number; design_id: number;
+  current_type_id: string | null; bom_added_mass_per_tip_g: number | null; mass_estimate: { kg_per_m3: number; made_mass_g: number; from_design_id: number; words: string };
+  notes: string[]; status: string; ruleset_id: string;
+}
+export interface WgAeroQuery { mass_kg?: string; speed_mps?: string; altitude_m?: string }
+
+/** Query string of the cruise estimate: empty values are left out (the server then uses the design's or the rule's defaults). */
+export function aeroQuery(q: WgAeroQuery): string {
+  const p = new URLSearchParams();
+  for (const k of ["mass_kg", "speed_mps", "altitude_m"] as const) { const v = (q[k] ?? "").trim(); if (v) p.set(k, v); }
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+/** Signed percent in plain words, e.g. -6.2 -> "6.2% less", 3 -> "3.0% more". */
+export function pctWords(p: number, less = "less", more = "more"): string {
+  if (!Number.isFinite(p)) return "not known";
+  if (Math.abs(p) < 0.05) return "no change";
+  return `${Math.abs(p).toFixed(1)}% ${p < 0 ? less : more}`;
+}
+
+/** Signed percent for the table, e.g. -6.2 -> "-6.2%", 3 -> "+3.0%". */
+export function signedPct(p: number): string {
+  if (!Number.isFinite(p)) return "-";
+  return `${p > 0 ? "+" : p < 0 ? "-" : ""}${Math.abs(p).toFixed(1)}%`;
+}
+
+/** Simple-mode line for one tip: "about 6% less drag at cruise (estimate)". */
+export function aeroLine(r: WgAeroRow): string {
+  const p = r.vs_no_tip.total_drag_pct;
+  if (!Number.isFinite(p)) return "drag change not known (estimate)";
+  if (Math.abs(p) < 0.5) return "about the same drag at cruise (estimate)";
+  return `about ${Math.round(Math.abs(p))}% ${p < 0 ? "less" : "more"} drag at cruise (estimate)`;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, init);
   if (!r.ok) {
@@ -54,6 +98,7 @@ export const wingletApi = {
     f.append("file", file); f.append("created_by", created_by); f.append("frame", frame);
     return call<WgNewVersion>(`/api/designs/${did}/wingtip/step`, { method: "POST", body: f });
   },
+  aero: (did: number, q: WgAeroQuery = {}) => call<WgAero>(`/api/designs/${did}/wingtip/aero${aeroQuery(q)}`),
   page: () => call<WgTypesPage>("/api/rules/values/winglet-types"),
   previewType: (type: WgTypeBody, source: string, name: string, edit?: string) =>
     call<WgPreview>(`/api/rules/values/winglet-types/preview${edit ? `?edit=${encodeURIComponent(edit)}` : ""}`, post({ type, source, name })),

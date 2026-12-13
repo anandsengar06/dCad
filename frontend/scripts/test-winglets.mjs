@@ -23,6 +23,16 @@ await t("preview address escapes the type id and names the rule set (a new rule 
   assert.equal(a.wingletApi.previewUrl(7, "tall blend", "rs1"), "/api/designs/7/wingtip/preview/tall%20blend?r=rs1");
   assert.notEqual(a.wingletApi.previewUrl(7, "raked", "rs1"), a.wingletApi.previewUrl(7, "raked", "rs2"));
 });
+await t("cruise estimate: query leaves out empty values, words and signs are plain", () => {
+  assert.equal(a.aeroQuery({}), "");
+  assert.equal(a.aeroQuery({ mass_kg: " 2.5 ", speed_mps: "", altitude_m: "300" }), "?mass_kg=2.5&altitude_m=300");
+  assert.equal(a.pctWords(-6.24), "6.2% less"); assert.equal(a.pctWords(3), "3.0% more"); assert.equal(a.pctWords(0.01), "no change");
+  assert.equal(a.signedPct(-6.24), "-6.2%"); assert.equal(a.signedPct(12), "+12.0%"); assert.equal(a.signedPct(NaN), "-");
+  const row = (p) => ({ vs_no_tip: { total_drag_pct: p } });
+  assert.equal(a.aeroLine(row(-6.4)), "about 6% less drag at cruise (estimate)");
+  assert.equal(a.aeroLine(row(2.6)), "about 3% more drag at cruise (estimate)");
+  assert.equal(a.aeroLine(row(0.2)), "about the same drag at cruise (estimate)");
+});
 await t("a refused choice throws CODE, message and hint", async () => {
   globalThis.fetch = async () => ({ ok: false, status: 409, statusText: "Conflict",
     json: async () => ({ detail: { code: "WINGLET_ALREADY_CHOSEN", message: "Design v2 already has the raked tip.", hint: "Pick another tip." } }) });
