@@ -376,7 +376,11 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 from dronecad.generate.wingtip import write_package_files
                 write_package_files(out / "package", res.extra["wingtip"]["tip"], solid)
             _balance_into_package(out / "package", d, up, stored, rs)
-            geos = [PartGeo(p.part_no, tessellate(p.shape, 0.05), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
+            from dronecad.generate.wingtip import tessellate_tip
+
+            def _mesh(p):                     # parts that carry a generated tip get the fine display mesh, so the smooth tip does not look faceted
+                return tessellate_tip(p.shape) if any(f.kind == "wingtip" for f in p.features) else tessellate(p.shape, 0.05)
+            geos = [PartGeo(p.part_no, _mesh(p), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
             export_glb(geos, out / "model.glb")
             get_store().sync_up(out, f"designs/{d.id}")
             d.status = "READY"

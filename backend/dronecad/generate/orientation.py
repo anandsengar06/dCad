@@ -45,7 +45,7 @@ def _loose_bbox(face):
     return np.array(b.Get(), float)
 
 
-def tessellate(shape, tol: float = 0.05) -> trimesh.Trimesh:
+def tessellate(shape, tol: float = 0.05, angular: float = 0.1, absolute: bool = False) -> trimesh.Trimesh:
     """Triangle mesh of a shape, with every face's triangulation checked against the face's own geometry.
 
     cadquery's Shape.tessellate()/mesh() meshes with a RELATIVE deflection and reuses any triangulation already stored on the
@@ -55,11 +55,18 @@ def tessellate(shape, tol: float = 0.05) -> trimesh.Trimesh:
     check, the balance extents and the exported STL/GLB. Normal faces are meshed exactly as before (so geometry derived from
     the mesh does not change); a face whose nodes fall outside its own geometric bounds is re-meshed alone with an ABSOLUTE
     deflection, which meshes it correctly. A face that still cannot be meshed sanely is left out (it is a sliver; the guard
-    check_mesh_matches catches anything that would matter)."""
+    check_mesh_matches catches anything that would matter).
+
+    absolute=True meshes the whole shape afresh with an ABSOLUTE deflection of tol mm and the given angular deflection (rad): used for
+    smooth generated surfaces (wingtips), where the relative mode leaves one large B-spline face visibly faceted."""
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRepTools import BRepTools
     from OCP.TopAbs import TopAbs_Orientation
-    shape.mesh(tol, 0.1)
+    if absolute:
+        BRepTools.Clean_s(shape.wrapped)
+        BRepMesh_IncrementalMesh(shape.wrapped, float(tol), False, float(angular), True)
+    else:
+        shape.mesh(tol, angular)
     verts: list = []
     tris: list = []
     off = 0
@@ -70,7 +77,7 @@ def tessellate(shape, tol: float = 0.05) -> trimesh.Trimesh:
             slack = 1.0 + 2 * tol
             if (got[0] < lb[:3] - slack).any() or (got[0] > lb[3:] + slack).any():
                 BRepTools.Clean_s(f.wrapped)
-                BRepMesh_IncrementalMesh(f.wrapped, float(tol), False, 0.1, False)
+                BRepMesh_IncrementalMesh(f.wrapped, float(tol), False, float(angular), False)
                 got = _face_nodes(f)
                 if got is not None and ((got[0] < lb[:3] - slack).any() or (got[0] > lb[3:] + slack).any()):
                     got = None

@@ -268,7 +268,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         if W.type(type_id) is None:
             raise wg_error(404, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{type_id}' is not in winglets.yaml.", "Pick a tip from the list.")
         up = get_upload(s, d.upload_id)
-        cache = Path(st.state_dir) / "winglet_previews" / f"u{up.id}-{rs.ruleset_id}-{type_id}.glb"
+        cache = Path(st.state_dir) / "winglet_previews" / f"u{up.id}-{rs.ruleset_id}-{type_id}-{wt.GEOMETRY_TAG}.glb"
         if not cache.exists():
             solid, mesh = wing_geometry(up)
             try:
@@ -279,7 +279,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
                 raise gen_http(e)
             stub = solid.intersect(geom.box_at(-1e4, 1e4, F.y1 - 0.6 * F.chord, F.y1, -1e4, 1e4))
             geos = [PartGeo("wing", tessellate(stub, 0.1), stub, {"kind": "wing"}),
-                    PartGeo("tip", tessellate(tg.solid, 0.1), tg.solid, {"kind": "wingtip"})]
+                    PartGeo("tip", wt.tessellate_tip(tg.solid), tg.solid, {"kind": "wingtip"})]
             cache.parent.mkdir(parents=True, exist_ok=True)
             tmp = cache.with_suffix(".tmp.glb")
             export_glb(geos, tmp)
