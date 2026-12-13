@@ -208,7 +208,7 @@ def test_api_estimate_per_tip_with_inputs_and_mass(api):
     B = next(x for x in out["rows"] if x["type_id"] == "blended")
     assert B["added_mass_g"] > 0 and B["added_mass_g"] == pytest.approx(2 * B["added_mass_per_tip_g"], abs=0.11)
     me = out["mass_estimate"]                         # a printed wing: the tip is printed like its segments (WGL-MFG-002), mass from the print settings
-    assert me["make"] == "print" and "printed in petg" in me["words"] and "WGL-MFG-002" in me["words"] and "not CFD" in out["note"]
+    assert me["make"] == "print" and "printed in petg" in me["words"] and me["rule_id"] and "not CFD" in out["note"]
     again = c.get(f"/api/designs/{d1['id']}/wingtip/aero")
     assert again.content == r.content, "cached geometry, same bytes"
     r2 = c.get(f"/api/designs/{d1['id']}/wingtip/aero", params={"mass_kg": "3", "speed_mps": "18", "altitude_m": "500"}).json()

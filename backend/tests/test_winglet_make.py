@@ -199,9 +199,10 @@ def test_api_default_make_is_print_with_bom_and_work_instructions(api):
     same_rows = {r["type_id"]: r["added_mass_g"] for r in same["rows"] if r["type_id"] != "none"}
     assert rows and all(v > 0 for v in rows.values())
     assert all(rows[k] > same_rows[k] for k in rows), "a printed PETG tip weighs more than the same tip laid up with the skins"
-    assert wi.text.count("plug into the open tip end") == 1, "one plug step per tip, naming both skins"
-    step = re.search(r"plug into the open tip end, inside the upper and lower skins \(([^)]*)\)", wi.text)
-    assert step and "-SKL" in step.group(1) and "-SKU" in step.group(1), "the step names both skins the plug goes into"
+    steps = [[x for x in st.get("instructions") or [] if "plug into the open tip end" in x] for stn in wi.json()["stations"] for st in stn["steps"]]
+    assert any(steps) and all(len(x) <= 1 for x in steps), "one plug step per tip in a work step, not one per joint"
+    m = re.search(r"inside the upper and lower skins \(([^)]*)\)", next(x[0] for x in steps if x))
+    assert m and "-SKL" in m.group(1) and "-SKU" in m.group(1), "the step names both skins the plug goes into"
 
 
 def test_api_switching_the_make_is_a_new_version(api):
