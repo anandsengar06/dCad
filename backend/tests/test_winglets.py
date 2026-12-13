@@ -9,6 +9,7 @@ import hashlib
 import re
 import shutil
 
+import cadquery as cq
 import pytest
 from fastapi.testclient import TestClient
 
@@ -98,11 +99,11 @@ def test_tip_geometry_each_tip_each_method(rs, wing, tid, method, halves, skin):
     """The tip solid (and for EPP / composite its two mould halves) is one valid, non-self-intersecting solid outboard of the wing."""
     W = rs.winglets
     F = wt.tip_frame(wing.mesh, W)
-    tg = wt.build_tip(wing.mesh, _spec(rs, tid), W, y_start=F.y1 - W.geometry.root_overlap_mm, halves=halves, skin_mm=skin)
+    tg = wt.build_tip(wing.mesh, _spec(rs, tid), W, halves=halves, skin_mm=skin)
     assert tg.solid.isValid() and len(tg.solid.Solids()) == 1 and wt._avol(tg.solid) > 1000
     bb = tg.solid.BoundingBox()
-    assert bb.ymin == pytest.approx(F.y1 - W.geometry.root_overlap_mm, abs=0.05) and bb.ymax > F.y1 + 5
-    assert tg.min_thickness_mm >= 3.0                                 # the sample's thinnest tip end (the plain cap 4.2 mm)
+    assert bb.ymin == pytest.approx(F.y1, abs=0.05) and bb.ymax > F.y1 + 5
+    assert tg.min_thickness_mm >= 3.0                                 # the sample's thinnest tip section (the raked end, about 4.9 mm)
     if halves:
         assert tg.upper.isValid() and tg.lower.isValid()
         vu, vl = wt._avol(tg.upper), wt._avol(tg.lower)
@@ -124,6 +125,72 @@ def test_tip_geometry_is_deterministic(rs, wing):
         assert a.extents == b.extents and a.min_thickness_mm == b.min_thickness_mm
 
 
+# ------------------------------------------------------------------ surface quality: smooth, closed, no flat end, tangent to the wing
+def _faces_by_type(shape):
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    out = []
+    for f in shape.Faces():
+        a = BRepAdaptor_Surface(f.wrapped)
+        out.append((f, f.geomType(), a))
+    return out
+
+
+@pytest.mark.parametrize("tid", TIPS)
+def test_tip_surface_is_one_smooth_closed_loft_with_a_rounded_end(rs, wing, tid):
+    """Owner feedback (flat cut-off ends, creases, faceting): the tip is ONE bicubic, curvature-continuous (C2) B-spline face closed by
+    a rounded end; the only flat face is the root face against the wing; the solid is valid and closed; the surface leaves the wing
+    tangentially (joint bend within WGL-GEO-001 max_surface_kink_deg)."""
+    from OCP.GeomAbs import GeomAbs_C2
+    W = rs.winglets
+    F = wt.tip_frame(wing.mesh, W)
+    tg = wt.build_tip(wing.mesh, _spec(rs, tid), W)
+    assert tg.solid.isValid() and len(tg.solid.Solids()) == 1
+    assert tg.solid.Shells() and all(sh.Closed() for sh in tg.solid.Shells()), "closed (watertight) shell"
+    faces = _faces_by_type(tg.solid)
+    planes = [f for f, t, _ in faces if t == "PLANE"]
+    assert len(planes) == 1, "no flat end face: only the root face against the wing is flat"
+    c = planes[0].Center()
+    assert c.y == pytest.approx(F.y1, abs=0.05) and abs(planes[0].normalAt().y) == pytest.approx(1.0, abs=1e-6)
+    curved = [(t, a) for _, t, a in faces if t != "PLANE"]
+    assert curved and all(t == "BSPLINE" for t, _ in curved), "smooth lofted surface, not ruled / faceted pieces"
+    for _, a in curved:                                               # one face, so no face-to-face creases inside the tip at all
+        assert int(a.UContinuity()) >= int(GeomAbs_C2) and int(a.VContinuity()) >= int(GeomAbs_C2)
+        assert a.UDegree() == 3 and a.VDegree() == 3
+    assert tg.joint_kink_deg is not None and tg.joint_kink_deg <= W.geometry.max_surface_kink_deg, tg.joint_kink_deg
+    f = wt.smoothness_check(tg.joint_kink_deg, W, _spec(rs, tid), None)
+    assert f.status == "PASS" and f.rule_id == "WGL-GEO-001" and "airworthiness" in f.message
+    assert wt.smoothness_check(W.geometry.max_surface_kink_deg + 1, W, _spec(rs, tid), None).status == "WARN"
+
+
+@pytest.mark.parametrize("halves,skin", [("mid_thickness", None), ("chord_plane", 0.5)])
+def test_split_halves_are_smooth_too(rs, wing, halves, skin):
+    """EPP / composite halves: smooth lofted faces (no ruled, faceted bend), each half valid and closed, no flat face on the outside but
+    the root face (a composite skin's hollow may end in a flat face, inside the laminate where the tip gets thinner than two skins)."""
+    W = rs.winglets
+    F = wt.tip_frame(wing.mesh, W)
+    tg = wt.build_tip(wing.mesh, _spec(rs, "blended"), W, halves=halves, skin_mm=skin)
+    outer = tg.solid.Shells()[0]
+    for h in (tg.upper, tg.lower):
+        assert h.isValid() and all(sh.Closed() for sh in h.Shells())
+        faces = _faces_by_type(h)
+        assert all(t in ("BSPLINE", "PLANE") for _, t, _ in faces), sorted({t for _, t, _ in faces})
+        planes = [f for f, t, _ in faces if t == "PLANE"]
+        root = [f for f in planes if abs(f.Center().y - F.y1) < 0.05 and abs(f.normalAt().y) > 1 - 1e-6]
+        assert len(root) == 1
+        for f in planes:
+            if f in root:
+                continue
+            assert skin is not None, "a solid half has no flat face but the root"
+            c = f.Center()
+            assert outer.distance(cq.Vertex.makeVertex(c.x, c.y, c.z)) >= 0.4 * skin, "a flat face inside the laminate only, never on the outside"
+
+
+def test_a_failed_smooth_loft_fails_loudly_never_falls_back(rs):
+    with pytest.raises(GenerationError) as e:
+        wt._loft([], None, "test tip")
+    assert e.value.code == "WINGLET_LOFT_FAILED" and e.value.hint
+
+
 def test_mirror_check_left_and_right_are_mirror_images(rs, wing):
     tg = wt.build_tip(wing.mesh, _spec(rs, "blended"), rs.winglets)
     f = wt.mirror_check(tg.solid, _spec(rs, "blended"), "WI-HAND-001")
@@ -133,9 +200,11 @@ def test_mirror_check_left_and_right_are_mirror_images(rs, wing):
 # ------------------------------------------------------------------ the three generators (print, EPP moulded, composite)
 def _check_common(res, tid, method):
     F = _tip_findings(res)
-    assert {"wingtip.parameters", "wingtip.thickness", "wingtip.mirror", "wingtip.fit"} <= set(F)
+    assert {"wingtip.parameters", "wingtip.thickness", "wingtip.mirror", "wingtip.fit", "wingtip.smoothness"} <= set(F)
     assert all(f.rule_id for f in F.values()), "every wingtip finding names its rule"
     assert F["wingtip.parameters"].status == "PASS" and F["wingtip.mirror"].status == "PASS"
+    sm = F["wingtip.smoothness"]
+    assert sm.status == "PASS" and sm.rule_id == "WGL-GEO-001" and "not an aerodynamic or structural analysis" in sm.message
     s = res.summary["wingtip"]
     assert s["type_id"] == tid and s["rule_id"].startswith("WGL-") and "airworthiness" in s["disclaimer"]
     assert "wingtip" in res.extra and res.extra["wingtip"]["tip"].isValid()
@@ -175,7 +244,7 @@ def test_epp_blended_moulded_with_the_shells(rs, wing):
     res = build_epp_design(wing.solids[0], wing.mesh, rs, "WNG-001", "wing", wingtip=_spec(rs, "blended"))
     F, s = _check_common(res, "blended", "epp_moulded")
     assert s["attach"] == "moulded_with_shells" and s["parts"] == ["WNG-001-SHU", "WNG-001-SHL"]
-    # the sample's 16.8 mm thick tip makes a 6.7 mm fin end: thinner than the 8 mm EPP minimum, said plainly (not hidden, not reshaped)
+    # the sample's 16.8 mm thick tip makes a 6.5 mm fin end: thinner than the 8 mm EPP minimum, said plainly (not hidden, not reshaped)
     assert F["wingtip.thickness"].status == "FAIL" and "8 mm" in F["wingtip.thickness"].message and F["wingtip.thickness"].rule_id == "WGL-MFG-001"
     assert F["wingtip.fit"].rule_id == "MLD-FOAM-001"
     assert not [f for f in res.findings if f.check == "geometry.interference" and f.status == "FAIL"]
