@@ -8,7 +8,7 @@ description: >-
   validation warns. All values PLACEHOLDER. Rule-checked only: not an aerodynamic or structural analysis.
 type: object
 additionalProperties: false
-required: [meta, selection, geometry, ranges, builtin_types, owner_types, manufacturing, step_upload, aero]
+required: [meta, selection, geometry, ranges, builtin_types, owner_types, manufacturing, tip_make, step_upload, aero]
 $defs:
   pct: {type: number, minimum: 0, maximum: 100}
   deg: {type: number, minimum: -90, maximum: 90}
@@ -148,6 +148,24 @@ properties:
       print_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
       epp_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
       composite_min_tip_thickness_mm: {$ref: '#/$defs/posnum'}
+  tip_make:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_make, printer_id, material_id, dfm_process, plug_depth_mm, epp_plug_inset_mm, composite_plug_gap_mm,
+               plug_fit_clearance_mm, min_plug_thickness_mm]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_make: {enum: [print, same_as_wing]}
+      printer_id: {type: ['string', 'null'], minLength: 1, maxLength: 60}
+      material_id: {type: string, minLength: 1, maxLength: 60}
+      dfm_process: {type: string, minLength: 1, maxLength: 60}
+      plug_depth_mm: {type: number, exclusiveMinimum: 0, maximum: 100}
+      epp_plug_inset_mm: {type: number, exclusiveMinimum: 0, maximum: 30}
+      composite_plug_gap_mm: {type: number, minimum: 0, maximum: 3}
+      plug_fit_clearance_mm: {type: number, minimum: 0, maximum: 2}
+      min_plug_thickness_mm: {$ref: '#/$defs/posnum'}
   step_upload:
     type: object
     additionalProperties: false
@@ -166,9 +184,9 @@ properties:
   aero:
     type: object
     additionalProperties: false
-    required: [rule_id, version, description, default_mass_kg, min_mass_kg, max_mass_kg, default_cruise_speed_mps, min_cruise_speed_mps,
-               max_cruise_speed_mps, default_altitude_m, min_altitude_m, max_altitude_m, min_density_kg_m3, max_density_kg_m3, max_cruise_cl,
-               skin_friction_coefficient, form_factor, tip_form_factor, rest_of_aircraft_parasitic_ratio, span_panels_half, chord_panels,
+    required: [rule_id, version, description, default_mass_kg, min_mass_kg, max_mass_kg, default_cruise_speed_m_per_s, min_cruise_speed_m_per_s,
+               max_cruise_speed_m_per_s, default_altitude_m, min_altitude_m, max_altitude_m, min_density_kg_m3, max_density_kg_m3, max_cruise_lift_factor,
+               skin_friction_factor, form_factor, tip_form_factor, rest_of_aircraft_parasitic_ratio, span_panels_half_count, chord_panels_count,
                wing_sections_count]
     properties:
       rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
@@ -177,19 +195,19 @@ properties:
       default_mass_kg: {type: number, exclusiveMinimum: 0, maximum: 1000}
       min_mass_kg: {type: number, exclusiveMinimum: 0, maximum: 1000}
       max_mass_kg: {type: number, exclusiveMinimum: 0, maximum: 1000}
-      default_cruise_speed_mps: {type: number, exclusiveMinimum: 0, maximum: 200}
-      min_cruise_speed_mps: {type: number, exclusiveMinimum: 0, maximum: 200}
-      max_cruise_speed_mps: {type: number, exclusiveMinimum: 0, maximum: 200}
+      default_cruise_speed_m_per_s: {type: number, exclusiveMinimum: 0, maximum: 200}
+      min_cruise_speed_m_per_s: {type: number, exclusiveMinimum: 0, maximum: 200}
+      max_cruise_speed_m_per_s: {type: number, exclusiveMinimum: 0, maximum: 200}
       default_altitude_m: {type: number, minimum: -500, maximum: 11000}
       min_altitude_m: {type: number, minimum: -500, maximum: 11000}
       max_altitude_m: {type: number, minimum: -500, maximum: 11000}
       min_density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 2}
       max_density_kg_m3: {type: number, exclusiveMinimum: 0, maximum: 2}
-      max_cruise_cl: {type: number, exclusiveMinimum: 0, maximum: 3}
-      skin_friction_coefficient: {type: number, exclusiveMinimum: 0, maximum: 0.1}
+      max_cruise_lift_factor: {type: number, exclusiveMinimum: 0, maximum: 3}
+      skin_friction_factor: {type: number, exclusiveMinimum: 0, maximum: 0.1}
       form_factor: {type: number, minimum: 1, maximum: 3}
       tip_form_factor: {type: number, minimum: 1, maximum: 3}
       rest_of_aircraft_parasitic_ratio: {type: number, minimum: 0, maximum: 20}
-      span_panels_half: {type: integer, minimum: 8, maximum: 200, multipleOf: 2}
-      chord_panels: {type: integer, minimum: 1, maximum: 20}
+      span_panels_half_count: {type: integer, minimum: 8, maximum: 200, multipleOf: 2}
+      chord_panels_count: {type: integer, minimum: 1, maximum: 20}
       wing_sections_count: {type: integer, minimum: 4, maximum: 100}

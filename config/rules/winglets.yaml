@@ -114,6 +114,20 @@ manufacturing:
   epp_min_tip_thickness_mm: 8.0             # PLACEHOLDER thinnest moulded EPP tip (beads must fill it)
   composite_min_tip_thickness_mm: 2.0       # PLACEHOLDER thinnest laminated tip (two skins and a core gap)
 
+tip_make:
+  rule_id: WGL-MFG-002
+  version: 1
+  description: How the tip itself is made on an EPP moulded or composite wing - printed on its own and bonded into a socket in the wing tip, or made the same way as the wing (placeholder values).
+  default_make: print                       # PLACEHOLDER print: the tip is a printed part (any wing) | same_as_wing: moulded / laid up with the wing
+  printer_id: null                          # PLACEHOLDER printer for a printed tip on an EPP or composite wing (null: the default printer in printers.yaml)
+  material_id: petg                         # PLACEHOLDER print material of that tip (must be allowed on the printer)
+  dfm_process: fdm_farm                     # PLACEHOLDER DFM process line of the printed tip in the BOM (dfm_processes.yaml)
+  plug_depth_mm: 15.0                       # PLACEHOLDER how far the printed plug on the tip root reaches into the wing
+  epp_plug_inset_mm: 3.0                    # PLACEHOLDER EPP wall left all round the plug, measured in from the wing surface
+  composite_plug_gap_mm: 0.3                # PLACEHOLDER glue gap between the plug and the inside of the composite skin
+  plug_fit_clearance_mm: 0.2                # PLACEHOLDER socket clearance round the plug in the EPP shells, each side
+  min_plug_thickness_mm: 4.0                # PLACEHOLDER thinnest plug that can be printed and glued (at its thickest point)
+
 step_upload:
   rule_id: WGL-STP-001
   version: 1
@@ -132,19 +146,19 @@ aero:
   default_mass_kg: 2.0                      # PLACEHOLDER aircraft mass used when the design has no point masses (type the real one in the tip chooser)
   min_mass_kg: 0.05                         # PLACEHOLDER smallest aircraft mass accepted for the estimate
   max_mass_kg: 50                           # PLACEHOLDER largest aircraft mass accepted for the estimate
-  default_cruise_speed_mps: 15              # PLACEHOLDER cruise speed, m/s
-  min_cruise_speed_mps: 3                   # PLACEHOLDER slowest cruise speed accepted, m/s
-  max_cruise_speed_mps: 60                  # PLACEHOLDER fastest cruise speed accepted, m/s
+  default_cruise_speed_m_per_s: 15              # PLACEHOLDER cruise speed, m/s
+  min_cruise_speed_m_per_s: 3                   # PLACEHOLDER slowest cruise speed accepted, m/s
+  max_cruise_speed_m_per_s: 60                  # PLACEHOLDER fastest cruise speed accepted, m/s
   default_altitude_m: 100                   # PLACEHOLDER cruise altitude (standard atmosphere gives the air density), m
   min_altitude_m: -500                      # PLACEHOLDER lowest altitude accepted, m
   max_altitude_m: 5000                      # PLACEHOLDER highest altitude accepted, m
   min_density_kg_m3: 0.5                    # PLACEHOLDER lowest air density accepted when typed directly, kg/m3
   max_density_kg_m3: 1.4                    # PLACEHOLDER highest air density accepted when typed directly, kg/m3
-  max_cruise_cl: 1.0                        # PLACEHOLDER highest wing lift coefficient the estimate accepts (above it the wing is near stall)
-  skin_friction_coefficient: 0.006          # PLACEHOLDER skin friction coefficient Cf of the wing and tip surface
+  max_cruise_lift_factor: 1.0                        # PLACEHOLDER highest wing lift coefficient the estimate accepts (above it the wing is near stall)
+  skin_friction_factor: 0.006          # PLACEHOLDER skin friction coefficient Cf of the wing and tip surface
   form_factor: 1.3                          # PLACEHOLDER form factor of the wing (thickness adds to skin friction)
   tip_form_factor: 1.3                      # PLACEHOLDER form factor of the added tip surface
   rest_of_aircraft_parasitic_ratio: 1.0     # PLACEHOLDER parasitic drag of the rest of the aircraft (fuselage, tail, gear) as a share of the wing's
-  span_panels_half: 48                      # PLACEHOLDER vortex-lattice panels along one half-span (even; the half-as-fine grid checks convergence)
-  chord_panels: 4                           # PLACEHOLDER vortex-lattice panels along the chord
+  span_panels_half_count: 48                      # PLACEHOLDER vortex-lattice panels along one half-span (even; the half-as-fine grid checks convergence)
+  chord_panels_count: 4                           # PLACEHOLDER vortex-lattice panels along the chord
   wing_sections_count: 16                   # PLACEHOLDER wing mesh slices that describe the wing planform for the estimate

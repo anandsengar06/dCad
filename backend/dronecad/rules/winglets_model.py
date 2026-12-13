@@ -3,7 +3,7 @@
 WGL-SEL-001 which tip is recommended and where a tip can be generated, WGL-GEO-001 how the tip is built from the wing's tip section,
 WGL-RNG-001 the allowed range of every type parameter, the built-in types (WGL-PLN-001 plain rounded cap, WGL-BLD-001 blended winglet,
 WGL-RKD-001 raked tip), the owner's own types (WGL-OWN-nnn, written by the Winglet types page), WGL-MFG-001 how a tip is made per build
-method, WGL-STP-001 the checks on an uploaded winglet STEP and WGL-AERO-001 the cruise estimate shown when picking a tip.
+method, WGL-MFG-002 whether the tip on an EPP or composite wing is printed or made like the wing, WGL-STP-001 the checks on an uploaded winglet STEP and WGL-AERO-001 the cruise estimate shown when picking a tip.
 
 Every type is checked here when the file loads: the parameters its shape needs are present, the ones it cannot use are absent, each
 value lies inside WGL-RNG-001 and a blended winglet's blend radius fits inside its height. A file with one bad type does not load, so an
@@ -159,6 +159,20 @@ class WglManufacturing(Rule):
                       "composite": self.composite_min_tip_thickness_mm}[method])
 
 
+class WglTipMake(Rule):
+    """WGL-MFG-002: how the tip itself is made on an EPP moulded or composite wing - printed on its own (default) and bonded on a plug
+    into a socket in the wing tip, or the same way as the wing. A printed tip runs through the print rules of the printer named here."""
+    default_make: Literal["print", "same_as_wing"]
+    printer_id: Optional[Annotated[str, Field(min_length=1, max_length=60)]]
+    material_id: Annotated[str, Field(min_length=1, max_length=60)]
+    dfm_process: Annotated[str, Field(min_length=1, max_length=60)]
+    plug_depth_mm: Annotated[float, Field(gt=0, le=100)]
+    epp_plug_inset_mm: Annotated[float, Field(gt=0, le=30)]
+    composite_plug_gap_mm: Annotated[float, Field(ge=0, le=3)]
+    plug_fit_clearance_mm: Annotated[float, Field(ge=0, le=2)]
+    min_plug_thickness_mm: PosNum
+
+
 class WglStepUpload(Rule):
     """WGL-STP-001: an uploaded winglet STEP - root face match tolerances and the sensible size window."""
     root_plane_tolerance_mm: PosNum
@@ -181,26 +195,26 @@ class WglAero(Rule):
     default_mass_kg: Annotated[float, Field(gt=0, le=1000)]
     min_mass_kg: Annotated[float, Field(gt=0, le=1000)]
     max_mass_kg: Annotated[float, Field(gt=0, le=1000)]
-    default_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
-    min_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
-    max_cruise_speed_mps: Annotated[float, Field(gt=0, le=200)]
+    default_cruise_speed_m_per_s: Annotated[float, Field(gt=0, le=200)]
+    min_cruise_speed_m_per_s: Annotated[float, Field(gt=0, le=200)]
+    max_cruise_speed_m_per_s: Annotated[float, Field(gt=0, le=200)]
     default_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
     min_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
     max_altitude_m: Annotated[float, Field(ge=-500, le=11000)]
     min_density_kg_m3: Annotated[float, Field(gt=0, le=2)]
     max_density_kg_m3: Annotated[float, Field(gt=0, le=2)]
-    max_cruise_cl: Annotated[float, Field(gt=0, le=3)]
-    skin_friction_coefficient: Annotated[float, Field(gt=0, le=0.1)]
+    max_cruise_lift_factor: Annotated[float, Field(gt=0, le=3)]
+    skin_friction_factor: Annotated[float, Field(gt=0, le=0.1)]
     form_factor: Annotated[float, Field(ge=1, le=3)]
     tip_form_factor: Annotated[float, Field(ge=1, le=3)]
     rest_of_aircraft_parasitic_ratio: Annotated[float, Field(ge=0, le=20)]
-    span_panels_half: Annotated[int, Field(ge=8, le=200, multiple_of=2)]
-    chord_panels: Annotated[int, Field(ge=1, le=20)]
+    span_panels_half_count: Annotated[int, Field(ge=8, le=200, multiple_of=2)]
+    chord_panels_count: Annotated[int, Field(ge=1, le=20)]
     wing_sections_count: Annotated[int, Field(ge=4, le=100)]
 
     @model_validator(mode="after")
     def _check(self):
-        for lo, d, hi in (("min_mass_kg", "default_mass_kg", "max_mass_kg"), ("min_cruise_speed_mps", "default_cruise_speed_mps", "max_cruise_speed_mps"),
+        for lo, d, hi in (("min_mass_kg", "default_mass_kg", "max_mass_kg"), ("min_cruise_speed_m_per_s", "default_cruise_speed_m_per_s", "max_cruise_speed_m_per_s"),
                           ("min_altitude_m", "default_altitude_m", "max_altitude_m")):
             if not (getattr(self, lo) <= getattr(self, d) <= getattr(self, hi)) or getattr(self, lo) >= getattr(self, hi):
                 raise ValueError(f"{lo} <= {d} <= {hi} is required, with {lo} < {hi}")
@@ -235,6 +249,7 @@ class WingletsFile(Strict):
     builtin_types: Annotated[list[WingletType], Field(min_length=1, max_length=10)]
     owner_types: Annotated[list[WingletType], Field(max_length=200)]
     manufacturing: WglManufacturing
+    tip_make: WglTipMake
     step_upload: WglStepUpload
     aero: WglAero
 

@@ -25,6 +25,7 @@ _SI: dict[str, tuple[str, float]] = {
     "_mm2_per_s": ("_m2_per_s", 1e-6),          # finishing area rate (CNC cutting data)
     "_mm_per_min": ("_m_per_s", 1e-3 / 60.0),   # feed (CNC cutting data)
     "_m_per_min": ("_m_per_s", 1.0 / 60.0),     # cutting speed (CNC cutting data)
+    "_m_per_s": ("_m_per_s", 1.0),              # air speed (wingtip cruise estimate)
 }
 # Legal suffixes that are explicit but not converted to SI (money; DFM cost rules). The currency is EUR by convention.
 _NON_SI = ("_eur", "_eur_per_h", "_eur_per_kg", "_eur_per_m2",
