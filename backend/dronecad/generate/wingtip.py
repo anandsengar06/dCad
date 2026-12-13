@@ -5,24 +5,27 @@ winglet STEP). The tip is a GENERATED FEATURE: it is built here from the wing's 
 NEW design version. The uploaded wing and the version the tip was picked on are never changed.
 
 First principles:
-  1. The tip continues the wing's airfoil: every tip station is the wing's tip section (taken WGL-GEO-001 tip_section_offset_mm inside
-     the tip face), scaled by the station's chord (geometrically similar, so thickness / chord stays the same), moved along the tip path
-     and turned by the toe-out. A wing whose tip is already shaped (chord at the tip much smaller than a little inboard) is refused with
-     WINGLET_TIP_NOT_FLAT: DroneCAD never cuts or reshapes the drawn wing to make room for a tip.
-  2. Paths: rounded cap - straight on along the span, thickness and chord closing on a quarter ellipse; raked - straight on along the span
-     with the leading edge swept back and the chord tapering; blended - the leading edge runs round a blend radius from the span direction
-     into the canted fin direction, then straight up the fin; the fin is swept (leading edge moves aft with height), tapered and toed out
-     (the toe grows from 0 at the wing to its full value in the fin, so the wing joint is not twisted). An optional lower fin (split
-     winglet) bends down the same way.
-  3. The loft must be one valid, non-self-intersecting solid (WINGLET_LOFT_FAILED otherwise): every station outline is a simple polygon,
-     the kernel's validity check passes and the loft volume matches the volume its stations give (a folded or crossed loft does not);
-     the blend radius must be at least WGL-GEO-001 min_blend_radius_thickness_ratio x the tip thickness, else the inner side of the bend
-     folds over itself (WINGLET_PARAM_OUT_OF_RANGE).
+  1. The tip continues the wing's airfoil: the wing's tip section (taken WGL-GEO-001 tip_section_offset_mm inside the tip face) becomes one
+     smooth closed curve (lightly smoothed, sharp trailing edge kept sharp); every tip section is that curve scaled by the section's chord
+     (geometrically similar, so thickness / chord stays the same), moved along the tip path and turned by the toe-out, drawn as one spline
+     with the same parameters on every section. A wing whose tip is already shaped (chord at the tip much smaller than a little inboard)
+     is refused with WINGLET_TIP_NOT_FLAT: DroneCAD never cuts or reshapes the drawn wing to make room for a tip.
+  2. Smooth surface: one cubic B-spline loft (never ruled) through the sections, starting with lead-in sections inside the wing that follow
+     the wing's own sweep, dihedral and taper (then cut at the root plane), so the tip leaves the wing tangent to it; every tip ends in a
+     rounded end (quarter-ellipse thickness, superellipse planform, camber flattening) closing on one point. Paths: rounded cap - the
+     rounded end alone; raked - straight on along the span, the sweep growing from zero and the chord tapering with it, then the rounded
+     end; blended - the leading edge turns into the canted fin along a curvature-continuous curve (curvature 0 -> at most 1 / blend
+     radius -> 0), straight up the fin, rounded end; sweep, taper and toe-out grow with zero slope from the wing. An optional lower fin
+     (split winglet) bends down the same way.
+  3. The loft must be one valid, closed solid (WINGLET_LOFT_FAILED otherwise, never a faceted fallback): every section outline is simple,
+     the kernel's validity check passes and the loft volume matches the volume its sections give (a folded or crossed loft does not); the
+     blend radius must be at least WGL-GEO-001 min_blend_radius_thickness_ratio x the tip thickness (WINGLET_PARAM_OUT_OF_RANGE). The bend
+     of the surface where the tip meets the wing is measured and reported (wingtip.smoothness, WARN above max_surface_kink_deg).
   4. Per method (WGL-MFG-001): printed - fused into the outboard printed segment when that still fits the printer (merge_if_fits), else
      its own printed part on a locating key bonded to the segment; EPP - split on the shell parting line and moulded with the upper and
      lower shell; composite - a skin shell split on the chord line and laid up with the upper and lower skin.
-  5. Checks with findings: thinnest tip vs the process minimum, fits the printer / foam tool, the port tip is the exact mirror image
-     with its toe-out also outward (handed part, WI-HAND-001), parameters inside WGL-RNG-001.
+  5. Checks with findings: thinnest full section vs the process minimum, smoothness at the wing, fits the printer / foam tool, the port
+     tip is the exact mirror image with its toe-out also outward (handed part, WI-HAND-001), parameters inside WGL-RNG-001.
   6. An uploaded winglet STEP is used exactly as drawn (never scaled or reshaped): one valid solid whose root face lies on the wing tip
      face and matches the tip section within WGL-STP-001, else it fails loudly (WINGLET_STEP_*).
 Deterministic: the same wing, rule set and choice give the same solids and numbers. Frame: X aft, Y span (root at min Y), Z up, mm.
@@ -38,17 +41,20 @@ from typing import Optional
 import cadquery as cq
 import numpy as np
 from shapely import affinity
-from shapely.geometry import LineString, MultiPolygon, Polygon
-from shapely.geometry.polygon import orient
+from shapely.geometry import LineString, Polygon
 
 from . import geom
 from .model import Feature, Finding, GenerationError, GenJoint, GenPart
 
 NOT_ANALYSIS = "Rule-checked only: not an aerodynamic or structural analysis and not an airworthiness certification."
 STEP_TYPE_ID = "step"
-MIN_PIECE_AREA_MM2 = 0.5
-CAP_END_FRACTION = 0.97          # the rounded cap ends at this fraction of its length (a zero-thickness end cannot be lofted)
+SHARP_TE_MM = 0.05               # a trailing edge thinner than this on the wing is made exactly sharp on the tip (geometry tolerance, not a rule)
 LOFT_VOLUME_TOL = 0.30           # loft volume within 30 % of the station-area estimate, else the loft folded (geometry check, not a rule)
+PARTING_MIN_SHARE = 0.2          # a split tip's parting line stays at least this share of the local thickness inside either surface
+GEOMETRY_TAG = "g2"              # changes whenever the generated tip shape changes (names cached tip previews)
+TIP_MESH_LINEAR_MM = 0.05        # display mesh of parts with a generated tip: absolute chord deviation (not a rule; the CAD solid is exact)
+TIP_MESH_ANGULAR_RAD = 0.08      # ... and angle between neighbouring triangles
+LEAD_IN_PCT_CHORD = 3.0          # lead-in sections this far apart inside the wing, cut off after lofting (construction aid, not a rule)
 MIN_CORE_MM = 1.0                # composite tip: the hollow inside a skin half ends where it gets thinner than this (then solid laminate to the end)
 
 
@@ -118,6 +124,9 @@ class TipFrame:
     chord: float
     thickness: float                # max thickness of the tip section (z extent at one x)
     local: Polygon                  # section in local (u, v) = (x - le_x, z - le_z)
+    slope_x: float = 0.0            # the wing's leading edge moves this far aft per mm of span at the tip (sweep)
+    slope_z: float = 0.0            # ... and this far up (dihedral)
+    slope_scale: float = 0.0        # its chord grows by this fraction per mm of span (negative = tapers outward)
 
 
 def max_thickness(poly: Polygon, n: int = 61) -> tuple[float, float]:
@@ -156,10 +165,88 @@ def tip_frame(mesh, W) -> TipFrame:
                               "Upload the wing with a flat, cut-off tip (the tip shape is then generated), or keep the drawn tip and pick no generated tip.")
     local = affinity.translate(sec, -le[0], -le[1])
     t, _ = max_thickness(sec)
-    return TipFrame(y0, y1, semi, sec, le, te, c, t, local)
+    # the wing's own spanwise slopes at the tip (from a section 10 mm further in), carried into the tip so it leaves the wing tangent
+    dy = 10.0
+    sin_ = geom.slice_polygon(mesh, y1 - G.tip_section_offset_mm - dy)
+    le_i, te_i = _le_te(sin_)
+    ci_ = te_i[0] - le_i[0]
+    sx, sz = (le[0] - le_i[0]) / dy, (le[1] - le_i[1]) / dy
+    ss = (c - ci_) / (dy * c) if ci_ > 0 else 0.0
+    return TipFrame(y0, y1, semi, sec, le, te, c, t, local, float(np.clip(sx, -1, 1)), float(np.clip(sz, -1, 1)), float(np.clip(ss, -0.05, 0.05)))
 
 
-# ------------------------------------------------------------------ stations along the tip path
+# ------------------------------------------------------------------ the tip section as one smooth curve
+@dataclass
+class Contour:
+    """The wing's tip section as one smooth closed curve in local (u, v) (u aft from the leading edge, v up), parameter phi in [0, 2 pi]:
+    phi 0 = upper trailing edge, pi = leading edge, 2 pi = lower trailing edge, u = (1 - sin(phi / 2)) x chord: the points crowd round
+    the leading edge (u is stationary there, so the curve runs smoothly round the nose) and are even towards the trailing edge (u is not
+    stationary there, so each surface meets it as a straight wedge). Taken from the mesh slice and lightly smoothed (WGL-GEO-001
+    section_smoothing_mm) so the slice's facets do not show as ripples. Every tip section is this curve mapped and sampled at the SAME
+    phi values: the same point order and the same parameters on every section, so the loft has no twist or wrinkle."""
+    u0: float                               # leading edge u (about 0)
+    u1: float                               # trailing edge u
+    phi: np.ndarray                         # dense parameter grid
+    v: np.ndarray                           # v at each phi (smoothed)
+    gap: float                              # trailing-edge thickness; 0 = sharp trailing edge (both sides end in one point)
+    centre: Optional[np.ndarray] = None     # (u, v) line the rounded end closes about; None = the mid-thickness line
+
+    def u_of(self, phi):
+        return self.u0 + (self.u1 - self.u0) * (1.0 - np.sin(0.5 * np.asarray(phi, float)))
+
+    def phi_upper(self, u):
+        """phi of the upper-surface point at chord position u (the lower one is 2 pi - that)."""
+        r = np.clip(1.0 - (np.asarray(u, float) - self.u0) / (self.u1 - self.u0), 0.0, 1.0)
+        return 2.0 * np.arcsin(r)
+
+    def v_of(self, phi):
+        return np.interp(phi, self.phi, self.v)
+
+    def points(self, phi) -> np.ndarray:
+        phi = np.asarray(phi, float)
+        return np.column_stack([self.u_of(phi), self.v_of(phi)])
+
+    @staticmethod
+    def side(phi) -> np.ndarray:
+        return np.where(np.asarray(phi, float) <= math.pi, 1.0, -1.0)
+
+    def mid(self, u):
+        """v of the line the rounded end closes about (the mid-thickness line, or the parting line of split tips) at chord position u."""
+        u = np.clip(np.asarray(u, float), self.u0, self.u1)
+        if self.centre is not None:
+            return np.interp(u, self.centre[:, 0], self.centre[:, 1])
+        th = self.phi_upper(u)
+        return 0.5 * (self.v_of(th) + self.v_of(2.0 * math.pi - th))
+
+
+def section_contour(local: Polygon, smoothing_mm: float, n: int) -> Contour:
+    """Smooth closed curve of a local section polygon (see Contour)."""
+    from scipy.interpolate import UnivariateSpline
+    x0, _, x1, _ = local.bounds
+    C = Contour(float(x0), float(x1), np.zeros(0), np.zeros(0), 0.0)
+    th = np.linspace(0.0, math.pi, n + 1)
+    hi, lo = [], []
+    for x in C.u_of(th):
+        q = geom.z_range_at_x(local, float(min(max(x, x0 + 1e-4), x1 - 1e-3)))
+        if q is None:
+            raise GenerationError("WINGLET_SECTION_INVALID", f"The wing's tip section has no material {x - x0:.1f} mm behind the leading edge.",
+                                  "Check that the wing ends in one flat, cut-off tip face.")
+        hi.append(q[1]); lo.append(q[0])
+    phi = np.concatenate([th, 2.0 * math.pi - th[::-1][1:]])           # upper TE -> LE -> lower TE
+    v = np.concatenate([hi[:-1], [0.5 * (hi[-1] + lo[-1])], lo[::-1][1:]])
+    dense = np.linspace(0.0, 2.0 * math.pi, 16 * n + 1)
+    vd = UnivariateSpline(phi, v, k=5, s=len(phi) * smoothing_mm ** 2)(dense) if smoothing_mm > 0 else np.interp(dense, phi, v)
+    # a trailing edge thinner than SHARP_TE_MM is made exactly sharp (both surfaces end in one point), else kept at its thickness
+    t_up, t_lo = float(vd[0]), float(vd[-1])
+    if t_up - t_lo < SHARP_TE_MM:
+        t_up = t_lo = 0.5 * (t_up + t_lo)
+    w = np.cos(0.5 * dense) ** 8                                        # acts only near the trailing edge
+    vd = vd + np.where(dense <= math.pi, (t_up - vd[0]) * w, (t_lo - vd[-1]) * w)
+    C.phi, C.v, C.gap = dense, np.asarray(vd, float), max(0.0, t_up - t_lo)
+    return C
+
+
+# ------------------------------------------------------------------ sections along the tip path
 @dataclass
 class Station:
     origin: np.ndarray              # 3D position of the leading edge
@@ -167,122 +254,210 @@ class Station:
     V: np.ndarray                   # thickness unit vector (perpendicular to the path and to U)
     scale: float                    # chord / wingtip chord
     toe_deg: float = 0.0            # rotation in the (U, V) plane about the quarter chord
-    squash: float = 1.0             # rounded cap: thickness factor about the mid-thickness line
-    shrink: float = 1.0             # rounded cap: chord factor about the mid-chord
+    squash: float = 1.0             # rounded end: thickness factor about the mid-thickness line (0 at the end point)
+    shrink: float = 1.0             # rounded end: chord factor about the end-cap centre (0 at the end point)
     arc_mm: float = 0.0             # distance along the path from the tip face
 
 
-def _mid_line(local: Polygon):
-    """u -> mid-thickness v of the local section (clamped to the chord)."""
-    x0, _, x1, _ = local.bounds
-    us = np.linspace(x0 + 1e-3, x1 - 1e-3, 81)
-    mids = []
-    for u in us:
-        q = geom.z_range_at_x(local, float(u))
-        mids.append((q[0] + q[1]) / 2 if q else 0.0)
-    return lambda u: float(np.interp(min(max(u, x0), x1), us, mids))
+@dataclass
+class TipPath:
+    stations: list                  # sections from the root to the last section of the rounded end
+    apex: np.ndarray                # 3D end point of the rounded end (the loft closes on it)
+    fin_end: int                    # index of the last full section (the rounded end starts after it)
+    le_end: np.ndarray              # leading edge of the end station (for the extents)
 
 
-def _map_points(pts: np.ndarray, st: Station, chord: float, mid) -> np.ndarray:
+def _map_points(pts: np.ndarray, st: Station, C: Contour, uc: float, side=None) -> np.ndarray:
+    """Station coordinates (mm, in the station's (U, V) plane) of local contour points: squash / shrink of the rounded end, chord scale,
+    the trailing edge kept as thick as on the wing, toe-out about the quarter chord."""
     u, v = pts[:, 0].astype(float), pts[:, 1].astype(float)
     if st.squash != 1.0 or st.shrink != 1.0:
-        m = np.array([mid(x) for x in u])
-        v = m + st.squash * (v - m)
-        uc = chord / 2.0
+        # rounded end: the thickness closes about the centre line and the chord about the cap centre, and the centre line itself
+        # flattens with the chord, so the whole section closes on one point (no tall sliver left at the end)
+        m, mc = C.mid(u), float(C.mid(uc))
+        v = mc + st.shrink * (m - mc) + st.squash * (v - m)
         u = uc + st.shrink * (u - uc)
     u, v = u * st.scale, v * st.scale
+    if C.gap > 0 and side is not None and st.scale != 1.0:
+        d = 0.5 * C.gap * st.squash * (1.0 - st.scale)
+        v = v + np.asarray(side, float) * d * np.clip(u / (C.u1 * st.scale), 0.0, 1.0) ** 2
     if st.toe_deg:
         a = math.radians(st.toe_deg)
-        pu = 0.25 * chord * st.scale
+        pu = 0.25 * C.u1 * st.scale
         du = u - pu
         u, v = pu + du * math.cos(a) - v * math.sin(a), du * math.sin(a) + v * math.cos(a)
     return np.column_stack([u, v])
-
-
-def station_poly(local: Polygon, st: Station, chord: float, mid) -> Polygon:
-    ring = np.array(orient(local, 1.0).exterior.coords)[:-1]
-    p = Polygon(_map_points(ring, st, chord, mid))
-    return p if p.is_valid else p.buffer(0)
 
 
 def _to3d(pts2: np.ndarray, st: Station) -> list:
     return [cq.Vector(*map(float, st.origin + u * st.U + v * st.V)) for u, v in pts2]
 
 
-def _stations_straight(F: TipFrame, y_start: float, length: float, n: int, sweep_deg: float, end_scale: float, cap: bool = False) -> list[Station]:
+def station_poly(C: Contour, st: Station, uc: float, n: int = 400) -> Polygon:
+    """The station's section as a dense polygon in its plane (for the checks: simple outline, area, thickness)."""
+    phi = np.linspace(0.0, 2.0 * math.pi, n + 1)[:-1]
+    p = Polygon(_map_points(C.points(phi), st, C, uc, C.side(phi)))
+    return p if p.is_valid else p.buffer(0)
+
+
+def _q3(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3.0 - 2.0 * x)                          # smoothstep: 0 -> 1 with zero slope at both ends
+
+
+def _q5(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * x * (x * (6.0 * x - 15.0) + 10.0)         # smootherstep: zero slope and zero curvature at both ends
+
+
+def _fade(s: float, L: float) -> float:
+    """w(s) = integral of (1 - smoothstep(s / L)): w = s inboard of the tip face, w'(0) = 1, w' = 0 from L on."""
+    if s <= 0:
+        return s
+    x = min(s / L, 1.0)
+    return L * (x - x ** 3 + 0.5 * x ** 4)
+
+
+def _continue_wing(sts: list, F: TipFrame, fade: float) -> None:
+    """Carry the wing's own spanwise slopes (leading-edge sweep, dihedral, chord taper) into the tip and fade them out, so the tip
+    surface leaves the wing tangent to it: no crease at the joint."""
+    for st in sts:
+        w = _fade(st.arc_mm, fade)
+        st.origin = st.origin + np.array([F.slope_x * w, 0.0, F.slope_z * w])
+        st.scale = st.scale * (1.0 + F.slope_scale * w)
+
+
+def _cap(base: Station, T: np.ndarray, length: float, dx_per_mm: float, n: int, p: float, dscale_per_mm: float = 0.0) -> list:
+    """Sections of the rounded end after the base section, along T: the thickness closes on a quarter ellipse and the chord on a
+    superellipse of exponent p about the end-cap centre (both meet the base section with zero slope), the last one of zero size. The
+    leading edge keeps moving dx_per_mm aft and the chord keeps tapering dscale_per_mm (as just before the end), so the leading and
+    trailing edge lines run on into the rounded end without a bend."""
     out = []
-    lead = F.y1 - y_start
-    X, Y, Z = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
-    if lead > 1e-9:
-        out.append(Station(np.array([F.le[0], y_start, F.le[1]]), X, Z, 1.0, arc_mm=-lead))
-    for k in range(n + 1):
-        f = k / n
-        s = f * length * (CAP_END_FRACTION if cap else 1.0)
-        if cap:
-            e = math.sqrt(max(0.0, 1.0 - (s / length) ** 2))
-            out.append(Station(np.array([F.le[0], F.y1 + s, F.le[1]]), X, Z, 1.0, squash=e, shrink=0.6 + 0.4 * e, arc_mm=s))
-        else:
-            dx = math.tan(math.radians(sweep_deg)) * s
-            out.append(Station(np.array([F.le[0] + dx, F.y1 + s, F.le[1]]), X, Z, 1.0 + (end_scale - 1.0) * f, arc_mm=s))
+    for k in range(1, n + 1):
+        psi = 0.5 * math.pi * k / n
+        s = length * math.sin(psi)
+        e = math.cos(psi) if k < n else 0.0
+        ce = (1.0 - math.sin(psi) ** p) ** (1.0 / p) if k < n else 0.0
+        out.append(Station(base.origin + s * T + np.array([dx_per_mm * s, 0.0, 0.0]), base.U, base.V, base.scale + dscale_per_mm * s, base.toe_deg,
+                           e, ce, base.arc_mm + s))
     return out
 
 
-def _stations_bent(F: TipFrame, y_start: float, height: float, cant_deg: float, radius: float, sweep_deg: float, end_scale: float,
-                   toe_deg: float, n_bend: int, n_fin: int, down: bool = False) -> list[Station]:
-    """Leading edge from the tip face round a blend radius into the canted fin (up, or down for a lower fin)."""
+def _lead_arcs(F: TipFrame) -> list:
+    """Lead-in sections inside the wing (they follow the wing's own slopes): the loft passes through them and is then cut off at the root,
+    so its surface at the tip face has the wing's direction, not a free end of the spline."""
+    d = LEAD_IN_PCT_CHORD / 100.0 * F.chord
+    return [-2.0 * d, -d]
+
+
+def _finish(sts: list, C: Contour, F: TipFrame, G, fin_end: int) -> TipPath:
+    _continue_wing(sts, F, G.wing_slope_fade_pct_chord / 100.0 * F.chord)
+    end = sts[-1]
+    uc = G.end_cap_centre_pct_chord / 100.0 * C.u1
+    apex = np.array(_to3d(_map_points(np.array([[uc, float(C.mid(uc))]]), end, C, uc), end)[0].toTuple())
+    return TipPath(sts[:-1], apex, fin_end, end.origin)
+
+
+def _path_straight(C: Contour, F: TipFrame, G, y_start: float, length: float, sweep_deg: float, end_scale: float, cap_only: bool) -> TipPath:
+    """Plain rounded cap (cap_only: the whole length is the rounded end) or raked tip (a straight part whose sweep and taper grow from
+    zero at the wing, then a rounded end)."""
+    X, Y, Z = np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
+    out = [Station(np.array([F.le[0], F.y1 + s, F.le[1]]), X, Z, 1.0, arc_mm=s) for s in _lead_arcs(F)]
+    if cap_only:
+        base = Station(np.array([F.le[0], F.y1, F.le[1]]), X, Z, 1.0, arc_mm=0.0)
+        out.append(base)
+        fe = len(out) - 1
+        return _finish(out + _cap(base, Y, length, 0.0, G.cap_stations_count, G.end_cap_planform_exponent_ratio), C, F, G, fe)
+    # raked: the leading edge sweep grows from zero over sweep_blend_pct of the straight part (integral of smootherstep), and the chord
+    # tapers in step with it (chord = wing chord - taper x leading-edge travel), so after the blend both edges are straight lines; the
+    # rounded end carries both lines on. Where the edges converge fast, the rounded end is kept short enough that they do not cross.
+    t = math.tan(math.radians(sweep_deg))
+    cap_len = min(G.end_cap_length_pct_chord / 100.0 * end_scale * F.chord, 0.6 * length)
+
+    def ramp(s, Ls):
+        Sr = max(G.sweep_blend_pct / 100.0 * Ls, 1e-6)
+        x = min(s / Sr, 1.0)
+        return Sr * (x ** 6 - 3.0 * x ** 5 + 2.5 * x ** 4) + max(0.0, s - Sr)
+    for _ in range(2):
+        Ls = length - cap_len
+        k_sc = (1.0 - end_scale) / ramp(Ls, Ls)                       # chord lost per mm of leading-edge travel (scale units)
+        if k_sc > 0:
+            cap_len = min(cap_len, 0.7 * end_scale / k_sc)
+    Ls = length - cap_len
+    k_sc = (1.0 - end_scale) / ramp(Ls, Ls)
+    n = G.fin_stations_count + 2
+    for k in range(n + 1):
+        s = Ls * k / n
+        D = ramp(s, Ls)
+        out.append(Station(np.array([F.le[0] + t * D, F.y1 + s, F.le[1]]), X, Z, 1.0 - k_sc * D, arc_mm=s))
+    fe = len(out) - 1
+    return _finish(out + _cap(out[-1], Y, cap_len, t, G.cap_stations_count, G.end_cap_planform_exponent_ratio, -k_sc), C, F, G, fe)
+
+
+def _path_bent(C: Contour, F: TipFrame, G, y_start: float, height: float, cant_deg: float, radius: float, sweep_deg: float, end_scale: float,
+               toe_deg: float, spec: TipSpec, down: bool = False) -> TipPath:
+    """Blended winglet: the leading edge turns from the span direction into the canted fin along a curve whose curvature grows from zero
+    at the wing to at most 1 / blend radius and falls back to zero in the fin (curvature-continuous: no crease where the bend starts or
+    ends), runs straight up the fin and ends in a rounded end. Sweep, taper and toe-out grow with zero slope from the wing. Lower fin
+    (split winglet): the same, bending down."""
     sz = -1.0 if down else 1.0
     theta = math.radians(90.0 - cant_deg)
-    rise_arc = radius * (1.0 - math.cos(theta))
-    straight = (height - rise_arc) / math.sin(theta)
+    Sb = 1.875 * theta * radius                     # a smootherstep turn of theta over Sb has max curvature 1.875 theta / Sb = 1 / radius
+    m = 4000
+    ss = np.linspace(0.0, Sb, m + 1)
+    ph = theta * np.array([_q5(x) for x in ss / Sb])
+    yy = np.concatenate([[0.0], np.cumsum(0.5 * (np.cos(ph[1:]) + np.cos(ph[:-1])) * (Sb / m))])
+    zz = np.concatenate([[0.0], np.cumsum(0.5 * (np.sin(ph[1:]) + np.sin(ph[:-1])) * (Sb / m))])
+    rise = float(zz[-1])
+    cap_len = G.end_cap_length_pct_chord / 100.0 * end_scale * F.chord
+    Ls = (height - rise) / math.sin(theta) - cap_len
+    fade = G.wing_slope_fade_pct_chord / 100.0 * F.chord             # the wing's continued dihedral counts towards the fin height
+    Ls -= sz * F.slope_z * _fade(Sb + Ls + cap_len, fade) / math.sin(theta)
+    if Ls <= 0.05 * height:
+        raise GenerationError("WINGLET_PARAM_OUT_OF_RANGE", f"{spec.rule_id} '{spec.label}': the blend (radius {radius:.1f} mm, rising {rise:.1f} mm) and "
+                              f"the rounded end ({cap_len:.1f} mm) use up the {height:.1f} mm {'lower fin' if down else 'winglet'} height on this wing "
+                              f"({G.rule_id}).", f"Use a taller winglet, a smaller blend_radius_height_pct or more cant in {spec.rule_id}; or pick another tip.")
     X = np.array([1.0, 0, 0])
-    pts = []                                             # (y, z, phi, s)
-    lead = F.y1 - y_start
-    if lead > 1e-9:
-        pts.append((y_start, F.le[1], 0.0, -lead))
-    for k in range(n_bend + 1):
-        phi = theta * k / n_bend
-        pts.append((F.y1 + radius * math.sin(phi), F.le[1] + sz * radius * (1.0 - math.cos(phi)), phi, radius * phi))
-    ye, ze = pts[-1][0], pts[-1][1]
-    for k in range(1, n_fin + 1):
-        d = straight * k / n_fin
-        pts.append((ye + d * math.cos(theta), ze + sz * d * math.sin(theta), theta, radius * theta + d))
-    total = radius * theta + straight
+    tsw = math.tan(math.radians(sweep_deg))
+    total = Sb + Ls
+    arcs = _lead_arcs(F) + [Sb * k / G.bend_stations_count for k in range(G.bend_stations_count + 1)] + \
+        [Sb + Ls * k / G.fin_stations_count for k in range(1, G.fin_stations_count + 1)]
     out = []
-    for y, z, phi, s in pts:
-        T = np.array([0.0, math.cos(phi), sz * math.sin(phi)])
-        V = np.cross(X, T)
-        f = max(0.0, s) / total
-        dx = math.tan(math.radians(sweep_deg)) * abs(z - F.le[1])
-        toe = toe_deg * (math.sin(phi) / math.sin(theta) if theta > 1e-9 else 1.0)
-        out.append(Station(np.array([F.le[0] + dx, y, z]), X, V, 1.0 + (end_scale - 1.0) * f, toe_deg=-toe if down else toe, arc_mm=s))
-    return out
+    for s in arcs:
+        if s <= 0:
+            phi, y, z = 0.0, s, 0.0
+        elif s <= Sb:
+            phi, y, z = theta * _q5(s / Sb), float(np.interp(s, ss, yy)), float(np.interp(s, ss, zz))
+        else:
+            phi, y, z = theta, float(yy[-1]) + (s - Sb) * math.cos(theta), rise + (s - Sb) * math.sin(theta)
+        V = np.cross(X, np.array([0.0, math.cos(phi), sz * math.sin(phi)]))
+        toe = toe_deg * _q5(max(s, 0.0) / Sb)
+        out.append(Station(np.array([F.le[0] + tsw * z, F.y1 + y, F.le[1] + sz * z]), X, V, 1.0 + (end_scale - 1.0) * _q5(max(s, 0.0) / total),
+                           toe_deg=-toe if down else toe, arc_mm=s))
+    fe = len(out) - 1
+    T = np.array([0.0, math.cos(theta), sz * math.sin(theta)])
+    return _finish(out + _cap(out[-1], T, cap_len, tsw * math.sin(theta), G.cap_stations_count, G.end_cap_planform_exponent_ratio), C, F, G, fe)
 
 
-def tip_paths(F: TipFrame, spec: TipSpec, W, y_start: float) -> list[list[Station]]:
-    """One station list per lofted piece (blended with a lower fin: two)."""
+def tip_paths(C: Contour, F: TipFrame, spec: TipSpec, W, y_start: float) -> list:
+    """One path per lofted piece (blended with a lower fin: two)."""
     G, p = W.geometry, spec.params
     if spec.shape == "rounded_cap":
-        L = p["cap_length_pct_chord"] / 100.0 * F.chord
-        return [_stations_straight(F, y_start, L, G.fin_stations_count + 3, 0.0, 1.0, cap=True)]
+        return [_path_straight(C, F, G, y_start, p["cap_length_pct_chord"] / 100.0 * F.chord, 0.0, 1.0, cap_only=True)]
     if spec.shape == "raked":
-        L = p["span_extension_pct_semispan"] / 100.0 * F.semispan
-        return [_stations_straight(F, y_start, L, G.fin_stations_count, p["sweep_deg"], p["tip_chord_pct"] / 100.0)]
+        return [_path_straight(C, F, G, y_start, p["span_extension_pct_semispan"] / 100.0 * F.semispan, p["sweep_deg"], p["tip_chord_pct"] / 100.0,
+                               cap_only=False)]
     if spec.shape == "blended":
         H = p["height_pct_semispan"] / 100.0 * F.semispan
         R = p["blend_radius_height_pct"] / 100.0 * H
         _check_radius(F, spec, W, R, "blend radius", "blend_radius_height_pct")
-        paths = [_stations_bent(F, y_start, H, p["cant_deg"], R, p["sweep_deg"], p["tip_chord_pct"] / 100.0, p["toe_out_deg"],
-                                G.bend_stations_count, G.fin_stations_count)]
+        paths = [_path_bent(C, F, G, y_start, H, p["cant_deg"], R, p["sweep_deg"], p["tip_chord_pct"] / 100.0, p["toe_out_deg"], spec)]
         if "lower_fin_height_pct_semispan" in p:
             Hl = p["lower_fin_height_pct_semispan"] / 100.0 * F.semispan
             Rl = p["blend_radius_height_pct"] / 100.0 * Hl
             _check_radius(F, spec, W, Rl, "lower fin blend radius", "blend_radius_height_pct")
-            th = math.radians(90.0 - p["lower_fin_cant_deg"])
-            if Rl * (1.0 - math.cos(th)) >= Hl * 0.999:
-                raise GenerationError("WINGLET_PARAM_OUT_OF_RANGE", f"{spec.rule_id}: the lower fin's blend radius uses its whole height.",
-                                      f"Use a smaller blend_radius_height_pct or more lower_fin_cant_deg in {spec.rule_id}.")
-            paths.append(_stations_bent(F, y_start, Hl, p["lower_fin_cant_deg"], Rl, p["sweep_deg"], p["tip_chord_pct"] / 100.0, p["toe_out_deg"],
-                                        G.bend_stations_count, G.fin_stations_count, down=True))
+            paths.append(_path_bent(C, F, G, y_start, Hl, p["lower_fin_cant_deg"], Rl, p["sweep_deg"], p["tip_chord_pct"] / 100.0, p["toe_out_deg"],
+                                    spec, down=True))
         return paths
     raise GenerationError("WINGLET_TYPE_UNKNOWN", f"Winglet shape '{spec.shape}' cannot be generated.", "Pick another tip.")
 
@@ -297,66 +472,114 @@ def _check_radius(F: TipFrame, spec: TipSpec, W, R: float, what: str, param: str
                               f"Raise {param} or the winglet height in {spec.rule_id} (Winglet types page / rule values), or pick another tip.")
 
 
-# ------------------------------------------------------------------ lofting
-def _loft(stations: list[Station], polys: list[Polygon], n: int, what: str, check_volume: bool = True, ruled: bool = False) -> cq.Solid:
-    wires = []
-    for st, p in zip(stations, polys):
-        pts = geom.ring_points(p, n)
-        wires.append(cq.Wire.makePolygon(_to3d(pts, st), close=True))
+# ------------------------------------------------------------------ smooth section curves and the loft
+def _spline(pts3: list, tangents=None) -> cq.Edge:
+    """Interpolating B-spline through the points at fixed, evenly spaced parameters (the same on every section)."""
+    return cq.Edge.makeSpline(pts3, tangents=tangents, parameters=list(np.linspace(0.0, 1.0, len(pts3))), scale=False)
+
+
+def _tangent3(C: Contour, st: Station, uc: float, phi: float, h: float = 1e-4, one_sided: int = 0) -> cq.Vector:
+    """Unit direction of the mapped section curve at phi (increasing phi), in 3D, so two curves that meet there join smoothly.
+    one_sided +1 / -1: a secant over h forward / backward (at the trailing edge, where u is stationary in phi)."""
+    lo_, hi_ = (phi - h, phi + h) if not one_sided else ((phi, phi + h) if one_sided > 0 else (phi - h, phi))
+    a, b = (_map_points(C.points([x]), st, C, uc, C.side([x])) for x in (lo_, hi_))
+    d = (b - a)[0]
+    v = d[0] * st.U + d[1] * st.V
+    return cq.Vector(*map(float, v / np.linalg.norm(v)))
+
+
+def section_wire(C: Contour, st: Station, uc: float, n: int) -> cq.Wire:
+    """The whole section as one smooth spline (sharp trailing edge) or a spline plus the straight trailing edge."""
+    phi = np.linspace(0.0, 2.0 * math.pi, 2 * n + 1)
+    p2 = _map_points(C.points(phi), st, C, uc, C.side(phi))
+    if C.gap == 0.0:
+        p2[-1] = p2[0]
+    pts = _to3d(p2, st)
+    e = _spline(pts)
+    if C.gap == 0.0:
+        return cq.Wire.assembleEdges([e])
+    return cq.Wire.assembleEdges([e, cq.Edge.makeLine(pts[-1], pts[0])])
+
+
+def _loft(wires: list, apex, what: str) -> cq.Solid:
+    """Smooth B-spline loft through the section curves (not ruled), closing on the apex point when given. There is no fallback to a
+    faceted loft: if the kernel cannot make the smooth one, generation fails loudly."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
+    from OCP.gp import gp_Pnt
     try:
-        s = cq.Solid.makeLoft(wires, ruled)
+        b = BRepOffsetAPI_ThruSections(True, False, 1e-6)
+        b.CheckCompatibility(False)              # the sections are built compatible: same edges, same start point, same parameters
+        b.SetMaxDegree(3)                        # cubic across the sections: passes through them without the overshoot of a high-degree fit
+        for w in wires:
+            b.AddWire(w.wrapped)
+        if apex is not None:
+            b.AddVertex(BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, apex))).Vertex())
+        b.Build()
+        if not b.IsDone():
+            raise RuntimeError("the loft did not finish")
+        sol = cq.Shape.cast(b.Shape()).Solids()
     except Exception as e:  # noqa: BLE001
-        raise GenerationError("WINGLET_LOFT_FAILED", f"The CAD kernel could not loft the {what} ({e}).", "Pick another tip or change the winglet type's values.")
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The CAD kernel could not make the smooth loft of the {what} ({e}).",
+                              "Pick another tip or change the winglet type's values (larger blend radius, less sweep).")
+    if len(sol) != 1:
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The smooth loft of the {what} is not one solid ({len(sol)} pieces).",
+                              "Pick another tip or change the winglet type's values.")
+    return sol[0]
+
+
+def _check_loft(s, stations: list, polys: list, apex, what: str, check_volume: bool = True) -> None:
+    bad = [k for k, p in enumerate(polys) if not (isinstance(p, Polygon) and p.is_valid and p.exterior.is_simple)]
+    if bad:
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} outline crosses itself at section {bad[0] + 1} of {len(polys)}.",
+                              "Pick another tip or change the winglet type's values.")
+    if not s.isValid() or _avol(s) <= 0:
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} loft is not one valid, closed, non-self-intersecting solid.",
+                              "Use a larger blend radius, less sweep or a taller winglet; or pick another tip.")
+    if not check_volume:
+        return
     est = 0.0
     for k in range(1, len(stations)):
         nrm = np.cross(stations[k].U, stations[k].V) + np.cross(stations[k - 1].U, stations[k - 1].V)
         d = abs(float(np.dot(stations[k].origin - stations[k - 1].origin, nrm / np.linalg.norm(nrm))))   # spacing along the section normal
         est += 0.5 * (polys[k].area + polys[k - 1].area) * d
-    bad = [k for k, p in enumerate(polys) if not (p.is_valid and p.exterior.is_simple)]
-    if bad:
-        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} outline crosses itself at station {bad[0] + 1} of {len(polys)}.",
-                              "Pick another tip or change the winglet type's values.")
-    if not s.isValid() or s.Volume() <= 0:
-        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} loft is not one valid, non-self-intersecting solid.",
-                              "Use a larger blend radius, less sweep or a taller winglet; or pick another tip.")
-    if check_volume and est > 0 and abs(s.Volume() - est) > LOFT_VOLUME_TOL * est:
-        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} loft volume {s.Volume():.0f} mm3 is far from the {est:.0f} mm3 its stations give: the loft folded.",
+    nrm = np.cross(stations[-1].U, stations[-1].V)
+    est += 0.5 * polys[-1].area * abs(float(np.dot(np.asarray(apex) - stations[-1].origin, nrm / np.linalg.norm(nrm))))
+    v = _avol(s)
+    if est > 0 and abs(v - est) > LOFT_VOLUME_TOL * est:
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} loft volume {v:.0f} mm3 is far from the {est:.0f} mm3 its sections give: the loft folded.",
                               "Use a larger blend radius or fewer extreme values; or pick another tip.")
-    return s
 
 
-def _largest(g) -> Optional[Polygon]:
-    if isinstance(g, MultiPolygon):
-        g = max(g.geoms, key=lambda p: p.area)
-    if g.is_empty or not isinstance(g, Polygon) or g.area < MIN_PIECE_AREA_MM2:
-        return None
-    return g
-
-
-def parting_local(F: TipFrame, kind: str) -> np.ndarray:
-    """Parting polyline of the tip section in local (u, v): the LE-TE chord line, or the mid-thickness line (EPP mid_thickness)."""
-    lu, lv = 0.0, 0.0
-    tu, tv = F.te[0] - F.le[0], F.te[1] - F.le[1]
-    if kind != "mid_thickness":
-        return np.array([[lu, lv], [tu, tv]])
-    pts = [(lu, lv)]
-    for u in (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, 26)[1:-1])):
-        x = float(u) * tu
-        q = geom.z_range_at_x(F.local, x)
-        pts.append((x, (q[0] + q[1]) / 2 if q else tv * float(u)))
-    pts.append((tu, tv))
-    return np.array(pts)
+def parting_local(C: Contour, kind: str, n: int = 60) -> np.ndarray:
+    """Parting line of the tip section in local (u, v) from the leading edge to the trailing edge: the LE-TE chord line, or the
+    mid-thickness line (EPP mid_thickness). Kept inside the section (at least PARTING_MIN_SHARE of the local thickness from either
+    surface): on a cambered section the straight chord line can run outside the lower surface near the trailing edge."""
+    th = np.linspace(math.pi, 0.0, n + 1)                            # at the same chord positions as the section curve points
+    u = C.u_of(th)
+    hi, lo = C.v_of(th), C.v_of(2.0 * math.pi - th)
+    mid = 0.5 * (hi + lo)
+    if kind == "mid_thickness":
+        v = mid
+    else:
+        le_v, te_v = float(C.v_of(math.pi)), float(0.5 * (C.v_of(0.0) + C.v_of(2.0 * math.pi)))
+        v = le_v + (te_v - le_v) * (u - C.u0) / (C.u1 - C.u0)
+    v = np.clip(v, lo + PARTING_MIN_SHARE * (hi - lo), hi - PARTING_MIN_SHARE * (hi - lo))
+    v[0], v[-1] = C.v_of(math.pi), mid[-1]                           # starts on the leading edge point, ends on the trailing edge
+    return np.column_stack([u, v])
 
 
 @dataclass
 class TipGeom:
     solid: cq.Shape                         # the whole tip (one solid)
-    pieces: list                            # station lists of each lofted piece
-    polys: list                             # station polygons of each piece (local, mm)
-    min_thickness_mm: float                 # thinnest end of the tip (each piece's last station)
-    extents: dict                           # height_mm / span_mm / tip_chord_mm ...
+    pieces: list                            # TipPath of each lofted piece
+    polys: list                             # section polygons of each piece (in the section plane, mm)
+    min_thickness_mm: float                 # thinnest full section before the rounded end (each piece)
+    extents: dict                           # height_mm / span_mm / end_chord_mm ...
     upper: Optional[cq.Shape] = None
     lower: Optional[cq.Shape] = None
+    contour: Optional[Contour] = None
+    joint_kink_deg: Optional[float] = None  # largest surface bend where the tip meets the wing (smoothness check)
 
 
 def _fuse_all(solids: list, what: str):
@@ -369,106 +592,234 @@ def _fuse_all(solids: list, what: str):
     return sol[0]
 
 
+def _cut_root(s, y: float, what: str):
+    """The loft cut off at the root plane y (the lead-in inside the wing removed): one valid solid, else it fails loudly."""
+    box = geom.box_at(-1e5, 1e5, y, 1e5, -1e5, 1e5)
+    out = geom.largest_solid(geom.checked_boolean("intersect", s, box, "WINGLET_LOFT_FAILED", f"cutting the {what} at the wing tip face",
+                                                  "Pick another tip or change the winglet type's values."))
+    if not out.isValid():
+        raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} cut at the wing tip face is not a valid solid.", "Pick another tip.")
+    return out
+
+
 def build_tip(mesh, spec: TipSpec, W, y_start: Optional[float] = None, halves: Optional[str] = None, skin_mm: Optional[float] = None) -> TipGeom:
-    """The parametric tip for this wing. y_start < tip face = reach into the wing (merged tips). halves: None | 'chord_plane' |
-    'mid_thickness' builds the upper / lower halves split on that parting line as well. skin_mm: build the halves as skin shells of that
-    thickness (composite), the end of the tip closed."""
+    """The parametric tip for this wing: smooth B-spline lofts through the mapped tip section, closed by a rounded end. Its flat root face lies ON
+    the wing's flat tip face (y_start, default the tip face): the tip surface runs on from the wing skin there, so a tip reaching into the
+    wing would run almost exactly along the skin, which the kernel cannot join reliably; face to face it joins cleanly. halves: None | 'chord_plane' | 'mid_thickness' builds the upper / lower halves split on that
+    parting line as well (smooth too). skin_mm: build the halves as skin shells of that thickness (composite)."""
     F = tip_frame(mesh, W)
     G = W.geometry
+    n = max(24, G.ring_points_count // 2)
+    C = section_contour(F.local, G.section_smoothing_mm, n)
+    if halves:                                   # split tips: the rounded end closes about the parting line, so both halves end in the same point
+        C.centre = parting_local(C, halves, n)
     y_start = F.y1 if y_start is None else y_start
-    mid = _mid_line(F.local)
-    paths = tip_paths(F, spec, W, y_start)
+    uc = G.end_cap_centre_pct_chord / 100.0 * C.u1
+    paths = tip_paths(C, F, spec, W, y_start)
     solids, polys_all, thin = [], [], []
-    for k, sts in enumerate(paths):
-        polys = [station_poly(F.local, st, F.chord, mid) for st in sts]
+    for k, P in enumerate(paths):
+        what = f"{spec.label.lower()} ({'lower fin' if k else 'tip'})"
+        polys = [station_poly(C, st, uc) for st in P.stations]
         polys_all.append(polys)
-        solids.append(_loft(sts, polys, G.ring_points_count, f"{spec.label.lower()} ({'lower fin' if k else 'tip'})"))
-        thin.append(max_thickness(polys[-1])[0])
+        s = _loft([section_wire(C, st, uc, n) for st in P.stations], P.apex, what)
+        _check_loft(s, P.stations, polys, P.apex, what)
+        solids.append(_cut_root(s, y_start, what))
+        thin.append(max_thickness(polys[P.fin_end])[0])
     solid = _fuse_all(solids, spec.label.lower()) if len(solids) > 1 else solids[0]
-    ext = _extents(F, spec, paths)
-    tg = TipGeom(solid, paths, polys_all, round(min(thin), 3), ext)
+    tg = TipGeom(solid, paths, polys_all, round(min(thin), 3), _extents(F, spec, paths), contour=C)
+    tg.joint_kink_deg = joint_kink_deg(tg, mesh, F, G)
     if halves:
-        tg.upper, tg.lower = _split_halves(tg.solid, F, paths, polys_all, mid, halves, skin_mm, G, spec)
+        tg.upper, tg.lower = _split_halves(C, paths, halves, skin_mm, spec, uc, n, y_start)
     return tg
 
 
-def _halfplane_poly(line: np.ndarray, up: bool, shift: float = 0.0, far: float = 1e4) -> Polygon:
-    """Region above (up) or below the parting polyline [(u, v), ...] (u increasing). shift > 0 moves the boundary that far into the
-    other half (an inner loft that reaches past the parting line, so the skin halves are cut cleanly with no coplanar faces)."""
-    s_ = -shift if up else shift
-    pts = [(float(u), float(v) + s_) for u, v in line]
-    pts = [(pts[0][0] - far, pts[0][1])] + pts + [(pts[-1][0] + far, pts[-1][1])]
-    cap = far if up else -far
-    return Polygon(pts + [(pts[-1][0], cap), (pts[0][0], cap)]).buffer(0)
+def _toe(pts: np.ndarray, st: Station, C: Contour) -> np.ndarray:
+    if not st.toe_deg:
+        return pts
+    a = math.radians(st.toe_deg)
+    pu = 0.25 * C.u1 * st.scale
+    du = pts[:, 0] - pu
+    return np.column_stack([pu + du * math.cos(a) - pts[:, 1] * math.sin(a), du * math.sin(a) + pts[:, 1] * math.cos(a)])
 
 
-def _dense(line: np.ndarray, n: int = 61) -> np.ndarray:
-    """The parting polyline resampled to n points along u (the rounded cap squashes the section about its curved mid-line, so a
-    two-point chord line must be carried point by point, not as a straight segment)."""
-    u = np.linspace(line[0, 0], line[-1, 0], n)
-    return np.column_stack([u, np.interp(u, line[:, 0], line[:, 1])])
+def _half_wires(C: Contour, st: Station, uc: float, line: np.ndarray, n: int) -> tuple:
+    """Upper and lower half section wires, split at the leading edge point (phi = pi, where the parting line starts). Each half's outer
+    curve is its half of the one smooth section (the same parameters on every section, and the section's own tangent at the leading
+    edge, so the two outer surfaces join smoothly there); both halves are closed by the SAME parting curve (no overlap, no gap)."""
+    up_phi, lo_phi = np.linspace(0.0, math.pi, n + 1), np.linspace(math.pi, 2.0 * math.pi, n + 1)
+    up = _to3d(_map_points(C.points(up_phi), st, C, uc, C.side(up_phi)), st)
+    lo = _to3d(_map_points(C.points(lo_phi), st, C, uc, C.side(lo_phi)), st)
+    pr = _to3d(_map_points(line, st, C, uc), st)
+    pr[0] = lo[0] = up[-1]
+    if C.gap == 0.0:
+        pr[-1] = lo[-1] = up[0]
+    t_le = _tangent3(C, st, uc, math.pi)
+    e_up = _spline(up, tangents=[_tangent3(C, st, uc, 0.0, 1e-4, +1), t_le])
+    e_lo = _spline(lo, tangents=[t_le, _tangent3(C, st, uc, 2.0 * math.pi, 1e-4, -1)])
+    e_pr = _spline(pr)
+    if C.gap == 0.0:
+        return cq.Wire.assembleEdges([e_up, e_pr]), cq.Wire.assembleEdges([e_lo, e_pr])
+    return (cq.Wire.assembleEdges([e_up, e_pr, cq.Edge.makeLine(pr[-1], up[0])]),
+            cq.Wire.assembleEdges([e_lo, cq.Edge.makeLine(lo[-1], pr[-1]), e_pr]))
 
 
-def _split_halves(solid, F: TipFrame, paths, polys_all, mid, halves: str, skin_mm, G, spec: TipSpec):
-    """Upper / lower halves of the tip, lofted from each station outline split on the parting line carried along the stations (no
-    boolean split of the whole tip). With skin_mm each half is a skin of that thickness, open along the parting line and at the root
-    like the wing skins, closed at the end of the tip."""
-    line = _dense(parting_local(F, halves))
-    n = G.ring_points_count
+def _inner_wire(C: Contour, st: Station, uc: float, line: np.ndarray, skin: float, upper: bool, n: int):
+    """The inside of one composite skin half at this section, or None where that half is too thin for a core gap (solid laminate there):
+    the section curve offset inward by the skin thickness, from where the half is at least skin + MIN_CORE_MM thick round to 1 mm past
+    the parting line at the nose, closed along the parting line shifted 1 mm into the other half."""
+    st0 = Station(st.origin, st.U, st.V, st.scale, 0.0, st.squash, st.shrink, st.arc_mm)
+    ln = _map_points(line, st0, C, uc)
+    phis = np.linspace(1e-3, 2.0 * math.pi - 1e-3, 1601)
+    P = _map_points(C.points(phis), st0, C, uc, C.side(phis))
+    d = np.gradient(P, axis=0)
+    nrm = np.column_stack([d[:, 1], -d[:, 0]])
+    nrm /= np.linalg.norm(nrm, axis=1)[:, None]
+    Q = P - skin * nrm                                          # inward offset (the curve runs counter-clockwise)
+
+    def lv(u):
+        return np.interp(u, ln[:, 0], ln[:, 1])
+    sgn = 1.0 if upper else -1.0
+    side = phis <= math.pi if upper else phis > math.pi
+    ok = np.nonzero(side & (sgn * (P[:, 1] - lv(P[:, 0])) >= skin + MIN_CORE_MM))[0]
+    if not len(ok):
+        return None
+    g = sgn * (Q[:, 1] - (lv(Q[:, 0]) - sgn * 1.0))               # < 0: past the parting line shifted 1 mm into the other half
+    idx = np.arange(len(phis))
+    if upper:
+        ia = ok[0]
+        cand = np.nonzero((idx > ia) & (g < 0))[0]
+        if not len(cand):
+            return None
+        seg = Q[ia:cand[0] + 1]
+    else:
+        ia = ok[-1]
+        cand = np.nonzero((idx < ia) & (g < 0))[0]
+        if not len(cand):
+            return None
+        seg = Q[cand[-1]:ia + 1][::-1]
+    if len(seg) < 8:
+        return None
+    seg = seg[np.linspace(0, len(seg) - 1, n + 1).round().astype(int)]
+    uu = np.linspace(float(seg[-1][0]), float(seg[0][0]), 25)
+    pl = np.column_stack([uu, lv(uu) - sgn * 1.0])
+    pl[0] = seg[-1]
+    o3, p3 = _to3d(_toe(seg, st, C), st), _to3d(_toe(pl, st, C), st)
+    w = cq.Wire.assembleEdges([_spline(o3), _spline(p3), cq.Edge.makeLine(p3[-1], o3[0])])
+    if not cq.Face.makeFromWires(w).isValid():          # the offset folds over itself this close to the end: solid laminate from here
+        return None
+    return w
+
+
+def _split_halves(C: Contour, paths, halves: str, skin_mm, spec: TipSpec, uc: float, n: int, y_start: float):
+    """Upper / lower halves of the tip, lofted smoothly from each section split on the parting line (no boolean split of the whole tip).
+    With skin_mm each half is a skin of that thickness, open along the parting line and at the root like the wing skins, closed at the
+    end of the tip."""
+    line = C.centre if C.centre is not None else parting_local(C, halves, n)
     ups, lows = [], []
-    for sts, polys in zip(paths, polys_all):
-        u_p, l_p, ui_p, li_p, i_st = [], [], [], [], []
-        inner_ok = skin_mm is not None
-        for k, (st, p) in enumerate(zip(sts, polys)):
-            ln = _map_points(line, st, F.chord, mid)
-            up, lo = _largest(p.intersection(_halfplane_poly(ln, True))), _largest(p.intersection(_halfplane_poly(ln, False)))
-            if up is None or lo is None:
-                raise GenerationError("WINGLET_LOFT_FAILED", f"The {spec.label.lower()} cannot be split on the parting line {st.arc_mm:.1f} mm from the tip face.",
-                                      "Pick another tip.")
-            u_p.append(up); l_p.append(lo)
-            if inner_ok and k < len(sts) - 1:                      # never the last station: the end of the tip stays closed laminate
-                inn = p.buffer(-skin_mm, join_style=2)
-                ui = _largest(inn.intersection(_halfplane_poly(ln, True, shift=1.0))) if not inn.is_empty else None
-                li = _largest(inn.intersection(_halfplane_poly(ln, False, shift=1.0))) if not inn.is_empty else None
-                if ui is None or li is None or max_thickness(ui)[0] < MIN_CORE_MM or max_thickness(li)[0] < MIN_CORE_MM:
-                    inner_ok = False                              # thinner than two skins from here on: solid laminate to the end
-                else:
-                    ui_p.append(ui); li_p.append(li); i_st.append(st)
-        # ruled lofts (straight between stations, the kind the wing skins are cut from): the two halves share exactly the same parting
-        # faces, so they never overlap each other (smooth lofts of each half bulge differently between stations) and the booleans are robust
-        uh, lh = _loft(sts, u_p, n, "upper half of the tip", ruled=True), _loft(sts, l_p, n, "lower half of the tip", ruled=True)
-        if skin_mm is not None and len(i_st) >= 2:
-            i_st = [_shifted(i_st[0], -1.0)] + i_st                  # start inside the wing: the skin is open at the root
-            for half, ip, what in ((0, [ui_p[0]] + ui_p, "upper"), (1, [li_p[0]] + li_p, "lower")):
-                inner = _loft(i_st, ip, n, f"inside of the {what} tip skin", check_volume=False, ruled=True)
-                h = uh if half == 0 else lh
-                h = geom.largest_solid(geom.checked_boolean("cut", h, inner, "WINGLET_LOFT_FAILED", f"hollowing the {what} tip skin", "Pick another tip."))
-                uh, lh = (h, lh) if half == 0 else (uh, h)
+    for P in paths:
+        uw, lw = zip(*[_half_wires(C, st, uc, line, n) for st in P.stations])
+        uh = _cut_root(_loft(list(uw), P.apex, "upper half of the tip"), y_start, "upper half of the tip")
+        lh = _cut_root(_loft(list(lw), P.apex, "lower half of the tip"), y_start, "lower half of the tip")
+        for h, what in ((uh, "upper"), (lh, "lower")):
+            if not h.isValid() or _avol(h) <= 0:
+                raise GenerationError("WINGLET_LOFT_FAILED", f"The {what} half of the {spec.label.lower()} is not a valid solid.", "Pick another tip.")
+        if skin_mm is not None:
+            hs = [uh, lh]
+            for half in (0, 1):
+                inner, ist = [], []
+                for st in P.stations:
+                    w = _inner_wire(C, st, uc, line, skin_mm, half == 0, n)
+                    if w is None:
+                        break                                           # thinner than two skins from here on: solid laminate to the end
+                    inner.append(w); ist.append(st)
+                if len(ist) < 4 or ist[2].arc_mm < 0:                   # needs to reach past the root (the lead-in sections are inside the wing)
+                    continue
+                what = f"inside of the {'upper' if half == 0 else 'lower'} tip skin"
+                # the hollow starts inside the wing (the skin is open at the root) and ends at the last section where the kernel cuts it
+                # cleanly; from there on the tip is solid laminate (the very thin end sections touch the outer surface tangentially)
+                done = None
+                for m in range(len(inner), 3, -1):
+                    il = _loft(inner[:m], None, what)
+                    if not il.isValid():
+                        continue
+                    r = hs[half].cut(il)
+                    if r.isValid() and len(r.Solids()) == 1:
+                        done = r.Solids()[0]
+                        break
+                if done is None:
+                    raise GenerationError("WINGLET_LOFT_FAILED", f"The CAD kernel could not hollow the {what} ({skin_mm:g} mm skin).",
+                                          "Pick another tip or another skin thickness.")
+                hs[half] = done
+            uh, lh = hs
         ups.append(uh); lows.append(lh)
     up = _fuse_all(ups, "upper halves") if len(ups) > 1 else ups[0]
     lo = _fuse_all(lows, "lower halves") if len(lows) > 1 else lows[0]
     return up, lo
 
 
-def _shifted(st: Station, ds: float) -> Station:
-    """The station moved ds mm along the tip path (positive = outboard, along the path tangent V x U)."""
-    nrm = np.cross(st.V, st.U)
-    return Station(st.origin + ds * nrm / np.linalg.norm(nrm), st.U, st.V, st.scale, st.toe_deg, st.squash, st.shrink, st.arc_mm + ds)
-
-
 def _extents(F: TipFrame, spec: TipSpec, paths) -> dict:
     main = paths[0]
-    last = main[-1]
+    end = main.stations[main.fin_end]
     out = {"wingtip_chord_mm": round(F.chord, 2), "wingtip_thickness_mm": round(F.thickness, 2), "semispan_mm": round(F.semispan, 2),
-           "end_chord_mm": round(F.chord * last.scale * last.shrink, 2)}
+           "end_chord_mm": round(F.chord * end.scale, 2)}
     if spec.shape == "blended":
-        out["height_mm"] = round(float(last.origin[2] - F.le[1]), 2)
-        out["outboard_mm"] = round(float(last.origin[1] - F.y1), 2)
+        out["height_mm"] = round(float(main.le_end[2] - F.le[1]), 2)
+        out["outboard_mm"] = round(float(main.apex[1] - F.y1), 2)
         if len(paths) > 1:
-            out["lower_fin_height_mm"] = round(float(F.le[1] - paths[1][-1].origin[2]), 2)
+            out["lower_fin_height_mm"] = round(float(F.le[1] - paths[1].le_end[2]), 2)
     else:
-        out["span_extension_mm"] = round(float(last.origin[1] - F.y1), 2)
+        out["span_extension_mm"] = round(float(main.apex[1] - F.y1), 2)
     return out
+
+
+# ------------------------------------------------------------------ surface quality
+def tessellate_tip(shape):
+    """Display mesh of a part that carries a generated tip (3D view, GLB, tip previews): an absolute deflection fine enough that the
+    smooth tip surface does not look faceted (display only; the CAD solid itself is exact)."""
+    from .orientation import tessellate
+    return tessellate(shape, TIP_MESH_LINEAR_MM, angular=TIP_MESH_ANGULAR_RAD, absolute=True)
+
+
+def joint_kink_deg(tg: TipGeom, mesh, F: TipFrame, G, n: int = 48) -> float:
+    """Largest angle (deg) between the tip surface and the wing surface where they meet, at n points round the tip face: the tip's
+    surface normal there (from the lofted B-spline face) against the wing's surface normal (its section curve direction x its spanwise
+    direction between the smoothed sections at the tip face and 10 mm inboard). The trailing-edge corner itself is left out (sharp by
+    design). A G1 (tangent-continuous) joint gives about 0."""
+    sec_in = geom.slice_polygon(mesh, F.y1 - G.tip_section_offset_mm - 10.0)
+    loc_in = affinity.translate(sec_in, -F.le[0], -F.le[1])
+    nn = max(24, G.ring_points_count // 2)
+    Ci = section_contour(loc_in, G.section_smoothing_mm, nn)
+    Co = tg.contour
+    dy = 10.0
+    worst = 0.0
+    phis = np.linspace(0.15, 2.0 * math.pi - 0.15, n)
+    faces = [f for f in tg.solid.Faces() if f.geomType() != "PLANE"]        # the lofted surface, not the flat root face
+    for ph in phis:
+        po, pi_ = Co.points([ph])[0], Ci.points([ph])[0]
+        p = np.array([F.le[0] + po[0], F.y1, F.le[1] + po[1]])
+        span = np.array([po[0] - pi_[0], dy, po[1] - pi_[1]])
+        a, b = Co.points([ph - 1e-3])[0], Co.points([ph + 1e-3])[0]
+        tan = np.array([b[0] - a[0], 0.0, b[1] - a[1]])
+        nw = np.cross(tan, span)
+        nw /= np.linalg.norm(nw)
+        vx = cq.Vertex.makeVertex(*map(float, p))
+        best = min(faces, key=lambda f: f.distance(vx))
+        nt = np.array(best.normalAt(cq.Vector(*map(float, p))).toTuple())
+        c = abs(float(np.dot(nw, nt)))
+        worst = max(worst, math.degrees(math.acos(min(1.0, c))))
+    return round(worst, 2)
+
+
+def smoothness_check(tg_kink: Optional[float], W, spec: TipSpec, part_no: Optional[str]) -> Finding:
+    G = W.geometry
+    if tg_kink is None:
+        return Finding("wingtip.smoothness", "PASS", f"Uploaded winglet used exactly as drawn: its surface is not reshaped or checked for smoothness here ({G.rule_id}).",
+                       G.rule_id, G.version, part_no)
+    ok = tg_kink <= G.max_surface_kink_deg + 1e-9
+    return Finding("wingtip.smoothness", "PASS" if ok else "WARN",
+                   f"The {spec.label.lower()} surface runs on from the wing with a bend of at most {tg_kink:.1f} deg where they meet (allowed "
+                   f"{G.max_surface_kink_deg:g} deg, {G.rule_id}); the tip itself is one smooth lofted surface with a rounded end. {NOT_ANALYSIS}",
+                   G.rule_id, G.version, part_no, None, "" if ok else "Sand the joint smooth, or report this wing: its tip section could not be matched closely.")
 
 
 def _avol(shape) -> float:
@@ -504,10 +855,14 @@ def merge(host, tool, what: str, code: str = "WINGLET_MERGE_FAILED", hint: str =
 
 
 # ------------------------------------------------------------------ uploaded STEP winglets
+OUTLINE_STEP_MM = 0.25                       # outline sampling step: fine enough that a smooth curved root edge is not cut short at the nose
+
+
 def _face_outline(face, n_per_edge: int = 40) -> Optional[Polygon]:
-    """Outer wire of a planar face projected on (x, z)."""
+    """Outer wire of a planar face projected on (x, z), sampled at least every OUTLINE_STEP_MM along the wire (a coarse sampling of one
+    long smooth edge would cut across the leading edge and look like a mismatch that is not there)."""
     w = face.outerWire()                                          # sampled along the whole wire (edge order and direction as the wire runs:
-    m = max(3, n_per_edge * len(w.Edges()))                       # a STEP round trip can store edges reversed)
+    m = max(3, n_per_edge * len(w.Edges()), int(math.ceil(w.Length() / OUTLINE_STEP_MM)))   # a STEP round trip can store edges reversed)
     pts = []
     for t in np.linspace(0.0, 1.0, m, endpoint=False):
         p = w.positionAt(float(t))
@@ -627,7 +982,7 @@ def thickness_check(tg_min: Optional[float], method: str, W, spec: TipSpec, part
         return Finding("wingtip.thickness", "WARN", f"The thinnest point of the uploaded winglet is not measured; it must be at least {need:g} mm thick for "
                        f"{method.replace('_', ' ')} ({M.rule_id}).", M.rule_id, M.version, part_no, None, "Check the winglet end thickness in your CAD.")
     ok = tg_min >= need - 1e-9
-    return Finding("wingtip.thickness", "PASS" if ok else "FAIL", f"Thinnest end of the {spec.label.lower()} is {tg_min:.2f} mm; {method.replace('_', ' ')} needs at "
+    return Finding("wingtip.thickness", "PASS" if ok else "FAIL", f"Thinnest section of the {spec.label.lower()} before its rounded end is {tg_min:.2f} mm; {method.replace('_', ' ')} needs at "
                    f"least {need:g} mm ({M.rule_id}).", M.rule_id, M.version, part_no, None,
                    "" if ok else f"Pick a tip with a larger end chord (tip_chord_pct), or a thicker airfoil; or another build method.")
 
@@ -682,7 +1037,7 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
         findings.append(Finding("wingtip.step_root", "PASS", f"Uploaded winglet root face matches the wingtip section: outline within {srep['outline_deviation_mm']:.2f} mm, "
                                 f"area within {srep['area_deviation_pct']:.1f} % ({srep['rule_id']}).", srep["rule_id"], srep["rule_version"]))
     else:
-        merged_tip = build_tip(mesh, spec, W, y_start=F.y1 - G.root_overlap_mm)
+        merged_tip = build_tip(mesh, spec, W)
         tg_min, ext = merged_tip.min_thickness_mm, merged_tip.extents
         tip = None
     bore = _spar_bore(info, R, F)                                   # the spar tube runs up to the tip face: nothing of the tip may reach into it
@@ -737,7 +1092,9 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
                                                       "key_width_mm": M.key_width_mm, "key_depth_mm": M.key_depth_mm, "rule_id": M.rule_id}}))
         parts.append(tp)
     whole = tip if tip is not None else merged_tip.solid
-    findings += [thickness_check(tg_min, "print", W, spec, tip_part_no or seg.part_no), mirror_check(whole, spec, _hand_rule(rs))]
+    findings += [thickness_check(tg_min, "print", W, spec, tip_part_no or seg.part_no),
+                 smoothness_check(merged_tip.joint_kink_deg if merged_tip is not None else None, W, spec, tip_part_no or seg.part_no),
+                 mirror_check(whole, spec, _hand_rule(rs))]
     s = _summary(spec, attach, [tip_part_no or seg.part_no], ext, W, {"reason": reason, "outboard_segment": seg.part_no})
     return findings, s, {"tip": whole}
 
@@ -821,19 +1178,20 @@ def integrate_epp(parts: list, mesh, rs, R, info: dict, spec: TipSpec, part_clas
     if spec.shape == "step":
         tip, srep = step_tip(spec, mesh, W)
         up, lo = split_step(tip, F, spec.label)
-        tg_min, ext = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}
+        tg_min, ext, kink = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}, None
         findings.append(Finding("wingtip.step_root", "PASS", f"Uploaded winglet root face matches the wingtip section: outline within {srep['outline_deviation_mm']:.2f} mm, "
                                 f"area within {srep['area_deviation_pct']:.1f} % ({srep['rule_id']}).", srep["rule_id"], srep["rule_version"]))
         whole = tip
     else:
-        tg = build_tip(mesh, spec, W, y_start=F.y1 - G.root_overlap_mm, halves=kind)
-        up, lo, tg_min, ext, whole = tg.upper, tg.lower, tg.min_thickness_mm, tg.extents, tg.solid
+        tg = build_tip(mesh, spec, W, halves=kind)
+        up, lo, tg_min, ext, whole, kink = tg.upper, tg.lower, tg.min_thickness_mm, tg.extents, tg.solid, tg.joint_kink_deg
     for shell, half, what in ((shu, up, "upper"), (shl, lo, "lower")):
         if half is None:
             continue
         shell.shape = merge(shell.shape, half, f"moulding the tip into the {what} EPP shell {shell.part_no}")
         shell.features.append(_tip_feature(spec, ext, f"moulded_with_{what}_shell"))
-    findings += [thickness_check(tg_min, "epp_moulded", W, spec, shu.part_no), mirror_check(whole, spec, _hand_rule(rs)), _epp_fit(rs, [shu, shl])]
+    findings += [thickness_check(tg_min, "epp_moulded", W, spec, shu.part_no), smoothness_check(kink, W, spec, shu.part_no),
+                 mirror_check(whole, spec, _hand_rule(rs)), _epp_fit(rs, [shu, shl])]
     s = _summary(spec, "moulded_with_shells", [shu.part_no, shl.part_no], ext, W,
                  {"reason": f"moulded in one piece with the outer wing: upper half with {shu.part_no}, lower half with {shl.part_no} ({kind.replace('_', ' ')} parting, {R.shell.rule_id})"})
     return findings, s, {"tip": whole}
@@ -885,12 +1243,12 @@ def integrate_composite(parts: list, mesh, rs, R, info: dict, spec: TipSpec, par
             raise GenerationError("WINGLET_SHELL_FAILED", f"The uploaded winglet could not be made into a valid {skin_t:g} mm skin shell.",
                                   "Simplify the winglet (no very thin edges) and upload it again.")
         up, lo = split_step(geom.largest_solid(shell), F, spec.label)
-        tg_min, ext, whole = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}, tip
+        tg_min, ext, whole, kink = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}, tip, None
         findings.append(Finding("wingtip.step_root", "PASS", f"Uploaded winglet root face matches the wingtip section: outline within {srep['outline_deviation_mm']:.2f} mm, "
                                 f"area within {srep['area_deviation_pct']:.1f} % ({srep['rule_id']}).", srep["rule_id"], srep["rule_version"]))
     else:
-        tg = build_tip(mesh, spec, W, y_start=F.y1 - G.root_overlap_mm, halves="chord_plane", skin_mm=skin_t)
-        up, lo, tg_min, ext, whole = tg.upper, tg.lower, tg.min_thickness_mm, tg.extents, tg.solid
+        tg = build_tip(mesh, spec, W, halves="chord_plane", skin_mm=skin_t)
+        up, lo, tg_min, ext, whole, kink = tg.upper, tg.lower, tg.min_thickness_mm, tg.extents, tg.solid, tg.joint_kink_deg
     for skin, half, what in ((sku, up, "upper"), (skl, lo, "lower")):
         if half is None:
             continue
@@ -903,7 +1261,8 @@ def integrate_composite(parts: list, mesh, rs, R, info: dict, spec: TipSpec, par
     fit = Finding("wingtip.fit", "WARN", "No composite mould size rule in this rule set, so the outer panel mould with the tip is not checked against a "
                   "mould or oven size (WGL-MFG-001 sets no composite mould limit).", W.manufacturing.rule_id, W.manufacturing.version, sku.part_no, None,
                   "Check the mould and oven size by hand.")
-    findings += [thickness_check(tg_min, "composite", W, spec, sku.part_no), mirror_check(whole, spec, _hand_rule(rs)), fit]
+    findings += [thickness_check(tg_min, "composite", W, spec, sku.part_no), smoothness_check(kink, W, spec, sku.part_no),
+                 mirror_check(whole, spec, _hand_rule(rs)), fit]
     s = _summary(spec, "laid_up_with_skins", [sku.part_no, skl.part_no], ext, W,
                  {"reason": f"laid up with the outer panel: upper half in {sku.part_no}, lower half in {skl.part_no} (chord-line mould split, {R.skin.rule_id} skin {skin_t:g} mm)"})
     return findings, s, {"tip": whole}
