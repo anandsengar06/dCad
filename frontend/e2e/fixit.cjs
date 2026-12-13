@@ -1,6 +1,8 @@
 // Fix-it buttons end-to-end (docs/FIX_IT.md). Usage: node e2e/fixit.cjs <baseUrl> <repoRoot> <outDir>   (run against a FRESH server)
 // A. Simple mode: drop samples/cad/wing_rough.step, make it 3D printed (Simple defaults: quick-release joints, automatic segments).
-//    That version's only fixable finding is the balance (BAL-CG-001); the layer-direction lines keep only their "What to do" text.
+//    Quick-release goes on field joints only (JNT-FLD-001): the 600 mm wing's segment joint is a factory joint, so segment 2 has no
+//    quick-release boss and its best orientation needs supports (PRC-PRINT-001 WARN). That version's fixable findings are those supports
+//    and the balance (BAL-CG-001); the layer-direction lines keep only their "What to do" text.
 //    Fix it on balance -> preview shows the suggested ballast (rounded up to whole grams) -> Make corrected copy -> v2, banner "Corrected copy of v1: 1 problem fixed, N left".
 // B. The same upload made with an explicit segment count of 1 (generator defaults, through the API) FAILS with SEGMENTS_DO_NOT_FIT:
 //    the Simple failed card offers Fix it (automatic segments) -> v4 READY. v4 has a print-supports WARN (PRC-PRINT-001) and the balance FAIL:
@@ -66,15 +68,15 @@ const assert = require("assert");
   const d1 = await api(page, `/api/designs/${v1}`);
   assert.equal(d1.method, "print");
   const fx1 = await api(page, `/api/designs/${v1}/fixes`);
-  assert.deepEqual(fx1.fixes.map((f) => f.fix_id), ["ballast:BAL-CG-001"], "v1 offers the ballast fix");
+  assert.deepEqual(fx1.fixes.map((f) => f.fix_id), ["supports:WNG-001-S02", "ballast:BAL-CG-001"], "v1 offers the segment 2 supports and the ballast fix");
   assert(fx1.unavailable.some((u) => u.check === "print.layer_direction" && u.code === "NO_PARAMETER"), "layer direction: no fix, with a reason");
   const btns = await page.$$eval('[data-testid="issue-group"]', (gs) => gs.map((g) => ({ head: g.querySelector('[data-testid="issue-headline"]').textContent, fix: !!g.querySelector('[data-testid="fix-it"]') })));
   assert(btns.some((b) => b.fix) && btns.some((b) => !b.fix), "some lines have Fix it, some do not: " + JSON.stringify(btns));
-  assert.equal(btns.filter((b) => b.fix).length, 1, "only the balance line has Fix it: " + JSON.stringify(btns));
-  assert.equal(await page.getByTestId("fix-all").count(), 0, "Fix all only when 2 or more");
+  assert.equal(btns.filter((b) => b.fix).length, 2, "only the supports and balance lines have Fix it: " + JSON.stringify(btns));
+  assert.match(await page.getByTestId("fix-all").innerText(), /Fix all that can be fixed \(2\)/i, "Fix all when 2 or more");
   assert((await page.getByText("not a structural analysis", { exact: false }).count()) >= 1, "the rule-checked note stays");
   await shot(page, "dark_1500_01_v1_issues_balance_fix");
-  const bal = fx1.fixes[0].changes[0].new;
+  const bal = fx1.fixes.find((f) => f.fix_id === "ballast:BAL-CG-001").changes[0].new;
   await page.locator('[data-testid="fix-it"][data-fix="ballast:BAL-CG-001"]').click();
   await page.getByTestId("fix-sheet").waitFor();
   const sheet1 = await page.getByTestId("fix-sheet").innerText();
