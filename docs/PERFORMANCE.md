@@ -2,8 +2,8 @@
 
 The owner reported that "the software has become too choppy and slow to use", mostly on the Windows desktop app and mostly in the
 3D view. This page records what was measured, the causes in order of impact, the changes, and the numbers before and after.
-Nothing here changes a check, a rule id, a warning, an approval or any generated part: the changes are in how the model is drawn
-and how files are delivered.
+Nothing here changes a check, a rule id, a warning, an approval or any generated part: the changes are in how the model is drawn,
+how files are delivered, and (section "Build and analysis speed") how the same calculations are spread over the CPU cores.
 
 ## How it was measured
 
@@ -179,7 +179,46 @@ These could not be measured here (Linux container, software WebGL, local SSD):
   slows file-heavy steps. Add an exclusion for that folder if the company policy allows.
 * **State on a network drive:** if `DRONECAD_STATE_DIR` or `%LOCALAPPDATA%` is redirected to a network share (roaming profiles),
   SQLite locking and every model download go over the network. Keep the state on a local disk.
-* **Generation runs in the same process as the app server** (`JOB_BACKEND=thread` in the desktop launcher): while a design is being
-  generated, API answers can be slower. That is expected; the UI should stay responsive now that it no longer redraws continuously.
+* **Designs build in their own processes** (`JOB_BACKEND=process` in the desktop launcher, see below). On a PC with little memory
+  (8 GB or less) and two designs building at once, Windows may page; start DroneCAD with `JOB_BACKEND=thread` to build in the app
+  process as before.
 * **Old browser:** Edge must be a current Chromium Edge (Windows 10/11 ship it). Old EdgeHTML or Internet Explorer will not work well.
 * **The 92-body assembly** was not available here; open it in the Simple workspace and the viewer and check orbit and selection.
+
+## Build and analysis speed (v0.6.0)
+
+The second request was "make the app faster" for building designs and for the production, moulding, CNC and quality plans. Measured
+with the full demo (every sample design and plan the demo script builds, one after the other, 4-core Linux container):
+
+| Step | Before | Faster ray cast + all cores | + designs in their own processes |
+|---|---|---|---|
+| Production, mould, CNC and quality plans | 138 s | 58 s | 45 s |
+| Printed wing | 67 s | 57 s | 48 s |
+| Aileron version | 142 s | 111 s | 88 s |
+| Fuselage | 21 s | 17 s | 13 s |
+| Servo wing | 38 s | 32 s | 25 s |
+| Tail | 19 s | 19 s | 15 s |
+| EPP and composite variants | 202 s | 192 s | 106 s |
+| **Total** | **648 s** | **505 s** | **372 s** |
+
+What was changed:
+
+* **Ray casting** (`dfm/geometry.py`, `axis_first_hits`; used by the wall-thickness, undercut and draw-direction checks): one
+  vectorised pass over every (ray, candidate triangle) pair instead of a Python loop per grid cell. Same arithmetic in the same order,
+  so every distance is identical to the last bit (`tests/test_dfm_raycast_speed.py` compares it with the plain per-ray version).
+  About 2.3x faster on the demo parts.
+* **All cores for per-part work** (`dronecad/parallel.py`, `pmap`): the production plan measures each distinct part, and the moulding
+  plan analyses each moulded part, in a pool of worker processes (`DRONECAD_WORKERS`, default the number of cores minus one, at most
+  6). Results are put back in part-number order, so reports are the same as before. Falls back to one process when there is one part,
+  `DRONECAD_WORKERS=1`, or the pool cannot start.
+* **Designs in their own processes** (`app/jobs.py`, `JOB_BACKEND=process`, now the default): each design build runs in one of two
+  worker processes, so two designs build at once and the app keeps answering while they do. Progress still shows live. If a worker
+  stops (for example out of memory), the design is marked failed with `WORKER_STOPPED` and a hint, never left "building". Ingest and
+  release still run in the app process.
+
+Not changed, on purpose:
+
+* **The interference check stays in one process.** Running its booleans in worker processes was 40 % faster but moved the last digits
+  of some volumes, because a shape sent to another process comes back slightly different. Results must be the same every time, so it
+  was left as it is.
+* **Threads do not help the CAD booleans:** OpenCASCADE already uses all cores inside each boolean (about 62 % of build time).

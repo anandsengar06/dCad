@@ -74,7 +74,7 @@ Known limitations (Phase 2):
 
 ## Desktop install (Windows) - planned, not built
 The app can run on a local PC: one installer bundling the Python backend (PyInstaller one-folder), the built dashboard and a launcher that starts a local server
-and opens the browser; data under `%APPDATA%\DroneCAD`, SQLite and local disk (`JOB_BACKEND=thread`), no Docker, Redis or Postgres. The installer must be built on
+and opens the browser; data under `%APPDATA%\DroneCAD`, SQLite and local disk (`JOB_BACKEND=process`: designs build in local worker processes), no Docker, Redis or Postgres. The installer must be built on
 Windows (Inno Setup + PyInstaller), either by a GitHub Actions Windows runner or a build script run on a Windows PC. Open decision: which build route.
 
 ## Phase 3 - Component integration, CG
