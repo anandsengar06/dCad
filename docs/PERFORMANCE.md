@@ -216,6 +216,10 @@ What was changed:
   stops (for example out of memory), the design is marked failed with `WORKER_STOPPED` and a hint, never left "building". Ingest and
   release still run in the app process.
 
+Checked: every file and database row of the full demo built with the old code and with the new code compared after removing dates,
+generated ids and timings; the only differences are those that also differ between two runs of the old code (time stamps, hashes of
+files that hold time stamps, random ids and the order of two layout entries in DXF files, the name of a cache file that is a hash of its own inputs).
+
 Not changed, on purpose:
 
 * **The interference check stays in one process.** Running its booleans in worker processes was 40 % faster but moved the last digits
