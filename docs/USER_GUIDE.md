@@ -3404,7 +3404,7 @@ You will: pick the shape of a wing tip (plain rounded cap, blended winglet or ra
 ### Pick a tip
 
 1. Open a made **wing** design (printed, EPP moulded or composite).
-2. Open the **Wingtip** tab.
+2. Open the **Wingtip** tab. On an EPP or composite wing, choose how the tip is made (see below).
 3. Each tip has a card. **Blended winglet** is marked **Recommended**. Press **Show 3D preview** to see the end of your wing with that tip.
 4. Press **Use this tip**.
 
@@ -3445,8 +3445,16 @@ The estimate uses the cruise point shown above the table: aircraft mass, cruise 
 | Build method | The tip is ... |
 |---|---|
 | **3D print** | printed in one piece with the outer segment when that still fits the printer; otherwise printed as its own part (`<part number>-TIP`) that is glued on a locating key. The work instructions say how. |
-| **EPP moulded** | moulded in one piece with the outer upper and lower shells. |
-| **Composite** | laid up with the outer panel skins, in the same mould. |
+| **EPP moulded** | **3D printed** (the default): its own printed part (`<part number>-TIP`, PETG) glued on a plug into a socket moulded into the outer shells. Or **same as the wing**: moulded in one piece with the outer upper and lower shells. |
+| **Composite** | **3D printed** (the default): its own printed part glued on a plug inside the outer skins; the plug closes the panel end, so the tip closeout rib is not made. Or **same as the wing**: laid up with the outer panel skins, in the same mould. |
+
+#### Make the tip by (EPP and composite wings)
+
+On an EPP moulded or composite wing the Wingtip tab has **Make the tip by**: **3D printed** or **same as the wing**. 3D printed is picked to start with (a PLACEHOLDER default in the rules, `WGL-MFG-002`, which the owner can change on the Rule values page).
+
+A printed tip is checked like every printed part: it must fit the printer, it gets an orientation, its supports and its walls are checked, and its mass is worked out from the print material. Supports can be accepted with **Fix it**. A tip too big for the printer is refused (`WINGLET_TIP_TOO_BIG_TO_PRINT`). The work instructions print the tip first, then dry-fit and glue its plug into the wing.
+
+To change how the tip of a version is made, pick the other choice and press the button under it. That makes a **new design version**, like changing the tip. The cruise estimate's added mass follows the choice.
 
 Left and right tips are mirror images. The left one has its own part number ending in `-P` in the BOM, the joint list, the work instructions and the [batch board](#48-batch-status-board-every-part-on-one-page).
 
@@ -3491,4 +3499,6 @@ Saving works like the [Rule values](#21-rules-and-the-rule-set) page: one person
 | `WINGLET_LOFT_FAILED` | The tip shape could not be built cleanly: pick another tip or change the type's values |
 | `WINGLET_METHOD_NOT_SUPPORTED` | Tips are made for printed, EPP moulded and composite wings, not foam + plastic or a joined wing + fuselage design |
 | `WINGTIP_AERO_INPUT_OUT_OF_RANGE` | A cruise value is outside the allowed range: type a value inside the range the message gives |
+| `WINGLET_TIP_TOO_BIG_TO_PRINT` | The printed tip does not fit the printer: make the tip the same way as the wing, pick a smaller tip, or set a larger printer in the rules |
+| `WINGLET_PLUG_TOO_THIN` | The wing is too thin at the tip for the printed tip's plug: make the tip the same way as the wing |
 | `WINGLET_KEY_DOES_NOT_FIT` | The printed tip is too thin for its locating key: change the key size in the rules, or let it print with the segment |

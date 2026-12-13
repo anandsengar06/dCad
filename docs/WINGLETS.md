@@ -45,6 +45,34 @@ EPP and composite halves are smooth lofts too: each half's outer curve is its ha
 
 foam_plastic and joined wing + fuselage designs: `WINGLET_METHOD_NOT_SUPPORTED`.
 
+### How the tip itself is made on an EPP or composite wing (WGL-MFG-002)
+
+`options.wingtip.make`: `print` (the rule `default_make`, PLACEHOLDER) or `same_as_wing` (the table above). It is stored with
+`make_rule_id` / `make_rule_version` when the tip is chosen; a version stored before WGL-MFG-002 (no `make`) rebuilds like the wing.
+Changing the make is a new design version (POST `/api/designs/{id}/wingtip` with the same type and the other `make`; the same type and
+make again is `WINGLET_ALREADY_CHOSEN`). Printed wings: the tip is always printed (`make: print`), as above.
+
+A printed tip (`integrate_printed_tip`):
+
+* `<part_no>-TIP`, kind `wingtip`, process `print`, material `material_id` on `printer_id` (null: the default printer), BOM process family
+  `printed`, DFM process `dfm_process`; handed (`-P`) like the printed-wing tip.
+* **Plug**: the wing's own section, inset `epp_plug_inset_mm` (EPP) or skin thickness + `composite_plug_gap_mm` (composite) from the
+  wing surface, lofted from `plug_depth_mm` inside the wing to just inside the tip and fused to the tip. At most `min_plug_thickness_mm`
+  thick or `WINGLET_PLUG_TOO_THIN`. The printed tip is cut clear of every other part it meets (spar tube, spar caps, web).
+* **EPP**: the socket (the plug grown by `plug_fit_clearance_mm`) is cut into the upper and lower shells (feature `wingtip_socket`), so
+  it is moulded in; the moulding checks run on the shells with the socket. **Composite**: the plug sits inside the skins on the glue
+  gap and closes the panel end, so the tip closeout rib(s) are not made (listed in the summary, the layup and the `wingtip.joint`
+  finding).
+* **Print rules**, exactly as for a printed segment: mass (`print_part_mass`: walls solid, core at the default infill, material
+  allowance), orientation, `print.build_volume`, `print.supports` (accepted per part with Fix it, which now also offers it for the
+  `-TIP` of an EPP / composite design), `print.layer_direction`, `print.layer_height`, `print.material_on_printer`, `print.nozzle`,
+  `print.plates`, then `wingtip.thickness` against `print_min_tip_thickness_mm` and `wingtip.fit` on the printer. A tip that does not fit
+  the printer fails the generation: `WINGLET_TIP_TOO_BIG_TO_PRINT`.
+* **Joints**: `wingtip_plug_bond` (bond, WGL-MFG-002) from the tip to the upper and to the lower shell / skin; the work instructions
+  say to print the tip, dry-fit the plug, then glue it (glue gap from the rule), left / right tips by `-P`.
+* **Cruise estimate**: the added mass of a printed tip is its printed-part mass (the same estimate, from the tip volume and surface,
+  without the plug); `?make=` on `/wingtip/aero` picks the make shown (default: the version's, else the rule default).
+
 Findings (Validation tab), each with a rule id:
 
 | Check | Rule |
@@ -88,7 +116,7 @@ mode, one line per tip in Simple mode) and on the version that has a tip. Every 
   tip's own sections (its real cant, sweep, toe-out, taper, height and rounded end). Mirrored about y = 0 (a lone panel is a whole
   wing; a root off the centre line is bridged as carry-through). Flat panels: camber is left out (it shifts the angle of attack, not
   the induced drag at a given lift). A blended type's lower fin is not modelled (said in the notes).
-* **Vortex lattice**: `span_panels_half` x `chord_panels` horseshoe vortices per half (sin spacing towards the tip), bound leg on the
+* **Vortex lattice**: `span_panels_half_count` x `chord_panels_count` horseshoe vortices per half (sin spacing towards the tip), bound leg on the
   panel quarter chord, control point at three quarters; the trailing legs follow the panel edges to the trailing edge and then run
   straight aft (so they never pass through a twisted or canted panel behind); one dense solve; numpy only, no randomness, outputs
   rounded. A twisted wing (2 degrees washout) gives the same e within 0.01 on 24, 48 and 96 span panels.
@@ -96,17 +124,17 @@ mode, one line per tip in Simple mode) and on the version that has a tip. Every 
   sheet converges as 1/n). Validation (tests/test_wingtip_aero.py): an elliptic wing gives e = 1.00 (within 0.01); rectangular wings
   of aspect ratio 6, 8, 10 give e = 0.984, 0.972, 0.960, within 0.045 of Prandtl's lifting line (0.954, 0.937, 0.921: a lifting-surface
   model sits a few hundredths above lifting-line theory for rectangular wings); a winglet lowers the induced drag; byte-identical reruns.
-* **Parasitic drag**: q x `skin_friction_coefficient` x `form_factor` x wetted area for the wing (mesh area without the root face),
+* **Parasitic drag**: q x `skin_friction_factor` x `form_factor` x wetted area for the wing (mesh area without the root face),
   `rest_of_aircraft_parasitic_ratio` x that for the rest of the aircraft, plus q x Cf x `tip_form_factor` x the tip's added wetted
   area (tip surface - its root face - the wing tip face it covers).
 * **Outputs** (each tip vs no tip, %): induced drag, total cruise drag, L/D, range / endurance at the same speed, battery or fuel and
   propulsion (scales with 1 / drag), root bending moment of one half about the wing root (a load estimate only, never a strength
   check); span efficiency e with the wing's own span and area as reference; added mass of both tips.
-* **Added mass** before a tip is chosen: tip volume x (this design's made-part mass from its BOM / the wing volume). On a version with
+* **Added mass** before a tip is chosen: a printed tip (any printed wing, or make `print`): its printed-part mass; a tip made like an EPP / composite wing: tip volume x (this design's made-part mass from its BOM / the wing volume). On a version with
   a tip, the BOM difference to the version it was chosen on is shown as well.
 * **Inputs**: aircraft mass (the design's balance total when point masses are entered, else `default_mass_kg`), cruise speed
-  (`default_cruise_speed_mps`), altitude (`default_altitude_m`, standard atmosphere) or a typed air density; each range-checked
-  (`WINGTIP_AERO_INPUT_INVALID`, `WINGTIP_AERO_INPUT_OUT_OF_RANGE`), and a cruise lift coefficient above `max_cruise_cl` is refused
+  (`default_cruise_speed_m_per_s`), altitude (`default_altitude_m`, standard atmosphere) or a typed air density; each range-checked
+  (`WINGTIP_AERO_INPUT_INVALID`, `WINGTIP_AERO_INPUT_OUT_OF_RANGE`), and a cruise lift coefficient above `max_cruise_lift_factor` is refused
   (`WINGTIP_AERO_CL_TOO_HIGH`). Geometry and lattice solutions are cached per wing, rule set and tip geometry; the cruise point is applied
   per request.
 * Wording shown with every result: "Estimate from a vortex-lattice model at the cruise point - not CFD or flight test. Rule-checked
@@ -114,7 +142,7 @@ mode, one line per tip in Simple mode) and on the version that has a tip. Every 
 
 ## Placeholder values (owner data needed)
 
-Every number in `config/rules/winglets.yaml` is PLACEHOLDER: the built-in shape values (owner's starting values: blended 12 % half-span, 15° cant, 35° sweep, 40 % tip chord, 2° toe-out; raked 7 % span, 55° sweep, 30 % chord; plain cap 12 % chord), the blend radius (35 % of the height), the parameter ranges, the flat-tip test, the sampling counts, the rounded-end shape (length, centre, planform exponent), the raked sweep blend, the wing-slope fade, the section smoothing, the surface-kink limit, the locating-key size and clearance, the minimum tip thickness per process, the STEP match tolerances, and every cruise-estimate value (`WGL-AERO-001`: default mass, speed and altitude, accepted input ranges, maximum cruise CL, skin friction, form factors, rest-of-aircraft drag ratio, lattice grid and wing slices).
+Every number in `config/rules/winglets.yaml` is PLACEHOLDER: the built-in shape values (owner's starting values: blended 12 % half-span, 15° cant, 35° sweep, 40 % tip chord, 2° toe-out; raked 7 % span, 55° sweep, 30 % chord; plain cap 12 % chord), the blend radius (35 % of the height), the parameter ranges, the flat-tip test, the sampling counts, the rounded-end shape (length, centre, planform exponent), the raked sweep blend, the wing-slope fade, the section smoothing, the surface-kink limit, the locating-key size and clearance, the minimum tip thickness per process, how the tip is made on EPP / composite wings (`WGL-MFG-002`: default make, printer, print material, DFM process, plug depth, inset, glue gap, socket clearance, thinnest plug), the STEP match tolerances, and every cruise-estimate value (`WGL-AERO-001`: default mass, speed and altitude, accepted input ranges, maximum cruise CL, skin friction, form factors, rest-of-aircraft drag ratio, lattice grid and wing slices).
 
 ## Limitations
 
@@ -123,5 +151,7 @@ Every number in `config/rules/winglets.yaml` is PLACEHOLDER: the built-in shape 
 * The rounded end closes on one point: the surface there is smooth to the eye, but it is a pole of the B-spline surface (as on any lofted dome).
 * Strong raked values (high sweep with a small tip chord) make the leading and trailing edges converge fast; the rounded end is then shortened so they do not cross, and the end looks more pointed.
 * There is no composite mould size rule, so the composite fit check is a WARN.
+* A printed tip on an EPP wing leaves `epp_plug_inset_mm` of foam round its socket, thinner than the EPP minimum wall; the shells' moulding wall checks look at the whole shell, not at the socket alone. On the sample wing (EPP 30) the shell wall FAILs (`mould.foam_wall`, `mould.wall_thin`, `dfm.wall` on `-SHU` / `-SHL`, about 1.6-2.6 mm against the 6 mm / 4 mm minimum) come from the thin wing itself: the same six FAILs are on the design without a tip, with each moulded tip and with the printed tip. On EPP the moulded blended and raked tips also FAIL `wingtip.thickness` (WGL-MFG-001: 6.6 mm and 4.9 mm against 8 mm); the printed tip passes it (print minimum). The glue is not named (no adhesive rule for printed-to-foam or printed-to-composite bonds yet): the work instruction asks for a glue suitable for both materials.
+* The printed tip's orientation is the generic printed-part choice; a blended tip often needs supports (WARN, accept with Fix it).
 * An uploaded winglet in EPP is split on one flat plane through the tip chord line; a fin leaning across it is moulded with the upper half and checked by the moulding analysis like every EPP part.
 * Wing + fuselage designs and the foam + plastic method get no generated tip yet.
