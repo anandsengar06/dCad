@@ -131,7 +131,8 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
         chk, pno, rid = f.get("check") or "", f.get("part_no"), f.get("rule_id")
         fx = None
         on_drawn = bool(pno and pno in as_drawn)
-        if chk == "print.supports" and method in FIXABLE_METHODS_PRINT and pno and not on_drawn and pno not in accepted:
+        printed_tip = bool(pno) and method in ("epp_moulded", "composite") and str(pno).endswith("-TIP")   # printed tip on an EPP / composite wing (WGL-MFG-002)
+        if chk == "print.supports" and (method in FIXABLE_METHODS_PRINT or printed_tip) and pno and not on_drawn and pno not in accepted:
             new = sorted(set(accepted) | {pno})
             fx = {"fix_id": f"supports:{pno}", "kind": "accept_supports", "title": f"Accept supports on {_part_title(pno, labels)}",
                   "changes": [{"option": "supports_accepted", "label": "Parts printed with supports", "old": accepted, "new": new, "unit": None,

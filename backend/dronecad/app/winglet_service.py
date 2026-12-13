@@ -54,6 +54,8 @@ def wg_error(status: int, code: str, message: str, hint: str = "") -> HTTPExcept
 class TipIn(BaseModel):
     type_id: str = Field(min_length=1, max_length=40, description="a winglet type id from GET /api/winglets/types, or 'none' for the drawn tip")
     created_by: str = Field(min_length=1, max_length=100)
+    make: Optional[Literal["print", "same_as_wing"]] = Field(None, description="EPP / composite wings: how the tip itself is made - 'print' (its own "
+                                                             "printed part) or 'same_as_wing'; left out: the WGL-MFG-002 default_make (printed wings: always printed)")
 
 
 class TypeBody(BaseModel):
@@ -72,6 +74,42 @@ class TypeIn(BaseModel):
 
 
 # ------------------------------------------------------------------ helpers shared with tests
+MAKE_WORDS = {"print": "3D printed", "same_as_wing": "made the same way as the wing"}
+SAME_AS = {"epp_moulded": "moulded in EPP with the wing", "composite": "laid up in composite with the wing", "print": "printed with the wing"}
+
+
+def tip_make_of(W, d, asked: Optional[str]) -> tuple[str, dict]:
+    """(make, the option keys to store) for a tip chosen on design d. Printed wings: always 'print'. EPP / composite: what was asked, else the
+    WGL-MFG-002 default_make. The rule id and version are stored with it so the version traces to them."""
+    T = W.tip_make
+    if d.method == "print":
+        return "print", {"make": "print"}
+    make = asked or T.default_make
+    return make, {"make": make, "make_rule_id": T.rule_id, "make_rule_version": T.version}
+
+
+def current_make(d) -> Optional[str]:
+    cur = (d.options or {}).get("wingtip") or {}
+    if not cur:
+        return None
+    return cur.get("make") or ("print" if d.method == "print" else "same_as_wing")
+
+
+def make_out(rs, d) -> Optional[dict]:
+    """The 'Make the tip by' choice for design d: options, the rule default (WGL-MFG-002) and the current version's make."""
+    W = getattr(rs, "winglets", None)
+    if W is None:
+        return None
+    T = W.tip_make
+    choosable = d.method in ("epp_moulded", "composite")
+    opts = [{"id": "print", "words": MAKE_WORDS["print"]}]
+    if choosable:
+        opts.append({"id": "same_as_wing", "words": f"same as the wing ({SAME_AS[d.method]})"})
+    return {"choosable": choosable, "options": opts, "default": T.default_make if choosable else "print", "current": current_make(d),
+            "rule_id": T.rule_id, "version": T.version, "printer_id": T.printer_id, "material_id": T.material_id,
+            "status": rs.data[RULE_FILE]["meta"]["status"]}
+
+
 def types_out(rs) -> dict:
     """Every usable tip (built-in first, then the owner's), with the recommended one marked. Only types of the loaded, validated
     winglets.yaml are listed, so an invalid type can never be offered."""
@@ -257,7 +295,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
         ok, code, words = eligibility(s, d)
         cur = (d.options or {}).get("wingtip")
         return {"design_id": d.id, "number": d.number, "method": d.method, "current": cur, "summary": (d.summary or {}).get("wingtip"),
-                "eligible": ok, "code": code or None, "reason": words or None, **types_out(rules.active)}
+                "eligible": ok, "code": code or None, "reason": words or None, "make": make_out(rules.active, d), **types_out(rules.active)}
 
     @app.get("/api/designs/{did}/wingtip/preview/{type_id}")
     def preview_tip(did: int, type_id: str, s=Depends(db)):
@@ -317,7 +355,7 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
 
     @app.get("/api/designs/{did}/wingtip/aero")
     def tip_aero(did: int, mass_kg: Optional[str] = None, speed_mps: Optional[str] = None, altitude_m: Optional[str] = None,
-                 density_kg_m3: Optional[str] = None, s=Depends(db)):
+                 density_kg_m3: Optional[str] = None, make: Optional[Literal["print", "same_as_wing"]] = None, s=Depends(db)):
         """Cruise estimate of every tip against the wing as drawn (vortex lattice + skin friction, WGL-AERO-001): induced and total
         drag, L/D, range / endurance, root bending and added mass. Geometry and lattice solutions are cached per wing, rule set and type;
         the cruise point is applied per request. An estimate only: not CFD or flight test."""
@@ -361,6 +399,13 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
             base = wa.TipAero("none", "No tip (as drawn)", "", 0, wsurf, sols=tuple(wa.sol_from_json(x) for x in wing["sols"]))
             made = _made_mass_kg(base_d)
             kg_m3 = made / wing["volume_m3"] if wing["volume_m3"] > 0 else 0.0
+            tip_make = "print" if d.method == "print" else (make or current_make(d) or W.tip_make.default_make)
+            Rp = None
+            if tip_make == "print":                              # a printed tip: the printed-part mass estimate of its print rules
+                from dronecad.generate.print_wing import PrintOptions, pick_rules
+                o = d.options or {}
+                Rp = (pick_rules(rs, PrintOptions(o.get("printer_id"), o.get("material_id")), need_spar=False) if d.method == "print"
+                      else wt.tip_print_rules(rs, W.tip_make))
             tips, notes = [], []
             for t in W.all_types():
                 spec = wt.resolve_spec(rs, {"type_id": t.id})
@@ -373,7 +418,8 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
                 g = _json_cache(cdir / f"{key}-{t.id}.json", make_tip)
                 if g.get("lower_fin_left_out"):
                     notes.append(f"{t.label}: the lower fin is not modelled in the estimate.")
-                tips.append(wa.TipAero(t.id, t.label, t.rule_id, t.version, wa.join(wsurf, g), g["added_wetted_m2"], g["volume_m3"] * kg_m3,
+                m_tip = (wa.printed_mass_kg(g["volume_m3"], g["surface_m2"], Rp.material, Rp.proc) if Rp is not None else g["volume_m3"] * kg_m3)
+                tips.append(wa.TipAero(t.id, t.label, t.rule_id, t.version, wa.join(wsurf, g), g["added_wetted_m2"], m_tip,
                                        sols=tuple(wa.sol_from_json(x) for x in g["sols"])))
             out = wa.compare(base, tips, inp, A, wing["wet_half_m2"])
         except GenerationError as e:
@@ -383,9 +429,15 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
             bom_added = round(((d.summary or {}).get("panel_mass_kg", 0.0) - (base_d.summary or {}).get("panel_mass_kg", 0.0)) * 1000.0, 1)
         cur = (d.options or {}).get("wingtip") or {}
         out.update({"design_id": d.id, "current_type_id": cur.get("type_id"), "bom_added_mass_per_tip_g": bom_added,
-                    "mass_estimate": {"kg_per_m3": round(kg_m3, 2), "made_mass_g": round(made * 1000.0, 1), "from_design_id": base_d.id,
-                                      "words": (f"tip volume x {kg_m3:.0f} kg/m3 (this design's made-part mass {made * 1000.0:.0f} g / "
-                                                f"the wing volume, BOM of design v{base_d.number})")},
+                    "mass_estimate": ({"kg_per_m3": round(kg_m3, 2), "made_mass_g": round(made * 1000.0, 1), "from_design_id": base_d.id, "make": tip_make,
+                                       "words": (f"tip volume x {kg_m3:.0f} kg/m3 (this design's made-part mass {made * 1000.0:.0f} g / "
+                                                 f"the wing volume, BOM of design v{base_d.number})")} if Rp is None else
+                                      {"make": "print", "printer_id": Rp.printer.id, "material_id": Rp.material.id, "from_design_id": base_d.id,
+                                       "rule_id": W.tip_make.rule_id if d.method != "print" else Rp.printer.rule_id,
+                                       "words": (f"printed in {Rp.material.id} on the {Rp.printer.id}: {Rp.proc.wall_line_count} walls x "
+                                                 f"{Rp.proc.line_width_mm:g} mm, {Rp.proc.default_infill_pct:g}% infill, {Rp.material.density_kg_m3:g} kg/m3 "
+                                                 f"(+{Rp.material.mass_allowance_pct:g}%), the tip without its plug"
+                                                 + (f" ({W.tip_make.rule_id})" if d.method != "print" else ""))}),
                     "notes": notes, "status": rs.data[RULE_FILE]["meta"]["status"], "ruleset_id": rs.ruleset_id})
         return out
 
@@ -408,14 +460,17 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
             known = ", ".join(x.id for x in W.all_types())
             raise wg_error(422, "WINGLET_TYPE_UNKNOWN", f"Winglet type '{body.type_id}' is not in winglets.yaml (known: {known}).",
                              "Pick a tip from the list; a type that failed validation is never offered.")
-        if cur.get("type_id") == t.id and cur.get("rule_version") == t.version:
-            raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the {t.label.lower()}.", "Pick another tip, or open this version.")
-        tip = {"type_id": t.id, "label": t.label, "rule_id": t.rule_id, "rule_version": t.version}
+        make, mk = tip_make_of(W, d, body.make)
+        if cur.get("type_id") == t.id and cur.get("rule_version") == t.version and current_make(d) == make:
+            raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already has the {t.label.lower()}, {MAKE_WORDS[make]}.",
+                           "Pick another tip or another way to make it, or open this version.")
+        tip = {"type_id": t.id, "label": t.label, "rule_id": t.rule_id, "rule_version": t.version, **mk}
         return new_version(s, d, tip, by, p, {"wingtip": tip, "was": cur or None})
 
     @app.post("/api/designs/{did}/wingtip/step")
     async def upload_step_tip(did: int, request: Request, file: UploadFile = File(...), created_by: str = Form(..., min_length=1, max_length=100),
-                              frame: Literal["wing_file", "dronecad"] = Form("wing_file")):
+                              frame: Literal["wing_file", "dronecad"] = Form("wing_file"),
+                              make: Optional[Literal["print", "same_as_wing"]] = Form(None)):
         """Use your own winglet STEP. frame 'wing_file': drawn in the coordinates of the wing file you uploaded (the same move into
         DroneCAD's frame is applied); 'dronecad': drawn on the wing STEP DroneCAD exports. Checked now; never scaled or reshaped."""
         data = await file.read()
@@ -447,10 +502,11 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
             out = wt.step_dir(st.state_dir) / f"{sid}.step"
             out.parent.mkdir(parents=True, exist_ok=True)
             cq.exporters.export(cq.Workplane(obj=tip), str(out), exportType="STEP")
+            mk_, mk = tip_make_of(W, d, make)
             tipd = {"type_id": wt.STEP_TYPE_ID, "label": f"Uploaded winglet ({name})", "rule_id": W.step_upload.rule_id,
-                    "rule_version": W.step_upload.version, "step_id": sid, "step_sha256": sha, "step_name": name, "frame": frame, "check": rep}
+                    "rule_version": W.step_upload.version, "step_id": sid, "step_sha256": sha, "step_name": name, "frame": frame, **mk, "check": rep}
             cur = (d.options or {}).get("wingtip") or {}
-            if cur.get("step_id") == sid:
+            if cur.get("step_id") == sid and current_make(d) == mk_:
                 raise wg_error(409, "WINGLET_ALREADY_CHOSEN", f"Design v{d.number} already uses this winglet file.", "Open this version.")
             return new_version(s, d, tipd, created_by.strip(), p, {"wingtip": {k: v for k, v in tipd.items() if k != "check"}, "check": rep})
 

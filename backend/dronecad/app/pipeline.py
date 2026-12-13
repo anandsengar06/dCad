@@ -245,7 +245,7 @@ def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_clas
     if method == "composite":
         from dronecad.generate.composite_design import build_composite_design
         return build_composite_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None,
-                                      wingtip=wingtip, part_class=part_class)
+                                      wingtip=wingtip, part_class=part_class, supports_accepted=tuple(o.get("supports_accepted") or ()))
     if method == "foam_plastic":
         from dronecad.generate.foam_design import build_foam_design
         return build_foam_design(solid, mesh, rs, base_no, components=o.get("components") or None, control_surfaces=o.get("control_surfaces") or None)
@@ -253,7 +253,8 @@ def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_clas
         from dronecad.generate.epp_design import build_epp_design
         return build_epp_design(solid, mesh, rs, base_no, part_class, components=o.get("components") or None,
                                 control_surfaces=o.get("control_surfaces") or None,
-                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix"))}, wingtip=wingtip)
+                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix")),
+                                         "supports_accepted": list(o.get("supports_accepted") or ())}, wingtip=wingtip)
     from dronecad.generate.design import build_print_design
     from dronecad.generate.print_wing import PrintOptions
     opts = PrintOptions(o.get("printer_id"), o.get("material_id"), o.get("segments"), o.get("infill_pct"), tuple(o.get("supports_accepted") or ()))

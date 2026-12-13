@@ -36,6 +36,8 @@ def pads(mesh, part: dict, tilt_deg: float):
         sel = lab == L
         tri = mesh.triangles[sel][:, :, [iu, iv]]
         poly = shapely.union_all(shapely.polygons(tri), grid_size=1e-6).buffer(0)
+        if poly.is_empty:                  # sliver triangles that snap away on the grid: no face to push on (empty bounds are NaN)
+            continue
         lev = float((mesh.triangles_center[sel] @ d).mean())
         out.append({"poly": poly, "level": lev, "area": float(mesh.area_faces[sel].sum())})
     return out

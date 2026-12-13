@@ -156,6 +156,7 @@ class StepBuilder:
         torque, adhesives = [], {}
         labour = 0.0
         counted: set = set()
+        plugged: set = set()
         for j in joints:
             a, b = self.by_no[j["a"]], self.by_no[j["b"]]
             hw = [self.by_no[x] for x in j["hardware"]]
@@ -168,7 +169,17 @@ class StepBuilder:
                 if lk.get("rule_id"):
                     rule_ids.add(lk["rule_id"])
             wt = j.get("wingtip")
-            if wt:                                          # printed wingtip on its locating key (winglets.yaml WGL-MFG-001)
+            if wt and wt.get("plug") and b.part_no not in plugged:   # printed wingtip on a plug into an EPP / composite wing (WGL-MFG-002):
+                # one step per tip, naming every part its plug goes into (upper and lower shell / skin)
+                plugged.add(b.part_no)
+                hosts = sorted({x["a"] for x in joints if x["b"] == b.part_no and (x.get("wingtip") or {}).get("plug")})
+                where = ("the socket moulded into the foam shells" if wt.get("fit") == "socket" else "the open tip end, inside the upper and lower skins")
+                instr.append(f"Wingtip ({wt.get('rule_id')}): print {b.part_no} first (see its print notes). Dry-fit its {wt.get('plug_depth_mm'):g} mm plug into "
+                             f"{where} ({' and '.join(hosts)}) - it must push fully home with the leading edges in line and no step at the joint "
+                             f"({wt.get('gap_mm'):g} mm gap for the glue). Then glue the plug and the joint face with a glue suitable for both materials. "
+                             "Left and right tips are mirror images (the left one ends in -P): use the one for this wing side.")
+                rule_ids |= {x for x in (wt.get("rule_id"), wt.get("type_rule_id")) if x}
+            elif wt and not wt.get("plug"):                 # printed wingtip on its locating key (winglets.yaml WGL-MFG-001)
                 instr.append(f"Wingtip ({wt.get('rule_id')}): dry-fit {b.part_no} on the {wt.get('key_length_mm'):g} x {wt.get('key_width_mm'):g} mm locating key "
                              f"on the tip face of {a.part_no} first - it must push fully home with the leading edges in line and no step at the joint. "
                              "Then glue it on the key and the joint face. Left and right tips are mirror images (the left one ends in -P): use the one for this wing side.")

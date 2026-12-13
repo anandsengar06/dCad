@@ -261,7 +261,11 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
             findings += _control_surfaces(solid, mesh, rs, R, base_no, parts, info, cs_specs)
         if wingtip is not None:                   # generated tip moulded with the outer shells (winglets.yaml WGL-MFG-001), before the keys
             from . import wingtip as wt
-            tf, tsum, tip = wt.integrate_epp(parts, mesh, rs, R, info, wingtip, part_class)
+            if wingtip.make == "print":           # the tip printed on its own and bonded into a socket in the shells (WGL-MFG-002)
+                tf, tsum, tip = wt.integrate_printed_tip(parts, mesh, rs, info, wingtip, base_no, "epp_moulded", part_class,
+                                                         tuple(o.get("supports_accepted") or ()))
+            else:
+                tf, tsum, tip = wt.integrate_epp(parts, mesh, rs, R, info, wingtip, part_class)
             findings += tf
             info["wingtip"], info["wingtip_extra"] = tsum, tip
             notes.append(f"Wingtip: {tsum['label']}, {tsum['reason']}. {wt.NOT_ANALYSIS}")
@@ -283,6 +287,8 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     bom = []
     for p in parts:
         fam, dproc = _family(p, R)
+        if p.kind == "wingtip" and p.process == "print":     # printed tip (WGL-MFG-002): its own printed BOM line
+            fam, dproc = "printed", info.get("wingtip_dfm_process")
         bom.append({"part_no": p.part_no, "make_buy": "buy" if p.process == "purchased" else "make", "process_family": fam, "dfm_process": dproc,
                     "rule_id": R.bom.rule_id})
     info["bom"] = bom

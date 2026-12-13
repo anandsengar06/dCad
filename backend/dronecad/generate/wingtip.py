@@ -55,6 +55,7 @@ GEOMETRY_TAG = "g2"              # changes whenever the generated tip shape chan
 TIP_MESH_LINEAR_MM = 0.05        # display mesh of parts with a generated tip: absolute chord deviation (not a rule; the CAD solid is exact)
 TIP_MESH_ANGULAR_RAD = 0.08      # ... and angle between neighbouring triangles
 LEAD_IN_PCT_CHORD = 3.0          # lead-in sections this far apart inside the wing, cut off after lofting (construction aid, not a rule)
+MAKES = ("print", "same_as_wing")  # how the tip itself is made on an EPP or composite wing (winglets.yaml WGL-MFG-002)
 MIN_CORE_MM = 1.0                # composite tip: the hollow inside a skin half ends where it gets thinner than this (then solid laminate to the end)
 
 
@@ -80,10 +81,11 @@ class TipSpec:
     step_file: Optional[Path] = None         # STEP winglets: the stored, wing-frame STEP file
     step_sha256: Optional[str] = None
     step_name: Optional[str] = None
+    make: str = "same_as_wing"               # EPP / composite wings: 'print' (own printed part, WGL-MFG-002) or 'same_as_wing'
 
     def describe(self) -> dict:
         out = {"type_id": self.type_id, "label": self.label, "shape": self.shape, "rule_id": self.rule_id, "rule_version": self.rule_version,
-               "params": dict(self.params), "owner_type": self.owner_type}
+               "params": dict(self.params), "owner_type": self.owner_type, "make": self.make}
         if self.shape == "step":
             out.update({"step_sha256": self.step_sha256, "step_name": self.step_name})
         return out
@@ -94,6 +96,10 @@ def resolve_spec(rs, wingtip: dict, step_dir: Optional[Path] = None) -> TipSpec:
     loaded (validated) winglets.yaml, so an invalid owner type can never be used."""
     W = winglet_rules(rs)
     tid = str((wingtip or {}).get("type_id") or "")
+    make = str((wingtip or {}).get("make") or "same_as_wing")    # versions made before WGL-MFG-002 were made like the wing: they rebuild the same
+    if make not in MAKES:
+        raise GenerationError("WINGLET_MAKE_UNKNOWN", f"Tip make '{make}' is not known (known: {', '.join(MAKES)}).",
+                              "Pick '3D printed' or 'same as the wing' on the Wingtip tab.")
     if tid == STEP_TYPE_ID:
         S = W.step_upload
         sha = str(wingtip.get("step_sha256") or "")
@@ -103,13 +109,13 @@ def resolve_spec(rs, wingtip: dict, step_dir: Optional[Path] = None) -> TipSpec:
             raise GenerationError("WINGLET_STEP_MISSING", f"The uploaded winglet STEP '{wingtip.get('step_name') or sid}' is not stored on this server.",
                                   "Upload the winglet STEP again on the design's Wingtip tab.")
         return TipSpec(STEP_TYPE_ID, f"Uploaded winglet ({wingtip.get('step_name') or 'STEP'})", "step", S.rule_id, S.version, {}, False, f, sha,
-                       wingtip.get("step_name"))
+                       wingtip.get("step_name"), make)
     t = W.type(tid)
     if t is None:
         known = ", ".join(x.id for x in W.all_types())
         raise GenerationError("WINGLET_TYPE_UNKNOWN", f"Winglet type '{tid}' is not in winglets.yaml of rule set {rs.ruleset_id} (known: {known}).",
                               "Pick a tip from the list on the Wingtip tab; an owner type that failed validation is never offered.")
-    return TipSpec(t.id, t.label, t.shape, t.rule_id, t.version, t.params(), t in W.owner_types)
+    return TipSpec(t.id, t.label, t.shape, t.rule_id, t.version, t.params(), t in W.owner_types, make=make)
 
 
 # ------------------------------------------------------------------ the wing's tip section
@@ -705,7 +711,11 @@ def _inner_wire(C: Contour, st: Station, uc: float, line: np.ndarray, skin: floa
     pl[0] = seg[-1]
     o3, p3 = _to3d(_toe(seg, st, C), st), _to3d(_toe(pl, st, C), st)
     w = cq.Wire.assembleEdges([_spline(o3), _spline(p3), cq.Edge.makeLine(p3[-1], o3[0])])
-    if not cq.Face.makeFromWires(w).isValid():          # the offset folds over itself this close to the end: solid laminate from here
+    try:
+        ok_face = cq.Face.makeFromWires(w).isValid()
+    except Exception:  # noqa: BLE001 - the kernel cannot even build the face: same case as an invalid one
+        ok_face = False
+    if not ok_face:                                     # the offset folds over itself this close to the end: solid laminate from here
         return None
     return w
 
@@ -1161,6 +1171,148 @@ def _locating_key(F: TipFrame, M, spec: TipSpec):
     # the pocket with its wall all round, from the tip face outward: this must lie wholly inside the tip
     probe = geom.box_at(xc - L / 2 - c - wall, xc + L / 2 + c + wall, F.y1, F.y1 + d + c + wall, zc - w / 2 - c - wall, zc + w / 2 + c + wall)
     return key, pocket, probe, {"length_mm": round(L, 2), "width_mm": w, "depth_mm": d, "x_mm": round(xc, 3), "z_mm": round(zc, 3)}
+
+
+# ------------------------------------------------------------------ a printed tip on an EPP or composite wing (WGL-MFG-002)
+PRINT_CHECKS_FOR_TIP = ("print.material_on_printer", "print.nozzle", "print.layer_height", "print.build_volume", "print.supports",
+                        "print.layer_direction", "print.plates")
+PLUG_INTO_TIP_MM = 0.5            # the plug starts this far inside the tip so the two fuse into one solid (construction aid, not a rule)
+
+
+def tip_print_rules(rs, T):
+    """The print rules of a printed tip on an EPP / composite wing: WGL-MFG-002's printer (null: the default printer) and material."""
+    from .print_wing import PrintOptions, pick_rules
+    return pick_rules(rs, PrintOptions(T.printer_id, T.material_id), need_spar=False)
+
+
+def _plug_section(mesh, y: float, inset_mm: float, what: str) -> Polygon:
+    try:
+        return geom.inset(geom.slice_polygon(mesh, y), inset_mm, what, y)
+    except GenerationError as e:
+        raise GenerationError("WINGLET_PLUG_TOO_THIN", f"The wing is too thin at the tip for the printed tip's plug: {e.message}",
+                              "Lower the plug inset or gap in WGL-MFG-002, or make the tip the same way as the wing.") from e
+
+
+def integrate_printed_tip(parts: list, mesh, rs, info: dict, spec: TipSpec, base_no: str, method: str, part_class: str = "wing",
+                          supports_accepted=()) -> tuple[list, dict, dict]:
+    """The tip as its OWN PRINTED PART on an EPP moulded or composite wing (WGL-MFG-002 make 'print'). Its root carries a plug: the wing's
+    own section a little inside the wing surface (EPP: epp_plug_inset_mm of foam left round it; composite: the skin plus the glue gap),
+    reaching plug_depth_mm into the wing. EPP: the socket (plug + plug_fit_clearance_mm) is cut into the upper and lower shells. Composite:
+    the plug sits inside the skins on a glue gap and closes the panel end in place of the tip closeout rib(s), which are left out; the plug
+    keeps clear of the spar tube, spar caps and web (cut round them). The tip then runs through the print rules exactly like a printed
+    wing segment: orientation, supports (accepted per part), layer direction, build volume, print material and mass, thinnest section.
+    A tip that cannot be printed (too big for the printer) fails loudly with WINGLET_TIP_TOO_BIG_TO_PRINT."""
+    from dronecad.validate.print_checks import run_print_checks
+    from .design import print_part_mass
+    from .orientation import choose_orientation, layout_plates, tessellate
+    W = winglet_rules(rs)
+    _check_target(rs, W, method, part_class)
+    T, M = W.tip_make, W.manufacturing
+    Rp = tip_print_rules(rs, T)
+    F = tip_frame(mesh, W)
+    findings = [params_check(spec, W)]
+    if spec.shape == "step":
+        tip, srep = step_tip(spec, mesh, W)
+        tg_min, ext, kink = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}, None
+        findings.append(Finding("wingtip.step_root", "PASS", f"Uploaded winglet root face matches the wingtip section: outline within {srep['outline_deviation_mm']:.2f} mm, "
+                                f"area within {srep['area_deviation_pct']:.1f} % ({srep['rule_id']}).", srep["rule_id"], srep["rule_version"]))
+    else:
+        tg = build_tip(mesh, spec, W)
+        tip, tg_min, ext, kink = tg.solid, tg.min_thickness_mm, tg.extents, tg.joint_kink_deg
+    # --- the plug: the wing section inset, from plug_depth_mm inside the wing to just inside the tip
+    if method == "epp_moulded":
+        hosts = [p for p in parts if p.part_no.endswith(("-SHU", "-SHL"))]
+        inset_mm, what = T.epp_plug_inset_mm, "EPP wall round the plug"
+    else:
+        hosts = [p for p in parts if p.part_no.endswith(("-SKU", "-SKL"))]
+        skin_t = info["rules"].skin.skin_thickness_mm
+        inset_mm, what = skin_t + T.composite_plug_gap_mm, "skin and glue gap round the plug"
+    if len(hosts) != 2:
+        raise GenerationError("WINGLET_NO_HOST", f"The {method.replace('_', ' ')} wing has no upper and lower {'shell' if method == 'epp_moulded' else 'skin'} "
+                              "to bond the printed tip to.", "Report this.")
+    ya = F.y1 - T.plug_depth_mm
+    pa = _plug_section(mesh, ya, inset_mm, what)
+    pb = _plug_section(mesh, F.y1 - W.geometry.tip_section_offset_mm, inset_mm, what)
+    t_plug, _ = max_thickness(pb)
+    if t_plug < T.min_plug_thickness_mm - 1e-9:
+        raise GenerationError("WINGLET_PLUG_TOO_THIN", f"The printed tip's plug is at most {t_plug:.1f} mm thick at the wing tip ({inset_mm:g} mm in from the "
+                              f"wing surface); it must be at least {T.min_plug_thickness_mm:g} mm ({T.rule_id}).",
+                              f"Lower the plug inset / gap in {T.rule_id}, or make the tip the same way as the wing.")
+    plug = geom.loft_polygons([(ya, pa), (F.y1 + PLUG_INTO_TIP_MM, pb)])
+    removed, kept_clear = [], []
+    if method == "composite":                                       # the plug closes the panel end: the tip closeout rib is not made
+        for p in list(parts):
+            if p.kind != "rib" or geom.exact_bbox(p.shape)[1] < ya - 1e-6:
+                continue
+            c = p.shape.intersect(plug)
+            if c.Solids() and c.Volume() > 1e-3:
+                parts.remove(p)
+                removed.append(p.part_no)
+        if removed:
+            info["layup"] = [e for e in info.get("layup", []) if e["part_no"] not in removed]
+    whole = geom.largest_solid(geom.checked_boolean("fuse", tip, plug, "WINGLET_PLUG_FAILED", "joining the plug to the printed tip",
+                                                    f"Lower plug_depth_mm in {T.rule_id}, or make the tip the same way as the wing."))
+    for p in parts:                                                 # the printed tip keeps clear of every other part it meets (spar, caps, web ...)
+        if p in hosts or geom.exact_bbox(p.shape)[4] < ya - 1e-6:
+            continue
+        c = whole.intersect(p.shape)
+        if not c.Solids() or c.Volume() < 1e-3:
+            continue
+        whole = geom.largest_solid(geom.checked_boolean("cut", whole, p.shape, "WINGLET_PLUG_FAILED", f"keeping the printed tip clear of {p.part_no}",
+                                                        f"Lower plug_depth_mm in {T.rule_id}, or make the tip the same way as the wing."))
+        kept_clear.append(p.part_no)
+    if not whole.isValid():
+        raise GenerationError("WINGLET_PLUG_FAILED", "The printed tip with its plug is not one valid solid.",
+                              f"Lower plug_depth_mm in {T.rule_id}, or make the tip the same way as the wing.")
+    if method == "epp_moulded":                                     # the socket in the shells: the plug with its fit clearance
+        sa = _plug_section(mesh, ya - T.plug_fit_clearance_mm, inset_mm - T.plug_fit_clearance_mm, what)
+        sb = _plug_section(mesh, F.y1 - W.geometry.tip_section_offset_mm, inset_mm - T.plug_fit_clearance_mm, what)
+        socket = geom.loft_polygons([(ya - T.plug_fit_clearance_mm, sa), (F.y1 + 1.0, sb)])
+        for h in hosts:
+            h.shape = geom.largest_solid(geom.checked_boolean("cut", h.shape, socket, "WINGLET_PLUG_FAILED", f"cutting the tip socket into {h.part_no}",
+                                                              f"Lower plug_depth_mm in {T.rule_id}, or make the tip the same way as the wing."))
+            h.features.append(Feature("wingtip_socket", T.rule_id, T.version, {"depth_mm": T.plug_depth_mm, "clearance_mm": T.plug_fit_clearance_mm,
+                                                                               "inset_mm": inset_mm}, [round(F.le[0], 2), round(F.y1, 2), round(F.le[1], 2)]))
+    # --- the printed part, run through the print rules
+    tip_no = f"{base_no}-TIP"
+    plug_p = {"depth_mm": T.plug_depth_mm, "inset_mm": round(inset_mm, 3), "thickness_mm": round(t_plug, 2),
+              "fit": "socket" if method == "epp_moulded" else "inside_skins"}
+    tp = GenPart(tip_no, f"Printed wingtip ({spec.label})", "wingtip", whole, Rp.material.id, "print",
+                 features=[_tip_feature(spec, ext, "printed_plug_bond"), Feature("wingtip_plug", T.rule_id, T.version, plug_p)],
+                 material_rule_id=Rp.material.rule_id, infill_zones=[whole])
+    infill = Rp.proc.default_infill_pct
+    tp.mass_kg, tp.mass_note = print_part_mass(whole, Rp.material, Rp.proc, infill, tp.infill_zones)
+    pm = tessellate(whole)
+    geom.check_mesh_matches(whole, pm, tip_no)
+    tp.orientation = choose_orientation(pm, Rp.printer, Rp.proc, structural=True, span_axis=(0, 1, 0))
+    if not tp.orientation["fits"]:
+        sz = " x ".join(f"{v:.0f}" for v in tp.orientation["size_mm"])
+        raise GenerationError("WINGLET_TIP_TOO_BIG_TO_PRINT", f"The printed {spec.label.lower()} ({sz} mm with its plug) does not fit the {Rp.printer.id} build volume "
+                              f"{' x '.join(f'{v:g}' for v in Rp.printer.build_volume_mm)} mm ({Rp.printer.rule_id}, {T.rule_id}).",
+                              f"Make the tip the same way as the wing, pick a smaller tip, or set a larger printer in {T.rule_id}.")
+    plates = layout_plates([(tip_no, tp.orientation["size_mm"][0], tp.orientation["size_mm"][1])], Rp.printer, Rp.proc)
+    pf = run_print_checks([tp], rs, Rp, info, plates, infill, "wing", (), None, supports_accepted)
+    findings += [f for f in pf if f.check in PRINT_CHECKS_FOR_TIP]
+    glue = "the socket in the upper and lower EPP shells" if method == "epp_moulded" else "inside the upper and lower skins (glue gap)"
+    for h in hosts:
+        tp.joints.append(GenJoint("wingtip_plug_bond", h.part_no, tip_no, T.rule_id, T.version, method="bond",
+                                  params={"wingtip": {"label": spec.label, "type_rule_id": spec.rule_id, "rule_id": T.rule_id, "plug": True,
+                                                      "plug_depth_mm": T.plug_depth_mm, "fit": plug_p["fit"], "into": glue,
+                                                      "gap_mm": T.plug_fit_clearance_mm if method == "epp_moulded" else T.composite_plug_gap_mm}}))
+    parts.append(tp)
+    findings.append(Finding("wingtip.joint", "PASS", f"{tip_no} bonds on a {T.plug_depth_mm:g} mm plug into {glue}; plug at most {t_plug:.1f} mm thick "
+                            f"(at least {T.min_plug_thickness_mm:g} mm){'; kept clear of ' + ', '.join(kept_clear) if kept_clear else ''}"
+                            f"{'; the plug closes the panel end in place of the tip closeout rib ' + ', '.join(removed) if removed else ''} ({T.rule_id}).",
+                            T.rule_id, T.version, tip_no))
+    fit = print_fit_finding([tp], {"parts": [tip_no]}, Rp)
+    findings += [thickness_check(tg_min, "print", W, spec, tip_no), smoothness_check(kink, W, spec, tip_no), mirror_check(whole, spec, _hand_rule(rs)), fit]
+    reason = (f"its own printed part ({Rp.material.id} on the {Rp.printer.id}), bonded on a plug into {glue} ({T.rule_id} make print; "
+              f"{M.rule_id} thinnest printed tip)")
+    info["wingtip_dfm_process"] = T.dfm_process
+    s = _summary(spec, "printed_plug_bond", [tip_no], ext, W, {"reason": reason, "make": "print", "make_rule_id": T.rule_id, "make_rule_version": T.version,
+                                                                "printer_id": Rp.printer.id, "material_id": Rp.material.id, "mass_g": round(tp.mass_kg * 1000.0, 1),
+                                                                "closeout_ribs_left_out": removed})
+    return findings, s, {"tip": whole}
 
 
 # ------------------------------------------------------------------ EPP moulded wings

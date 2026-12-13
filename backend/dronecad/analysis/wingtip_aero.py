@@ -34,7 +34,7 @@ G0 = 9.80665                      # standard gravity, m/s2 (physical constant, n
 NOTE = ("Estimate from a vortex-lattice model at the cruise point - not CFD or flight test. "
         "Rule-checked ≠ structural analysis ≠ airworthiness.")
 FAR_WAKE = 1.0e3                  # trailing legs reach this many spans downstream (numerical, not a rule)
-MODEL_TAG = "vlm1"                 # changes whenever the model changes (names cached lattice solutions)
+MODEL_TAG = "vlm2"                 # changes whenever the model changes (names cached lattice solutions)
 
 
 @dataclass
@@ -240,10 +240,10 @@ def resolve_inputs(A, mass_kg=None, speed_mps=None, altitude_m=None, density_kg_
         m, msrc = mass_kg, "typed in"
     m = _num("mass_kg", m, A.min_mass_kg, A.max_mass_kg, "kg", rid, "aircraft mass")
     if speed_mps is None or speed_mps == "":
-        v, vsrc = A.default_cruise_speed_mps, f"default cruise speed ({rid}, PLACEHOLDER)"
+        v, vsrc = A.default_cruise_speed_m_per_s, f"default cruise speed ({rid}, PLACEHOLDER)"
     else:
         v, vsrc = speed_mps, "typed in"
-    v = _num("speed_mps", v, A.min_cruise_speed_mps, A.max_cruise_speed_mps, "m/s", rid, "cruise speed")
+    v = _num("speed_mps", v, A.min_cruise_speed_m_per_s, A.max_cruise_speed_m_per_s, "m/s", rid, "cruise speed")
     if density_kg_m3 not in (None, ""):
         rho = _num("density_kg_m3", density_kg_m3, A.min_density_kg_m3, A.max_density_kg_m3, "kg/m3", rid, "air density")
         alt, dsrc = float("nan"), "typed in (air density)"
@@ -273,8 +273,8 @@ class TipAero:
 
 def unit_solutions(surface: Surface, A, root=None) -> tuple[dict, dict]:
     """The lattice unit solutions on the rule's grid and the half-as-fine grid (independent of the cruise point, so they can be cached)."""
-    fine = vlm(surface, A.span_panels_half, A.chord_panels, root)
-    return fine, vlm(surface, A.span_panels_half // 2, A.chord_panels, fine["root"] if root is None else root)
+    fine = vlm(surface, A.span_panels_half_count, A.chord_panels_count, root)
+    return fine, vlm(surface, A.span_panels_half_count // 2, A.chord_panels_count, fine["root"] if root is None else root)
 
 
 def sol_to_json(sol: dict) -> dict:
@@ -305,17 +305,17 @@ def compare(base: TipAero, tips: list[TipAero], inp: CruiseInputs, A, wing_wette
     q = 0.5 * rho * u * u
     s_ref, b_ref = ref_geometry(base.surface)
     rows = []
-    d0_wing = q * A.skin_friction_coefficient * A.form_factor * 2.0 * wing_wetted_half_m2
+    d0_wing = q * A.skin_friction_factor * A.form_factor * 2.0 * wing_wetted_half_m2
     d0_rest = d0_wing * A.rest_of_aircraft_parasitic_ratio
     for t in [base] + tips:
         sol, coarse = t.sols if t.sols is not None else unit_solutions(t.surface, A, root_of(base, A))
         w = (inp.mass_kg + 2.0 * t.added_mass_kg) * G0
         r = solve_cruise(sol, w, rho, u, s_ref, b_ref, coarse)
-        if r.cl > A.max_cruise_cl:
+        if r.cl > A.max_cruise_lift_factor:
             raise GenerationError("WINGTIP_AERO_CL_TOO_HIGH", f"At {u:g} m/s the wing needs CL {r.cl:.2f} to carry {w / G0:.2f} kg; the estimate is "
-                                  f"limited to CL {A.max_cruise_cl:g} ({A.rule_id} v{A.version}).",
+                                  f"limited to CL {A.max_cruise_lift_factor:g} ({A.rule_id} v{A.version}).",
                                   "Type a higher cruise speed or a lower aircraft mass (the wing would be near stall).")
-        d0_tip = q * A.skin_friction_coefficient * A.tip_form_factor * 2.0 * t.added_wetted_m2
+        d0_tip = q * A.skin_friction_factor * A.tip_form_factor * 2.0 * t.added_wetted_m2
         dp = d0_wing + d0_rest + d0_tip
         dt = r.di_n + dp
         rows.append({"type_id": t.type_id, "label": t.label, "rule_id": t.rule_id, "rule_version": t.rule_version,
@@ -337,9 +337,9 @@ def compare(base: TipAero, tips: list[TipAero], inp: CruiseInputs, A, wing_wette
                        "density_kg_m3": round(inp.density_kg_m3, 5), "density_source": inp.density_source},
             "reference": {"area_m2": round(s_ref, 5), "span_m": round(b_ref, 4), "aspect_ratio": round(b_ref * b_ref / s_ref, 3),
                           "wing_wetted_m2": round(2.0 * wing_wetted_half_m2, 5)},
-            "model": {"span_panels_half": A.span_panels_half, "chord_panels": A.chord_panels, "skin_friction_coefficient": A.skin_friction_coefficient,
+            "model": {"span_panels_half_count": A.span_panels_half_count, "chord_panels_count": A.chord_panels_count, "skin_friction_factor": A.skin_friction_factor,
                       "form_factor": A.form_factor, "tip_form_factor": A.tip_form_factor,
-                      "rest_of_aircraft_parasitic_ratio": A.rest_of_aircraft_parasitic_ratio, "max_cruise_cl": A.max_cruise_cl},
+                      "rest_of_aircraft_parasitic_ratio": A.rest_of_aircraft_parasitic_ratio, "max_cruise_lift_factor": A.max_cruise_lift_factor},
             "rows": rows, "note": NOTE, **rid}
 
 
@@ -388,7 +388,16 @@ def tip_geometry(mesh, spec, W, tip_face_m2: float) -> dict:
     root = sum(f.Area() for f in tg.solid.Faces() if f.geomType() == "PLANE")
     return {"le": (np.array(le) / 1000.0).round(9).tolist(), "te": (np.array(te) / 1000.0).round(9).tolist(),
             "added_wetted_m2": round(max(0.0, (area - root) / 1e6 - tip_face_m2), 9), "volume_m3": round(wt._avol(tg.solid) / 1e9, 12),
-            "lower_fin_left_out": len(tg.pieces) > 1}
+            "surface_m2": round(area / 1e6, 9), "lower_fin_left_out": len(tg.pieces) > 1}
+
+
+def printed_mass_kg(volume_m3: float, surface_m2: float, material, proc) -> float:
+    """Printed mass of a tip (kg), the same estimate as a printed wing part (generate/design.py print_part_mass): walls of
+    wall_line_count x line_width_mm solid, the core inside them at the process default infill, + the material's mass allowance."""
+    v = volume_m3 * 1e9
+    core = max(0.0, v - surface_m2 * 1e6 * proc.wall_line_count * proc.line_width_mm)
+    eff = v - core * (1 - proc.default_infill_pct / 100.0)
+    return eff * 1e-9 * material.density_kg_m3 * (1 + material.mass_allowance_pct / 100.0)
 
 
 def join(wing: Surface, tip: dict) -> Surface:

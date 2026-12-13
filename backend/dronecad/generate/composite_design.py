@@ -7,11 +7,13 @@ from .composite_wing import generate_composite_lifting_surface
 from .model import DesignResult
 
 
-def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=None, control_surfaces=None, wingtip=None, part_class: str = "wing") -> DesignResult:
+def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=None, control_surfaces=None, wingtip=None, part_class: str = "wing",
+                           supports_accepted=()) -> DesignResult:
     """components: placements to install ({component_id, label, span_frac, chord_frac, rotate_90}); the CAD, parts, mass,
     ply schedule and documents all follow from them.
     control_surfaces: [{name, polygon_mm} or {name, span_from_frac, span_to_frac, hinge_chord_frac}] (same format as printed wings),
-    split from the wing at the hinge line with printed pin-hinge fittings (control_surface_cf.py)."""
+    split from the wing at the hinge line with printed pin-hinge fittings (control_surface_cf.py).
+    supports_accepted: printed part numbers whose supports a person accepted (a printed wingtip, WGL-MFG-002)."""
     from dronecad.validate.composite_checks import run_composite_checks
     cs_specs = None
     if control_surfaces:                           # bad control-surface input fails before any CAD work
@@ -34,7 +36,10 @@ def build_composite_design(solid, mesh, rs: RuleSet, base_no: str, components=No
     tsum, tip = None, None
     if wingtip is not None:                        # generated tip laid up with the outer panel skins (winglets.yaml WGL-MFG-001)
         from . import wingtip as wt
-        tf, tsum, tip = wt.integrate_composite(parts, mesh, rs, R, info, wingtip, part_class)
+        if wingtip.make == "print":                # the tip printed on its own, bonded on a plug inside the skins (WGL-MFG-002)
+            tf, tsum, tip = wt.integrate_printed_tip(parts, mesh, rs, info, wingtip, base_no, "composite", part_class, tuple(supports_accepted or ()))
+        else:
+            tf, tsum, tip = wt.integrate_composite(parts, mesh, rs, R, info, wingtip, part_class)
         extra = list(extra) + tf
         notes = list(notes) + [f"Wingtip: {tsum['label']}, {tsum['reason']}. {wt.NOT_ANALYSIS}"]
     for p in parts:
