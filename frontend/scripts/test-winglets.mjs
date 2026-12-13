@@ -16,7 +16,7 @@ const t = async (name, fn) => { try { await fn(); n++; console.log("ok  ", name)
 
 await t("every shape and every way of making a tip has plain words", () => {
   assert.deepEqual(Object.keys(a.SHAPE_WORDS).sort(), ["blended", "raked", "rounded_cap"]);
-  for (const k of ["merged", "own_part", "moulded_with_shells", "laid_up_with_skins"]) assert.ok(a.attachWords(k).length > 10 && !a.attachWords(k).includes("_"), k);
+  for (const k of ["merged", "own_part", "moulded_with_shells", "laid_up_with_skins", "printed_plug_bond"]) assert.ok(a.attachWords(k).length > 10 && !a.attachWords(k).includes("_"), k);
   assert.equal(a.attachWords(undefined), "");
 });
 await t("preview address escapes the type id and names the rule set (a new rule set gets a new picture)", () => {
@@ -26,6 +26,8 @@ await t("preview address escapes the type id and names the rule set (a new rule 
 await t("cruise estimate: query leaves out empty values, words and signs are plain", () => {
   assert.equal(a.aeroQuery({}), "");
   assert.equal(a.aeroQuery({ mass_kg: " 2.5 ", speed_mps: "", altitude_m: "300" }), "?mass_kg=2.5&altitude_m=300");
+  assert.equal(a.aeroQuery({ make: "print" }), "?make=print");                  // the tip's make changes its added mass
+  assert.equal(a.aeroQuery({ mass_kg: "2", make: undefined }), "?mass_kg=2");
   assert.equal(a.pctWords(-6.24), "6.2% less"); assert.equal(a.pctWords(3), "3.0% more"); assert.equal(a.pctWords(0.01), "no change");
   assert.equal(a.signedPct(-6.24), "-6.2%"); assert.equal(a.signedPct(12), "+12.0%"); assert.equal(a.signedPct(NaN), "-");
   const row = (p) => ({ vs_no_tip: { total_drag_pct: p } });

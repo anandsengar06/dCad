@@ -13,11 +13,20 @@ export interface WgTypes {
   available: boolean; types: WingletType[]; recommended: string | null; methods?: string[]; part_classes?: string[];
   file_version?: string; status?: string; ruleset_id?: string; disclaimer: string; code?: string; message?: string; hint?: string;
 }
-export interface WgCurrent { type_id: string; label: string; rule_id: string; rule_version: number; step_name?: string }
-export interface WgSummary { type_id: string; label: string; attach: string; parts: string[]; reason: string; extents: Record<string, unknown>; disclaimer: string }
+export type WgMakeId = "print" | "same_as_wing";
+export interface WgCurrent { type_id: string; label: string; rule_id: string; rule_version: number; step_name?: string; make?: WgMakeId; make_rule_id?: string; make_rule_version?: number }
+export interface WgSummary {
+  type_id: string; label: string; attach: string; parts: string[]; reason: string; extents: Record<string, unknown>; disclaimer: string;
+  make?: WgMakeId; printer_id?: string; material_id?: string; mass_g?: number; closeout_ribs_left_out?: string[];
+}
+/** "Make the tip by" on an EPP / composite wing (winglets.yaml WGL-MFG-002). */
+export interface WgMake {
+  choosable: boolean; options: { id: WgMakeId; words: string }[]; default: WgMakeId; current: WgMakeId | null; rule_id: string; version: number;
+  printer_id: string | null; material_id: string; status: string;
+}
 export interface WgDesignTip extends WgTypes {
   design_id: number; number: number; method: string; current: WgCurrent | null; summary: WgSummary | null;
-  eligible: boolean; code?: string; reason: string | null;
+  eligible: boolean; code?: string; reason: string | null; make: WgMake | null;
 }
 export interface WgNewVersion { design: { id: number; number: number; status: string; previous_design_id: number }; disclaimer: string }
 export interface WgParamDef { words: string; unit: string; min: number; max: number }
@@ -37,15 +46,15 @@ export interface WgAeroInputs { mass_kg: number; mass_source: string; speed_mps:
 export interface WgAero {
   inputs: WgAeroInputs; reference: { area_m2: number; span_m: number; aspect_ratio: number; wing_wetted_m2: number };
   model: Record<string, number>; rows: WgAeroRow[]; note: string; rule_id: string; rule_version: number; design_id: number;
-  current_type_id: string | null; bom_added_mass_per_tip_g: number | null; mass_estimate: { kg_per_m3: number; made_mass_g: number; from_design_id: number; words: string };
+  current_type_id: string | null; bom_added_mass_per_tip_g: number | null; mass_estimate: { kg_per_m3?: number; made_mass_g?: number; from_design_id: number; words: string; make?: WgMakeId; printer_id?: string; material_id?: string };
   notes: string[]; status: string; ruleset_id: string;
 }
-export interface WgAeroQuery { mass_kg?: string; speed_mps?: string; altitude_m?: string }
+export interface WgAeroQuery { mass_kg?: string; speed_mps?: string; altitude_m?: string; make?: WgMakeId }
 
 /** Query string of the cruise estimate: empty values are left out (the server then uses the design's or the rule's defaults). */
 export function aeroQuery(q: WgAeroQuery): string {
   const p = new URLSearchParams();
-  for (const k of ["mass_kg", "speed_mps", "altitude_m"] as const) { const v = (q[k] ?? "").trim(); if (v) p.set(k, v); }
+  for (const k of ["mass_kg", "speed_mps", "altitude_m", "make"] as const) { const v = (q[k] ?? "").trim(); if (v) p.set(k, v); }
   const s = p.toString();
   return s ? `?${s}` : "";
 }
@@ -92,10 +101,12 @@ export const wingletApi = {
   types: () => call<WgTypes>("/api/winglets/types"),
   designTip: (did: number) => call<WgDesignTip>(`/api/designs/${did}/wingtip`),
   previewUrl: (did: number, typeId: string, rulesetId?: string) => `/api/designs/${did}/wingtip/preview/${encodeURIComponent(typeId)}?r=${rulesetId ?? ""}`,
-  choose: (did: number, type_id: string, created_by: string) => call<WgNewVersion>(`/api/designs/${did}/wingtip`, post({ type_id, created_by })),
-  uploadStep: (did: number, file: File, created_by: string, frame: "wing_file" | "dronecad") => {
+  choose: (did: number, type_id: string, created_by: string, make?: WgMakeId) =>
+    call<WgNewVersion>(`/api/designs/${did}/wingtip`, post(make ? { type_id, created_by, make } : { type_id, created_by })),
+  uploadStep: (did: number, file: File, created_by: string, frame: "wing_file" | "dronecad", make?: WgMakeId) => {
     const f = new FormData();
     f.append("file", file); f.append("created_by", created_by); f.append("frame", frame);
+    if (make) f.append("make", make);
     return call<WgNewVersion>(`/api/designs/${did}/wingtip/step`, { method: "POST", body: f });
   },
   aero: (did: number, q: WgAeroQuery = {}) => call<WgAero>(`/api/designs/${did}/wingtip/aero${aeroQuery(q)}`),
@@ -117,6 +128,7 @@ export function attachWords(a: string | undefined): string {
     case "own_part": return "printed as its own part and glued on a locating key";
     case "moulded_with_shells": return "moulded in one piece with the outer EPP shells";
     case "laid_up_with_skins": return "laid up with the outer panel skins in the same mould";
+    case "printed_plug_bond": return "3D printed as its own part and glued on a plug into the wing tip";
     default: return a ?? "";
   }
 }

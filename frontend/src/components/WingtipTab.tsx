@@ -5,7 +5,7 @@ import { Design } from "../api";
 import PartThumb from "../previews/PartThumb";
 import HelpLink from "./HelpLink";
 import { useMode } from "../simple/mode";
-import { aeroLine, attachWords, SHAPE_WORDS, signedPct, WgAero, WgAeroQuery, WgAeroRow, WgError, wingletApi, WingletType } from "../wingletApi";
+import { aeroLine, attachWords, SHAPE_WORDS, signedPct, WgAero, WgAeroQuery, WgAeroRow, WgError, WgMake, WgMakeId, wingletApi, WingletType } from "../wingletApi";
 
 const ALL = "*";
 
@@ -96,6 +96,28 @@ function AeroPanel({ aero, q, setQ, busy }: { aero: WgAero; q: WgAeroQuery; setQ
   );
 }
 
+/** "Make the tip by" on an EPP / composite wing (WGL-MFG-002): 3D printed (its own part, glued on a plug) or the same way as the wing.
+ *  The rule default is preselected; changing it on a version that has a tip makes a new version. */
+function MakeChoice({ m, value, onChange, busy }: { m: WgMake; value: WgMakeId; onChange: (v: WgMakeId) => void; busy: boolean }) {
+  const printer = m.printer_id ?? "the default printer";
+  return (
+    <fieldset className="card" data-testid="tip-make" style={{ marginBottom: 12 }}>
+      <legend><b>Make the tip by</b></legend>
+      <div className="row" style={{ flexWrap: "wrap", gap: 16 }}>
+        {m.options.map((o) => (
+          <label key={o.id}><input type="radio" name="tip-make" value={o.id} checked={value === o.id} disabled={busy}
+            onChange={() => onChange(o.id)} data-testid={`tip-make-${o.id}`} /> {o.words}{o.id === m.default ? " (default)" : ""}</label>))}
+      </div>
+      <p className="muted" style={{ margin: "6px 0 0" }}>
+        {value === "print"
+          ? <>The tip is its own part, printed in {m.material_id.toUpperCase()} on {printer}, then glued on a plug into the wing tip. It is checked like every printed part (fits the printer, supports, walls, mass).</>
+          : <>The tip is made in one piece with the wing, in the same mould.</>}
+        {" "}({m.rule_id} v{m.version}{m.status === "PLACEHOLDER" ? ", PLACEHOLDER default" : ""})
+      </p>
+    </fieldset>
+  );
+}
+
 /** Wingtip chooser on a wing design: built-in tips (Blended marked recommended), the owner's types, or your own winglet STEP.
  *  Choosing makes a NEW design version; this version is kept. */
 export default function WingtipTab({ d }: { d: Design }) {
@@ -105,13 +127,17 @@ export default function WingtipTab({ d }: { d: Design }) {
   const [file, setFile] = useState<File | null>(null);
   const [frame, setFrame] = useState<"wing_file" | "dronecad">("wing_file");
   const [aq, setAq] = useState<WgAeroQuery>({});
+  const [makeSel, setMakeSel] = useState<WgMakeId | null>(null);
+  const mk = data?.make ?? null;
+  const make: WgMakeId | undefined = mk?.choosable ? (makeSel ?? mk.current ?? mk.default) : undefined;
   const okForAero = !!data && data.available && data.eligible;
-  const aeroQ = useQuery({ queryKey: ["wingtip-aero", d.id, aq], queryFn: () => wingletApi.aero(d.id, aq), enabled: okForAero, retry: false, staleTime: 60_000, placeholderData: keepPreviousData });
+  const aqm: WgAeroQuery = { ...aq, make };
+  const aeroQ = useQuery({ queryKey: ["wingtip-aero", d.id, aqm], queryFn: () => wingletApi.aero(d.id, aqm), enabled: okForAero, retry: false, staleTime: 60_000, placeholderData: keepPreviousData });
   const lastAero = useRef<WgAero | undefined>(undefined);       // a refused cruise input keeps the last good estimate (and its form) on screen
   if (aeroQ.data) lastAero.current = aeroQ.data;
   const go = (r: { design: { id: number } }) => nav(`/designs/${r.design.id}`);
-  const pick = useMutation({ mutationFn: (id: string) => wingletApi.choose(d.id, id, "web"), onSuccess: go, onError: (e: WgError) => setErr(e) });
-  const up = useMutation({ mutationFn: () => wingletApi.uploadStep(d.id, file!, "web", frame), onSuccess: go, onError: (e: WgError) => setErr(e) });
+  const pick = useMutation({ mutationFn: (id: string) => wingletApi.choose(d.id, id, "web", id === "none" ? undefined : make), onSuccess: go, onError: (e: WgError) => setErr(e) });
+  const up = useMutation({ mutationFn: () => wingletApi.uploadStep(d.id, file!, "web", frame, make), onSuccess: go, onError: (e: WgError) => setErr(e) });
   if (error) return <Problem e={error as unknown as WgError} />;
   if (!data) return <p className="muted">Loading tips...</p>;
   const busy = pick.isPending || up.isPending;
@@ -119,6 +145,8 @@ export default function WingtipTab({ d }: { d: Design }) {
   const aero = aeroQ.data ?? lastAero.current;
   const rowOf = (id: string) => aero?.rows.find((r) => r.type_id === id);
   const curRow = cur ? rowOf(cur.type_id) : undefined;
+  const curMake = mk?.current ?? null;
+  const switchMake = !!cur && !!mk?.choosable && !!make && curMake !== make && cur.type_id !== "step";
   return (
     <div data-testid="wingtip-tab">
       <HelpLink to="wingtips" label="Wingtips" />
@@ -137,9 +165,13 @@ export default function WingtipTab({ d }: { d: Design }) {
       {data.available && !data.eligible && <div className="alert warn" role="alert"><b>{data.code}</b>: {data.reason}</div>}
       <Problem e={err} />
       {data.available && data.eligible && <>
+        {mk?.choosable && make && <MakeChoice m={mk} value={make} onChange={(v) => { setErr(null); setMakeSel(v); }} busy={busy} />}
+        {switchMake && <p><button className="accent" disabled={busy} onClick={() => { setErr(null); pick.mutate(cur!.type_id); }} data-testid="tip-make-switch">
+          Make this {cur!.label.toLowerCase()} {mk!.options.find((o) => o.id === make)?.words.toLowerCase()} (new version)</button></p>}
         <div className="row" style={{ flexWrap: "wrap", gap: 12, alignItems: "stretch" }}>
           {data.types.map((t) => <TipCard key={t.id} t={t} did={d.id} rulesetId={data.ruleset_id} busy={busy}
-            current={cur?.type_id === t.id && cur?.rule_version === t.version} onPick={() => { setErr(null); pick.mutate(t.id); }} aero={rowOf(t.id)} />)}
+            current={cur?.type_id === t.id && cur?.rule_version === t.version && (!mk?.choosable || curMake === make)}
+            onPick={() => { setErr(null); pick.mutate(t.id); }} aero={rowOf(t.id)} />)}
         </div>
         {aeroQ.isLoading && <p className="muted" data-testid="tip-aero-loading">Working out the cruise estimate for each tip (the first time can take a minute)...</p>}
         {aeroQ.error && <Problem e={aeroQ.error as unknown as WgError} />}
