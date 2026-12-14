@@ -192,14 +192,14 @@ with the full demo (every sample design and plan the demo script builds, one aft
 
 | Step | Before | Faster ray cast + all cores | + designs in their own processes |
 |---|---|---|---|
-| Production, mould, CNC and quality plans | 138 s | 58 s | 45 s |
-| Printed wing | 67 s | 57 s | 48 s |
+| Production, mould, CNC and quality plans | 138 s | 58 s | 49 s |
+| Printed wing | 67 s | 57 s | 46 s |
 | Aileron version | 142 s | 111 s | 88 s |
-| Fuselage | 21 s | 17 s | 13 s |
-| Servo wing | 38 s | 32 s | 25 s |
+| Fuselage | 21 s | 17 s | 14 s |
+| Servo wing | 38 s | 32 s | 27 s |
 | Tail | 19 s | 19 s | 15 s |
-| EPP and composite variants | 202 s | 192 s | 106 s |
-| **Total** | **648 s** | **505 s** | **372 s** |
+| EPP and composite variants | 202 s | 192 s | 111 s |
+| **Total** | **648 s** | **505 s** | **368 s** |
 
 What was changed:
 
