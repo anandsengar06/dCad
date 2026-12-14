@@ -444,6 +444,7 @@ def test_one_unmeasurable_part_does_not_abort_the_plan(rs, tmp_path, monkeypatch
             raise ValueError("zero-size array to reduction operation maximum which has no identity")
         return real(m, *a_, **k)
     monkeypatch.setattr(ps, "analyse", boom)
+    monkeypatch.setenv("DRONECAD_WORKERS", "1")                      # the stand-in lives in this process only (worker processes import the real one)
     ps._MEM.clear()
     geo = ps.measure(glb, ["P-1", "P-2"], "auto", [1.0], None)
     assert "error" in geo["P-2"] and "MEASUREMENT_FAILED" in geo["P-2"]["error"] and "error" not in geo["P-1"]
