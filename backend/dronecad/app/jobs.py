@@ -6,7 +6,9 @@ designs build at the same time on separate cores and the app's own process stays
 rule set that was active when it was queued, opens its own database connection and writes the same records and files as the
 thread backend: the same code computes the same result. Stage/step progress of the job is forwarded to this process (progress.py),
 so the progress banner works as before. Reading and publishing an upload (seconds) stay on threads.
-If the worker processes cannot start, jobs run on threads instead (logged); if a worker dies mid-job (out of memory, killed),
+Each design builds in a fresh process that ends when the design is done, so the memory a big build used goes back to the PC,
+and every worker ends on its own if the app ends (even if it was killed). If the worker processes cannot start, jobs run on
+threads instead (logged); if a worker dies mid-job (out of memory, killed),
 the design is marked FAILED with WORKER_STOPPED and the pool is started again for the next job."""
 from __future__ import annotations
 
@@ -73,6 +75,9 @@ def _init_worker(database_url: str, state_dir: str, q) -> None:
 
     from .db import make_engine, make_sessionmaker
     os.environ.setdefault("DRONECAD_JOB_WORKER", "1")
+    from dronecad.parallel import exit_with_parent, workers
+    exit_with_parent()                                                 # never left running after the app ends
+    os.environ.setdefault("DRONECAD_WORKERS", str(max(1, workers() // PROCESS_WORKERS)))   # two designs share the cores
     _W.update(sm=make_sessionmaker(make_engine(database_url)), state=Path(state_dir))
     progress.REGISTRY = _ForwardingRegistry(q)
 
@@ -109,7 +114,8 @@ class JobRunner:
                         self._q = ctx.Queue()
                         threading.Thread(target=self._drain, name="job-progress", daemon=True).start()
                     self._procs = ProcessPoolExecutor(max_workers=PROCESS_WORKERS, mp_context=ctx, initializer=_init_worker,
-                                                      initargs=(self.database_url, str(self.state_dir), self._q))
+                                                      initargs=(self.database_url, str(self.state_dir), self._q),
+                                                      max_tasks_per_child=1)   # a fresh process per design: its memory goes back after it
                 except Exception as e:  # noqa: BLE001 - no worker processes: the jobs run on threads instead
                     self._proc_failed = f"{type(e).__name__}: {e}"
                     log.warning("job worker processes unavailable, using threads: %s", self._proc_failed)

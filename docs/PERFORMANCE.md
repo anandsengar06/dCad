@@ -215,6 +215,9 @@ What was changed:
   worker processes, so two designs build at once and the app keeps answering while they do. Progress still shows live. If a worker
   stops (for example out of memory), the design is marked failed with `WORKER_STOPPED` and a hint, never left "building". Ingest and
   release still run in the app process.
+* **Memory goes back:** each design builds in a fresh process that ends when the design is done (a big build can use 3 GB or
+  more); the per-part workers are closed after a minute without work; and every worker ends on its own when DroneCAD ends, even
+  when it was closed from Task Manager or crashed. The two design workers share the cores between them for their per-part work.
 
 Checked: every file and database row of the full demo built with the old code and with the new code compared after removing dates,
 generated ids and timings; the only differences are those that also differ between two runs of the old code (time stamps, hashes of

@@ -10,6 +10,8 @@ depends on how many cores the PC has or which worker finished first.
 * Serial fallback, same results: one item, `DRONECAD_WORKERS=1`, inside a worker, or when the pool cannot be started / breaks
   (logged once). An exception raised by `fn` itself is re-raised in the caller, exactly as in the serial loop.
 * `DRONECAD_WORKERS=<n>` sets the number of workers (default: CPU cores - 1, at most 6).
+* Workers hold memory (the CAD kernel, meshes): the pool is closed after IDLE_S seconds without work, and every worker ends
+  on its own when the process that started it ends, even if that process was killed.
 * A spawned worker imports the program's main script again: every script that ends up calling pmap (the desktop launcher,
   your own tools) must keep its work under `if __name__ == "__main__":`, or each worker runs the whole script again. The packaged
   desktop app also needs `multiprocessing.freeze_support()` there (desktop/launcher.py).
@@ -33,12 +35,30 @@ _pool: Optional[ProcessPoolExecutor] = None
 _pool_size = 0
 _disabled_reason: Optional[str] = None
 _IN_WORKER = False
+_busy = 0                                          # pmap calls running now (several threads may call it)
+_idle_timer: Optional[threading.Timer] = None
+IDLE_S = 60.0                                      # an unused pool is closed after this long, so its workers' memory goes back
+
+
+def exit_with_parent() -> None:
+    """Called in a worker process: end it as soon as the process that started it ends (closed, crashed or killed), so no worker
+    is left running in the background holding memory. Works the same on Windows and Linux (the parent's process handle)."""
+    parent = mp.parent_process()
+    if parent is None:
+        return
+
+    def watch() -> None:
+        from multiprocessing.connection import wait
+        wait([parent.sentinel])
+        os._exit(0)
+    threading.Thread(target=watch, name="exit-with-parent", daemon=True).start()
 
 
 def _mark_worker() -> None:
     global _IN_WORKER
     _IN_WORKER = True
     os.environ["DRONECAD_WORKERS"] = "1"           # a worker never starts its own pool
+    exit_with_parent()
 
 
 def workers() -> int:
@@ -86,7 +106,7 @@ def pmap(fn: Callable[[T], R], items: Iterable[T], on_done: Optional[Callable[[i
     finished item (k = how many are done), for progress text."""
     items = list(items)
     n = min(workers(), len(items))
-    pool = _get_pool(n) if n > 1 else None
+    pool = _get_pool(workers()) if n > 1 else None
     if pool is None:
         out = []
         for k, x in enumerate(items, 1):
@@ -94,6 +114,7 @@ def pmap(fn: Callable[[T], R], items: Iterable[T], on_done: Optional[Callable[[i
             if on_done:
                 on_done(k)
         return out
+    _enter()
     try:
         futs = [pool.submit(fn, x) for x in items]
         for k, f in enumerate(futs, 1):              # in input order: the k-th progress tick waits for the k-th item
@@ -104,6 +125,37 @@ def pmap(fn: Callable[[T], R], items: Iterable[T], on_done: Optional[Callable[[i
     except BrokenProcessPool as e:                   # a worker died (out of memory, killed): same answer, computed here
         _drop_pool(f"BrokenProcessPool: {e}")
         return pmap(fn, items, on_done)
+    finally:
+        _leave()
+
+
+def _enter() -> None:
+    global _busy, _idle_timer
+    with _lock:
+        _busy += 1
+        if _idle_timer is not None:
+            _idle_timer.cancel()
+            _idle_timer = None
+
+
+def _leave() -> None:
+    global _busy, _idle_timer
+    with _lock:
+        _busy -= 1
+        if _busy == 0 and _pool is not None:
+            _idle_timer = threading.Timer(IDLE_S, _close_idle)
+            _idle_timer.daemon = True
+            _idle_timer.start()
+
+
+def _close_idle() -> None:
+    """No pmap for IDLE_S seconds: stop the workers (they are started again, in a few seconds, by the next pmap)."""
+    global _pool, _idle_timer
+    with _lock:
+        _idle_timer = None
+        if _busy == 0 and _pool is not None:
+            _pool.shutdown(wait=False, cancel_futures=True)
+            _pool = None
 
 
 def _square(x: int) -> int:

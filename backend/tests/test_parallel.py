@@ -41,3 +41,66 @@ def test_errors_reach_the_caller(monkeypatch):
 def test_bad_setting_uses_default(monkeypatch):
     monkeypatch.setenv("DRONECAD_WORKERS", "lots")
     assert parallel.workers() >= 1
+
+
+def _worker_pid(_x):
+    import os
+    return os.getpid()
+
+
+def _alive(pid: int) -> bool:
+    import os
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:                                              # a zombie (exited, not yet reaped) counts as gone
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split(")")[-1].split()[0] != "Z"
+    except FileNotFoundError:
+        return False
+
+
+def test_idle_pool_is_closed(monkeypatch):
+    import time
+    monkeypatch.setenv("DRONECAD_WORKERS", "2")
+    monkeypatch.setattr(parallel, "IDLE_S", 0.5)
+    pids = set(parallel.pmap(_worker_pid, range(6)))
+    assert parallel._pool is not None
+    t = time.time()
+    while parallel._pool is not None and time.time() - t < 10:
+        time.sleep(0.1)
+    assert parallel._pool is None, "an unused pool is closed"
+    time.sleep(1.0)
+    assert not [p for p in pids if _alive(p)], "its workers ended"
+    assert parallel.pmap(_cube, range(4)) == [_cube(x) for x in range(4)], "the next call starts it again"
+
+
+_KILLED_PARENT = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from dronecad import parallel
+def pid(_x):
+    return os.getpid()
+if __name__ == "__main__":
+    os.environ["DRONECAD_WORKERS"] = "2"
+    print(" ".join(str(p) for p in set(parallel.pmap(pid, range(6)))), flush=True)
+    os._exit(0)                                       # like a killed app: no clean shutdown of the pool
+"""
+
+
+def test_workers_end_when_the_app_is_killed(tmp_path):
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+    script = tmp_path / "killed_parent.py"
+    script.write_text(_KILLED_PARENT)
+    out = subprocess.run([sys.executable, str(script), str(Path(parallel.__file__).parents[1])], capture_output=True, text=True,
+                         timeout=120)
+    pids = [int(p) for p in out.stdout.split()]
+    assert pids, out.stderr
+    t = time.time()
+    while [p for p in pids if _alive(p)] and time.time() - t < 15:
+        time.sleep(0.2)
+    assert not [p for p in pids if _alive(p)], "no worker is left running after its parent ended"
