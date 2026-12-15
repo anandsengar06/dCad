@@ -1,4 +1,5 @@
 // Product variants from ONE source design: the Variants panel on the project page and the variant-set comparison page.
+import { useTab } from "../useTab";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -209,7 +210,7 @@ export default function VariantSetPage() {
   });
   const ifc = useMemo(() => (vs?.findings ?? []).filter((f) => f.check.startsWith("variant.interface.") || f.check.startsWith("variant.hardware.")), [vs]);
   const other = useMemo(() => (vs?.findings ?? []).filter((f) => !f.check.startsWith("variant.interface.") && !f.check.startsWith("variant.hardware.")), [vs]);
-  const [tab, setTab] = useState<"compare" | "interfaces" | "bom" | "sync">("compare");
+  const [tab, setTab] = useTab<"compare" | "interfaces" | "bom" | "sync">("variants", "compare", ["compare", "interfaces", "bom", "sync"]);
   if (error) return <div className="alert bad">{errMsg(error)}</div>;
   if (!vs) return <p className="muted">Loading variant set...</p>;
   const links = variantsApi.links(sid, vol);

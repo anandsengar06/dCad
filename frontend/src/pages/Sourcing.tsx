@@ -1,3 +1,4 @@
+import { useTab } from "../useTab";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "../auth";
@@ -175,7 +176,7 @@ function ImportExport({ who }: { who: string }) {
 export default function Sourcing() {
   const me = useMe().data;
   const [who, setWho] = useState(me?.user?.username && me.user.source !== "anonymous" ? me.user.username : "");
-  const [tab, setTab] = useState<"items" | "suppliers" | "io">("items");
+  const [tab, setTab] = useTab<"items" | "suppliers" | "io">("sourcing", "items", ["items", "suppliers", "io"]);
   const sum = useQuery({ queryKey: ["src", "summary"], queryFn: sourcingApi.summary });
   const ok = !!sum.data?.available;
   const cat = useQuery({ queryKey: ["src", "cat"], queryFn: sourcingApi.catalogue, enabled: ok });

@@ -1,3 +1,4 @@
+import { useTab } from "../useTab";
 import MountsTab from "../components/MountsTab";
 import RecoveryTab from "../components/RecoveryTab";
 import { useState } from "react";
@@ -216,7 +217,7 @@ export default function DesignResult() {
   const nav = useNavigate();
   const { data: me } = useMe();
   const [delOpen, setDelOpen] = useState(false);
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "parts");   // deep link ?tab=balance
+  const [tabRaw, setTab] = useTab<string>("design", "parts");   // ?tab=balance deep link, else the tab last used on any design (a tab this design does not have falls back to Parts)
   const { data: d, error } = useQuery({ queryKey: ["design", did], queryFn: () => api.design(did),
     refetchInterval: (q) => (ACTIVE.has(q.state.data?.status ?? "") ? 1500 : false) });
   const { data: proj } = useQuery({ queryKey: ["project", d?.project_id], queryFn: () => api.project(d!.project_id), enabled: !!d });
@@ -228,6 +229,8 @@ export default function DesignResult() {
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
   const eppM = d.method === "epp_moulded";
+  const tabList = ([["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]]) as string[][];
+  const tab = tabList.some(([k]) => k === tabRaw) ? tabRaw : "parts";
   return (
     <>
       <p><Link to={`/projects/${d.project_id}`}>&larr; Project</Link></p>
@@ -287,7 +290,7 @@ export default function DesignResult() {
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
           <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
           <div className="tabs" role="tablist">
-            {[["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]].map(([k, l]) => (
+            {tabList.map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}
           </div>
           {tab === "parts" && <PartsTab parts={d.parts} did={d.id} />}
