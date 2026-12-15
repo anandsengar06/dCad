@@ -154,8 +154,9 @@ function ControlSurfacesTab({ d }: { d: Design }) {
   const placed = d.summary?.control_surfaces ?? [];
   const current = (d.options?.control_surfaces as any[] | undefined) ?? [];
   const [name, setName] = useState("Aileron"); const [a, setA] = useState(60); const [b, setB] = useState(92); const [h, setH] = useState(72);
-  const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
+  const [hinge, setHinge] = useState<"pin" | "living">("pin"); const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
   const mut = useMutation({ mutationFn: (list: unknown[]) => api.setControlSurfaces(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
+  const hingeOpt = d.method === "print" && hinge === "living" ? { hinge: "living" } : {};
   const read = async () => { setRerr(""); try { const r = await api.sketchPolygons(Number(sk)); setPolys(r.polygons_mm); setPi(0); } catch (e) { setRerr((e as Error).message); setPolys([]); } };
   const dims = (p: number[][]) => { const ys = p.map((q) => q[0]), xs = p.map((q) => q[1]); return `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} × ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm, span ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}`; };
   return (
@@ -164,9 +165,15 @@ function ControlSurfacesTab({ d }: { d: Design }) {
       <p className="muted">Add a control surface from a sketch or numbers. The system cuts it from the wing, hinges it with a pin hinge from the rules, and <b>checks it against the spar, installed components, cable channels and segment joints</b> before building a new design version. If it disturbs anything, the version fails with the reason and this one is untouched.</p>
       <table><thead><tr><th>Control surface</th><th>Part</th><th className="num">Span (mm)</th><th className="num">Nose r</th><th>Hinge</th><th /></tr></thead><tbody>
         {placed.length === 0 && <tr><td colSpan={6} className="muted">None in this version.</td></tr>}
-        {placed.map((c, i) => <tr key={c.part_no}><td>{c.name}</td><td className="mono">{c.part_no}</td><td className="num">{c.span_mm[0]}–{c.span_mm[1]}</td><td className="num">{c.nose_radius_mm}</td><td>{c.hinges} × {c.pin}</td>
+        {placed.map((c, i) => <tr key={c.part_no}><td>{c.name}</td><td className="mono">{c.part_no}</td><td className="num">{c.span_mm[0]}–{c.span_mm[1]}</td><td className="num">{c.nose_radius_mm}</td><td>{(c as any).hinge === "living" ? `Living hinge, ${(c as any).web_thickness_mm} mm web` : `${c.hinges} × ${c.pin}`}</td>
           <td><button disabled={mut.isPending} onClick={() => mut.mutate(current.filter((_, j) => j !== i))}>Remove &amp; regenerate</button></td></tr>)}
       </tbody></table>
+      {d.method === "print" && <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }} data-testid="cs-hinge-choice">
+        <label>Hinge type{" "}<select aria-label="Hinge type" value={hinge} onChange={(e) => setHinge(e.target.value as "pin" | "living")}>
+          <option value="pin">Pin hinge (separate surface, pin and snap cap)</option>
+          <option value="living">Living hinge (one printed part, thin web)</option></select></label>
+        {hinge === "living" && <span className="muted">The surface stays part of the wing segment, joined by a thin web on the upper skin. The strain is checked against rule RMN-LHG-001 for the printing material; a material without an allowable strain is refused. Print that segment flat.</span>}
+      </div>}
       <div className="grid2" style={{ marginTop: 16, alignItems: "start" }}>
         <div className="card">
           <b>From a sketch (DXF or SVG, plan view, mm)</b>
@@ -180,7 +187,7 @@ function ControlSurfacesTab({ d }: { d: Design }) {
           {polys.length > 0 && <div style={{ marginTop: 10 }}>
             <select aria-label="Outline" value={pi} onChange={(e) => setPi(Number(e.target.value))}>{polys.map((p, i) => <option key={i} value={i}>Outline {i + 1}: {dims(p)}</option>)}</select>{" "}
             <input aria-label="Sketch surface name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 120 }} />{" "}
-            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, polygon_mm: polys[pi] }])}>Generate &amp; check</button></div>}
+            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, polygon_mm: polys[pi], ...hingeOpt }])}>Generate &amp; check</button></div>}
         </div>
         <div className="card">
           <b>From numbers</b>
@@ -189,7 +196,7 @@ function ControlSurfacesTab({ d }: { d: Design }) {
             <label>Span from % <input aria-label="Span from percent" type="number" min={0} max={100} value={a} onChange={(e) => setA(Number(e.target.value))} style={{ width: 64 }} /></label>
             <label>to % <input aria-label="Span to percent" type="number" min={0} max={100} value={b} onChange={(e) => setB(Number(e.target.value))} style={{ width: 64 }} /></label>
             <label>Hinge at chord % <input aria-label="Hinge chord percent" type="number" min={20} max={95} value={h} onChange={(e) => setH(Number(e.target.value))} style={{ width: 64 }} /></label>
-            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, span_from_frac: a / 100, span_to_frac: b / 100, hinge_chord_frac: h / 100 }])}>Generate &amp; check</button>
+            <button className="accent" disabled={mut.isPending} onClick={() => mut.mutate([...current, { name, span_from_frac: a / 100, span_to_frac: b / 100, hinge_chord_frac: h / 100, ...hingeOpt }])}>Generate &amp; check</button>
           </div>
         </div>
       </div>

@@ -28,6 +28,8 @@ from shapely.ops import unary_union
 
 from . import geom
 from .horn import build_control_horn
+from dronecad.remaining import living_hinge
+from dronecad.remaining import RemainingError
 from .model import Feature, Finding, GenerationError, GenJoint, GenPart
 
 
@@ -119,6 +121,7 @@ def sketch_template_dxf(mesh) -> bytes:
 class CSSpec:
     name: str
     polygon: list[tuple[float, float]]         # (span_y, aft_x) mm
+    hinge: str = "pin"                          # "pin" (separate flap on a hinge pin) | "living" (one printed part, thin web on the upper skin)
 
     @staticmethod
     def parse(items, mesh) -> list["CSSpec"]:
@@ -142,7 +145,10 @@ class CSSpec:
                 raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}' needs polygon_mm or span_from_frac/span_to_frac/hinge_chord_frac.", "See the Control surfaces tab.")
             if len(poly) < 3 or not Polygon(poly).is_valid or Polygon(poly).area < 1:
                 raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}' outline is not a valid closed polygon.", "Draw one simple closed outline without crossing edges.")
-            out.append(CSSpec(name, poly))
+            hinge = str(it.get("hinge") or "pin").lower()
+            if hinge not in ("pin", "living"):
+                raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}': hinge must be 'pin' or 'living', not '{hinge}'.", "Choose pin or living in the Control surfaces tab.")
+            out.append(CSSpec(name, poly, hinge))
         return out
 
 
@@ -255,6 +261,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
 
     for ci, sp in enumerate(specs, 1):
         cs_no = f"{base_no}-CS{ci:02d}"
+        living = sp.hinge == "living"
         poly = Polygon(sp.polygon)
         ya, yb, xa, xb, dev = _front_line(poly)
         span = yb - ya
@@ -278,16 +285,17 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             z_ = geom.z_range_at_x(geom.slice_polygon(mesh, float(y)), line(y))
             if z_ is None:
                 raise GenerationError("COS_OUTSIDE_WING", f"The hinge line is outside the wing section at span {y:.0f} mm.", "Move the hinge line inside the wing.")
-            zr[y] = (z_[0] + z_[1]) / 2
+            zr[y] = (z_[0] + z_[1]) / 2 if not living else z_[1] - float(rs.remaining.living_hinge.hinge_thickness_mm) / 2    # living hinge: the axis is the web on the upper skin
             hmax = max(hmax, (z_[1] - z_[0]) / 2)
         A = np.array([line(ya), ya, zr[ya]]); Bp = np.array([line(yb), yb, zr[yb]])
         L_ax = float(np.linalg.norm(Bp - A)); u_ax = (Bp - A) / L_ax
         ts = t / max(float(u_ax[1]), 0.5)                               # end-wall thickness measured along the hinge axis
         cyl_s = lambda s0, s1, rad: _cyl(A + u_ax * s0, A + u_ax * s1, rad)
-        hinge_cap_check(hp, hj, gap, t, sp.name)
+        if not living:
+            hinge_cap_check(hp, hj, gap, t, sp.name)
         r = hmax + 2 * gap                                           # nose radius: covers the section at the hinge line with room to rotate
         rl = hp.pin_diameter_mm / 2 + 2.5                            # round lug end around the pin
-        if r < rl + hp.fit_clearance_mm + 2.0:
+        if not living and r < rl + hp.fit_clearance_mm + 2.0:
             raise GenerationError("COS_TOO_THIN", f"The wing is only {2 * hmax:.1f} mm thick at the hinge line, too thin for a {hp.pin_diameter_mm:g} mm pin hinge.", "Move the hinge line forward where the section is thicker, or reduce pin_diameter_mm.")
         # ---- change-impact checks against what is already in the design
         guard = poly.buffer(gap + t + 1.0)
@@ -321,103 +329,158 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
             raise GenerationError("COS_HOST", f"Could not find the one wing segment that holds '{sp.name}'.", "Change the control surface span.")
         host = hosts[0]
 
-        # ---- cutters (plan polygons are stored as (y, x); shapely/CadQuery prisms need (x, y))
-        xy = lambda g: Polygon([(p[1], p[0]) for p in g.exterior.coords][:-1])
-        aft_ext = unary_union([poly, translate(poly, xoff=0, yoff=12)]).buffer(0.001)           # shapely x = span, y = aft here
-        # NOTE: tools are applied as separate cutters and never fused: a fused prism+tilted-cylinder tool silently misbehaves in OCC.
-        cut_prism = _prism_xy(xy(aft_ext), zlo, zhi)
-        cut_cyl = _cyl(A, Bp, r + gap)
-        grown_prism = _prism_xy(xy(aft_ext.buffer(t)), zlo - 1, zhi + 1).intersect(geom.box_at(xlo - 50, xhi + 50, ya - t, yb + t, zlo - 1, zhi + 1))    # taller than the cutter: coplanar faces break booleans
-        grown_cyl = _cyl(A - np.array([0, t, 0]), Bp + np.array([0, t, 0]), r + gap + t)
         Sbox = solid
-        # ---- lugs (solid, stay on the wing): round end + thin arm forward to the closing web
-        ys = np.linspace(ya + hp.end_margin_mm + hp.lug_width_mm / 2, yb - hp.end_margin_mm - hp.lug_width_mm / 2, hp.hinge_count)
-        lugs = []
-        for yl in ys:
-            za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
-            lug = cq.Solid.makeCylinder(rl, hp.lug_width_mm, cq.Vector(xl, yl - hp.lug_width_mm / 2, za), cq.Vector(0, 1, 0))
-            arm = geom.box_at(xl - (r + gap + t + 1.0), xl, yl - hp.lug_width_mm / 2, yl + hp.lug_width_mm / 2, za - rl, za + rl)
-            lugs.append(lug.fuse(arm))
-        # ---- wing host: cut, seal with a closing web, add lugs, drill pin bore
-        hb = host.shape.BoundingBox()
-        box_h = geom.box_at(hb.xmin - 1, hb.xmax + 1, hb.ymin, hb.ymax, hb.zmin - 1, hb.zmax + 1)
-        host_bb0 = geom.exact_bbox(host.shape)
-        try:
-            wall_p = _cut_all(Sbox.intersect(grown_prism), cut_prism, cut_cyl, what=f"the closing web (prism) of '{sp.name}'").intersect(box_h)
-            wall_c = _cut_all(Sbox.intersect(grown_cyl), cut_prism, cut_cyl, what=f"the closing web (nose) of '{sp.name}'").intersect(box_h)
-            new_host = _cut_all(host.shape, cut_prism, cut_cyl, what=f"cutting {host.part_no} for '{sp.name}'")
-            new_host = _fuse_checked(new_host, wall_p, f"adding the closing web (prism) of '{sp.name}' to {host.part_no}")
-            new_host = _fuse_checked(new_host, wall_c, f"adding the closing web (nose) of '{sp.name}' to {host.part_no}")
-            for lg in lugs:
-                new_host = _fuse_checked(new_host, Sbox.intersect(lg), f"adding a hinge lug of '{sp.name}' to {host.part_no}")
-            bore = cyl_s(-ts - 0.5, L_ax + ts / 2, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)    # open through the root end wall, blind in the tip end wall
-            cleaned = new_host.clean()
-            host_shape = geom.largest_solid(geom.checked_boolean("cut", cleaned, bore, "CS_BOOLEAN_CORRUPTED", f"drilling the hinge pin bore of '{sp.name}' in {host.part_no}", _CS_HINT))
-            host_shape = geom.largest_solid(geom.checked_boolean("cut", host_shape, hinge_cap_counterbore(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm),
-                                                                 "CS_BOOLEAN_CORRUPTED", f"counterboring the snap cap seat of '{sp.name}' in {host.part_no}", _CS_HINT))
-        except GenerationError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting the wing for '{sp.name}' failed ({e}).", "Simplify the outline or move it; report it if it persists.")
-        if not geom.bbox_inside(geom.exact_bbox(host_shape), host_bb0):
-            raise GenerationError("CS_BOOLEAN_CORRUPTED", f"Cutting {host.part_no} for '{sp.name}' grew the segment beyond its original bounding box: the CAD kernel returned a corrupted solid.", _CS_HINT)
-        host.shape = host_shape
-        host.features += [Feature("control_surface_cut", hj.rule_id, hj.version, {"name": sp.name, "gap_mm": gap, "span_mm": [round(ya, 1), round(yb, 1)]}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
-                          *[Feature("hinge_lug", hj.rule_id, hj.version, {"width_mm": hp.lug_width_mm, "pin_diameter_mm": hp.pin_diameter_mm}, [round(float(line(y_)), 2), round(float(y_), 2), round(float(zr[ya] + (y_ - ya) / span * (zr[yb] - zr[ya])), 2)]) for y_ in ys]]
+        xy = lambda g: Polygon([(p_[1], p_[0]) for p_ in g.exterior.coords][:-1])                  # plan polygons are stored as (y, x)
+        if not living:
+            # ---- cutters (plan polygons are stored as (y, x); shapely/CadQuery prisms need (x, y))
+            xy = lambda g: Polygon([(p[1], p[0]) for p in g.exterior.coords][:-1])
+            aft_ext = unary_union([poly, translate(poly, xoff=0, yoff=12)]).buffer(0.001)           # shapely x = span, y = aft here
+            # NOTE: tools are applied as separate cutters and never fused: a fused prism+tilted-cylinder tool silently misbehaves in OCC.
+            cut_prism = _prism_xy(xy(aft_ext), zlo, zhi)
+            cut_cyl = _cyl(A, Bp, r + gap)
+            grown_prism = _prism_xy(xy(aft_ext.buffer(t)), zlo - 1, zhi + 1).intersect(geom.box_at(xlo - 50, xhi + 50, ya - t, yb + t, zlo - 1, zhi + 1))    # taller than the cutter: coplanar faces break booleans
+            grown_cyl = _cyl(A - np.array([0, t, 0]), Bp + np.array([0, t, 0]), r + gap + t)
+            Sbox = solid
+            # ---- lugs (solid, stay on the wing): round end + thin arm forward to the closing web
+            ys = np.linspace(ya + hp.end_margin_mm + hp.lug_width_mm / 2, yb - hp.end_margin_mm - hp.lug_width_mm / 2, hp.hinge_count)
+            lugs = []
+            for yl in ys:
+                za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
+                lug = cq.Solid.makeCylinder(rl, hp.lug_width_mm, cq.Vector(xl, yl - hp.lug_width_mm / 2, za), cq.Vector(0, 1, 0))
+                arm = geom.box_at(xl - (r + gap + t + 1.0), xl, yl - hp.lug_width_mm / 2, yl + hp.lug_width_mm / 2, za - rl, za + rl)
+                lugs.append(lug.fuse(arm))
+            # ---- wing host: cut, seal with a closing web, add lugs, drill pin bore
+            hb = host.shape.BoundingBox()
+            box_h = geom.box_at(hb.xmin - 1, hb.xmax + 1, hb.ymin, hb.ymax, hb.zmin - 1, hb.zmax + 1)
+            host_bb0 = geom.exact_bbox(host.shape)
+            try:
+                wall_p = _cut_all(Sbox.intersect(grown_prism), cut_prism, cut_cyl, what=f"the closing web (prism) of '{sp.name}'").intersect(box_h)
+                wall_c = _cut_all(Sbox.intersect(grown_cyl), cut_prism, cut_cyl, what=f"the closing web (nose) of '{sp.name}'").intersect(box_h)
+                new_host = _cut_all(host.shape, cut_prism, cut_cyl, what=f"cutting {host.part_no} for '{sp.name}'")
+                new_host = _fuse_checked(new_host, wall_p, f"adding the closing web (prism) of '{sp.name}' to {host.part_no}")
+                new_host = _fuse_checked(new_host, wall_c, f"adding the closing web (nose) of '{sp.name}' to {host.part_no}")
+                for lg in lugs:
+                    new_host = _fuse_checked(new_host, Sbox.intersect(lg), f"adding a hinge lug of '{sp.name}' to {host.part_no}")
+                bore = cyl_s(-ts - 0.5, L_ax + ts / 2, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm)    # open through the root end wall, blind in the tip end wall
+                cleaned = new_host.clean()
+                host_shape = geom.largest_solid(geom.checked_boolean("cut", cleaned, bore, "CS_BOOLEAN_CORRUPTED", f"drilling the hinge pin bore of '{sp.name}' in {host.part_no}", _CS_HINT))
+                host_shape = geom.largest_solid(geom.checked_boolean("cut", host_shape, hinge_cap_counterbore(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm),
+                                                                     "CS_BOOLEAN_CORRUPTED", f"counterboring the snap cap seat of '{sp.name}' in {host.part_no}", _CS_HINT))
+            except GenerationError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting the wing for '{sp.name}' failed ({e}).", "Simplify the outline or move it; report it if it persists.")
+            if not geom.bbox_inside(geom.exact_bbox(host_shape), host_bb0):
+                raise GenerationError("CS_BOOLEAN_CORRUPTED", f"Cutting {host.part_no} for '{sp.name}' grew the segment beyond its original bounding box: the CAD kernel returned a corrupted solid.", _CS_HINT)
+            host.shape = host_shape
+            host.features += [Feature("control_surface_cut", hj.rule_id, hj.version, {"name": sp.name, "gap_mm": gap, "span_mm": [round(ya, 1), round(yb, 1)]}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
+                              *[Feature("hinge_lug", hj.rule_id, hj.version, {"width_mm": hp.lug_width_mm, "pin_diameter_mm": hp.pin_diameter_mm}, [round(float(line(y_)), 2), round(float(y_), 2), round(float(zr[ya] + (y_ - ya) / span * (zr[yb] - zr[ya])), 2)]) for y_ in ys]]
 
-        # ---- control surface: hollow aft shell + solid nose with slots
-        g_y0, g_y1 = ya + gap, yb - gap
-        halfplane = Polygon([(g_y0, xa + r), (g_y1, xb + r), (g_y1, 1e4), (g_y0, 1e4)])
-        aft_poly = aft_ext.intersection(halfplane).intersection(sbox(g_y0, -1e5, g_y1, 1e5))
-        if aft_poly.is_empty or aft_poly.geom_type != "Polygon" or aft_poly.area < 50:
-            raise GenerationError("COS_TOO_SMALL", f"'{sp.name}' leaves no room aft of the hinge nose (nose radius {r:.1f} mm).", "Make the control surface deeper in chord.")
-        aft_solid = geom.largest_solid(Sbox.intersect(_prism_xy(xy(aft_poly), zlo, zhi)))
-        aft_mesh = tessellate(aft_solid, 0.05)
-        cs_parts, _n, cinfo = generate_print_lifting_surface(aft_solid, aft_mesh, rs, opts, cs_no, kind="control_surface")
-        if len(cs_parts) != 1:
-            raise GenerationError("COS_TOO_LONG", f"'{sp.name}' would need {len(cs_parts)} printed segments on this printer.", "Split it into two shorter control surfaces.")
-        cs = cs_parts[0]
-        # the nose = round part (cylinder) + plate up to the shell's front face; kept as two pieces, never fused as raw tools
-        nose_cyl = Sbox.intersect(_cyl(A + np.array([0, gap, 0]), Bp - np.array([0, gap, 0]), r))
-        nose_plate = Sbox.intersect(_prism_xy(xy(Polygon([(g_y0, xa), (g_y0, xa + r), (g_y1, xb + r), (g_y1, xb)])), zlo, zhi))
-        slots = []
-        for yl in ys:
-            za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
-            w2 = hp.lug_width_mm / 2 + hp.fit_clearance_mm
-            slots.append((geom.box_at(xl - r - 2, xl, yl - w2, yl + w2, zlo, zhi),
-                          cq.Solid.makeCylinder(rl + hp.fit_clearance_mm, 2 * w2, cq.Vector(xl, yl - w2, za), cq.Vector(0, 1, 0))))
-        try:
-            for sl in slots:
-                nose_cyl, nose_plate = _cut_all(nose_cyl, *sl, what=f"a hinge slot in the nose of '{sp.name}'"), _cut_all(nose_plate, *sl, what=f"a hinge slot in the nose of '{sp.name}'")
-            cs_body = _fuse_checked(_fuse_checked(cs.shape, nose_plate, f"adding the nose plate to '{sp.name}'"), nose_cyl, f"adding the round nose to '{sp.name}'").clean()
-            cs_shape = geom.largest_solid(geom.checked_boolean("cut", cs_body, _cyl(A, Bp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), "CS_BOOLEAN_CORRUPTED", f"drilling the pin bore of '{sp.name}'", _CS_HINT))
-            if not geom.bbox_inside(geom.exact_bbox(cs_shape), geom.exact_bbox(Sbox)):
-                raise GenerationError("CS_BOOLEAN_CORRUPTED", f"'{sp.name}' came out larger than the wing it was cut from: the CAD kernel returned a corrupted solid.", _CS_HINT)
-        except GenerationError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            raise GenerationError("COS_BOOLEAN_FAILED", f"Building '{sp.name}' failed ({e}).", "Simplify the outline; report it if it persists.")
-        cs.shape = cs_shape
-        cs.name = f"Control surface '{sp.name}'"
-        cs.features += [Feature("hinge_nose", hj.rule_id, hj.version, {"radius_mm": round(r, 2), "gap_mm": gap}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
-                        Feature("hinge_slot", hj.rule_id, hj.version, {"count": len(slots), "slot_width_mm": round(hp.lug_width_mm + 2 * hp.fit_clearance_mm, 2)})]
-        parts.append(cs)
-        cs.part_no = cs_no
-        s_p0, s_p1 = hp.cap_barb_length_mm + 0.2, L_ax + ts / 2 - 0.2       # from just past the cap barb to the blind end of the bore
-        pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {s_p1 - s_p0:.0f} mm", "dowel_pin",
-                      cyl_s(s_p0, s_p1, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
-                      features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "length_mm": round(s_p1 - s_p0, 1), "material": pin_mat.id,
-                                                                             "retained_by": f"{cs_no}-CAP"})], material_rule_id=pin_mat.rule_id)
-        parts.append(pin)
-        cap_loc = [round(float(v), 2) for v in A - u_ax * ts]
-        cap = GenPart(f"{cs_no}-CAP", f"Hinge pin snap cap for '{sp.name}' (printed, snaps into {host.part_no})", "hinge_cap",
-                      hinge_cap_solid(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), host.material_id, "print",
-                      features=[hinge_cap_feature(hj, hp, host.part_no, pin.part_no, cap_loc)], material_rule_id=host.material_rule_id)
-        if not cap.shape.isValid():
-            raise GenerationError("CS_BOOLEAN_CORRUPTED", f"The hinge pin snap cap of '{sp.name}' is not a valid solid.", _CS_HINT)
-        parts.append(cap)
-        cs.joints.append(GenJoint("hinge_pin", host.part_no, cs_no, hj.rule_id, hj.version, hardware=[pin.part_no, cap.part_no],
-                                  params={"pin_diameter_mm": hp.pin_diameter_mm, "hinge_slots": len(slots), "gap_mm": gap}))
+            # ---- control surface: hollow aft shell + solid nose with slots
+            g_y0, g_y1 = ya + gap, yb - gap
+            halfplane = Polygon([(g_y0, xa + r), (g_y1, xb + r), (g_y1, 1e4), (g_y0, 1e4)])
+            aft_poly = aft_ext.intersection(halfplane).intersection(sbox(g_y0, -1e5, g_y1, 1e5))
+            if aft_poly.is_empty or aft_poly.geom_type != "Polygon" or aft_poly.area < 50:
+                raise GenerationError("COS_TOO_SMALL", f"'{sp.name}' leaves no room aft of the hinge nose (nose radius {r:.1f} mm).", "Make the control surface deeper in chord.")
+            aft_solid = geom.largest_solid(Sbox.intersect(_prism_xy(xy(aft_poly), zlo, zhi)))
+            aft_mesh = tessellate(aft_solid, 0.05)
+            cs_parts, _n, cinfo = generate_print_lifting_surface(aft_solid, aft_mesh, rs, opts, cs_no, kind="control_surface")
+            if len(cs_parts) != 1:
+                raise GenerationError("COS_TOO_LONG", f"'{sp.name}' would need {len(cs_parts)} printed segments on this printer.", "Split it into two shorter control surfaces.")
+            cs = cs_parts[0]
+            # the nose = round part (cylinder) + plate up to the shell's front face; kept as two pieces, never fused as raw tools
+            nose_cyl = Sbox.intersect(_cyl(A + np.array([0, gap, 0]), Bp - np.array([0, gap, 0]), r))
+            nose_plate = Sbox.intersect(_prism_xy(xy(Polygon([(g_y0, xa), (g_y0, xa + r), (g_y1, xb + r), (g_y1, xb)])), zlo, zhi))
+            slots = []
+            for yl in ys:
+                za = zr[ya] + (yl - ya) / span * (zr[yb] - zr[ya]); xl = line(yl)
+                w2 = hp.lug_width_mm / 2 + hp.fit_clearance_mm
+                slots.append((geom.box_at(xl - r - 2, xl, yl - w2, yl + w2, zlo, zhi),
+                              cq.Solid.makeCylinder(rl + hp.fit_clearance_mm, 2 * w2, cq.Vector(xl, yl - w2, za), cq.Vector(0, 1, 0))))
+            try:
+                for sl in slots:
+                    nose_cyl, nose_plate = _cut_all(nose_cyl, *sl, what=f"a hinge slot in the nose of '{sp.name}'"), _cut_all(nose_plate, *sl, what=f"a hinge slot in the nose of '{sp.name}'")
+                cs_body = _fuse_checked(_fuse_checked(cs.shape, nose_plate, f"adding the nose plate to '{sp.name}'"), nose_cyl, f"adding the round nose to '{sp.name}'").clean()
+                cs_shape = geom.largest_solid(geom.checked_boolean("cut", cs_body, _cyl(A, Bp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), "CS_BOOLEAN_CORRUPTED", f"drilling the pin bore of '{sp.name}'", _CS_HINT))
+                if not geom.bbox_inside(geom.exact_bbox(cs_shape), geom.exact_bbox(Sbox)):
+                    raise GenerationError("CS_BOOLEAN_CORRUPTED", f"'{sp.name}' came out larger than the wing it was cut from: the CAD kernel returned a corrupted solid.", _CS_HINT)
+            except GenerationError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise GenerationError("COS_BOOLEAN_FAILED", f"Building '{sp.name}' failed ({e}).", "Simplify the outline; report it if it persists.")
+            cs.shape = cs_shape
+            cs.name = f"Control surface '{sp.name}'"
+            cs.features += [Feature("hinge_nose", hj.rule_id, hj.version, {"radius_mm": round(r, 2), "gap_mm": gap}, [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]),
+                            Feature("hinge_slot", hj.rule_id, hj.version, {"count": len(slots), "slot_width_mm": round(hp.lug_width_mm + 2 * hp.fit_clearance_mm, 2)})]
+            parts.append(cs)
+            cs.part_no = cs_no
+            s_p0, s_p1 = hp.cap_barb_length_mm + 0.2, L_ax + ts / 2 - 0.2       # from just past the cap barb to the blind end of the bore
+            pin = GenPart(f"{cs_no}-PIN", f"Hinge pin {hp.pin_diameter_mm:g} mm x {s_p1 - s_p0:.0f} mm", "dowel_pin",
+                          cyl_s(s_p0, s_p1, hp.pin_diameter_mm / 2), pin_mat.id, "purchased", standard=True,
+                          features=[Feature("hinge_pin", hj.rule_id, hj.version, {"diameter_mm": hp.pin_diameter_mm, "length_mm": round(s_p1 - s_p0, 1), "material": pin_mat.id,
+                                                                                 "retained_by": f"{cs_no}-CAP"})], material_rule_id=pin_mat.rule_id)
+            parts.append(pin)
+            cap_loc = [round(float(v), 2) for v in A - u_ax * ts]
+            cap = GenPart(f"{cs_no}-CAP", f"Hinge pin snap cap for '{sp.name}' (printed, snaps into {host.part_no})", "hinge_cap",
+                          hinge_cap_solid(cyl_s, ts, hp, hp.pin_diameter_mm / 2 + hp.fit_clearance_mm), host.material_id, "print",
+                          features=[hinge_cap_feature(hj, hp, host.part_no, pin.part_no, cap_loc)], material_rule_id=host.material_rule_id)
+            if not cap.shape.isValid():
+                raise GenerationError("CS_BOOLEAN_CORRUPTED", f"The hinge pin snap cap of '{sp.name}' is not a valid solid.", _CS_HINT)
+            parts.append(cap)
+            cs.joints.append(GenJoint("hinge_pin", host.part_no, cs_no, hj.rule_id, hj.version, hardware=[pin.part_no, cap.part_no],
+                                      params={"pin_diameter_mm": hp.pin_diameter_mm, "hinge_slots": len(slots), "gap_mm": gap}))
+        else:
+            lh = getattr(getattr(rs, "remaining", None), "living_hinge", None)
+            if lh is None:
+                raise GenerationError("RULE_MISSING", f"Rule set {rs.ruleset_id} has no living-hinge rule (RMN-LHG-001), so '{sp.name}' cannot use a living hinge.", "Add config/rules/remaining.yaml, or use the pin hinge.")
+            th = float(lh.hinge_thickness_mm)
+            if th > skin_t + 1e-9:
+                raise GenerationError("LIVING_HINGE_THICKER_THAN_SKIN", f"'{sp.name}': the living-hinge web ({th:g} mm, {lh.rule_id}) is thicker than the printed skin ({skin_t:g} mm), so it cannot be left as a skin layer.",
+                                      "Use the pin hinge, or reduce hinge_thickness_mm in the rule through the rule approval flow.")
+            h_full = 2 * hmax
+            w = max(float(lh.flex_length_mm), h_full * float(np.tan(np.radians(defl))) + gap)      # flex zone: rule length, and enough room for the lower faces not to pinch at full up-deflection
+            try:
+                lhr = living_hinge.check(lh, material=host.material_id, process="print", thickness_mm=th, flex_length_mm=w, deflection_deg=defl, span_mm=span, printed_flat=None)
+            except RemainingError as e:
+                raise GenerationError(e.code, e.message, e.hint)
+            bad = [f for f in lhr["findings"] if f["status"] == "FAIL"]
+            if bad:
+                raise GenerationError(bad[0]["code"], f"'{sp.name}': {bad[0]['message']}", bad[0]["hint"] or "Use the pin hinge.")
+            band = Polygon([(ya, xa - w), (yb, xb - w), (yb, xb), (ya, xa)])
+            slit1 = Polygon([(ya, xa - w), (ya + gap, line(ya + gap) - w), (ya + gap, 1e4), (ya, 1e4)])
+            slit2 = Polygon([(yb - gap, line(yb - gap) - w), (yb, xb - w), (yb, 1e4), (yb - gap, 1e4)])
+            tool_band = Sbox.translate(cq.Vector(0, 0, -th)).intersect(_prism_xy(xy(band), zlo - 1, zhi + 1))      # everything but the top skin layer of thickness th
+            tool_s1, tool_s2 = (_prism_xy(xy(g_), zlo - 1, zhi + 1) for g_ in (slit1, slit2))
+            grown = unary_union([band, slit1, slit2]).buffer(t)
+            hb = host.shape.BoundingBox()
+            box_h = geom.box_at(hb.xmin - 1, hb.xmax + 1, hb.ymin, hb.ymax, hb.zmin - 1, hb.zmax + 1)
+            host_bb0 = geom.exact_bbox(host.shape)
+            try:
+                wall = _cut_all(Sbox.intersect(_prism_xy(xy(grown), zlo - 1, zhi + 1)), tool_band, tool_s1, tool_s2, what=f"the closing walls of the living hinge of '{sp.name}'").intersect(box_h)
+                new_host = _cut_all(host.shape, tool_band, tool_s1, tool_s2, what=f"cutting {host.part_no} for the living hinge of '{sp.name}'")
+                new_host = _fuse_checked(new_host, wall, f"adding the closing walls of the living hinge of '{sp.name}' to {host.part_no}").clean()
+            except GenerationError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise GenerationError("COS_BOOLEAN_FAILED", f"Cutting the living hinge of '{sp.name}' failed ({e}).", "Simplify the outline or move it; report it if it persists.")
+            if len(new_host.Solids()) != 1:
+                raise GenerationError("COS_LIVING_DISCONNECTED", f"'{sp.name}': the living-hinge cut left {len(new_host.Solids())} separate pieces instead of one printed part.", "Move the control surface so the hinge web stays connected to the wing, or use the pin hinge.")
+            if not geom.bbox_inside(geom.exact_bbox(new_host), host_bb0):
+                raise GenerationError("CS_BOOLEAN_CORRUPTED", f"Cutting {host.part_no} for the living hinge of '{sp.name}' grew the segment beyond its original bounding box: the CAD kernel returned a corrupted solid.", _CS_HINT)
+            host.shape = new_host
+            cmid = [round(float(line((ya + yb) / 2)), 2), round((ya + yb) / 2, 2), round(float((zr[ya] + zr[yb]) / 2), 2)]
+            host.features += [Feature("control_surface_cut", lh.rule_id, lh.version, {"name": sp.name, "gap_mm": gap, "span_mm": [round(ya, 1), round(yb, 1)], "hinge": "living"}, cmid),
+                              Feature("living_hinge", lh.rule_id, lh.version, {"web_thickness_mm": th, "flex_length_mm": round(w, 2), "strain_pct": lhr["strain_pct"], "allowable_strain_pct": lhr["allowable_strain_pct"],
+                                                                                "web_on": "upper surface", "span_mm": round(span, 1)}, cmid)]
+            cs = host
+            for f_ in lhr["findings"]:
+                findings.append(Finding(f_["check"], f_["status"], f"'{sp.name}': " + f_["message"], lh.rule_id, lh.version, host.part_no, cmid, f_["hint"]))
+            findings.append(Finding("control_surface.living_print", "WARN",
+                                    f"'{sp.name}' is part of {host.part_no}: print that wing segment FLAT with the hinge axis along the layer lines, never standing up (rule {lh.rule_id}).",
+                                    lh.rule_id, lh.version, host.part_no, cmid, "Confirm the orientation in the slicer; test one coupon first (see the Remaining scope page)."))
+            ys = np.array([])
+            slots = []
+            s_p0 = s_p1 = 0.0
 
         # ---- control horn (its own printed part, bonded to the lower skin) and pushrod, sized by rule JNT-HRN-001 (generate/horn.py)
         hr = next((j for j in rs.joints.joint_types if j.joint_type == "control_horn"), None)
@@ -434,13 +497,13 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                                      keep_clear_t=[((float(yl) - yh) / uy - w2, (float(yl) - yh) / uy + w2) for yl in ys])
             xh, yhh, hole_z = hz_.hole_xyz
             arm_r = _dist_to_axis(hz_.hole_xyz, A, Bp)
-            horn_part = GenPart(f"{cs_no}-HRN", f"Control horn for '{sp.name}' (printed, bonded to {cs_no})", "control_horn", hz_.shape, cs.material_id, "print",
-                                features=[Feature("control_horn", hr.rule_id, hr.version, {**hz_.params, "hole_from_hinge_axis_mm": round(arm_r, 2), "bonded_to": cs_no},
+            horn_part = GenPart(f"{cs_no}-HRN", f"Control horn for '{sp.name}' (printed, bonded to {host.part_no if living else cs_no})", "control_horn", hz_.shape, cs.material_id, "print",
+                                features=[Feature("control_horn", hr.rule_id, hr.version, {**hz_.params, "hole_from_hinge_axis_mm": round(arm_r, 2), "bonded_to": host.part_no if living else cs_no},
                                                   [round(float(xh), 2), round(float(yhh), 2), round(float(hole_z), 2)])],
                                 material_rule_id=cs.material_rule_id)
             parts.append(horn_part)
             hloc = [round(float(xh), 1), round(float(yhh), 1), round(float(hole_z), 1)]
-            horn_part.joints.append(GenJoint("bonded", cs_no, horn_part.part_no, hr.rule_id, hr.version, method="bond"))
+            horn_part.joints.append(GenJoint("bonded", host.part_no if living else cs_no, horn_part.part_no, hr.rule_id, hr.version, method="bond"))
             pm = rs.material(hh.pushrod_material)
             if servo and servo.get("arm_point_mm"):
                 ap = np.array(servo["arm_point_mm"], float); hp_ = np.array([xh, yhh, hole_z], float)
@@ -497,7 +560,7 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
         ichk = next((c for c in rs.checks.checks if c.check_type == "interference"), None)
         tol = float(ichk.parameters.get("max_interference_mm", 0.05)) if ichk else 0.05
         worst = 0.0                                                   # deepest overlap in mm, estimated as 2V/area like the interference check
-        for sgn in (+1, -1):
+        for sgn in (() if living else (+1, -1)):
             for mv in [cs] + ([horn_part] if horn_part is not None else []):          # the horn is bonded to the surface and swings with it
                 rot = mv.shape.rotate(cq.Vector(*map(float, A)), cq.Vector(*map(float, Bp)), sgn * defl)
                 try:
@@ -509,10 +572,21 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                 except Exception:  # noqa: BLE001
                     pass
         ok = worst <= tol
-        findings.append(Finding("control_surface.clearance", "PASS" if ok else "FAIL",
-                                (f"'{sp.name}' swings +/-{defl:g} deg about the hinge line without touching the wing (rule AWC-CSC-001; {gap:g} mm gap at rest)." if ok else
-                                 f"'{sp.name}' collides with the wing about {worst:.2f} mm deep (rule limit {tol:g} mm) at +/-{defl:g} deg deflection."),
-                                chk.rule_id if chk else None, chk.version if chk else None, cs.part_no, None, "" if ok else "Move the hinge line aft or reduce the thickness at the nose."))
+        if living:
+            findings.append(Finding("control_surface.clearance", "PASS",
+                                    f"'{sp.name}': the {w:.1f} mm flex zone is wider than the {h_full * float(np.tan(np.radians(defl))):.1f} mm the lower faces close at +/-{defl:g} deg ({h_full:.1f} mm thick), so the two faces do not meet; "
+                                    f"the {gap:g} mm side slits stay open. Computed from the hinge geometry, not swept as a solid, because the flap is one part with the wing.",
+                                    chk.rule_id if chk else None, chk.version if chk else None, host.part_no, None))
+        else:
+            findings.append(Finding("control_surface.clearance", "PASS" if ok else "FAIL",
+                                    (f"'{sp.name}' swings +/-{defl:g} deg about the hinge line without touching the wing (rule AWC-CSC-001; {gap:g} mm gap at rest)." if ok else
+                                     f"'{sp.name}' collides with the wing about {worst:.2f} mm deep (rule limit {tol:g} mm) at +/-{defl:g} deg deflection."),
+                                    chk.rule_id if chk else None, chk.version if chk else None, cs.part_no, None, "" if ok else "Move the hinge line aft or reduce the thickness at the nose."))
+        if living:
+            findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': living hinge, one printed part with {host.part_no} (rule {lh.rule_id}): {th:g} mm web on the upper skin, {w:.1f} mm flex zone, strain {lhr['strain_pct']:.2f} % of {lhr['allowable_strain_pct']:g} % allowed. Fatigue life is not assessed.", lh.rule_id, lh.version, host.part_no))
+            summary.append({"name": sp.name, "part_no": host.part_no, "hinge": "living", "span_mm": [round(ya, 1), round(yb, 1)], "hinge_line_x_mm": [round(xa, 1), round(xb, 1)], "web_thickness_mm": th, "flex_length_mm": round(w, 2),
+                            "strain_pct": lhr["strain_pct"], "gap_mm": gap, "deflection_checked_deg": defl, "segment": k + 1, "polygon_mm": [list(p) for p in sp.polygon]})
+            continue
         findings.append(Finding("control_surface.hinge", "PASS", f"'{sp.name}': {hp.hinge_count} lugs of {hp.lug_width_mm:g} mm on a {hp.pin_diameter_mm:g} mm {pin_mat.id} pin (rule {hj.rule_id}); the pin bore is blind at the tip end and the printed snap cap {cs_no}-CAP retains it at the root end (barb flex and cap strength are not analysed).", hj.rule_id, hj.version, cs.part_no))
         summary.append({"name": sp.name, "part_no": cs_no, "span_mm": [round(ya, 1), round(yb, 1)], "hinge_line_x_mm": [round(xa, 1), round(xb, 1)], "nose_radius_mm": round(r, 2),
                         "gap_mm": gap, "hinges": hp.hinge_count, "pin": f"{hp.pin_diameter_mm:g} mm {pin_mat.id}", "deflection_checked_deg": defl, "segment": k + 1, "polygon_mm": [list(p) for p in sp.polygon]})
