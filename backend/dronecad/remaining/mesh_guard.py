@@ -2,8 +2,10 @@
 
 Detects, BEFORE anything is built from the mesh: zero-area and tiny-edge triangles, sliver triangles (height over the longest edge below the rule's
 absolute minimum: a long thin loft triangle with a real height is NOT a sliver) and near-zero-thickness regions (the inward ray from sampled faces meets the opposite wall closer than the rule's minimum thickness). Findings carry a
-CODE and a location hint (cell centre in the file's axes, the nearest span station and chord fraction, and the triangle ids). The mesh is NEVER changed:
-`repair_preview` only reports what a repair WOULD do (nothing is stored); to use repaired geometry, repair the file in a mesh tool and upload it again.
+CODE and a location hint (cell centre in the file's axes, the nearest span station and chord fraction, and the triangle ids). `analyse` never changes the mesh;
+`repair_preview` only reports what a repair WOULD do (nothing is stored). `apply_repair` (explicit, confirmed by a person) makes a NEW mesh from a copy:
+it drops zero-area and tiny-edge triangles and merges identical vertices, nothing else, and it refuses a repair that would open the surface or move
+the outline. The caller stores the result as a new upload; the original file is never modified.
 Thresholds are in mm of the CONFIRMED geometry: the file's unit scale (proposed by the analysis, or 1.0) converts the file lengths.
 """
 from __future__ import annotations
@@ -174,3 +176,45 @@ def repair_preview(mesh, rules, unit_scale: float = 1.0) -> dict:
             "bbox_change_file_units": [round(float(v), 9) for v in (np.asarray(m.bounds) - np.asarray(mesh.bounds)).ravel()] if len(m.faces) else None,
             "note": ("Preview only: nothing was changed or stored. Sliver triangles that are not zero-area are NOT removed (that would change the surface); "
                      "repair the mesh in your mesh tool and upload the new file to use it.")}
+
+
+MAX_REPAIR_BBOX_MM = 0.01       # a repair may not move the outline by more than this (dropping degenerate triangles moves nothing visible)
+
+
+def _repair_copy(mesh, rules, unit_scale: float):
+    m = mesh.copy()
+    tri, e, area, _asp, _ang = _tri_metrics(m)
+    drop = (area <= 1e-18) | (e.min(axis=1) * float(unit_scale) < rules.min_edge_length_mm)
+    m.update_faces(~drop)
+    m.merge_vertices()
+    m.remove_unreferenced_vertices()
+    return m, drop
+
+
+def apply_repair(mesh, rules, unit_scale: float = 1.0):
+    """The explicit repair: returns (repaired copy, report). Raises RemainingError (nothing changed) when there is nothing to repair, when it would
+    open a closed surface, or when it would move the outline. Only zero-area / tiny-edge triangles are dropped; slivers with a real height stay."""
+    if len(mesh.faces) == 0:
+        raise RemainingError("MESH_GUARD_EMPTY", "The mesh has no triangles.", "Upload a mesh with at least one closed surface.")
+    m, drop = _repair_copy(mesh, rules, unit_scale)
+    n_drop = int(drop.sum())
+    if n_drop == 0:
+        raise RemainingError("MESH_REPAIR_NOTHING_TO_DO", "There are no zero-area or tiny-edge triangles to remove, so a repair would change nothing.",
+                             "Nothing to do. Slivers with a real height are left alone: remesh in your CAD tool if they matter.", 409)
+    if len(m.faces) == 0:
+        raise RemainingError("MESH_REPAIR_EMPTY", "Every triangle is degenerate; nothing would be left.", "Upload a different file.", 422)
+    wt_before, wt_after = bool(mesh.is_watertight), bool(m.is_watertight)
+    if wt_before and not wt_after:
+        raise RemainingError("MESH_REPAIR_OPENS_SURFACE", f"Removing {n_drop} triangle(s) would open a closed surface (a hole where they were), so the repair is refused.",
+                             "Fix the mesh in your mesh tool (collapse the short edges and keep it closed) and upload it again.", 409)
+    s = float(unit_scale)
+    moved = float(np.abs((np.asarray(m.bounds) - np.asarray(mesh.bounds))).max()) * s
+    if moved > MAX_REPAIR_BBOX_MM:
+        raise RemainingError("MESH_REPAIR_MOVES_OUTLINE", f"The repair would move the outline by {moved:.3f} mm (limit {MAX_REPAIR_BBOX_MM:g} mm), so it is refused.",
+                             "Repair the mesh in your mesh tool and upload it again.", 409)
+    v0 = float(mesh.volume) if wt_before else None
+    v1 = float(m.volume) if wt_after else None
+    report = {"rule_id": rules.rule_id, "removed_triangles": n_drop, "triangles_before": int(len(mesh.faces)), "triangles_after": int(len(m.faces)),
+              "watertight_before": wt_before, "watertight_after": wt_after, "volume_change_file_units3": None if v0 is None or v1 is None else v1 - v0,
+              "outline_moved_mm": round(moved, 6), "kept": "Everything else is unchanged: sliver triangles with a real height, all vertex positions, all other faces."}
+    return m, report

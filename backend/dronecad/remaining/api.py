@@ -6,6 +6,7 @@
   GET  /api/remaining/living-hinge/coupon?format=step|stl   printable bend-test coupon from the rule values (export permission)
   GET  /api/uploads/{uid}/mesh-guard                     sliver / thin-wall report of an uploaded mesh (cached from ingest, or computed now)
   POST /api/uploads/{uid}/mesh-guard/repair-preview      what an explicit repair WOULD do (nothing stored, nothing applied)
+  POST /api/uploads/{uid}/mesh-guard/repair              the confirmed repair: a NEW upload "<name>_repaired.stl" (original untouched, audited)
   GET  /api/designs/{did}/snapshot-parity                snapshot parity of one design
   GET  /api/snapshot-parity                              snapshot parity of every distinct rule set recorded by a design
 All read-only: no route here changes geometry, a design or a rule."""
@@ -49,7 +50,12 @@ class LivingHingeIn(BaseModel):
     printed_flat: Optional[bool] = None
 
 
-def install_remaining(app, st, sm, rules) -> None:
+class RepairIn(BaseModel):
+    confirm: bool = False
+    confirmed_by: str = Field("", max_length=80)
+
+
+def install_remaining(app, st, sm, rules, runner=None) -> None:
     from dronecad.app.pipeline import ensure_upload_files, original_path
     from dronecad.app.db import Design, Upload
 
@@ -179,15 +185,26 @@ def install_remaining(app, st, sm, rules) -> None:
             scale = float(up.ingest["analysis"]["unit_scale"])
         return up, m, scale
 
+    def _repair_record(uid: int):
+        """Set when this upload IS a repaired copy: who confirmed it, what was removed, which upload it came from."""
+        import json
+        from dronecad.app.pipeline import upload_dir
+        p = upload_dir(st.state_dir, uid) / "repair.json"
+        try:
+            return json.loads(p.read_text()) if p.exists() else None
+        except (OSError, ValueError):
+            return None
+
     @app.get("/api/uploads/{uid}/mesh-guard")
     def mesh_guard_get(uid: int, fresh: bool = False, s=Depends(db)):
         R = need().mesh_guard
         up = s.get(Upload, uid)
+        prov = _repair_record(uid)
         if up and not fresh and up.ingest and up.ingest.get("mesh_guard") and up.ingest["mesh_guard"].get("rule_id") == R.rule_id:
-            return {"disclaimer": DISCLAIMER, "cached": True, **up.ingest["mesh_guard"]}
+            return {"disclaimer": DISCLAIMER, "cached": True, **up.ingest["mesh_guard"], "repair": prov}
         up, m, scale = _upload_mesh(s, uid)
         try:
-            return {"disclaimer": DISCLAIMER, "cached": False, **mesh_guard.analyse(m, R, scale)}
+            return {"disclaimer": DISCLAIMER, "cached": False, **mesh_guard.analyse(m, R, scale), "repair": prov}
         except RemainingError as e:
             raise _http(e)
 
@@ -196,6 +213,41 @@ def install_remaining(app, st, sm, rules) -> None:
         R = need().mesh_guard
         up, m, scale = _upload_mesh(s, uid)
         return {"disclaimer": DISCLAIMER, **mesh_guard.repair_preview(m, R, scale)}
+
+    @app.post("/api/uploads/{uid}/mesh-guard/repair", status_code=201)
+    def mesh_guard_repair(uid: int, body: RepairIn, s=Depends(db)):
+        """The explicit, confirmed repair: a NEW upload '<name>_repaired.stl' next to the original (which is never modified), built from a copy by
+        dropping zero-area / tiny-edge triangles only. Needs confirm = true and a name; audited; the new upload is read like any other upload."""
+        import hashlib
+        import json
+        from pathlib import Path
+
+        from dronecad.app import audit
+        from dronecad.app.storage import get_store
+        from dronecad.app.pipeline import upload_dir
+        if not body.confirm or not body.confirmed_by.strip():
+            raise _http(RemainingError("MESH_REPAIR_NOT_CONFIRMED", "A repair is only made when a person confirms it, with their name.",
+                                       "Press the repair button after reading the preview, and say who confirms.", 422))
+        R = need().mesh_guard
+        up, m, scale = _upload_mesh(s, uid)
+        try:
+            fixed, rep = mesh_guard.apply_repair(m, R, scale)
+        except RemainingError as e:
+            raise _http(e)
+        data = fixed.export(file_type="stl")
+        name = f"{Path(up.filename).stem}_repaired.stl"
+        new = Upload(project_id=up.project_id, filename=name, ext=".stl", sha256=hashlib.sha256(data).hexdigest(), part_hint=up.part_hint, status="UPLOADED")
+        s.add(new)
+        s.commit()
+        original_path(st.state_dir, new).write_bytes(data)
+        rep = {**rep, "repaired_from_upload": up.id, "repaired_from_filename": up.filename, "repaired_from_sha256": up.sha256, "confirmed_by": body.confirmed_by.strip()}
+        (upload_dir(st.state_dir, new.id) / "repair.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+        get_store().sync_up(upload_dir(st.state_dir, new.id), f"uploads/{new.id}")
+        audit.append(s, actor=body.confirmed_by.strip(), action="upload.mesh_repaired", entity_type="upload", entity_id=str(new.id),
+                     detail={"from_upload": up.id, "filename": name, **{k: rep[k] for k in ("rule_id", "removed_triangles", "triangles_before", "triangles_after", "outline_moved_mm")}})
+        if runner is not None:
+            runner.enqueue("ingest", new.id)
+        return {"disclaimer": DISCLAIMER, "applied": True, "original_changed": False, "new_upload_id": new.id, "project_id": new.project_id, "filename": name, **rep}
 
     # ------------------------------------------------------------------ snapshot parity
     @app.get("/api/designs/{did}/snapshot-parity")

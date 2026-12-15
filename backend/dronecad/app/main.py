@@ -199,7 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_quantity(app, st, sm, rules)
     sourcing_service.install_sourcing(app, st, sm, rules)       # supplier directory, BOM sourcing columns / findings (docs/SOURCING.md)
     from dronecad.remaining.api import install_remaining       # remaining scope: linkage kinematics, living hinge, mesh guard, snapshot parity (docs/REMAINING_SCOPE.md)
-    install_remaining(app, st, sm, rules)
+    install_remaining(app, st, sm, rules, runner)
     from .changereq_service import install_changereq; install_changereq(app, st, sm, rules, runner)   # change requests, version comparison (docs/CHANGE_REQUESTS.md)
     rule_values_service.install_rule_values(app, st, sm, rules, access)                       # fill in real rule values, one person with a source per value (docs/USER_GUIDE.md)
     from dronecad.demo.api import install_demo; install_demo(app, st, sm, rules)                       # built-in demo project (docs/DEMO_PROJECT.md)

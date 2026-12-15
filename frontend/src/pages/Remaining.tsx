@@ -95,17 +95,20 @@ function Mesh() {
   const [uid, setUid] = useState("");
   const g = useMutation({ mutationFn: (fresh: boolean) => remainingApi.meshGuard(Number(uid), fresh) });
   const p = useMutation({ mutationFn: () => remainingApi.repairPreview(Number(uid)) });
+  const [who, setWho] = useState("");
+  const fix = useMutation({ mutationFn: () => remainingApi.repair(Number(uid), who.trim()) });
   const r = g.data;
   return (
     <section className="card" aria-labelledby="rmn-m" data-testid="card-mesh">
       <h2 id="rmn-m">Mesh sliver guard</h2>
-      <p className="muted">Uploaded STL / OBJ wings are checked at upload for sliver and zero-area triangles and near-zero thickness (RMN-MSH-001). Nothing is repaired automatically; the preview only shows what a repair would do.</p>
+      <p className="muted">Uploaded STL / OBJ wings are checked at upload for sliver and zero-area triangles and near-zero thickness (RMN-MSH-001). Nothing is repaired automatically. The preview shows what a repair would do; after you confirm, the repair makes a NEW upload (your original file is never changed) and only removes zero-area and tiny-edge triangles.</p>
       <div className="row" style={{ gap: 12, alignItems: "end", flexWrap: "wrap" }}>
         <label>Upload number<input aria-label="Upload number" type="number" min={1} value={uid} onChange={(e) => setUid(e.target.value)} style={{ width: 110 }} /></label>
         <button className="primary" disabled={!uid || g.isPending} onClick={() => g.mutate(true)}>Check mesh</button>
         <button disabled={!uid || p.isPending} onClick={() => p.mutate()}>Repair preview</button>
       </div>
       {g.error && <div className="alert bad" role="alert">{errText(g.error)}</div>}
+      {fix.error && <div className="alert bad" role="alert" data-testid="repair-error">{errText(fix.error)}</div>}
       {p.error && <div className="alert bad" role="alert">{errText(p.error)}</div>}
       {r && (
         <div data-testid="mesh-result">
@@ -113,6 +116,14 @@ function Mesh() {
           <Findings fs={r.findings} />
           {r.locations.length > 0 && <ul>{r.locations.map((l, i) => <li key={i}><b>{l.category}</b> x{l.count}: {l.hint}</li>)}</ul>}
         </div>)}
+      {r?.repair && <div className="alert" data-testid="repair-record">This upload is a repaired copy of upload {r.repair.repaired_from_upload} ({r.repair.repaired_from_filename}): {r.repair.removed_triangles} triangle(s) removed, confirmed by {r.repair.confirmed_by}.</div>}
+      {p.data && (p.data as any).would_remove_triangles > 0 && !fix.data && (
+        <div className="row" style={{ gap: 12, alignItems: "end", flexWrap: "wrap", marginTop: 8 }} data-testid="repair-confirm">
+          <label>Who confirms the repair<input aria-label="Who confirms the repair" value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 200 }} /></label>
+          <button disabled={!who.trim() || fix.isPending} onClick={() => fix.mutate()}>Make a repaired copy</button>
+          <span className="muted">Your original upload stays as it is.</span>
+        </div>)}
+      {fix.data && <div className="alert ok" data-testid="repair-done">Repaired copy made: upload {fix.data.new_upload_id} ({fix.data.filename}), {fix.data.removed_triangles} triangle(s) removed. Original upload {uid} is unchanged. <a href={`/uploads/${fix.data.new_upload_id}/confirm`}>Open the repaired copy</a></div>}
       {p.data && <div className="alert" data-testid="repair-preview">Preview, not applied (applied = {String(p.data.applied)}): {String((p.data as any).would_remove_triangles)} triangle(s) would be removed. {String((p.data as any).note)}</div>}
     </section>
   );

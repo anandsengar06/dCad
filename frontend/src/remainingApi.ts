@@ -16,8 +16,9 @@ export interface HingeCheck { disclaimer: string; rule_id: string; verdict: stri
   strain_pct: number; allowable_strain_pct: number; utilisation_ratio: number; max_deflection_deg: number; min_flex_length_mm: number; findings: Finding[] }
 export interface MeshLocation { category: string; count: number; hint: string; station_mm: number; triangle_ids: number[] }
 export interface MeshGuard { disclaimer: string; cached: boolean; rule_id: string; verdict: string; triangles: number; flagged_pct: number; thin_wall_pct: number; min_angle_deg: number;
-  counts: Record<string, number>; locations: MeshLocation[]; findings: Finding[]; changed_geometry: boolean;
+  counts: Record<string, number>; locations: MeshLocation[]; findings: Finding[]; changed_geometry: boolean; repair?: { repaired_from_upload: number; repaired_from_filename: string; removed_triangles: number; confirmed_by: string } | null;
   thresholds: Record<string, number> }
+export interface RepairResult { disclaimer: string; applied: boolean; original_changed: boolean; new_upload_id: number; project_id: number; filename: string; removed_triangles: number; triangles_before: number; triangles_after: number; outline_moved_mm: number; [k: string]: unknown }
 export interface RepairPreview { disclaimer: string; applied: boolean; [k: string]: unknown }
 export interface Parity { rule_id: string; ruleset_id: string; active_ruleset_id: string; verdict: string; findings: Finding[]; changes_total: number; design_ids?: number[]; changes?: unknown[] }
 export interface ParityAll { disclaimer: string; rule_id: string; active_ruleset_id: string; verdict: string; rulesets: Parity[] }
@@ -46,6 +47,7 @@ export const remainingApi = {
   coupon: (format: "step" | "stl") => `/api/remaining/living-hinge/coupon?format=${format}`,
   meshGuard: (uid: number, fresh = false) => req<MeshGuard>(`/api/uploads/${uid}/mesh-guard${fresh ? "?fresh=true" : ""}`),
   repairPreview: (uid: number) => req<RepairPreview>(`/api/uploads/${uid}/mesh-guard/repair-preview`, { method: "POST" }),
+  repair: (uid: number, confirmedBy: string) => req<RepairResult>(`/api/uploads/${uid}/mesh-guard/repair`, post({ confirm: true, confirmed_by: confirmedBy })),
   parityAll: () => req<ParityAll>("/api/snapshot-parity"),
   parityDesign: (did: number) => req<Parity>(`/api/designs/${did}/snapshot-parity`),
 };
