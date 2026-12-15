@@ -40,6 +40,9 @@ You will: find what an error code means and what to do about it. Every error in 
 | `PILOT_HOLE_RULE_MISSING` | A hatch screw's fastener rule has no pilot hole size | Ask your rule administrator to add `pilot_hole_diameter_mm` to that fastener |
 | `RULE_MISSING`, `RULE_UNSUPPORTED` | A rule the generator needs is missing or unusable | Tell your rule administrator the rule named in the message |
 | `EPP_LIVING_HINGE_NOT_SUPPORTED` | The EPP rule asks for a living hinge, which is not built | Ask your rule administrator to use the tape hinge |
+| `LIVING_HINGE_MATERIAL_NOT_RULED` | The printing material has no allowable strain in the living-hinge rule | Use the pin hinge, or print a coupon and have engineers add the material to the rule |
+| `LIVING_HINGE_THICKER_THAN_SKIN` | The hinge web would be thicker than the printed skin | Use the pin hinge, or have the rule's web thickness reduced |
+| `COS_LIVING_DISCONNECTED` | The living-hinge cut would split the segment in two | Move the control surface or use the pin hinge |
 
 ## Components and control surfaces
 
