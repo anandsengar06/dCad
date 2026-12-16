@@ -153,6 +153,27 @@ def s_aileron(x: Ctx):
     x.wait_design(d["id"])
 
 
+def s_winglet(x: Ctx):
+    """A blended winglet is added the way a person does it (Wingtip tab): a NEW design version; wing v2 (aileron) stays as it is."""
+    if "des_wing_tip" in x.ids:
+        return
+    d = x.ok(x.c.post(f"/api/designs/{x.ids['des_wing']}/wingtip", json={"type_id": "blended", "created_by": ACTOR}), "add the blended winglet (new design version)")
+    x.rec("des_wing_tip", d["design"]["id"])
+    x.wait_design(d["design"]["id"])
+
+
+def s_epp_hinges(x: Ctx):
+    """The same wing as an EPP moulded design, then an aileron with plastic hinges (new version): shows the hinge pockets, the purchased hinge
+    parts, the part-count report and the two-cavity left+right moulds."""
+    if "des_epp_hinge" in x.ids:
+        return
+    x.design("des_epp", x.ids["up_wing"], method="epp_moulded", technique_id="epp_moulded", volume_per_month=1000)
+    cs = {"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.92, "hinge_chord_frac": 0.5, "hinge": "plastic"}
+    d = x.ok(x.c.post(f"/api/designs/{x.ids['des_epp']}/control-surfaces", json={"control_surfaces": [cs], "created_by": ACTOR}), "add the EPP aileron with plastic hinges")
+    x.rec("des_epp_hinge", d["id"])
+    x.wait_design(d["id"])
+
+
 def s_fus_design(x: Ctx):
     x.design("des_fus", x.ids["up_fus"], method="print", technique_id="3d_printed", components=[BATTERY], quick_release=True,
              printer_id="bambu_a1", material_id="pla")
@@ -300,6 +321,8 @@ STEPS: list[tuple[str, Callable]] = [
     ("Checking the sample mesh (mesh guard)", s_mesh),
     ("Generating the printed wing (strobe hatch, quick-release)", s_wing_design),
     ("Adding the aileron with hinge and a separate control horn (new design version)", s_aileron),
+    ("Adding a blended winglet to the wing (new design version)", s_winglet),
+    ("EPP moulded wing with plastic hinges (new design version)", s_epp_hinges),
     ("Generating the printed fuselage (battery, quick-release)", s_fus_design),
     ("Adding the flight controller point mass (balance)", s_balance),
     ("Applying motor and landing-gear mounts", s_mounts),

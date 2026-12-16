@@ -172,7 +172,7 @@ def test_not_counted_in_real_statistics_and_real_projects_unaffected(on):
 def test_tour_links_and_rule_ids_are_real(on):
     c, H = on, on.H["vic"]
     t = c.get("/api/demo-project/tour", headers=H).json()
-    assert len(t["steps"]) == 24 and {"servo_wing", "tail", "variants", "foam_wing", "composite_wing", "compare"} <= {x["id"] for x in t["steps"]} and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
+    assert len(t["steps"]) == 28 and {"servo_wing", "tail", "variants", "foam_wing", "composite_wing", "compare", "wingtip", "wire_channel", "plastic_hinges", "part_count"} <= {x["id"] for x in t["steps"]} and len({s["id"] for s in t["steps"]}) == len(t["steps"]) and t["not_done"]
     rs = c.get("/api/rules/active", headers=H).json()
     for s in t["steps"]:
         assert s["link"].startswith("/") and "None" not in s["link"] and len(s["explain"]) == 3 and s["why"] and s["where"]

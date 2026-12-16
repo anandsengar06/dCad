@@ -167,7 +167,7 @@ function ControlSurfacesTab({ d }: { d: Design }) {
       <p className="muted">Add a control surface from a sketch or numbers. The system cuts it from the wing, hinges it with a pin hinge from the rules, and <b>checks it against the spar, installed components, cable channels and segment joints</b> before building a new design version. If it disturbs anything, the version fails with the reason and this one is untouched.</p>
       <table><thead><tr><th>Control surface</th><th>Part</th><th className="num">Span (mm)</th><th className="num">Nose r</th><th>Hinge</th><th /></tr></thead><tbody>
         {placed.length === 0 && <tr><td colSpan={6} className="muted">None in this version.</td></tr>}
-        {placed.map((c, i) => <tr key={c.part_no}><td>{c.name}</td><td className="mono">{c.part_no}</td><td className="num">{c.span_mm[0]}–{c.span_mm[1]}</td><td className="num">{c.nose_radius_mm}</td><td>{(c as any).hinge === "living" ? `Living hinge, ${(c as any).web_thickness_mm} mm web` : `${c.hinges} × ${c.pin}`}</td>
+        {placed.map((c, i) => <tr key={c.part_no}><td>{c.name}</td><td className="mono">{c.part_no}</td><td className="num">{c.span_mm[0]}–{c.span_mm[1]}</td><td className="num">{c.nose_radius_mm}</td><td>{(c as any).hinge === "living" ? `Living hinge, ${(c as any).web_thickness_mm} mm web` : /plastic hinges/.test(String(c.pin)) ? String(c.pin) : `${c.hinges} × ${c.pin}`}</td>
           <td><button disabled={mut.isPending} onClick={() => mut.mutate(current.filter((_, j) => j !== i))}>Remove &amp; regenerate</button></td></tr>)}
       </tbody></table>
       {d.method === "print" && <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }} data-testid="cs-hinge-choice">
