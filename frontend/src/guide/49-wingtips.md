@@ -9,6 +9,8 @@ You will: pick the shape of a wing tip (plain rounded cap, blended winglet or ra
 3. Each tip has a card. **Blended winglet** is marked **Recommended**. Press **Show 3D preview** to see the end of your wing with that tip.
 4. Press **Use this tip**.
 
+![The Wingtip tab of a printed wing: the three tip cards and the cruise estimate table.](/guide/wingtip-picker.png)
+
 DroneCAD makes a **new design version** with the tip. The version you were on stays exactly as it was, and so does your uploaded CAD. Pick another tip later and you get another new version. **Go back to the tip as drawn** makes a version without a generated tip.
 
 The tip is built from your wing's own tip shape: the same airfoil, continued outward as one smooth surface that runs on from the wing without a step and ends in a rounded end. Your wing must end in a flat, cut-off tip. If it already has a shaped tip, DroneCAD says so (`WINGLET_TIP_NOT_FLAT`) and does not cut your wing.
@@ -50,6 +52,8 @@ The estimate uses the cruise point shown above the table: aircraft mass, cruise 
 | **Composite** | **3D printed** (the default): its own printed part glued on a plug inside the outer skins; the plug closes the panel end, so the tip closeout rib is not made. Or **same as the wing**: laid up with the outer panel skins, in the same mould. |
 
 ### Make the tip by (EPP and composite wings)
+
+![The Wingtip tab of an EPP moulded wing: Make the tip by, the tip cards and the cruise estimate.](/guide/wingtip-make-by.png)
 
 On an EPP moulded or composite wing the Wingtip tab has **Make the tip by**: **3D printed** or **same as the wing**. 3D printed is picked to start with (a PLACEHOLDER default in the rules, `WGL-MFG-002`, which the owner can change on the Rule values page).
 
