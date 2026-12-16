@@ -258,3 +258,4 @@ def test_api_snapshot_parity_empty_and_unknown_design(client):
     r = client.get("/api/snapshot-parity").json()
     assert r["verdict"] == "PASS" and r["rulesets"] == []
     assert client.get("/api/designs/9999/snapshot-parity").status_code == 404
+    assert client.get("/api/designs/9999/part-count").status_code == 404

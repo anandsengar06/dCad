@@ -40,7 +40,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const errText = (e: unknown) => { const x = e as Partial<RmnError>; return x?.code ? `${x.code}: ${x.message} ${x.hint ?? ""}`.trim() : (e as Error)?.message ?? String(e); };
 
+export interface PartCountGroup { rule_id: string; message: string; part_nos?: string[]; part_no?: string; kind?: string; variants?: number; saves_part_numbers?: number }
+export interface PartCount { disclaimer: string; rule_id: string; verdict: string; part_numbers: number; part_numbers_saved_if_merged: number; note: string;
+  merge_candidates: PartCountGroup[]; symmetry_candidates: PartCountGroup[]; variant_families: PartCountGroup[] }
+
 export const remainingApi = {
+  partCount: (did: number) => req<PartCount>(`/api/designs/${did}/part-count`),
   summary: () => req<RmnSummary>("/api/remaining/summary"),
   linkage: (b: Record<string, unknown>) => req<LinkCheck>("/api/remaining/linkage/check", post(b)),
   hinge: (b: Record<string, unknown>) => req<HingeCheck>("/api/remaining/living-hinge/check", post(b)),

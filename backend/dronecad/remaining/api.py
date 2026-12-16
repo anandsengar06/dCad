@@ -59,7 +59,7 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
     from dronecad.app.pipeline import ensure_upload_files, original_path
     from dronecad.app.db import Design, Upload
 
-    from . import linkage, living_hinge, mesh_guard, snapshot_parity
+    from . import linkage, living_hinge, mesh_guard, snapshot_parity, partcount
 
     def db():
         with sm() as s:
@@ -257,6 +257,19 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
         if not d:
             raise HTTPException(404, detail={"code": "DESIGN_NOT_FOUND", "message": f"design {did} not found", "hint": ""})
         return {"disclaimer": DISCLAIMER, "design_id": did, **snapshot_parity.check(rules, d.ruleset_id, R)}
+
+    @app.get("/api/designs/{did}/part-count")
+    def part_count(did: int, s=Depends(db)):
+        R = need().part_count
+        d = s.get(Design, did)
+        if not d:
+            raise HTTPException(404, detail={"code": "DESIGN_NOT_FOUND", "message": f"design {did} not found", "hint": ""})
+        try:
+            from dronecad.generate import handed as handed_mod
+            hrule = handed_mod.rule_of(rules.active)
+            return {"design_id": did, **partcount.analyse(list(d.parts), R, hrule, handed_mod.result_mirrored(d.summary, d.method))}
+        except RemainingError as e:
+            raise _http(e)
 
     @app.get("/api/snapshot-parity")
     def parity_all(s=Depends(db)):

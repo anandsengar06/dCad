@@ -15,6 +15,7 @@ import MouldingTab from "../components/MouldingTab";
 import QualityTab from "../components/QualityTab";
 import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
+import PartCountTab from "../components/PartCountTab";
 import HelpLink from "../components/HelpLink";
 import BomTab from "../components/BomTab";
 import HarnessTab from "../components/HarnessTab";
@@ -235,7 +236,7 @@ export default function DesignResult() {
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
   const eppM = d.method === "epp_moulded";
-  const tabList = ([["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]]) as string[][];
+  const tabList = ([["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["partcount", "Part count"], ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]]) as string[][];
   const tab = tabList.some(([k]) => k === tabRaw) ? tabRaw : "parts";
   return (
     <>
@@ -304,6 +305,7 @@ export default function DesignResult() {
           {tab === "components" && <ComponentsTab d={d} />}
           {tab === "epp" && eppM && <EppTab d={d} />}
           {tab === "make" && d.method === "assembly" && <MakeStatusList d={d} />}
+          {tab === "partcount" && <PartCountTab did={d.id} />}
           {tab === "cs" && <ControlSurfacesTab d={d} />}
           {tab === "wingtip" && <WingtipTab d={d} />}
           {tab === "validation" && <ValidationTab findings={allFindings(d)} did={d.id} />}

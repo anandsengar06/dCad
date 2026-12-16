@@ -157,3 +157,16 @@ properties:
       require_snapshot: {type: boolean}
       report_active_diff: {type: boolean}
       max_listed_files_count: {type: integer, minimum: 1, maximum: 200}
+  part_count:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, volume_tol_pct, dim_tol_mm, symmetry_tol_pct, max_variants_per_family_count, max_listed_groups_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      volume_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      dim_tol_mm: {type: number, minimum: 0, maximum: 100}
+      symmetry_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
+      max_variants_per_family_count: {type: integer, minimum: 1, maximum: 100}
+      max_listed_groups_count: {type: integer, minimum: 1, maximum: 200}

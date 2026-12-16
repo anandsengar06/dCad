@@ -99,3 +99,13 @@ snapshot:
   require_snapshot: true
   report_active_diff: true
   max_listed_files_count: 50
+
+part_count:
+  rule_id: RMN-PCT-001
+  version: 1
+  description: Part-count report - near-identical parts that could share one part number, handed parts that may be symmetric enough for one mould, and fastener or component families with many variants (placeholder thresholds, screening only).
+  volume_tol_pct: 5.0            # PLACEHOLDER two parts are near-identical when volume and every sorted bbox side agree within these tolerances
+  dim_tol_mm: 2.0
+  symmetry_tol_pct: 5.0          # PLACEHOLDER a handed part is a one-mould candidate when its centroid lies within this % of its Y extent from the bbox mid-plane
+  max_variants_per_family_count: 3   # PLACEHOLDER more distinct sizes than this in one fastener or component family is flagged for consolidation
+  max_listed_groups_count: 50

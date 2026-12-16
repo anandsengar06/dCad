@@ -59,6 +59,7 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 47. [How many per month: let the quantity pick the process](#47-how-many-per-month-let-the-quantity-pick-the-process)
 48. [Batch status board: every part on one page](#48-batch-status-board-every-part-on-one-page)
 49. [Wingtips and winglets: pick the tip shape](#49-wingtips-and-winglets-pick-the-tip-shape)
+50. [Part count](#50-part-count)
 
 ---
 
@@ -3516,3 +3517,17 @@ Saving works like the [Rule values](#21-rules-and-the-rule-set) page: one person
 | `WINGLET_TIP_TOO_BIG_TO_PRINT` | The printed tip does not fit the printer: make the tip the same way as the wing, pick a smaller tip, or set a larger printer in the rules |
 | `WINGLET_PLUG_TOO_THIN` | The wing is too thin at the tip for the printed tip's plug: make the tip the same way as the wing |
 | `WINGLET_KEY_DOES_NOT_FIT` | The printed tip is too thin for its locating key: change the key size in the rules, or let it print with the segment |
+
+---
+
+## 50. Part count
+
+Open a design and choose **Part count**. It looks for ways to make the aircraft out of fewer part numbers. It only advises: it never merges parts or changes your geometry.
+
+It reports three things, using the thresholds in rule RMN-PCT-001 (placeholder values until your engineers set real ones):
+
+- **Near-identical parts.** Parts of the same kind, material and process whose volume and box sizes agree within the rule tolerance. They could share one part number and one tool.
+- **Left/right parts that may be symmetric.** A handed part whose centre of mass sits on the middle of its own width. If the shape really is symmetric, one part or one mould can serve both sides. This is a quick test only: check the shape before you rely on it.
+- **Variants to consolidate.** More than the allowed number of different bought parts of one kind, for example many screw sizes.
+
+Rule-checked is not structural analysis and is not airworthiness.
