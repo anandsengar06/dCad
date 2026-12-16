@@ -330,11 +330,11 @@ def install_winglets(app, st, sm, rules, db, get_design, get_upload, runner) -> 
     def _json_cache(path: Path, make):
         import json
         if path.exists():
-            return json.loads(path.read_text())
+            return json.loads(path.read_text(encoding="utf-8"))
         data = make()
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, sort_keys=True))
+        tmp.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
         tmp.replace(path)
         return data
 

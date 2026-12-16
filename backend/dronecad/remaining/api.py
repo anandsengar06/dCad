@@ -191,7 +191,7 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
         from dronecad.app.pipeline import upload_dir
         p = upload_dir(st.state_dir, uid) / "repair.json"
         try:
-            return json.loads(p.read_text()) if p.exists() else None
+            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
         except (OSError, ValueError):
             return None
 
@@ -241,7 +241,7 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
         s.commit()
         original_path(st.state_dir, new).write_bytes(data)
         rep = {**rep, "repaired_from_upload": up.id, "repaired_from_filename": up.filename, "repaired_from_sha256": up.sha256, "confirmed_by": body.confirmed_by.strip()}
-        (upload_dir(st.state_dir, new.id) / "repair.json").write_text(json.dumps(rep, indent=1, sort_keys=True))
+        (upload_dir(st.state_dir, new.id) / "repair.json").write_text(json.dumps(rep, indent=1, sort_keys=True), encoding="utf-8")
         get_store().sync_up(upload_dir(st.state_dir, new.id), f"uploads/{new.id}")
         audit.append(s, actor=body.confirmed_by.strip(), action="upload.mesh_repaired", entity_type="upload", entity_id=str(new.id),
                      detail={"from_upload": up.id, "filename": name, **{k: rep[k] for k in ("rule_id", "removed_triangles", "triangles_before", "triangles_after", "outline_moved_mm")}})

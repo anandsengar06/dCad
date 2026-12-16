@@ -50,6 +50,17 @@ def _worker_pid(_x):
 
 def _alive(pid: int) -> bool:
     import os
+    if os.name == "nt":                               # os.kill(pid, 0) on Windows terminates the process: ask Windows instead
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)         # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

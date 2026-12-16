@@ -51,7 +51,7 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
     # per aircraft: the port panel's parts added, handed parts with their own port part number (WI-HAND-001, generate/handed.py)
     from dronecad.generate.handed import AIRCRAFT_BOM_COLUMNS, aircraft_bom
     arows = aircraft_bom(result, rs, meta)
-    with (path.parent / "bom_aircraft.csv").open("w", newline="") as f:
+    with (path.parent / "bom_aircraft.csv").open("w", newline="", encoding="utf-8") as f:
         cw = csv.writer(f)
         cw.writerow(AIRCRAFT_BOM_COLUMNS)
         cw.writerows(arows)
@@ -85,7 +85,7 @@ def write_bom_xlsx(path: Path, result, rs, meta: dict) -> None:
     jrows = [[j["id"], j["joint_type"], j["part_a"], j["part_b"], j["rule_id"] or "", " ".join(j["hardware"]), j["method"] or "",
               json.dumps(j["params"], sort_keys=True)] for j in joint_list(result.parts)]
     jcols = ["joint_id", "joint_type", "part_a", "part_b", "sized_by_rule_id", "hardware", "method", "params"]
-    with (path.parent / "joints.csv").open("w", newline="") as f:
+    with (path.parent / "joints.csv").open("w", newline="", encoding="utf-8") as f:
         cw = csv.writer(f)
         cw.writerow(jcols)
         cw.writerows(jrows)

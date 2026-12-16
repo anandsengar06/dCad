@@ -1448,7 +1448,7 @@ def write_package_files(pkg: Path, tip, wing_solid) -> None:
         cq.exporters.export(cq.Workplane(obj=whole), str(d / "wing_with_tip.step"), exportType="STEP")
     mf = Path(pkg) / "manifest.json"
     if mf.exists():
-        m = json.loads(mf.read_text())
+        m = json.loads(mf.read_text(encoding="utf-8"))
         for f in sorted(d.iterdir()):
-            m.setdefault("files", {})[str(f.relative_to(pkg))] = hashlib.sha256(f.read_bytes()).hexdigest()
-        mf.write_text(json.dumps(m, indent=1, sort_keys=True))
+            m.setdefault("files", {})[f.relative_to(pkg).as_posix()] = hashlib.sha256(f.read_bytes()).hexdigest()
+        mf.write_text(json.dumps(m, indent=1, sort_keys=True), encoding="utf-8")
