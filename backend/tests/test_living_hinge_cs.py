@@ -62,3 +62,22 @@ def test_unruled_material_is_refused_not_guessed(rs, wing):
     with pytest.raises(GenerationError) as e:
         build_print_design(wing[0], wing[1], rs, PrintOptions("bambu_h2s", "pla"), "WNG-001", "wing", control_surfaces=[AIL])
     assert e.value.code == "LIVING_HINGE_MATERIAL_NOT_RULED"
+
+
+def test_web_is_one_thin_layer_flush_with_the_top_skin(built, wing):
+    """Exact column probes across the hinge band: a single layer ~0.6 mm thick, top flush with the wing surface, nothing below it."""
+    import cadquery as cq
+    parts = built["parts"] if isinstance(built, dict) else built.parts
+    host = next(p for p in parts if p.part_no == "WNG-001-S02")
+    wing_solid = wing[0]
+
+    def column(shape, x, y):
+        r = shape.intersect(cq.Solid.makeBox(0.1, 0.1, 200, cq.Vector(x, y, -50)))
+        return sorted((s.BoundingBox().zmin, s.BoundingBox().zmax) for s in r.Solids())
+
+    for x in (172.0, 174.0):
+        layers = column(host.shape, x, 430.0)
+        assert len(layers) == 1, f"expected one web layer at x={x}, got {layers}"
+        zlo, zhi = layers[0]
+        assert 0.5 <= zhi - zlo <= 0.75                                  # ~0.6 mm web (rule value)
+        assert abs(zhi - column(wing_solid, x, 430.0)[-1][1]) < 0.05      # flush with the skin
