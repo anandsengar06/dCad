@@ -15,7 +15,7 @@ from .parts import WiPart, spatial_key
 
 METHOD_TITLE = {"screw": "Screw", "heat_set_insert": "Heat-set insert", "snap_fit": "Snap fit", "press_fit": "Press fit",
                 "alignment_pin": "Alignment pins", "bond": "Bond", "hot_melt_weld": "Hot-melt / weld", "insert_moulded": "Insert-moulded (check)",
-                "quick_release_pin": "Quick-release pin", "hinge_pin": "Hinge pin", "place": "Place", "tape_hinge": "Tape hinge"}
+                "quick_release_pin": "Quick-release pin", "hinge_pin": "Hinge pin", "place": "Place", "tape_hinge": "Tape hinge", "plastic_hinge": "Plastic hinge"}
 SUB_ZONES = ("wing_right", "wing_left", "fuselage", "tail")
 
 

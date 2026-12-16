@@ -58,7 +58,7 @@ def pick_epp_rules(rs):
         raise GenerationError("RULE_MISSING", f"epp.yaml names spar rule {E.spar.spar_rule_id}, which is not a tube spar rule in this rule set.",
                               "Fix spar.spar_rule_id in epp.yaml.")
     return SimpleNamespace(E=E, shell=E.shell, spar=E.spar, pk=E.pockets, fit=E.fittings, cs=E.control_surfaces, bom=E.manufacturing_bom,
-                           lnk=E.control_linkage, rjt=E.root_joint, key=E.locating_keys,
+                           lnk=E.control_linkage, rjt=E.root_joint, key=E.locating_keys, ph=E.plastic_hinge,
                            tube=tube, core_mat=rs.material(E.shell.material), tube_mat=rs.material(tube.material),
                            cover_mat=rs.material(E.pockets.cover_material), fit_mat=rs.material(E.fittings.material),
                            horn_mat=rs.material(E.control_linkage.horn_material))
@@ -673,8 +673,13 @@ def _epp_joints(parts, R, info) -> None:
             nm = next((f.params.get("name") for f in feats(p, "epp_control_surface")), None)
             hosts = [n for n in names if any(f.params.get("for") == nm for f in feats(by[n], "hinge_cut"))]
             up = [n for n in hosts if n.endswith("-SHU")] or hosts[:1]          # the tape is on the upper surface: taped to that shell
-            for h in up:
+            for h in ([] if feats(p, "plastic_hinge") else up):
                 p.joints.append(GenJoint("tape_hinge", h, p.part_no, R.cs.rule_id, R.cs.version, params={"tape_width_mm": R.cs.tape_width_mm}, method="tape_hinge"))
+        elif p.kind == "hinge_leaf":
+            for f_ in feats(p, "plastic_hinge_leaf"):
+                for tgt in [f_.params.get("surface")] + list(f_.params.get("pocketed_in") or []):
+                    if tgt in by:
+                        p.joints.append(GenJoint("plastic_hinge", tgt, p.part_no, f_.rule_id, f_.rule_version, params={"part_id": f_.params.get("part_id"), "sku": f_.params.get("sku")}, method="plastic_hinge"))
         elif p.kind == "control_horn":
             to = next((f.params.get("bonded_to") for f in feats(p, "control_horn")), None)
             if to in by:
@@ -950,6 +955,10 @@ def _control_surfaces(solid, mesh, rs, R, base_no, parts, info, specs):
                 raise GenerationError("COS_OVERLAP", f"'{a_.name}' and '{b_.name}' overlap or are closer than the {gap:g} mm hinge gap.", "Keep control surfaces apart.")
     for ci, sp in enumerate(specs, 1):
         no = f"{base_no}-CS{ci:02d}"
+        if sp.hinge == "living":
+            raise GenerationError("EPP_LIVING_HINGE_NOT_SUPPORTED", f"'{sp.name}': the living hinge is not built on EPP moulded surfaces.",
+                                  "Choose the tape hinge or the plastic hinges for an EPP surface.")
+        plastic = sp.hinge == "plastic"
         poly = Polygon(sp.polygon)                                   # (span y, aft x)
         ya, yb, xa, xb, dev = _front_line(poly)
         if dev > 1.5:
@@ -990,21 +999,144 @@ def _control_surfaces(solid, mesh, rs, R, base_no, parts, info, specs):
             q = geom.z_range_at_x(_section(mesh, y, y0, y1), xa if y == ya else xb)
             zt.append(q[1] if q else 0.0)
         parts.append(GenPart(no, f"Control surface '{sp.name}' (EPP)", "control_surface", cs_shape, R.core_mat.id, "foam", material_rule_id=R.core_mat.rule_id,
-                             features=[Feature("epp_control_surface", CS.rule_id, CS.version, {"name": sp.name, "hinge_type": CS.hinge_type, "gap_mm": gap}),
-                                       Feature("tape_hinge", CS.rule_id, CS.version, {"tape_width_mm": CS.tape_width_mm, "side": "upper surface",
-                                                                                     "hinge_line_mm": [[round(xa, 2), round(ya, 2), round(zt[0], 2)], [round(xb, 2), round(yb, 2), round(zt[1], 2)]]},
+                             features=[Feature("epp_control_surface", CS.rule_id, CS.version, {"name": sp.name, "hinge_type": "plastic" if plastic else CS.hinge_type, "gap_mm": gap}),
+                                       Feature("plastic_hinge" if plastic else "tape_hinge", CS.rule_id, CS.version,
+                                               {"hinge_line_mm": [[round(xa, 2), round(ya, 2), round(zt[0], 2)], [round(xb, 2), round(yb, 2), round(zt[1], 2)]]} if plastic else
+                                               {"tape_width_mm": CS.tape_width_mm, "side": "upper surface",
+                                                "hinge_line_mm": [[round(xa, 2), round(ya, 2), round(zt[0], 2)], [round(xb, 2), round(yb, 2), round(zt[1], 2)]]},
                                                [round((xa + xb) / 2, 2), round((ya + yb) / 2, 2), round(sum(zt) / 2, 2)])]))
+        hinge_txt = "plastic leaf hinges (EPP-HNG-001, below)" if plastic else f"a {CS.tape_width_mm:g} mm tape hinge on the upper surface ({CS.rule_id})"
         F.append(Finding("epp.control_surface", "PASS", f"'{sp.name}' cut from {', '.join(hosts)} along a straight hinge line (x {xa:.0f} -> {xb:.0f} mm, span {ya:.0f}..{yb:.0f} mm) "
-                         f"with a {gap:g} mm gap and a {CS.tape_width_mm:g} mm tape hinge on the upper surface ({CS.rule_id}); clear of the spar channel and pockets.",
+                         f"with a {gap:g} mm gap and {hinge_txt}; clear of the spar channel and pockets.",
                          CS.rule_id, CS.version, no))
+        hn = 0
+        if plastic:
+            f_h, hn = _plastic_hinges(rs, R, mesh, info, sp, cs=parts[-1], shells=shells, hosts=hosts, A=(xa, ya), B=(xb, yb), gap=gap, parts=parts)
+            F += f_h
         F += _epp_horn(solid, mesh, rs, R, parts, info, sp.name, parts[-1], (xa, ya, zt[0]), (xb, yb, zt[1]), gap)
-        F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of tape-hinged EPP surfaces is not checked.",
+        F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of {'plastic-hinged' if plastic else 'tape-hinged'} EPP surfaces is not checked.",
                          CS.rule_id, CS.version, no, None, "Check the throw on the first article."))
         out.append({"name": sp.name, "part_no": no, "parts": [no], "span_mm": [round(ya, 2), round(yb, 2)], "hinge_line_x_mm": [round(xa, 2), round(xb, 2)],
-                    "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": 0, "pin": f"tape {CS.tape_width_mm:g} mm", "deflection_checked_deg": 0, "segment": 1,
-                    "polygon_mm": [list(p) for p in sp.polygon], "hinge_type": CS.hinge_type})
+                    "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": hn, "pin": (f"plastic hinges x{hn}" if plastic else f"tape {CS.tape_width_mm:g} mm"), "deflection_checked_deg": 0, "segment": 1,
+                    "polygon_mm": [list(p) for p in sp.polygon], "hinge_type": "plastic" if plastic else CS.hinge_type})
     info["control_surfaces"] = out
     return F
+
+
+def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap: float, parts):
+    """Plastic leaf hinges of an EPP control surface (EPP-HNG-001): n hinges spaced along the hinge line, each in a pocket cut across the
+    hinge gap into the surface and the wing shells (pocket = hinge + clearance, so the bond line has room). Every hinge is a purchased
+    part (catalogue entry; SKU and the manufacturer's sizes come from the rule). Returns (findings, count). Layouts that cannot be made
+    raise a coded error: nothing is placed by guesswork."""
+    H = R.ph
+    if H is None:
+        raise GenerationError("EPP_HINGE_RULE_MISSING", f"'{sp.name}' asks for plastic hinges but epp.yaml has no plastic_hinge rule (EPP-HNG-001).",
+                              "Add the EPP-HNG-001 rule (through the rule approval flow) or use the tape hinge.")
+    part = next((q for q in H.parts if q.id == (sp.hinge_part or H.default_part)), None)
+    if part is None:
+        raise GenerationError("EPP_HINGE_PART_UNKNOWN", f"'{sp.name}': hinge part '{sp.hinge_part}' is not in {H.rule_id}.",
+                              "Choose one of: " + ", ".join(q.id for q in H.parts) + ".")
+    c, w, Lh, t, od = H.pocket_clearance_mm, part.width_mm, part.length_mm, part.thickness_mm, part.knuckle_od_mm
+    ph = od + 2 * c                                               # pocket height (across the surface)
+    y0, y1, axis, rc = info["y0"], info["y1"], info["axis_obj"], info["rc"]
+    (xa, ya), (xb, yb) = A, B
+    L = math.hypot(xb - xa, yb - ya)
+    if L < 1e-6 or yb <= ya:
+        raise GenerationError("COS_HINGE_NOT_STRAIGHT", f"'{sp.name}': the hinge line has no length along the span.", "Redraw the front edge of the surface.")
+    ux, uy = (xb - xa) / L, (yb - ya) / L                         # along the hinge line (x aft, y span)
+    nx, ny = uy, -ux                                              # aft normal in plan
+    if nx < 0:
+        nx, ny = -nx, -ny
+    servo = next((q for q in info.get("components") or [] if q.get("type") == "servo"), None)
+    yh = float(servo["span_mm"]) if servo and ya <= servo["span_mm"] <= yb else (ya + yb) / 2
+    keep = R.lnk.base_width_mm / 2 + w / 2 + c + H.horn_keepout_mm
+    usable = L - 2 * H.edge_margin_mm
+    layout = None
+    if usable >= 0:
+        for n in range(H.min_count, H.min_count + 9):
+            ts = [H.edge_margin_mm + (usable * i / (n - 1) if n > 1 else usable / 2) for i in range(n)]
+            pitch = usable / (n - 1) if n > 1 else 0.0
+            if n > 1 and (pitch > H.max_pitch_mm + 1e-9 or pitch - w < 2 * H.min_foam_each_side_mm):
+                continue
+            if any(abs((ya + tt * uy) - yh) < keep for tt in ts):
+                continue
+            layout = (n, ts, pitch)
+            break
+    if layout is None:
+        raise GenerationError("EPP_HINGE_NO_LAYOUT", f"'{sp.name}': no hinge layout fits - the hinge line is {L:.0f} mm long, hinges {w:g} mm wide must be at most "
+                              f"{H.max_pitch_mm:g} mm apart, at least {H.min_count} of them, {H.edge_margin_mm:g} mm from each end and {keep:.0f} mm clear of the horn plate ({H.rule_id}).",
+                              "Make the surface longer, pick a narrower hinge part, or move the servo / horn station.")
+    n, ts, pitch = layout
+    pl_of = lambda P, z: cq.Plane(origin=cq.Vector(float(P[0]), float(P[1]), float(z)), xDir=cq.Vector(ux, uy, 0), normal=cq.Vector(0, 0, 1))
+    F: list[Finding] = []
+    made = []
+    for k, tt in enumerate(ts, 1):
+        P = np.array([xa + ux * tt - nx * gap / 2, ya + uy * tt - ny * gap / 2])      # pivot: middle of the hinge gap
+        samples = []
+        for du in (-w / 2 - c, 0.0, w / 2 + c):
+            for dn in (-Lh / 2 - c, 0.0, Lh / 2 + c):
+                q = P + du * np.array([ux, uy]) + dn * np.array([nx, ny])
+                zr = geom.z_range_at_x(_section(mesh, q[1], y0, y1), float(q[0]))
+                if zr is None:
+                    raise GenerationError("EPP_HINGE_OUTSIDE", f"'{sp.name}': hinge {k} pocket reaches outside the wing section.", "Make the surface deeper in chord or pick a smaller hinge part.")
+                samples.append(zr)
+        zc = sum(0.5 * (z[0] + z[1]) for z in samples[3:6]) / 3.0                     # section middle at the pivot
+        margin = min(min(z[1] - (zc + ph / 2), (zc - ph / 2) - z[0]) for z in samples)       # foam left above / below the pocket, worst point
+        if margin < H.min_foam_each_side_mm - 1e-9:
+            raise GenerationError("EPP_HINGE_SECTION_TOO_THIN", f"'{sp.name}': at hinge {k} the {part.name} pocket ({ph:.1f} mm high) leaves only {margin:.1f} mm of foam "
+                                  f"above or below it; {H.rule_id} needs {H.min_foam_each_side_mm:g} mm.",
+                                  "Move the hinge line forward (thicker section), shorten the hinge part or use a thinner one.")
+        fp = Polygon([(float(P[1] + du * uy + dn * ny), float(P[0] + du * ux + dn * nx))
+                      for du, dn in ((-w / 2 - c, -Lh / 2 - c), (w / 2 + c, -Lh / 2 - c), (w / 2 + c, Lh / 2 + c), (-w / 2 - c, Lh / 2 + c))])
+        guard = fp.buffer(R.spar.channel_min_wall_mm, join_style=2)
+        for y in np.linspace(fp.bounds[0], fp.bounds[2], 5):
+            sx, _, _ = axis.at(float(y))
+            if guard.intersects(geom.circle(float(y), float(sx), rc)):
+                raise GenerationError("COS_HINGE_HITS_SPAR", f"'{sp.name}': hinge {k} pocket comes within {R.spar.channel_min_wall_mm:g} mm of the spar channel ({R.spar.rule_id}).",
+                                      "Move the hinge line further aft or pick a shorter hinge part.")
+        gc = fp.buffer(R.shell.min_wall_mm, join_style=2)
+        for q in info.get("components") or []:
+            ex0, ey0, _, ex1, ey1, _ = [v for pp in q["envelope_mm"] for v in pp]
+            if gc.intersects(sbox(ey0, ex0, ey1, ex1)):
+                raise GenerationError("COS_HITS_COMPONENT", f"'{sp.name}': hinge {k} pocket is within {R.shell.min_wall_mm:g} mm of the pocket of '{q['label']}'.", "Move the component or the surface.")
+        pl = pl_of(P, zc)
+
+        def pocket(g, pl=pl):
+            return cq.Workplane(pl).rect(w + 2 * (c + g), Lh + 2 * (c + g)).extrude((ph + 2 * g) / 2, both=True).val()
+        pocketed, removed_total = [], 0.0
+        for tgt in [cs] + list(shells):
+            rem = _cut(tgt, pocket, f"hinge pocket {k} of '{sp.name}' from {tgt.part_no}")
+            if rem > 0:
+                pocketed.append(tgt.part_no)
+                removed_total += rem
+                tgt.features.append(Feature("hinge_pocket", H.rule_id, H.version, {"for": f"{cs.part_no}-HNG{k:02d}", "pocket_mm": [round(w + 2 * c, 2), round(Lh + 2 * c, 2), round(ph, 2)]},
+                                            [round(float(P[0]), 2), round(float(P[1]), 2), round(float(zc), 2)]))
+        if removed_total <= 0:
+            raise GenerationError("EPP_HINGE_POCKET_EMPTY", f"'{sp.name}': hinge {k} pocket removed no foam.", "Check the hinge line against the wing.")
+        leaf = cq.Workplane(pl).rect(w, Lh).extrude(t / 2, both=True).val()
+        kn = cq.Workplane(cq.Plane(origin=cq.Vector(float(P[0]), float(P[1]), float(zc)), xDir=cq.Vector(0, 0, 1), normal=cq.Vector(ux, uy, 0))).circle(od / 2).extrude(w / 2, both=True).val()
+        shape = _one_solid(leaf.fuse(kn).clean(), f"hinge {k} of '{sp.name}'")
+        mat = rs.material("nylon_pa12")
+        hno = f"{cs.part_no}-HNG{k:02d}"
+        loc = [round(float(P[0]), 1), round(float(P[1]), 1), round(float(zc), 1)]
+        parts.append(GenPart(hno, f"Plastic hinge {k} of '{sp.name}' ({part.name}{', SKU ' + part.sku if part.sku else ''})", "hinge_leaf", shape, mat.id, "purchased", standard=True,
+                             features=[Feature("plastic_hinge_leaf", H.rule_id, H.version, {"part_id": part.id, "sku": part.sku or None, "supplier": part.supplier or None,
+                                                                                               "size_mm": [w, Lh, t], "knuckle_od_mm": od, "surface": cs.part_no,
+                                                                                               "pocketed_in": [x for x in pocketed if x != cs.part_no], "source": part.source}, loc)],
+                             mass_kg=part.mass_g / 1000.0, mass_note=f"Catalogue mass {part.mass_g:g} g ({part.source.split(' (')[0]})", material_rule_id=mat.rule_id))
+        made.append(hno)
+    F.append(Finding("epp.plastic_hinge", "PASS", f"'{sp.name}': {n} plastic hinges ({part.name}{', SKU ' + part.sku if part.sku else ''}; {w:g} x {Lh:g} x {t:g} mm) "
+                     f"{'every %.0f mm' % pitch if n > 1 else 'in the middle'} along the {L:.0f} mm hinge line, each in a pocket across the {gap:g} mm hinge gap "
+                     f"(+{c:g} mm clearance, {H.min_foam_each_side_mm:g} mm foam each side, clear of the spar channel, pockets and the horn plate; {H.rule_id}).",
+                     H.rule_id, H.version, cs.part_no))
+    if not part.sku:
+        F.append(Finding("epp.part_data", "WARN", f"'{sp.name}': needs part data - the hinge part '{part.id}' has no supplier SKU; its shape is a placeholder.",
+                         H.rule_id, H.version, cs.part_no, None, "Choose a catalogue hinge, or enter the real part in epp.yaml (plastic_hinge.parts)."))
+    if H.tested_hinge_load_n is None:
+        F.append(Finding("epp.hinge_strength", "WARN", f"'{sp.name}': needs part data - no tested load per hinge ({H.rule_id} tested_hinge_load_n is empty), "
+                         "so the hinge strength (pull-out of the bond in foam, hinge shear) is NOT assessed. The manufacturer publishes no load rating.",
+                         H.rule_id, H.version, cs.part_no, None, "Pull-test a bonded hinge in EPP and enter the result in epp.yaml, or accept this warning on the first article."))
+    return F, n
 
 
 def _epp_horn(solid, mesh, rs, R, parts, info, name: str, cs: GenPart, A, B, gap: float) -> list[Finding]:

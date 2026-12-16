@@ -155,9 +155,9 @@ function ControlSurfacesTab({ d }: { d: Design }) {
   const placed = d.summary?.control_surfaces ?? [];
   const current = (d.options?.control_surfaces as any[] | undefined) ?? [];
   const [name, setName] = useState("Aileron"); const [a, setA] = useState(60); const [b, setB] = useState(92); const [h, setH] = useState(72);
-  const [hinge, setHinge] = useState<"pin" | "living">("pin"); const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
+  const [hinge, setHinge] = useState<"pin" | "living" | "plastic">("pin"); const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
   const mut = useMutation({ mutationFn: (list: unknown[]) => api.setControlSurfaces(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
-  const hingeOpt = d.method === "print" && hinge === "living" ? { hinge: "living" } : {};
+  const hingeOpt = d.method === "print" && hinge === "living" ? { hinge: "living" } : d.method === "epp_moulded" && hinge === "plastic" ? { hinge: "plastic" } : {};
   const read = async () => { setRerr(""); try { const r = await api.sketchPolygons(Number(sk)); setPolys(r.polygons_mm); setPi(0); } catch (e) { setRerr((e as Error).message); setPolys([]); } };
   const dims = (p: number[][]) => { const ys = p.map((q) => q[0]), xs = p.map((q) => q[1]); return `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} × ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm, span ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}`; };
   return (
@@ -202,8 +202,14 @@ function ControlSurfacesTab({ d }: { d: Design }) {
         </div>
       </div>
       {mut.error && <div className="alert bad" style={{ marginTop: 10 }}>{(mut.error as Error).message}</div>}
+      {d.method === "epp_moulded" && <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }} data-testid="cs-epp-hinge-choice">
+        <label>Hinge type{" "}<select aria-label="Hinge type" value={hinge === "plastic" ? "plastic" : "pin"} onChange={(e) => setHinge(e.target.value === "plastic" ? "plastic" : "pin")}>
+          <option value="pin">Tape hinge (default)</option>
+          <option value="plastic">Plastic hinges (leaf hinges in pockets)</option></select></label>
+        {hinge === "plastic" && <span className="muted">Purchased plastic hinges sit in pockets cut across the hinge gap and are bonded into the foam. Size, spacing and the foam left around them come from rule EPP-HNG-001. No tested hinge strength exists yet: the design says so (WARN <code>epp.hinge_strength</code>).</span>}
+      </div>}
       <p className="muted" data-testid="cs-linkage-note">{d.method === "epp_moulded"
-        ? <>Linkage on EPP moulded wings: the surface gets a tape hinge only. No control horn or pushrod is generated, and the deflection clearance is not checked (WARN <code>epp.control_surface_motion</code>); add the horn in CAD or use the 3D printed method.</>
+        ? <>Linkage on EPP moulded wings: the surface gets a tape hinge or plastic hinges. No control horn or pushrod is generated, and the deflection clearance is not checked (WARN <code>epp.control_surface_motion</code>); add the horn in CAD or use the 3D printed method.</>
         : d.method === "composite" || d.method === "foam_plastic"
           ? <>Linkage: a printed control horn (its own part <code>...-HRN</code>: base plate, tapered arm, clevis hole in line with the hinge line; rule JNT-HRN-001) is bonded to the lower skin of each surface. A pushrod (part <code>...-PRD</code>, cut length listed) is added only when a servo is installed in the wing near the surface; otherwise a WARN <code>control_surface.linkage</code> says none was generated. The servo-arm exit through the skin and the arm / horn throw are not modelled.</>
           : <>Linkage: each control surface gets a printed control horn as its own part (<code>...-HRN</code>: base plate on the lower skin, tapered arm, clevis hole in line with the hinge line; rule JNT-HRN-001), bonded to the surface. A pushrod (part <code>...-PRD</code>, cut length listed) is added only when a servo is installed in the wing near the surface (Components tab); otherwise a WARN <code>control_surface.linkage</code> says no pushrod was generated. Servo arm length, rotation and pushrod angles are not checked.</>}

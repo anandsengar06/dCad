@@ -173,6 +173,7 @@ RATIONALE = {
     "pocket_cover": "A plastic cover closes the access opening flush with the outer surface, restoring the airflow and keeping the component in its pocket.",
     "root_fitting": "A plastic socket moulded in at the root spreads the joint load from the spar tube into the soft foam.",
     "tape_hinge": "A tape hinge on the surface lets the foam control surface rotate without hinge hardware; the rule gap keeps it free to move.",
+    "plastic_hinge": "Plastic leaf hinges in pockets across the hinge gap let the foam control surface swing on a real pivot; the rule fixes their size, spacing and the foam left around them.",
     "fitting_pocket": "The shells leave a pocket for the root fitting so it can be moulded in or bonded at the right position.",
     "shell":"A thin skin gives the aerodynamic shape for the least mass; its thickness comes from the rule so it prints reliably and resists local dents.",
     "rib": "Ribs hold the skin to the airfoil shape and stop it buckling inward; their spacing is a rule, not a guess.",

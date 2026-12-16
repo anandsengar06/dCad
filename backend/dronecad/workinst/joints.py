@@ -146,6 +146,12 @@ def tape_hinges(parts: list[WiPart], pairs: set, w, findings: list) -> tuple[dic
             taped[tuple(sorted((x.part_no, h)))] = dict(info, host=h)
         for h in others:
             free.add(tuple(sorted((x.part_no, h))))
+    for x in sorted((p for p in parts if not p.hardware and _feature(p, "plastic_hinge")), key=lambda p: p.part_no):
+        name = next(((f.get("params") or {}).get("name") for f in x.features if (f.get("params") or {}).get("name")), None)
+        nbrs = sorted(b if a == x.part_no else a for a, b in pairs if x.part_no in (a, b))
+        for n in nbrs:                                     # plastic hinges join the surface to the wing: the foam parts are free across the hinge gap
+            if any(f.get("kind") == "hinge_cut" and (name is None or (f.get("params") or {}).get("for") == name) for f in by_no[n].features):
+                free.add(tuple(sorted((x.part_no, n))))
     return taped, free
 
 

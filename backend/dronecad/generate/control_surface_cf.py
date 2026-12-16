@@ -178,6 +178,10 @@ def integrate_control_surfaces_cf(parts: list[GenPart], solid, mesh, rs, R, info
         q = p0 + tt * (p1 - p0)
         return float(q[0]), float(q[2])
 
+    for sp_ in specs:
+        if sp_.hinge != "pin":                                            # composite / foam + plastic surfaces use the printed pin hinge only
+            raise GenerationError("COS_HINGE_NOT_FOR_METHOD", f"'{sp_.name}': the {sp_.hinge} hinge is not available on this build method; composite and "
+                                  "foam + plastic wings use the printed pin hinge.", "Choose the pin hinge here, or the living hinge on a printed wing, or plastic hinges on an EPP moulded wing.")
     for i_, a_ in enumerate(specs):                                       # overlaps between the requested surfaces: before any CAD work
         for b_ in specs[i_ + 1:]:
             if Polygon(a_.polygon).buffer(gap + t + 1.0).intersects(Polygon(b_.polygon)):

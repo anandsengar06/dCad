@@ -22,14 +22,14 @@ $defs:
     items: {$ref: '#/$defs/text'}
   method:
     description: Joining method. Every method used anywhere must have a joining_methods rule.
-    enum: [screw, heat_set_insert, snap_fit, press_fit, alignment_pin, bond, hot_melt_weld, insert_moulded, quick_release_pin, hinge_pin, place, tape_hinge]
+    enum: [screw, heat_set_insert, snap_fit, press_fit, alignment_pin, bond, hot_melt_weld, insert_moulded, quick_release_pin, hinge_pin, place, tape_hinge, plastic_hinge]
   family:
     description: Process family of a part (uploads use the family confirmed on the assembly page).
     enum: [printed, foam_moulded, injection_moulded, composite, plate_cut, purchased, hardware, component, unknown]
   category:
     description: Assembly category used by the precedence rules and the tie-breaker.
     enum: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, hinge_cap,
-           horn_pushrod, hatch, fastener, quick_release, other]
+           hinge_leaf, horn_pushrod, hatch, fastener, quick_release, other]
   pcts:
     type: array
     minItems: 1

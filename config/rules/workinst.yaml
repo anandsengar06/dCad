@@ -42,6 +42,8 @@ classification:
     - {source: part_no_regex, value: '-CS\d+-HRN$', category: control_horn, family: printed}
     - {source: part_no_regex, value: '-CS\d+-PRD$', category: horn_pushrod, family: printed}
     - {source: design_feature, value: tape_hinge, category: control_surface, family: foam_moulded}
+    - {source: design_feature, value: plastic_hinge, category: control_surface, family: foam_moulded}
+    - {source: part_no_regex, value: '-CS\d+-HNG\d+$', category: hinge_leaf, family: purchased}
     - {source: part_no_regex, value: '-CS\d+(-.*)?$', category: control_surface, family: printed}
     - {source: part_no_regex, value: '-HF\d+$', category: hinge_fitting, family: printed}
     - {source: part_no_regex, value: '-(HCH[A-Z0-9]*|ACC\d+)$', category: hatch, family: printed}
@@ -267,6 +269,16 @@ joining_methods:
     instruction: "No adhesive. Wipe the foam dust-free, hold the surface at neutral with the gap shim in the hinge gap, lay the tape along the whole hinge line on the listed side with the listed overlap on both parts and press it down with the squeegee; remove the shim."
     verification: "Tape continuous along the whole hinge line, no lifted edges; surface moves freely end to end with an even gap."
     ppe: ["Cut-resistant glove on the holding hand"]
+  - rule_id: WI-JOIN-PLHINGE
+    version: 1
+    description: "Plastic leaf hinges of a foam (EPP) control surface - bonded into pockets across the hinge gap (placeholder labour; adhesive and strength are the owner's data)."
+    method: "plastic_hinge"
+    retains: true
+    labour_per_joint_s: 90
+    tools: ["Hinge-gap spacer shim", "Masking tape", "Adhesive listed for foam and nylon (owner's choice)", "Cotton swabs"]
+    instruction: "Dry-fit every hinge in its pockets with the surface at neutral and the gap shim in the hinge gap, check it swings freely, then bond each hinge into its pockets with the listed adhesive, keeping adhesive out of the knuckle. Hold at neutral with the shim until cured."
+    verification: "Every hinge seated flush in its pockets, surface swings freely through its full throw with an even gap, no adhesive in the knuckle."
+    ppe: ["Safety glasses", "Gloves"]
   - rule_id: WI-JOIN-PLACE
     version: 1
     description: "Place a component in its pocket (retained by its listed screws or hatch) (placeholder)."
@@ -338,7 +350,7 @@ sequencing:
   rule_id: WI-SEQ-001
   version: 1
   description: Deterministic tie-breaker for the assembly order - category rank below, then span or length position from the root or nose, then part number.
-  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, hinge_cap, horn_pushrod, hatch, fastener, quick_release, other]
+  category_order: [spar, sleeve, rib, core, segment, insert, pin, component, cable, skin, hinge_fitting, control_surface, control_horn, hinge_pin, hinge_cap, hinge_leaf, horn_pushrod, hatch, fastener, quick_release, other]
   hardware_rule_id: WI-PREC-HW
 precedence:
   - rule_id: WI-PREC-HW
@@ -448,7 +460,7 @@ quality:
   version: 1
   description: Quality checkpoints handed to the inspection plan - one per bond, torque, snap or insert step and a gate at the end of every station. Ids QC-<station code>-<nn> (three-letter code), station gate QC-<station code>-00; same id format as the quality plan (docs/QUALITY_PLAN.md 6).
   prefix: QC
-  checkpoint_methods: [bond, screw, snap_fit, heat_set_insert, hinge_pin, quick_release_pin, insert_moulded, hot_melt_weld, tape_hinge]
+  checkpoint_methods: [bond, screw, snap_fit, heat_set_insert, hinge_pin, quick_release_pin, insert_moulded, hot_melt_weld, tape_hinge, plastic_hinge]
 hinge_tape:
   rule_id: WI-TAPE-001
   version: 1

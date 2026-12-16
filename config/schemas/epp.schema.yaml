@@ -112,6 +112,45 @@ properties:
         enum: [tape, living]
       hinge_gap_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
       tape_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+  plastic_hinge:
+    description: >-
+      EPP-HNG-001: plastic leaf hinges of an EPP control surface that asks for hinge type "plastic". Parts are catalogue entries
+      (sizes as published where a SKU is given). tested_hinge_load_n is owner data; empty gives a "needs part data" finding.
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, default_part, max_pitch_mm, edge_margin_mm, min_count, pocket_clearance_mm,
+               min_foam_each_side_mm, horn_keepout_mm, parts]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      default_part: {$ref: 'common.schema.json#/$defs/ident'}
+      max_pitch_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      edge_margin_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      min_count: {type: integer, minimum: 1, maximum: 20}
+      pocket_clearance_mm: {type: number, minimum: 0, maximum: 2}
+      min_foam_each_side_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+      horn_keepout_mm: {$ref: 'common.schema.json#/$defs/nonneg_mm'}
+      tested_hinge_load_n: {type: [number, 'null'], exclusiveMinimum: 0}
+      parts:
+        type: array
+        minItems: 1
+        maxItems: 20
+        items:
+          type: object
+          additionalProperties: false
+          required: [id, name, supplier, sku, width_mm, length_mm, thickness_mm, knuckle_od_mm, mass_g, source]
+          properties:
+            id: {$ref: 'common.schema.json#/$defs/ident'}
+            name: {type: string, minLength: 1, maxLength: 120}
+            supplier: {type: string, maxLength: 80}
+            sku: {type: string, maxLength: 40}
+            width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            length_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            knuckle_od_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+            mass_g: {type: number, exclusiveMinimum: 0, maximum: 1000}
+            source: {type: string, minLength: 1, maxLength: 300}
   control_linkage:
     description: >-
       Control horn and linkage of tape-hinged EPP control surfaces. The horn arm follows joints.yaml JNT-HRN-001; its bond plate is

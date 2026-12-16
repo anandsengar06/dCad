@@ -121,7 +121,8 @@ def sketch_template_dxf(mesh) -> bytes:
 class CSSpec:
     name: str
     polygon: list[tuple[float, float]]         # (span_y, aft_x) mm
-    hinge: str = "pin"                          # "pin" (separate flap on a hinge pin) | "living" (one printed part, thin web on the upper skin)
+    hinge: str = "pin"                          # "pin" (separate flap on a hinge pin) | "living" (one printed part, thin web on the upper skin) | "plastic" (EPP only: plastic leaf hinges in pockets, EPP-HNG-001)
+    hinge_part: str | None = None               # plastic hinges: catalogue part id from EPP-HNG-001 (None = the rule default)
 
     @staticmethod
     def parse(items, mesh) -> list["CSSpec"]:
@@ -146,9 +147,10 @@ class CSSpec:
             if len(poly) < 3 or not Polygon(poly).is_valid or Polygon(poly).area < 1:
                 raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}' outline is not a valid closed polygon.", "Draw one simple closed outline without crossing edges.")
             hinge = str(it.get("hinge") or "pin").lower()
-            if hinge not in ("pin", "living"):
-                raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}': hinge must be 'pin' or 'living', not '{hinge}'.", "Choose pin or living in the Control surfaces tab.")
-            out.append(CSSpec(name, poly, hinge))
+            if hinge not in ("pin", "living", "plastic"):
+                raise GenerationError("COS_BAD_INPUT", f"Control surface '{name}': hinge must be 'pin', 'living' or 'plastic', not '{hinge}'.", "Choose the hinge type in the Control surfaces tab.")
+            hp = it.get("hinge_part")
+            out.append(CSSpec(name, poly, hinge, str(hp) if hp else None))
         return out
 
 
@@ -261,6 +263,9 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
 
     for ci, sp in enumerate(specs, 1):
         cs_no = f"{base_no}-CS{ci:02d}"
+        if sp.hinge == "plastic":
+            raise GenerationError("COS_PLASTIC_HINGE_EPP_ONLY", f"'{sp.name}': plastic leaf hinges are generated on EPP moulded surfaces only.",
+                                  "Choose the pin or living hinge for a printed wing, or make the wing EPP moulded.")
         living = sp.hinge == "living"
         poly = Polygon(sp.polygon)
         ya, yb, xa, xb, dev = _front_line(poly)
