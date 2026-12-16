@@ -59,6 +59,7 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 47. [How many per month: let the quantity pick the process](#47-how-many-per-month-let-the-quantity-pick-the-process)
 48. [Batch status board: every part on one page](#48-batch-status-board-every-part-on-one-page)
 49. [Wingtips and winglets: pick the tip shape](#49-wingtips-and-winglets-pick-the-tip-shape)
+50. [Part count](#50-part-count)
 
 ---
 
@@ -1036,6 +1037,7 @@ Starting it a little further out fixed it.
 - **Printed pushrods in standard lengths (printed wings).** With rule `RMN-PRD-001` in place (it is shipped), the pushrod `...-CSnn-PRD` is a printed rod with an eye at each end, drawn full length beside the horn. Its length is not one-off: the app works out the length the linkage needs (servo arm tip to horn hole) and picks the nearest **standard length** from the rule's list, if it is within what the rod ends can take up (`max_adjust_mm`). `linkage.printed_pushrod` tells you the needed and the chosen length. If no standard length is close enough, generation stops with `PUSHROD_NO_STANDARD_LENGTH` and the numbers: move the servo or the surface, or have the rule list extended. The standard lengths are placeholders (every 5 mm) until your real stock lengths are entered. Without the rule the bought wire pushrod is used as before.
 - **Pushrod guide tube (printed wings).** When the servo arm sits inside the wing, the pushrod runs in a bought guide tube (part `...-CSnn-PGT`, listed in the BOM with its cut length) glued into a straight channel the app cuts through the printed wing (the printed pushrod is fed through it eye first, so the tube bore is sized for the eye), from the servo pocket to where the pushrod comes out of the skin. Tube size, clearances, the wall kept around the channel and the minimum bend radius come from rule `RMN-PGT-001` (placeholder values until your tube data is entered). Check `linkage.guide_tube`: PASS tells you the tube length; FAIL means the straight line does not fit (too little wall to the skin, too close to the spar tube, or it would need a bend) and **no channel was cut**: move the servo or the surface. Bent channels are never made. If the servo arm already comes out through the hatch-cover slot, the pushrod runs outside and no tube is needed (PASS says so). In the work instructions the tube is glued in like a sleeve.
 - On **EPP moulded** wings the surface gets a tape hinge (taped, never glued: the work instructions give a tape-hinge step from rule `WI-TAPE-001`) and a **horn insert** (`...-CSnn-HRN`): the printed horn arm of `JNT-HRN-001` on a larger bond plate that sits in a recess moulded into the foam surface (rule `EPP-LNK-001`: plate size, recess clearance, the foam that must stay above the recess). No screws go into the foam. If the surface is too thin for the recess, a WARN `epp.control_horn` says so (code `EPP_HORN_RECESS_TOO_DEEP`) and no horn is added. While `insert_part_number` in `EPP-LNK-001` is empty, a WARN `epp.part_data` says the horn is a generic shape and needs part data (no supplier part is assumed). A pushrod with a guide-tube note is added only when a servo is installed nearby (`epp.linkage`). The deflection clearance is still not checked (WARN `epp.control_surface_motion`).
+- On **EPP moulded** wings you can choose the **Hinge type**: the **tape hinge** (default) or **plastic hinges**. Plastic hinges are purchased leaf hinges (the catalogue in rule `EPP-HNG-001`: DU-BRO 257, 116 and 118 with their published sizes and masses, and a generic placeholder). DroneCAD spaces them along the hinge line (no further apart than the rule's maximum, away from the ends and the horn), cuts a **pocket** for each across the hinge gap into the surface and the wing shells, and lists each hinge as its own purchased part (`...-CSnn-HNGnn`) in the BOM. The work instructions bond the hinges into the pockets and never join the foam directly across the gap. If the section is too thin to keep the rule's foam around a pocket, or no layout fits, the design is refused with a code (`EPP_HINGE_SECTION_TOO_THIN`, `EPP_HINGE_NO_LAYOUT`) and a hint. **The hinge strength is not assessed**: the manufacturer publishes no load rating, so the design carries the WARN `epp.hinge_strength` until you enter a pull-tested figure. Plastic hinges are for EPP only; asking for them on another method is refused (`COS_PLASTIC_HINGE_EPP_ONLY`, `COS_HINGE_NOT_FOR_METHOD`).
 - On **composite** and **foam core** wings (control surfaces added through the API; the tab is not shown for these methods) a printed horn is bonded to the lower skin and a pushrod is added when a servo is installed nearby; the servo-arm exit through the skin and the arm / horn throw are not modelled.
 - Rule-checked, not structurally analysed.
 
@@ -2060,6 +2062,12 @@ You will: find what an error code means and what to do about it. Every error in 
 | `EPP_LIVING_HINGE_NOT_SUPPORTED` | The EPP rule asks for a living hinge, which is not built | Ask your rule administrator to use the tape hinge |
 | `LIVING_HINGE_MATERIAL_NOT_RULED` | The printing material has no allowable strain in the living-hinge rule | Use the pin hinge, or print a coupon and have engineers add the material to the rule |
 | `LIVING_HINGE_THICKER_THAN_SKIN` | The hinge web would be thicker than the printed skin | Use the pin hinge, or have the rule's web thickness reduced |
+| `EPP_HINGE_SECTION_TOO_THIN` | The wing is too thin at a plastic hinge to leave the rule's foam around its pocket | Move the hinge line forward, or pick a shorter or thinner hinge part |
+| `EPP_HINGE_NO_LAYOUT` | No hinge spacing fits the surface (length, ends, horn, maximum spacing) | Make the surface longer, pick a narrower hinge, or move the servo / horn |
+| `EPP_HINGE_PART_UNKNOWN` | The hinge part is not in the rule's catalogue | Choose a listed part (the message lists them) |
+| `COS_HINGE_HITS_SPAR` | A hinge pocket comes too close to the spar channel | Move the hinge line aft or pick a shorter hinge |
+| `COS_PLASTIC_HINGE_EPP_ONLY` | Plastic hinges were asked for on a printed wing | Use the pin or living hinge, or make the wing EPP moulded |
+| `COS_HINGE_NOT_FOR_METHOD` | The living or plastic hinge was asked for on a composite or foam + plastic wing | Use the pin hinge on that method |
 | `COS_LIVING_DISCONNECTED` | The living-hinge cut would split the segment in two | Move the control surface or use the pin hinge |
 
 ### Components and control surfaces
@@ -3509,3 +3517,17 @@ Saving works like the [Rule values](#21-rules-and-the-rule-set) page: one person
 | `WINGLET_TIP_TOO_BIG_TO_PRINT` | The printed tip does not fit the printer: make the tip the same way as the wing, pick a smaller tip, or set a larger printer in the rules |
 | `WINGLET_PLUG_TOO_THIN` | The wing is too thin at the tip for the printed tip's plug: make the tip the same way as the wing |
 | `WINGLET_KEY_DOES_NOT_FIT` | The printed tip is too thin for its locating key: change the key size in the rules, or let it print with the segment |
+
+---
+
+## 50. Part count
+
+Open a design and choose **Part count**. It looks for ways to make the aircraft out of fewer part numbers. It only advises: it never merges parts or changes your geometry.
+
+It reports three things, using the thresholds in rule RMN-PCT-001 (placeholder values until your engineers set real ones):
+
+- **Near-identical parts.** Parts of the same kind, material and process whose volume and box sizes agree within the rule tolerance. They could share one part number and one tool.
+- **Left/right parts that may be symmetric.** A handed part whose centre of mass sits on the middle of its own width. If the shape really is symmetric, one part or one mould can serve both sides. This is a quick test only: check the shape before you rely on it.
+- **Variants to consolidate.** More than the allowed number of different bought parts of one kind, for example many screw sizes.
+
+Rule-checked is not structural analysis and is not airworthiness.

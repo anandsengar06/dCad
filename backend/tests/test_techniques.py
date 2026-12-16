@@ -39,7 +39,7 @@ def test_rule_files_valid_counted_and_placeholder(rs):
     assert {"techniques.yaml", "epp.yaml"} <= set(rs.placeholder_files)
     # TEC-SEL-001 + the 7 techniques of this module (+ any techniques other modules add, e.g. TEC-CNC-* from cnc.yaml's module)
     assert sum(1 for r in rs.rule_index.values() if r.file == "techniques.yaml") == 1 + 1 + len(rs.techniques.techniques)      # TEC-SEL-001 + TEC-MAKE-001 + one per technique
-    assert sum(1 for r in rs.rule_index.values() if r.file == "epp.yaml") == 6 + 2 + 1 + 1  # SHL SPR BOM PKT FIT CS + LNK RJT + KEY + CVR
+    assert sum(1 for r in rs.rule_index.values() if r.file == "epp.yaml") == 6 + 2 + 1 + 1 + 1  # SHL SPR BOM PKT FIT CS + LNK RJT + KEY + CVR + HNG (plastic hinges)
     assert [t.id for t in rs.techniques.techniques][:7] == ["3d_printed", "composite_layup", "foam_core_hotwire", "epp_moulded",
                                                              "injection_moulded_shell", "plate_cut_ribs", "purchased_tube_spar"]
     assert rs.techniques.for_method("epp_moulded").rule_id == "TEC-EPP-001" and rs.trace("EPP-SPR-001").file == "epp.yaml"

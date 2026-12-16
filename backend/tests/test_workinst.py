@@ -77,7 +77,7 @@ def test_rule_file_validates_counts_and_traces(rs):
     # 1 labour + 1 zoning + 1 classification + 1 joint inference + 12 pair + 12 methods + 5 torque + 3 adhesives + 7 stations
     # + 1 sequencing + 13 precedence (WI-PREC-012 hinge pin before its snap cap) + 4 tests + 1 quality + 1 safety + 6 fixtures + 1 hinge tape + 1 spar retention
     # + 1 handedness (WI-HAND-001 left / right handed parts) + 1 printed sleeve drill jig (WI-FIX-SDJ) + 1 cut gauges (WI-FIX-CUT) + 1 router templates (WI-FIX-ROUTE)
-    assert n == 75
+    assert n == 76          # + WI-JOIN-PLHINGE (plastic hinges of an EPP surface)
     assert rs.trace("WI-TRQ-M3-INS").file == "workinst.yaml"
 
 

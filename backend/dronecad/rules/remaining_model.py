@@ -154,6 +154,15 @@ class RmnSnapshot(Rule):
     max_listed_files_count: Annotated[int, Field(ge=1, le=200)]
 
 
+class RmnPartCount(Rule):
+    """RMN-PCT-001: part-count report thresholds (near-identical parts, handed parts that may be symmetric, variant families)."""
+    volume_tol_pct: Pct
+    dim_tol_mm: Annotated[float, Field(ge=0, le=100)]
+    symmetry_tol_pct: Pct
+    max_variants_per_family_count: Annotated[int, Field(ge=1, le=100)]
+    max_listed_groups_count: Annotated[int, Field(ge=1, le=200)]
+
+
 class RemainingFile(Strict):
     meta: Meta
     linkage: RmnLinkage
@@ -164,6 +173,7 @@ class RemainingFile(Strict):
     fuselage_quick_release: RmnFuselageQr
     mesh_guard: RmnMeshGuard
     snapshot: RmnSnapshot
+    part_count: Optional[RmnPartCount] = None
 
 
 def run_remaining_crossrefs(rf: RemainingFile | None, materials, joints) -> list[ValidationIssue]:

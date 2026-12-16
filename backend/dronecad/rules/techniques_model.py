@@ -199,6 +199,44 @@ class EppControlSurfaces(Rule):
     tape_width_mm: PosMm
 
 
+class EppHingePart(Strict):
+    id: Ident
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    supplier: Annotated[str, Field(max_length=80)]
+    sku: Annotated[str, Field(max_length=40)]
+    width_mm: PosMm
+    length_mm: PosMm
+    thickness_mm: PosMm
+    knuckle_od_mm: PosMm
+    mass_g: Annotated[float, Field(gt=0, le=1000)]
+    source: Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class EppPlasticHinge(Rule):
+    """EPP-HNG-001: plastic leaf hinges in pockets across the hinge gap of an EPP control surface (hinge type "plastic")."""
+    default_part: Ident
+    max_pitch_mm: PosMm
+    edge_margin_mm: NonNegMm
+    min_count: Annotated[int, Field(ge=1, le=20)]
+    pocket_clearance_mm: Annotated[float, Field(ge=0, le=2)]
+    min_foam_each_side_mm: PosMm
+    horn_keepout_mm: NonNegMm
+    tested_hinge_load_n: Optional[Annotated[float, Field(gt=0)]] = None
+    parts: Annotated[list[EppHingePart], Field(min_length=1, max_length=20)]
+
+    @model_validator(mode="after")
+    def _check(self):
+        ids = [p.id for p in self.parts]
+        if len(set(ids)) != len(ids):
+            raise ValueError("plastic_hinge.parts has a duplicate id")
+        if self.default_part not in ids:
+            raise ValueError(f"plastic_hinge.default_part '{self.default_part}' is not in plastic_hinge.parts")
+        for p in self.parts:
+            if p.knuckle_od_mm < p.thickness_mm:
+                raise ValueError(f"plastic_hinge.parts '{p.id}': knuckle_od_mm must be at least thickness_mm")
+        return self
+
+
 class EppControlLinkage(Rule):
     """EPP-LNK-001: plastic insert horn seated flush in a moulded recess of the foam surface; pushrod support in foam."""
     horn_type: Literal["bonded_insert", "moulded_in_insert"]
@@ -263,6 +301,7 @@ class EppFile(Strict):
     pockets: EppPockets
     fittings: EppFittings
     control_surfaces: EppControlSurfaces
+    plastic_hinge: Optional[EppPlasticHinge] = None
     control_linkage: EppControlLinkage
     root_joint: EppRootJoint
     locating_keys: Optional[EppLocatingKeys] = None

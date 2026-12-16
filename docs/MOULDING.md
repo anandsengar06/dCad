@@ -26,7 +26,7 @@ Status: built (rule checks and estimates). Module `backend/dronecad/moulding/`, 
 | Warpage | length / nominal wall against the DFM process `max_length_to_wall_ratio` (reused from the production plan). | DFM-PRC-* |
 | Ejection | pins on flat faces of the core half facing the core steel (within `max_face_tilt_deg`), never on the cosmetic side; centred grid + one point per pad; minimum spacing; largest diameter giving >= `min_pins_count`. | MLD-EJ-INJ / FOAM |
 | Tool | cycle from the DFM cycle model; cavities = smallest option meeting the monthly demand with one tool that still fits a press / the steam chest; tools for rate; mould L x W x H from the cavity grid + spacing + margins + stack; mass = volume x density x solid fraction; SPI class from cycles per tool over the DFM amortisation period; tooling EUR = DFM tooling range + side-action adders. | MLD-INJ/FOAM/COMP, MLD-SPI-*, DFM-PRC-*, DFM-PLANT-001 |
-| Tooling list | one mould per distinct part; identical parts share it; mirror pairs share a family mould (one left + one right per set) where `family_mould_allowed`. | as above |
+| Tooling list | one mould per distinct part; identical parts share it; mirror pairs share a family mould (one left + one right per set) where `family_mould_allowed`. A generated design stores one panel only; its left/right (handed, WI-HAND-001) moulded parts get a family mould too, with the port part listed as `<part>-P`, so one shot makes both and the press time per aircraft halves. | as above |
 
 ## Export
 

@@ -332,11 +332,24 @@ def _sig(r: dict) -> tuple:
     return (r["family"], r["material_id"], round(g["volume_cm3"] or -1, 2), tuple(round(v, 1) for v in g["extents_mm"]), g["triangles"])
 
 
-def tooling_list(reports: list[dict], rules, dfm, volume_per_month: float, mirror_pairs: list[list[str]]) -> list[dict]:
+def tooling_list(reports: list[dict], rules, dfm, volume_per_month: float, mirror_pairs: list[list[str]],
+                 port_twins: Optional[dict] = None) -> list[dict]:
     """One mould per distinct part (identical parts share it); mirror pairs share a family mould where the family rule allows."""
     by_no = {r["part_no"]: r for r in reports}
     used: set[str] = set()
     rows = []
+    for a, b in sorted((port_twins or {}).items()):
+        # the port part is the mirror image of the stored starboard part and is not a stored part: one family mould, one shot = one left + one right
+        ra = by_no.get(a)
+        if not ra or ra["family"] == "composite" or not getattr(rules.family(ra["family"]), "family_mould_allowed", False):
+            continue
+        inp = dict(ra["tooling"]["inputs"])
+        inp["slides"] = ra["tooling"]["slides"] * 2
+        inp["lifters"] = ra["tooling"]["lifters"] * 2
+        demand = volume_per_month * max(1, ra["qty"] // 2)
+        t = size_tooling(inp, rules, dfm, demand, sets_per_shot=2)
+        rows.append(_row(f"T-{a}", [a, b], ra, t, "family mould (mirror pair: one left + one right per set; the port part is the stored part mirrored)"))
+        used |= {a}
     for a, b in mirror_pairs:
         ra, rb = by_no.get(a), by_no.get(b)
         if not ra or not rb or ra["family"] != rb["family"] or ra["material_id"] != rb["material_id"] or ra["family"] == "composite":
@@ -375,10 +388,11 @@ def _row(mid, parts, r0, t, kind) -> dict:
             "rule_ids": sorted(x for x in {t.get("family_rule_id"), t.get("spi_rule_id"), t.get("press_rule_id"), t.get("dfm_rule_id")} if x)}
 
 
-def moulding_report(parts_in: list[dict], rs, *, volume_per_month: float, mirror_pairs: list[list[str]], not_moulded: list[dict]) -> dict:
+def moulding_report(parts_in: list[dict], rs, *, volume_per_month: float, mirror_pairs: list[list[str]], not_moulded: list[dict],
+                    port_twins: Optional[dict] = None) -> dict:
     """Assembly-level report from part reports (`parts_in` = list of part_report()[0])."""
     rules = rs.moulding
-    tl = tooling_list(parts_in, rules, rs.dfm, volume_per_month, mirror_pairs)
+    tl = tooling_list(parts_in, rules, rs.dfm, volume_per_month, mirror_pairs, port_twins)
     return {"disclaimer": DISCLAIMER, "ruleset_id": rs.ruleset_id, "placeholder_rules": "moulding.yaml" in rs.placeholder_files,
             "volume": {"aircraft_per_month": volume_per_month}, "parts": parts_in, "not_moulded": not_moulded, "tooling_list": tl,
             "totals": {"moulds": len(tl), "tools": sum(r["tools"] for r in tl), "slides": sum(r["slides"] * r["tools"] for r in tl),

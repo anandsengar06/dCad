@@ -118,7 +118,7 @@ def _cache_key(glb: Path, rs, items: list, vpm: float) -> str:
 def cached_report(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Path], pairs: Optional[list[list[str]]] = None) -> Optional[dict]:
     """The moulding report of exactly these rows if it was already computed (memory or disk cache), else None. Never computes: the
     batch status board uses it to show a mould status without running the (slow, tens of seconds) analysis."""
-    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix")} for p in parts]
+    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix", "port_twin")} for p in parts]
     key = _cache_key(glb, rs, items + [{"mirror_pairs": pairs}], vpm)
     rep = _MEM.get(key)
     if rep is None and cache_dir is not None:
@@ -153,7 +153,7 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
     from dronecad.moulding import MouldingError
     from dronecad.moulding.tooling import moulding_report, part_report
     from .production_service import load_glb_meshes
-    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix")} for p in parts]
+    items = [{k: p.get(k) for k in ("part_no", "family", "material_id", "qty", "pull", "eject", "finish", "draft_fix", "port_twin")} for p in parts]
     key = _cache_key(glb, rs, items + [{"mirror_pairs": pairs}], vpm)
     meshes = None
     report = _MEM.get(key)
@@ -190,7 +190,7 @@ def compute(rs, glb: Path, parts: list[dict], vpm: float, cache_dir: Optional[Pa
                                r["geometry"]["volume_cm3"], r["geometry"]["bbox_mm"]))
         progress.stage("Assembling the moulding and tooling report")
         report = moulding_report(reps, rs, volume_per_month=vpm, mirror_pairs=pairs if pairs is not None else mirror_pairs(pins),
-                                 not_moulded=notm)
+                                 not_moulded=notm, port_twins={p["part_no"]: p["port_twin"] for p in parts if p.get("port_twin")})
         report = json.loads(json.dumps(report, default=str))
         if f is not None:
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -241,6 +241,7 @@ def target_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
     from .db import Upload
     ch = latest_choices(s, kind, obj.id)
     rows = []
+    twin: dict = {}
     if kind == "upload":
         src = [(p.part_no, p.name, getattr(p, "process_family", None), p.material_id, 1, False, p.part_class) for p in obj.parts]
     else:
@@ -249,6 +250,10 @@ def target_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
         mir = mirrored_fn(obj.summary, up.parts[0].part_no if up and up.parts else None)
         from .assembly_make import as_drawn_tag             # assembly Make: bodies carried as drawn keep their confirmed process family as the tag
         src = [(p.part_no, p.name, as_drawn_tag(p), p.material_id or None, int(p.qty or 1) * (2 if mir(p.part_no) else 1), bool(p.standard), p.kind) for p in obj.parts]
+        from dronecad.generate import handed as handed_mod
+        hrule = handed_mod.rule_of(rs)
+        twin = {p.part_no: handed_mod.port_part_no(p.part_no, hrule) for p in obj.parts
+                if hrule is not None and mir(p.part_no) and not p.standard and handed_mod.hand_of(p, hrule)[0] == "handed"}
     sel = q.get("part")
     excl = {}
     if kind == "upload":
@@ -270,7 +275,8 @@ def target_rows(s, kind, obj, rs, q: dict) -> tuple[list[dict], dict]:
         rows.append({"part_no": no, "name": name, "family": fam, "material_id": mat2, "qty": qty, "reason": why,
                      "pull": ov.get("pull") or c.get("pull") or "auto", "eject": ov.get("eject") or c.get("eject") or "auto",
                      "finish": ov.get("finish") or c.get("finish") or "polished",
-                     "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False))})
+                     "draft_fix": bool(ov["draft_fix"]) if ov.get("draft_fix") is not None else bool(c.get("draft_fix", False)),
+                     "port_twin": twin.get(no)})
     if sel is not None and sel not in {r["part_no"] for r in rows}:
         raise HTTPException(404, f"PART_NOT_FOUND: part '{sel}' is not in {kind} {obj.id}.")
     return rows, ch

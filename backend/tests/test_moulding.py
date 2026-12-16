@@ -214,6 +214,16 @@ def test_cavities_layout_spi_and_family_mould(rs):
     assert len(tl2) == 1 and tl2[0]["kind"].startswith("one mould for 2 identical parts")
 
 
+def test_stored_starboard_part_gets_a_two_cavity_left_right_mould(rs):
+    """Owner item 12: a generated EPP wing stores ONE panel; its port twin is the mirror image. One family mould makes both in one shot."""
+    m = trimesh.creation.box([300, 200, 40])
+    a, _ = rep(m, rs, part_no="WNG-001-S01", pull="z", family="foam", material_id="epp_30", qty=2, volume_per_month=1500)
+    tl = tooling_list([a], rs.moulding, rs.dfm, 1500, [], {"WNG-001-S01": "WNG-001-S01-P"})
+    assert len(tl) == 1 and tl[0]["parts"] == ["WNG-001-S01", "WNG-001-S01-P"]
+    assert "family mould" in tl[0]["kind"] and tl[0]["cavities_total"] == 2 * tl[0]["cavities_per_part"]
+    assert tooling_list([a], rs.moulding, rs.dfm, 1500, [])[0]["parts"] == ["WNG-001-S01"]     # without twins nothing changes
+
+
 # ---------------------------------------------------------------- shrink, ejection, foam
 def test_shrink_scaling_is_exact(rs):
     m = trimesh.creation.box([100, 60, 20])

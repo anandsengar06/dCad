@@ -42,6 +42,12 @@ You will: find what an error code means and what to do about it. Every error in 
 | `EPP_LIVING_HINGE_NOT_SUPPORTED` | The EPP rule asks for a living hinge, which is not built | Ask your rule administrator to use the tape hinge |
 | `LIVING_HINGE_MATERIAL_NOT_RULED` | The printing material has no allowable strain in the living-hinge rule | Use the pin hinge, or print a coupon and have engineers add the material to the rule |
 | `LIVING_HINGE_THICKER_THAN_SKIN` | The hinge web would be thicker than the printed skin | Use the pin hinge, or have the rule's web thickness reduced |
+| `EPP_HINGE_SECTION_TOO_THIN` | The wing is too thin at a plastic hinge to leave the rule's foam around its pocket | Move the hinge line forward, or pick a shorter or thinner hinge part |
+| `EPP_HINGE_NO_LAYOUT` | No hinge spacing fits the surface (length, ends, horn, maximum spacing) | Make the surface longer, pick a narrower hinge, or move the servo / horn |
+| `EPP_HINGE_PART_UNKNOWN` | The hinge part is not in the rule's catalogue | Choose a listed part (the message lists them) |
+| `COS_HINGE_HITS_SPAR` | A hinge pocket comes too close to the spar channel | Move the hinge line aft or pick a shorter hinge |
+| `COS_PLASTIC_HINGE_EPP_ONLY` | Plastic hinges were asked for on a printed wing | Use the pin or living hinge, or make the wing EPP moulded |
+| `COS_HINGE_NOT_FOR_METHOD` | The living or plastic hinge was asked for on a composite or foam + plastic wing | Use the pin hinge on that method |
 | `COS_LIVING_DISCONNECTED` | The living-hinge cut would split the segment in two | Move the control surface or use the pin hinge |
 
 ## Components and control surfaces
