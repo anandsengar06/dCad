@@ -105,3 +105,24 @@ def test_printed_wing_gets_a_standard_printed_pushrod_in_a_guide_tube(wing_with_
     from dronecad.generate.model import joint_list
     kinds = {(j["joint_type"], p_) for j in joint_list(r.parts) for p_ in (j["part_a"], j["part_b"])}     # joint_list orders the two parts itself
     assert ("pushrod_linkage", "WNG-001-CS01-PRD") in kinds and ("guide_tube_bonded", "WNG-001-CS01-PGT") in kinds
+
+
+def test_servo_inboard_of_the_surface_says_why_no_pushrod_is_made(tmp_path):
+    """A servo installed but outside the surface's span window gives a finding that names it, not 'no servo is installed'."""
+    import shutil
+    from dronecad.generate.design import build_print_design
+    from dronecad.generate.print_wing import PrintOptions
+    from dronecad.geometry.ingest import load_cad
+    from conftest import ROOT
+    shutil.copytree(CONFIG, tmp_path / "config")
+    f = tmp_path / "config" / "rules" / "components" / "servo_micro_9g.yaml"
+    f.write_text(f.read_text().replace("height_mm: 22.5", "height_mm: 5.0").replace("min_mm: [-12.0, -14.0, 11.0], max_mm: [12.0, 14.0, 20.0]",
+                 "min_mm: [-6.0, -8.0, 2.5], max_mm: [6.0, 8.0, 5.5]").replace("u_mm: -14.0", "u_mm: -9.0").replace("u_mm: 14.0", "u_mm: 9.0"))
+    rs2 = load_ruleset(tmp_path / "config" / "rules", tmp_path / "config" / "schemas")
+    L = load_cad(ROOT / "samples" / "cad" / "wing_rough.step")
+    r = build_print_design(L.solids[0], L.mesh, rs2, PrintOptions("bambu_h2s", "petg"), "WNG-001", "wing",
+                           components=[{"component_id": "servo_micro_9g", "label": "Inboard servo", "span_frac": 0.2, "chord_frac": 0.45}],
+                           control_surfaces=[{"name": "Aileron", "span_from_frac": 0.60, "span_to_frac": 0.92, "hinge_chord_frac": 0.72}])
+    # servo at span ~120 mm; the aileron window is 360 .. 552 + 200 mm -> the servo is inboard of it
+    m = [x for x in r.findings if x.check == "control_surface.linkage"]
+    assert m and "Inboard servo" in m[0].message and "no servo is installed" not in m[0].message

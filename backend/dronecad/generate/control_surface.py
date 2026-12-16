@@ -560,7 +560,13 @@ def integrate_control_surfaces(parts: list[GenPart], solid, mesh, rs, R, info: d
                     findings.append(Finding("control_surface." + kf["check"].replace(".", "_"), kf["status"], kf["message"], kf["rule_id"], rs.remaining.linkage.version, horn_part.part_no,
                                             hloc, kf["hint"]))
             else:
-                findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn {horn_part.part_no} added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, horn_part.part_no, hloc, "Install a servo in the Components tab to size the pushrod."))
+                others = [c for c in comps if c.get("type") == "servo"]
+                if others:
+                    sy = ", ".join(f"'{c['label']}' at span {c['envelope_mm'][0][1]:.0f} mm" for c in others)
+                    findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn {horn_part.part_no} added at span {yh:.0f} mm; no pushrod is generated because no servo is within the surface's span ({ya:.0f}..{yb:.0f} mm) or up to 200 mm outboard of it. Servo(s) installed: {sy}.", hr.rule_id, hr.version, horn_part.part_no, hloc,
+                                            "Move a servo into that span range in the Components tab, or move the control surface so it starts inboard of the servo."))
+                else:
+                    findings.append(Finding("control_surface.linkage", "WARN", f"'{sp.name}': control horn {horn_part.part_no} added at span {yh:.0f} mm; no servo is installed in the wing, so no pushrod is generated.", hr.rule_id, hr.version, horn_part.part_no, hloc, "Install a servo in the Components tab to size the pushrod."))
         # ---- sweep through the rule's full deflection against the wing
         ichk = next((c for c in rs.checks.checks if c.check_type == "interference"), None)
         tol = float(ichk.parameters.get("max_interference_mm", 0.05)) if ichk else 0.05
