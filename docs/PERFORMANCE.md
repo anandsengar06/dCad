@@ -229,3 +229,19 @@ Not changed, on purpose:
   of some volumes, because a shape sent to another process comes back slightly different. Results must be the same every time, so it
   was left as it is.
 * **Threads do not help the CAD booleans:** OpenCASCADE already uses all cores inside each boolean (about 62 % of build time).
+
+## Build progress (percent in "Making your pack")
+
+While a single design builds, the server reports how much of the build is done (`GET /api/progress/design/{id}/make`: `pct`,
+`pct_cap`, `pct_age_s`, plus the name of the step it is on). The build is split into steps, each sized by its measured share of the
+build time on the demo wing (two designs building at once, Windows, December 2026):
+
+| Build | Steps and measured seconds |
+|---|---|
+| Printed wing with a blended tip (87 s) | read the CAD 3 · wing segments 25 · tip shape 6 · tip fit 10 · mass and print orientation 13 · print checks 6 · part files 5 · plates and BOM 3 · drawings 13 · checksums 3 · 3D model ~5 |
+| EPP moulded wing with a printed tip (115 s) | read the CAD 2 · shells and spar channel 10 · tip 17 · locating keys 11 · moulding checks 24 · manufacturability checks 33 · EPP rule checks 14 · files 4 · 3D model ~5 |
+
+Inside a step the percent moves by real counts (wing segment 2 of 3, part 4 of 6, file 12 of 30); a step without a loop moves it when
+the step ends. The percent never goes down. The page eases the bar towards the end of the step running now (`pct_cap`), never past
+it, so it keeps moving during a long step. Composite and foam builds use rough shares until they are measured. The shares are in
+`app/pipeline.py` (`BUILD_SHARES`), `generate/design.py`, `generate/epp_design.py`, `generate/wingtip.py` and `export/package.py`.

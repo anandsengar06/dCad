@@ -217,7 +217,8 @@ def test_endpoint_reports_a_fake_slow_analysis_while_it_runs(tmp_path):
     assert r.status_code == 200
     j = r.json()
     assert (j["status"], j["stage"], j["step"], j["total"]) == ("running", "Moulding checks per part", 3, 4) and j["elapsed_s"] >= 0
-    assert set(j) == {"kind", "id", "analysis", "run_id", "status", "stage", "step", "total", "elapsed_s", "message"}
+    assert set(j) == {"kind", "id", "analysis", "run_id", "status", "stage", "step", "total", "elapsed_s", "message", "pct", "pct_cap", "pct_age_s"}
+    assert j["pct"] is None                                                       # this analysis reports no overall percent
     go.set(); finish.set(); t.join()
     assert c.get("/api/progress/upload/5/moulding").json()["status"] == "done"
     assert c.get("/api/progress/upload/6/moulding").json()["status"] == "idle"          # other target unaffected
@@ -352,3 +353,108 @@ def test_failed_ingest_is_reported_failed_with_code(tmp_path):
     uid = r.json()["id"]
     j = c.get(f"/api/progress/upload/{uid}/ingest").json()
     assert r.json()["status"] == "FAILED" and j["status"] == "failed" and j["message"]
+
+
+# ------------------------------------------------------------------ overall percent of a design build (part / Phases)
+def test_parts_give_an_overall_percent_filled_by_real_counts(monkeypatch):
+    seen = []
+    real = progress.REGISTRY.set_pct
+    monkeypatch.setattr(progress.REGISTRY, "set_pct", lambda run, p, c=None: (real(run, p, c), seen.append((run.pct, run.pct_cap))))
+    with progress.track("design", 5, "make"):
+        assert progress.REGISTRY.get("design", 5, "make")["pct"] is None          # no part yet: this run reports no percent
+        ph = progress.Phases({"a": 1, "b": 3})
+        ph.next("a", "First")
+        for _ in progress.each(range(4), "Items of a"):
+            pass
+        ph.next("b", "Second")
+        with progress.part(0.5, "Half of b"):
+            pass
+        ph.done()
+        r = progress.REGISTRY.get("design", 5, "make")
+        assert r["pct"] == 100.0 and r["stage"] == "Half of b"
+    pcts = [p for p, _ in seen]
+    assert pcts == sorted(pcts)                                                    # never goes down
+    assert pcts[:6] == [0.0, 0.0, 6.25, 12.5, 18.75, 25.0]                         # piece a = 25 %, its 4 items 6.25 % each
+    assert 62.5 in pcts                                                            # half of piece b (25 + 75 / 2)
+    assert all(c >= p for p, c in seen)                                            # the cap is the end of the work now running
+    assert progress.REGISTRY.get("design", 5, "make")["pct"] == 100.0
+
+
+def test_phases_left_out_leave_no_gap_and_an_unended_piece_heals():
+    with progress.track("design", 6, "make"):
+        ph = progress.Phases({"a": 1, "skipped": 0, "b": 1})
+        ph.next("a")
+        inner = progress.Phases({"x": 1, "y": 1})
+        inner.next("x")
+        inner.next("y")                                                            # never ended: the outer next() must still be right
+        ph.next("b")
+        assert progress.REGISTRY.get("design", 6, "make")["pct"] == 50.0
+        for _ in progress.each([1, 2], "b items"):
+            pass
+        ph.done()
+        assert progress.REGISTRY.get("design", 6, "make")["pct"] == 100.0
+
+
+def test_percent_age_cap_and_done(monkeypatch):
+    clk = FakeClock()
+    monkeypatch.setattr(progress.REGISTRY, "clock", clk)
+    with progress.track("design", 7, "make"):
+        with progress.part(0.4, "Building"):
+            clk.t += 3
+            r = progress.REGISTRY.get("design", 7, "make")
+            assert (r["pct"], r["pct_cap"], r["pct_age_s"]) == (0.0, 40.0, 3.0)
+        r = progress.REGISTRY.get("design", 7, "make")
+        assert (r["pct"], r["pct_cap"], r["pct_age_s"]) == (40.0, 40.0, 0.0)
+    assert progress.REGISTRY.get("design", 7, "make")["pct"] == 100.0             # a finished run that reported a percent is 100 %
+
+
+def test_parts_are_noops_outside_a_run_and_other_analyses_report_no_percent():
+    with progress.part(0.5, "x"):
+        ph = progress.Phases({"a": 1})
+        ph.next("a")
+        ph.done()
+    with progress.track("upload", 8, "production"):
+        for _ in progress.each([1, 2, 3], "Measuring"):
+            pass
+    assert progress.REGISTRY.get("upload", 8, "production")["pct"] is None
+
+
+def test_worker_process_forwards_the_percent_to_the_app():
+    import queue
+
+    from dronecad.app import jobs
+    q = queue.Queue()
+    fw = jobs._ForwardingRegistry(q)
+    run = fw.start("design", 9, "make")
+    fw.set_pct(run, 30.0, 45.0)
+    fw.set_pct(run, 20.0, 25.0)                                                    # lower: the percent stays, the cap tightens
+    msgs = [q.get_nowait() for _ in range(3)]
+    assert msgs[1] == ("pct", ("design", 9, "make"), 30.0, 45.0) and msgs[2] == ("pct", ("design", 9, "make"), 30.0, 30.0)
+    app_run = progress.REGISTRY.start("design", 9, "make")
+    for m in msgs[1:]:
+        progress.REGISTRY.set_pct(app_run, *m[2:])
+    r = progress.REGISTRY.get("design", 9, "make")
+    assert (r["pct"], r["pct_cap"]) == (30.0, 30.0)
+
+
+def test_a_real_printed_wing_build_reports_a_steady_percent(tmp_path, monkeypatch):
+    """The design job (pipeline.generate_job) reports an overall percent from 0 to 100 that never goes down and moves in small steps."""
+    from dronecad.app.settings import Settings as S
+    seen = []
+    real = progress.REGISTRY.set_pct
+    monkeypatch.setattr(progress.REGISTRY, "set_pct", lambda run, p, c=None: (real(run, p, c), seen.append(run.pct)))
+    st = S.from_env(state_dir=tmp_path / "state", config_dir=CONFIG, job_backend="inline", database_url=f"sqlite:///{tmp_path}/t.db")
+    c = TestClient(create_app(st))
+    pid = c.post("/api/projects", json={"name": "P"}).json()["id"]
+    from conftest import ROOT
+    with open(ROOT / "samples" / "cad" / "wing_rough.step", "rb") as fh:
+        u = c.post(f"/api/projects/{pid}/uploads", files={"file": ("w.step", fh)}).json()
+    c.post(f"/api/uploads/{u['id']}/confirm", json={"part_class": "wing", "unit_scale": 1.0, "confirmed_by": "a"})
+    seen.clear()
+    d = c.post(f"/api/uploads/{u['id']}/designs", json={"method": "print", "printer_id": "bambu_h2s", "material_id": "petg", "created_by": "a"}).json()
+    assert c.get(f"/api/designs/{d['id']}").json()["status"] == "READY"
+    r = c.get(f"/api/progress/design/{d['id']}/make").json()
+    assert r["status"] == "done" and r["pct"] == 100.0
+    assert seen == sorted(seen) and seen[0] < 5 and seen[-1] == 100.0
+    jumps = [b - a for a, b in zip(seen, seen[1:])]
+    assert len(set(seen)) >= 15 and max(jumps) <= 25, (len(set(seen)), max(jumps))   # many small steps, no big leap

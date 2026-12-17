@@ -33,6 +33,7 @@ import numpy as np
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import box as sbox
 
+from dronecad import progress
 from . import geom
 from .components import FACE_AXES, Placement, _cable_axes
 from .components_cf import _bb_overlap
@@ -251,16 +252,23 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     notes: list[str] = []
     parts: list[GenPart] = []
     info: dict = {"rules": R}
+    # measured split of the EPP build (seconds on the demo wing; pockets, control surfaces and the tip are rough): progress.Phases
+    ph = progress.Phases({"shells": 10, "pockets": 10 if placements and part_class in LIFTING else 0, "cs": 15 if cs_specs and part_class in LIFTING else 0,
+                          "tip": 17 if wingtip is not None and part_class in LIFTING else 0, "keys": 11, "moulding": 24, "dfm": 33, "checks": 14})
+    ph.next("shells", "Moulded shells and spar channel")
     if part_class == "fuselage":
         _fuselage(solid, mesh, rs, R, base_no, parts, findings, notes, info)
     elif part_class in LIFTING:
         _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info)
         if placements:
+            ph.next("pockets", "Component pockets")
             findings += _pockets(solid, mesh, rs, R, base_no, parts, info, placements, SECTION_OF[part_class])
         if cs_specs:
+            ph.next("cs", "Control surfaces")
             findings += _control_surfaces(solid, mesh, rs, R, base_no, parts, info, cs_specs)
         if wingtip is not None:                   # generated tip moulded with the outer shells (winglets.yaml WGL-MFG-001), before the keys
             from . import wingtip as wt
+            ph.next("tip", "Adding the wingtip")
             if wingtip.make == "print":           # the tip printed on its own and bonded into a socket in the shells (WGL-MFG-002)
                 tf, tsum, tip = wt.integrate_printed_tip(parts, mesh, rs, info, wingtip, base_no, "epp_moulded", part_class,
                                                          tuple(o.get("supports_accepted") or ()))
@@ -273,6 +281,7 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
         raise GenerationError("UNSUPPORTED_PART_CLASS", f"The EPP moulded method builds wings, tails, control surfaces and fuselage sections; this part is '{part_class}'.",
                               "Components are installed into a wing or tail; upload the section they go in.")
     # --- moulded locating keys on the parting faces (EPP-KEY-001), after every other cut so they keep clear of them
+    ph.next("keys", "Locating keys on the parting faces")
     findings += _locating_keys(parts, R, info, part_class, notes)
     _epp_joints(parts, R, info)
     # --- mass (EPP density rule for foam, material density for plastic and the tube, rule mass for purchased components)
@@ -294,10 +303,14 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     info["bom"] = bom
     # --- checks: moulding per EPP part, DFM per made part, EPP rule checks, interference, mass budget
     vpm = float(o.get("volume_per_month") or (rs.techniques.selection.default_volume_per_month_count if rs.techniques else 1000))
+    ph.next("moulding", "Moulding checks per part")
     mreports = _moulding(parts, rs, R, info, vpm, bool(o.get("draft_fix")), findings, part_class)
+    ph.next("dfm", "Manufacturability checks")
     findings += _dfm(parts, rs, bom)
+    ph.next("checks", "EPP rule checks")
     from dronecad.validate.epp_checks import run_epp_checks
     findings += run_epp_checks(parts, rs, R, info, part_class)
+    ph.done()
     made = sum(p.mass_kg * p.qty for p in parts if p.process != "purchased")
     bought = sum(p.mass_kg * p.qty for p in parts if p.process == "purchased")
     counts = {s: sum(1 for f in findings if f.status == s) for s in ("PASS", "WARN", "FAIL")}
@@ -1255,7 +1268,7 @@ def _moulding(parts, rs, R, info, vpm: float, draft_fix: bool, findings: list, p
         return {}
     out = {}
     pull = "y" if part_class == "fuselage" else "z"
-    for p in parts:
+    for p in progress.each(parts, "Moulding checks per part"):
         if p.material_id != R.core_mat.id:
             continue
         m = tessellate(p.shape, 0.1)
@@ -1304,7 +1317,7 @@ def _dfm(parts, rs, bom) -> list[Finding]:
     procs = {p.id: p for p in rs.dfm.processes}
     out = []
     by = {b["part_no"]: b for b in bom}
-    for p in parts:
+    for p in progress.each(parts, "Manufacturability checks per part"):
         b = by[p.part_no]
         if b["make_buy"] != "make" or not b["dfm_process"] or b["dfm_process"] not in procs:
             continue

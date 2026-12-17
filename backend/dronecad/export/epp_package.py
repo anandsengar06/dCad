@@ -11,7 +11,7 @@ import cadquery as cq
 
 from dronecad.generate.orientation import tessellate
 
-from .package import DISCLAIMER, _sha, write_bom_xlsx
+from .package import DISCLAIMER, _hashes, write_bom_xlsx
 
 EPP_NOTE = ("EPP moulded design: rule checks only. Not a structural analysis, not a mould / steam-chest tool design and not an airworthiness "
             "certification. Bead fusion quality, steam-chest design, cooling and real tooling are not modelled.")
@@ -108,6 +108,6 @@ def write_epp_package(out: Path, result, rs, meta: dict) -> dict:
         f.write("\n## EPP moulded notes\n\n- Components are push-fit: press them into their pockets; no screws are used in foam.\n"
                 "- Close each access opening with its cover; retention as in the pocket rule (tape or push-fit).\n"
                 "- Bond or snap the two shells around the spar tube as the spar rule says; check the tube cannot slide (the channel is closed at the tip).\n")
-    manifest = {"design": meta, "files": {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file() and p.name != "manifest.json"}}
+    manifest = {"design": meta, "files": _hashes(out, ("manifest.json",))}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
     return manifest

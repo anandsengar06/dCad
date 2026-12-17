@@ -7,7 +7,7 @@ import Scene from "../components/Scene";
 import ViewControls from "../components/ViewControls";
 import OrientationPanel from "../components/OrientationPanel";
 import ProgressBanner, { useProgress } from "../components/ProgressBanner";
-import { percentLabel, progressPercent } from "../progressApi";
+import { percentLabel } from "../progressApi";
 import ReleasePanel from "../components/ReleasePanel";
 import MouldPackCard from "../components/MouldPackCard";
 import DownloadPackage from "../components/DownloadPackage";
@@ -389,14 +389,15 @@ function RunCard({ step }: { step: "confirm" | "build" | "start" }) {
 }
 
 function MakingCard({ d }: { d: Design }) {
-  const { progress, localElapsedS } = useProgress("design", d.id, "make", d.status === "GENERATING");
-  const pr = progressPercent(progress, localElapsedS, "make");
+  const { progress, percent: pr } = useProgress("design", d.id, "make", d.status === "GENERATING");
   const asm = d.method === "assembly"; const n = (d.options?.assembly_make?.parts ?? []).length;
+  const stage = !asm && progress?.status === "running" && progress.pct != null ? progress.stage : null;   // the step the build is on now
   return (
     <div data-testid="simple-making">
       <h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite">
         <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : asm ? `Making ${n} parts of the airframe` : "Building the parts, joints and checks"}... {d.status === "QUEUED" ? "" : percentLabel(pr)}</div>
+        {stage && <div className="muted" data-testid="making-stage">{stage}</div>}
         {asm ? <ProgressBanner t="design" id={d.id} analysis="make" active={d.status === "GENERATING"} /> : <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pr.pct}><i style={{ width: `${pr.pct}%`, display: "block", height: "100%" }} /></div>}
         <p className="muted" style={{ marginBottom: 0 }}>{asm ? "A part that cannot be made is reported; the others are still made." : "Usually 30 to 90 seconds."} Nothing to click: the download button appears when it is done.</p>
       </div>

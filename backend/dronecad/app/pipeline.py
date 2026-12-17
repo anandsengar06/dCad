@@ -281,6 +281,16 @@ def write_section_package(method: str, pkg: Path, res, rs: RuleSet, meta: dict, 
         write_package(pkg, res, rs, pick_rules(rs, opts, need_spar=need_spar), meta)
 
 
+# Measured split of a single design's build time per method (seconds on the demo wing, docs/PERFORMANCE.md "Build progress"):
+# reading the CAD, building the parts and checks, writing the production files, making the 3D model. Used only to size the pieces
+# of the overall percent; each piece then moves by its real counts (segments, parts, files).
+BUILD_SHARES = {"print": {"load": 3, "build": 60, "files": 19, "model": 5},
+                "epp_moulded": {"load": 2, "build": 109, "files": 4, "model": 5},
+                "composite": {"load": 2, "build": 100, "files": 15, "model": 6},
+                "foam_plastic": {"load": 2, "build": 100, "files": 15, "model": 6}}
+
+
+@progress.tracked("make", kind="design", id_arg="design_id")
 def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
     """Generate a manufacturing design (print method) for a confirmed upload. Pure function of
     (normalised geometry, rule set, options); records the rule-set id and kernel versions."""
@@ -320,6 +330,8 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             if src.part_class not in PRINTABLE:
                 raise GenerationError("UNSUPPORTED_PART_CLASS", f"The print generator builds lifting surfaces and fuselage sections; this part is '{src.part_class}'.",
                                       "Components (servo, strobe, battery) are integrated into a section in Phase 3, not printed on their own.")
+            ph = progress.Phases(BUILD_SHARES.get(d.method, BUILD_SHARES["print"]))
+            ph.next("load", "Reading the CAD")
             ensure_upload_files(state_dir, up.id)
             step = upload_dir(state_dir, up.id) / "normalized.step"
             if not step.exists():
@@ -335,6 +347,7 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
                 if o.get("fuselage_upload_id"):
                     raise GenerationError("WINGLET_METHOD_NOT_SUPPORTED", "A generated wingtip is not added to a joined wing + fuselage design yet.",
                                           "Pick the tip on the wing's own design, or pick no tip.")
+            ph.next("build", "Building the parts and checks")
             if d.method in ("composite", "foam_plastic", "epp_moulded"):
                 res = build_section(d.method, solid, mesh, rs, src.part_no, src.part_class, o, wingtip=tipspec)
             elif o.get("fuselage_upload_id"):
@@ -372,26 +385,32 @@ def generate_job(sm, state_dir: Path, rules_getter, design_id: int) -> None:
             out = upload_dir(state_dir, up.id).parent.parent / "designs" / str(d.id)
             meta = {"design_label": f"{up.project.name} / design v{d.number} ({src.part_no})", "ruleset_id": rs.ruleset_id,
                     "placeholder_files": list(rs.placeholder_files), "method": d.method, "design_id": d.id}
+            ph.next("files", "Writing the production files")
             write_section_package(d.method, out / "package", res, rs, meta, o, need_spar=src.part_class != "fuselage" or bool(o.get("fuselage_upload_id")))
             if (res.extra or {}).get("wingtip"):
                 from dronecad.generate.wingtip import write_package_files
                 write_package_files(out / "package", res.extra["wingtip"]["tip"], solid)
+            ph.next("model", "Making the 3D model")
             _balance_into_package(out / "package", d, up, stored, rs)
             from dronecad.generate.wingtip import tessellate_tip
 
             def _mesh(p):                     # parts that carry a generated tip get the fine display mesh, so the smooth tip does not look faceted
                 return tessellate_tip(p.shape) if any(f.kind == "wingtip" for f in p.features) else tessellate(p.shape, 0.05)
-            geos = [PartGeo(p.part_no, _mesh(p), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id}) for p in res.parts]
+            geos = [PartGeo(p.part_no, _mesh(p), p.shape, {"kind": p.kind, "process": p.process, "material": p.material_id})
+                    for p in progress.each(res.parts, "Making the 3D model")]
             export_glb(geos, out / "model.glb")
             get_store().sync_up(out, f"designs/{d.id}")
+            ph.done()
             d.status = "READY"
         except GenerationError as e:
             s.rollback()
             d = s.get(Design, design_id)
             d.status, d.error = "FAILED", e.to_dict()
+            progress.fail(f"{e.code}: {e.message}")
         except Exception as e:  # noqa: BLE001
             s.rollback()
             log.error("generate crashed: %s", traceback.format_exc())
             d = s.get(Design, design_id)
             d.status, d.error = "FAILED", {"code": "INTERNAL", "message": f"Unexpected error while generating: {e}", "hint": "This is a bug; please report it."}
+            progress.fail(f"INTERNAL: {e}")
         s.commit()

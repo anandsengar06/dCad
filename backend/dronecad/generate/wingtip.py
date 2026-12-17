@@ -43,6 +43,7 @@ import numpy as np
 from shapely import affinity
 from shapely.geometry import LineString, Polygon
 
+from dronecad import progress
 from . import geom
 from .model import Feature, Finding, GenerationError, GenJoint, GenPart
 
@@ -1040,6 +1041,8 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
         raise GenerationError("WINGLET_NO_SEGMENT", "The printed wing has no segment to attach the tip to.", "Report this.")
     seg = segs[-1]
     findings = [params_check(spec, W)]
+    ph = progress.Phases({"shape": 6, "fit": 10})                  # measured on the demo wing (seconds): tip surface, then fitting it on
+    ph.next("shape", "Shaping the wingtip")
     if spec.shape == "step":
         tip, srep = step_tip(spec, mesh, W)
         tg_min, ext = None, {"wingtip_chord_mm": round(F.chord, 2), "step_check": srep}
@@ -1050,6 +1053,7 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
         merged_tip = build_tip(mesh, spec, W)
         tg_min, ext = merged_tip.min_thickness_mm, merged_tip.extents
         tip = None
+    ph.next("fit", "Fitting the wingtip to the wing")
     bore = _spar_bore(info, R, F)                                   # the spar tube runs up to the tip face: nothing of the tip may reach into it
     if merged_tip is not None and bore is not None:
         merged_tip.solid = geom.largest_solid(geom.checked_boolean("cut", merged_tip.solid, bore, "WINGLET_MERGE_FAILED", "clearing the spar bore at the tip",
@@ -1106,6 +1110,7 @@ def integrate_print(parts: list, mesh, rs, R, info: dict, spec: TipSpec, base_no
                  smoothness_check(merged_tip.joint_kink_deg if merged_tip is not None else None, W, spec, tip_part_no or seg.part_no),
                  mirror_check(whole, spec, _hand_rule(rs))]
     s = _summary(spec, attach, [tip_part_no or seg.part_no], ext, W, {"reason": reason, "outboard_segment": seg.part_no})
+    ph.done()
     return findings, s, {"tip": whole}
 
 

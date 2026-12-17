@@ -14,6 +14,7 @@ import numpy as np
 import trimesh
 from shapely.geometry import Polygon
 
+from dronecad import progress
 from dronecad.rules.ruleset import RuleSet
 
 from . import geom
@@ -310,7 +311,7 @@ def generate_print_lifting_surface(solid: cq.Shape, mesh: trimesh.Trimesh, rs: R
              "Panel only (one side); mirror for the opposite wing." if has_spar else ("Control surface segments; ribs at the rib grid." if kind == "control_surface" else "Fuselage barrel segments; frames at the rib grid.")]
 
     parts: list[GenPart] = []
-    for k in range(n):
+    for k in progress.each(range(n), "Building the wing segments"):
         a, b = cuts[k], cuts[k + 1]
         bt_root = B if (k > 0 or mount_root) else end_t
         bt_tip = B if k < n - 1 else end_t

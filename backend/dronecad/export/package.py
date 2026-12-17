@@ -12,6 +12,7 @@ import cadquery as cq
 import numpy as np
 import trimesh
 
+from dronecad import progress
 from dronecad.generate.orientation import tessellate
 from .threemf import write_3mf
 
@@ -118,7 +119,9 @@ def write_package(out: Path, result, rs, R, meta: dict) -> dict:
         (out / d).mkdir(exist_ok=True)
     by = {p.part_no: p for p in result.parts}
     meshes: dict[str, trimesh.Trimesh] = {}
-    for p in result.parts:
+    ph = progress.Phases({"parts": 5, "plates": 3, "docs": 13, "manifest": 3})   # measured on the demo wing (seconds)
+    ph.next("parts", "Writing the part files")
+    for p in progress.each(result.parts, "Writing the part files"):
         cq.exporters.export(cq.Workplane(obj=p.shape), str(out / "parts" / f"{p.part_no}.step"), exportType="STEP")
         m = tessellate(p.shape, 0.02)
         m.export(out / "parts" / f"{p.part_no}.stl")
@@ -131,6 +134,7 @@ def write_package(out: Path, result, rs, R, meta: dict) -> dict:
     cq.exporters.export(cq.Workplane(obj=comp), str(out / "assembly.step"), exportType="STEP")
 
     # --- 3MF plates (parts oriented and placed on the bed)
+    ph.next("plates", "Writing the print plates and BOM")
     plate_of: dict[str, int] = {}
     for pl in result.plates:
         objs = []
@@ -190,10 +194,19 @@ def write_package(out: Path, result, rs, R, meta: dict) -> dict:
         "parts/    per-part STEP and STL (aircraft frame, mm)\nprint/    per-part STL in print orientation\nplates/   3MF per plate for Bambu Studio / OrcaSlicer\n"
         "assembly.step  all parts in assembled position\nbom.csv, print_sheet.csv/.md, findings.csv\n", encoding="utf-8")
     from .documents import write_documents
+    ph.next("docs", "Writing the drawings and documents")
     write_documents(out, result, rs, meta, DISCLAIMER)
-    manifest = {"design": meta, "files": {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file()}}
+    ph.next("manifest", "Checksums of the package files")
+    manifest = {"design": meta, "files": _hashes(out)}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+    ph.done()
     return manifest
+
+
+def _hashes(out: Path, skip: tuple = ()) -> dict:
+    """SHA-256 of every file in the package (relative POSIX path -> hash), counted as progress."""
+    files = [p for p in sorted(out.rglob("*")) if p.is_file() and p.name not in skip]
+    return {p.relative_to(out).as_posix(): _sha(p) for p in progress.each(files, "Checksums of the package files")}
 
 
 def zip_package(src: Path, dest: Path) -> None:
@@ -243,7 +256,7 @@ def write_composite_package(out: Path, result, rs, meta: dict) -> dict:
         "parts/ STEP+STL per part, assembly.step, bom.csv/.xlsx, ply_schedule.csv (0 deg = along the span), mould_split.csv, findings.csv\n", encoding="utf-8")
     from .documents import write_documents
     write_documents(out, result, rs, meta, DISCLAIMER)
-    manifest = {"design": meta, "files": {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file()}}
+    manifest = {"design": meta, "files": _hashes(out)}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
     return manifest
 
@@ -264,6 +277,6 @@ def write_foam_package(out: Path, result, rs, meta: dict) -> dict:
     (out / "laser" / "laser_sheet.json").write_text(json.dumps({"sizes_mm": sizes, **sheet}, indent=1, sort_keys=True), encoding="utf-8")
     with (out / "README.txt").open("a", encoding="utf-8") as f:
         f.write("hotwire/ kerf-compensated paths per foam piece (.csv points, .gcode template, .json metadata)\nlaser/ DXF per rib (CUT/ENGRAVE/REF layers) and laser_sheet.dxf (shelf-packed, not nested)\n")
-    manifest = {"design": meta, "files": {p.relative_to(out).as_posix(): _sha(p) for p in sorted(out.rglob("*")) if p.is_file() and p.name != "manifest.json"}}
+    manifest = {"design": meta, "files": _hashes(out, ("manifest.json",))}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
     return manifest

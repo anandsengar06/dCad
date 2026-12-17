@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
+from dronecad import progress
 from dronecad.generate.orientation import tessellate
 
 KIND_COLOR = {"print_segment": "#3b6fd9", "spar_tube": "#666", "dowel_pin": "#e0702a", "fastener": "#777", "spar_sleeve": "#b59a1e",
@@ -369,7 +370,7 @@ def write_balance_section(out: Path, report: dict | None, disclaimer: str, error
 def write_documents(out: Path, result, rs, meta: dict, disclaimer: str) -> None:
     """Called by every package writer just before the manifest is written."""
     p_kind = {p.part_no: p.kind for p in result.parts}
-    meshes = {p.part_no: tessellate(p.shape, 0.1) for p in result.parts}
+    meshes = {p.part_no: tessellate(p.shape, 0.1) for p in progress.each(result.parts, "Drawing views of each part")}
     edges = {no: _feature_edges(m, 0.3 if p_kind[no] in SMOOTH_KINDS else 28.0) for no, m in meshes.items()}
     kinds = {p.part_no: p.kind for p in result.parts}
     allv = np.concatenate([m.vertices for m in meshes.values()]) if meshes else np.zeros((1, 3))

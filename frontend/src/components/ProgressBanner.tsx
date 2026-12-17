@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { progressApi, progressPercent, progressText, type ProgressAnalysis, type ProgressKind } from "../progressApi";
 
@@ -19,11 +19,18 @@ export function useProgress(kind: ProgressKind, id: number, analysis: ProgressAn
   const q = useQuery({ queryKey: ["progress", kind, id, analysis], queryFn: () => progressApi.get(kind, id, analysis), enabled: active,
     refetchInterval: active ? 1000 : false, gcTime: 0, staleTime: 0, retry: false });
   const local = t0 == null ? 0 : (now - t0) / 1000;
-  return { progress: q.data, localElapsedS: local, show: active && local >= 0.8 };
+  // the shown percent never goes down during one run (the server's step limits can tighten when a new step starts)
+  const best = useRef<{ run: number | null; pct: number }>({ run: null, pct: 0 });
+  const raw = progressPercent(q.data, local, analysis);
+  const run = active ? (q.data?.run_id ?? null) : null;
+  if (!active || best.current.run !== run) best.current = { run, pct: 0 };
+  const percent = { ...raw, pct: Math.max(raw.pct, best.current.pct) };
+  best.current.pct = percent.pct;
+  return { progress: q.data, localElapsedS: local, show: active && local >= 0.8, percent };
 }
 
 export default function ProgressBanner({ t, id, analysis, active, label }: { t: ProgressKind; id: number; analysis: ProgressAnalysis; active: boolean; label?: string }) {
-  const { progress, localElapsedS, show } = useProgress(t, id, analysis, active);
+  const { progress, localElapsedS, show, percent } = useProgress(t, id, analysis, active);
   if (!show) return null;
   if (progress?.status === "failed") {
     return <div className="alert bad" role="alert" data-testid="progress-banner">{progress.message ?? "The analysis failed."}</div>;
@@ -31,9 +38,9 @@ export default function ProgressBanner({ t, id, analysis, active, label }: { t: 
   return (
     <div className="progress-banner" role="status" aria-live="polite" data-testid="progress-banner">
       <div className="pb-line"><span className="pb-spin" aria-hidden="true" />
-        <span className="pb-text">{label ? `${label} ` : ""}{progressText(progress, localElapsedS, analysis)}</span></div>
-      <div className="pb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(progress, localElapsedS, analysis).pct}>
-        <div className="pb-fill" style={{ width: `${progressPercent(progress, localElapsedS, analysis).pct}%` }} /></div>
+        <span className="pb-text">{label ? `${label} ` : ""}{progressText(progress, localElapsedS, analysis, percent)}</span></div>
+      <div className="pb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent.pct}>
+        <div className="pb-fill" style={{ width: `${percent.pct}%` }} /></div>
       <div className="pb-note">{NOTE}</div>
     </div>
   );

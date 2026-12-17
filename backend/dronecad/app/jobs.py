@@ -64,6 +64,10 @@ class _ForwardingRegistry:
         self._local.set_step(run, step, total, message)
         self._send("step", run.key, step, total, message)
 
+    def set_pct(self, run, pct, cap=None):
+        self._local.set_pct(run, pct, cap)
+        self._send("pct", run.key, run.pct, run.pct_cap)
+
     def get(self, kind, tid, analysis):
         return self._local.get(kind, tid, analysis)
 
@@ -142,6 +146,8 @@ class JobRunner:
                     progress.REGISTRY.set_stage(run, *msg[2:])
                 elif kind == "step":
                     progress.REGISTRY.set_step(run, *msg[2:])
+                elif kind == "pct":
+                    progress.REGISTRY.set_pct(run, *msg[2:])
                 elif kind == "finish":
                     progress.REGISTRY.finish(run, *msg[2:])
             except Exception:  # noqa: BLE001 - a bad progress message is dropped, never fatal
