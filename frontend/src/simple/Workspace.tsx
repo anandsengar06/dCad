@@ -6,7 +6,8 @@ import { authApi } from "../auth";
 import Scene from "../components/Scene";
 import ViewControls from "../components/ViewControls";
 import OrientationPanel from "../components/OrientationPanel";
-import ProgressBanner from "../components/ProgressBanner";
+import ProgressBanner, { useProgress } from "../components/ProgressBanner";
+import { percentLabel, progressPercent } from "../progressApi";
 import ReleasePanel from "../components/ReleasePanel";
 import MouldPackCard from "../components/MouldPackCard";
 import DownloadPackage from "../components/DownloadPackage";
@@ -388,16 +389,15 @@ function RunCard({ step }: { step: "confirm" | "build" | "start" }) {
 }
 
 function MakingCard({ d }: { d: Design }) {
-  const [t0] = useState(Date.now()); const [now, setNow] = useState(Date.now());
-  useEffect(() => { const h = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(h); }, []);
-  const s = Math.round((now - t0) / 1000);
+  const { progress, localElapsedS } = useProgress("design", d.id, "make", d.status === "GENERATING");
+  const pr = progressPercent(progress, localElapsedS, "make");
   const asm = d.method === "assembly"; const n = (d.options?.assembly_make?.parts ?? []).length;
   return (
     <div data-testid="simple-making">
       <h1 className="ws-h">Making your pack</h1>
       <div className="sm-prog" role="status" aria-live="polite">
-        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : asm ? `Making ${n} parts of the airframe` : "Building the parts, joints and checks"}... {s} s</div>
-        {asm ? <ProgressBanner t="design" id={d.id} analysis="make" active={d.status === "GENERATING"} /> : <div className="bar" aria-hidden="true"><i className="run" /></div>}
+        <div className="line" data-testid="making-text">{d.status === "QUEUED" ? "Waiting for a free worker to start" : asm ? `Making ${n} parts of the airframe` : "Building the parts, joints and checks"}... {d.status === "QUEUED" ? "" : percentLabel(pr)}</div>
+        {asm ? <ProgressBanner t="design" id={d.id} analysis="make" active={d.status === "GENERATING"} /> : <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pr.pct}><i style={{ width: `${pr.pct}%`, display: "block", height: "100%" }} /></div>}
         <p className="muted" style={{ marginBottom: 0 }}>{asm ? "A part that cannot be made is reported; the others are still made." : "Usually 30 to 90 seconds."} Nothing to click: the download button appears when it is done.</p>
       </div>
     </div>);
@@ -430,7 +430,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
         {pk.phase === "failed" && pk.error ? <PlainErrorBox err={pk.error}><button className="primary" onClick={pack.retry}>Try again</button><Link className="btn" to={full(d.id, "validation")}>Technical details</Link></PlainErrorBox> : <>
           <button className="primary sm-go huge" data-testid="download-pack" aria-describedby="pack-status" onClick={pack.download} disabled={pack.waiting}>{pack.waiting ? "Will download when ready..." : "Download production pack"}</button>
           <div id="pack-status" className="muted" role="status" aria-live="polite" data-testid="pack-status">
-            {pk.phase === "preparing" && <span title={pk.text}>Getting the pack ready... {pk.seconds} s. You can click now; it downloads when ready.</span>}
+            {pk.phase === "preparing" && <span title={pk.text}>Getting the pack ready... {pk.pct}%. You can click now; it downloads when ready.</span>}
             {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until it is released." : ""}</>}
           </div></>}
       </section>

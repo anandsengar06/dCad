@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { progressApi, progressText, type ProgressAnalysis, type ProgressKind } from "../progressApi";
+import { progressApi, progressPercent, progressText, type ProgressAnalysis, type ProgressKind } from "../progressApi";
 
 const NOTE = "First calculation of a large assembly can take up to a few minutes; later opens are instant.";
 
@@ -31,10 +31,9 @@ export default function ProgressBanner({ t, id, analysis, active, label }: { t: 
   return (
     <div className="progress-banner" role="status" aria-live="polite" data-testid="progress-banner">
       <div className="pb-line"><span className="pb-spin" aria-hidden="true" />
-        <span className="pb-text">{label ? `${label} ` : ""}{progressText(progress, localElapsedS)}</span></div>
-      {progress?.status === "running" && progress.total ? (
-        <div className="pb-bar" aria-hidden="true"><div className="pb-fill" style={{ width: `${Math.min(100, (100 * progress.step) / progress.total)}%` }} /></div>
-      ) : null}
+        <span className="pb-text">{label ? `${label} ` : ""}{progressText(progress, localElapsedS, analysis)}</span></div>
+      <div className="pb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(progress, localElapsedS, analysis).pct}>
+        <div className="pb-fill" style={{ width: `${progressPercent(progress, localElapsedS, analysis).pct}%` }} /></div>
       <div className="pb-note">{NOTE}</div>
     </div>
   );

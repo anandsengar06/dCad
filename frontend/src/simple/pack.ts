@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { progressApi, type Progress, type ProgressAnalysis } from "../progressApi";
+import { progressApi, progressPercent, type Progress, type ProgressAnalysis } from "../progressApi";
 import { api } from "../api";
 import { parseError, type PlainError } from "./plain";
 
@@ -40,20 +40,20 @@ export function saveFile(f: PackFile) {
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
-export type PackState = { phase: "idle" | "preparing" | "ready" | "failed"; text: string; seconds: number; error: PlainError | null; filename: string };
+export type PackState = { phase: "idle" | "preparing" | "ready" | "failed"; text: string; pct: number; error: PlainError | null; filename: string };
 
 export function usePack(did: number, enabled: boolean) {
-  const [state, setState] = useState<PackState>(() => (cache.has(did) ? { phase: "ready", text: "", seconds: 0, error: null, filename: cache.get(did)!.filename } : { phase: "idle", text: "", seconds: 0, error: null, filename: "" }));
+  const [state, setState] = useState<PackState>(() => (cache.has(did) ? { phase: "ready", text: "", pct: 0, error: null, filename: cache.get(did)!.filename } : { phase: "idle", text: "", pct: 0, error: null, filename: "" }));
   const [attempt, setAttempt] = useState(0);
   const wantSave = useRef(false);
   const [wanted, setWanted] = useState(false);
   const t0 = useRef(0);
   useEffect(() => {
     if (!enabled) return;
-    if (cache.has(did)) { setState({ phase: "ready", text: "", seconds: 0, error: null, filename: cache.get(did)!.filename }); return; }
+    if (cache.has(did)) { setState({ phase: "ready", text: "", pct: 0, error: null, filename: cache.get(did)!.filename }); return; }
     let alive = true;
     t0.current = Date.now();
-    setState({ phase: "preparing", text: "Starting...", seconds: 0, error: null, filename: "" });
+    setState({ phase: "preparing", text: "Starting...", pct: 0, error: null, filename: "" });
     const poll = async () => {
       if (typeof document !== "undefined" && document.hidden) return;      // nobody is looking: no progress requests while the tab is hidden
       let best: Progress | null = null;
@@ -61,21 +61,22 @@ export function usePack(did: number, enabled: boolean) {
         try { const p = await progressApi.get("design", did, a); if (p.status === "running" && (!best || p.elapsed_s < best.elapsed_s)) best = p; } catch { /* progress is optional */ }
       }
       if (!alive) return;
-      const secs = Math.round((Date.now() - t0.current) / 1000);
+      const secs = (Date.now() - t0.current) / 1000;
       let text = "Preparing the production files";
       if (best) {
         text = `Preparing the ${NAMES[best.analysis] ?? best.analysis}`;
         if (best.stage) text += `: ${best.stage}`;
         if (best.total) text += ` (step ${Math.min(best.step, best.total)} of ${best.total})`;
       }
-      setState((s) => (s.phase === "preparing" ? { ...s, text, seconds: secs } : s));
+      const pctNow = progressPercent(best ?? undefined, secs, best?.analysis ?? "production").pct;
+      setState((s) => (s.phase === "preparing" ? { ...s, text, pct: pctNow } : s));
     };
     const h = setInterval(poll, 1000);
     fetchPack(did).then((f) => {
       if (!alive) return;
-      setState({ phase: "ready", text: "", seconds: 0, error: null, filename: f.filename });
+      setState({ phase: "ready", text: "", pct: 0, error: null, filename: f.filename });
       if (wantSave.current) { wantSave.current = false; setWanted(false); saveFile(f); }
-    }).catch((e) => { if (alive) setState({ phase: "failed", text: "", seconds: 0, filename: "", error: parseError(e, "The production pack could not be prepared.") }); });
+    }).catch((e) => { if (alive) setState({ phase: "failed", text: "", pct: 0, filename: "", error: parseError(e, "The production pack could not be prepared.") }); });
     return () => { alive = false; clearInterval(h); };
   }, [did, enabled, attempt]);
   /** Click handler: saves now when the pack is ready, otherwise saves the moment it is. */
