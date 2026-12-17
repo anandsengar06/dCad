@@ -6,6 +6,7 @@ import { authApi } from "../auth";
 import Scene from "../components/Scene";
 import ViewControls from "../components/ViewControls";
 import OrientationPanel from "../components/OrientationPanel";
+import NextSteps from "../components/NextSteps";
 import ProgressBanner, { useProgress } from "../components/ProgressBanner";
 import { percentLabel } from "../progressApi";
 import ReleasePanel from "../components/ReleasePanel";
@@ -435,6 +436,7 @@ function ResultCard({ d, proj, rel, pack, groups, passed, partName, active, onPi
             {pk.phase === "ready" && <>Ready: {pk.filename}{rel && rel.state !== "RELEASED" ? ". Marked DRAFT until it is released." : ""}</>}
           </div></>}
       </section>
+      <NextSteps did={d.id} status={d.status} state={d.state} nFindings={(d.findings ?? []).length} simple />
       <section className="ws-rel" data-testid="sec-release" aria-label="Release">
         <p data-testid="release-line" style={{ margin: "0 0 6px" }}><b>Release:</b> {rl}</p>
         {placeholder && <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>Rule values are still PLACEHOLDER, so release is blocked until engineers release real ones. <Link to="/rule-values" data-testid="release-rule-values">Fill in real rule values</Link></p>}

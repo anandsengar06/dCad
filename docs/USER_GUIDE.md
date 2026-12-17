@@ -60,6 +60,7 @@ The same guide is built into the app: click **Guide** in the top bar (or open `/
 48. [Batch status board: every part on one page](#48-batch-status-board-every-part-on-one-page)
 49. [Wingtips and winglets: pick the tip shape](#49-wingtips-and-winglets-pick-the-tip-shape)
 50. [Part count](#50-part-count)
+51. [What next?](#51-what-next)
 
 ---
 
@@ -3531,3 +3532,18 @@ It reports three things, using the thresholds in rule RMN-PCT-001 (placeholder v
 - **Variants to consolidate.** More than the allowed number of different bought parts of one kind, for example many screw sizes.
 
 Rule-checked is not structural analysis and is not airworthiness.
+
+---
+
+## 51. What next?
+
+Every design page has a **What next?** card (Simple mode shows it under the result). It lists the next useful steps for that design, in order, from the design's real state:
+
+- While the parts are being made it says to wait.
+- If a check fails it says how many, and opens the checks (many have a fix-it button).
+- A design with no failing checks gets "Download the production pack" and "Release the design".
+- After release it points to the shop floor.
+
+If you stay on the page without clicking or typing for longer than the limit in rule RMN-NXT-001 (placeholder: 120 seconds), the card adds a plain line naming the most useful next step.
+
+It only advises: it never changes a design, a rule or a release. The same design state always gives the same list. Rule-checked is not structural analysis and is not airworthiness.

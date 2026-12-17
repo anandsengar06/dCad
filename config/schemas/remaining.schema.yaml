@@ -170,3 +170,13 @@ properties:
       symmetry_tol_pct: {$ref: 'common.schema.json#/$defs/pct'}
       max_variants_per_family_count: {type: integer, minimum: 1, maximum: 100}
       max_listed_groups_count: {type: integer, minimum: 1, maximum: 200}
+  next_steps:
+    type: object
+    additionalProperties: false
+    required: [rule_id, version, description, stuck_after_s, max_suggestions_count]
+    properties:
+      rule_id: {$ref: 'common.schema.json#/$defs/rule_id'}
+      version: {$ref: 'common.schema.json#/$defs/rule_version'}
+      description: {$ref: 'common.schema.json#/$defs/description'}
+      stuck_after_s: {type: number, minimum: 10, maximum: 86400}
+      max_suggestions_count: {type: integer, minimum: 1, maximum: 10}

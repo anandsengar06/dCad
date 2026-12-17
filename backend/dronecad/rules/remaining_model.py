@@ -163,6 +163,12 @@ class RmnPartCount(Rule):
     max_listed_groups_count: Annotated[int, Field(ge=1, le=200)]
 
 
+class RmnNextSteps(Rule):
+    """RMN-NXT-001: the 'what next' suggestions (stuck threshold and list length)."""
+    stuck_after_s: Annotated[float, Field(ge=10, le=86400)]
+    max_suggestions_count: Annotated[int, Field(ge=1, le=10)]
+
+
 class RemainingFile(Strict):
     meta: Meta
     linkage: RmnLinkage
@@ -174,6 +180,7 @@ class RemainingFile(Strict):
     mesh_guard: RmnMeshGuard
     snapshot: RmnSnapshot
     part_count: Optional[RmnPartCount] = None
+    next_steps: Optional[RmnNextSteps] = None
 
 
 def run_remaining_crossrefs(rf: RemainingFile | None, materials, joints) -> list[ValidationIssue]:

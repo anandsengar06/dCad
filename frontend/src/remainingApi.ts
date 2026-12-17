@@ -44,7 +44,12 @@ export interface PartCountGroup { rule_id: string; message: string; part_nos?: s
 export interface PartCount { disclaimer: string; rule_id: string; verdict: string; part_numbers: number; part_numbers_saved_if_merged: number; note: string;
   merge_candidates: PartCountGroup[]; symmetry_candidates: PartCountGroup[]; variant_families: PartCountGroup[] }
 
+export interface NextStepAction { label: string; tab?: string; anchor?: string; route?: string }
+export interface NextStep { id: string; rule_id: string; title: string; why: string; action: NextStepAction | null }
+export interface NextSteps { design_id: number; rule_id: string; rule_version: number; stuck: boolean; stuck_message: string | null; stuck_after_s: number; suggestions: NextStep[]; disclaimer: string }
+
 export const remainingApi = {
+  nextSteps: (did: number, idleS: number) => req<NextSteps>(`/api/designs/${did}/next-steps?idle_s=${Math.max(0, Math.round(idleS))}`),
   partCount: (did: number) => req<PartCount>(`/api/designs/${did}/part-count`),
   summary: () => req<RmnSummary>("/api/remaining/summary"),
   linkage: (b: Record<string, unknown>) => req<LinkCheck>("/api/remaining/linkage/check", post(b)),

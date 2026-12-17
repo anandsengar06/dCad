@@ -4,7 +4,7 @@
 meta:
   schema_version: 1
   file: remaining
-  file_version: 0.1.3
+  file_version: 0.1.4
   status: PLACEHOLDER
   description: Servo linkage limits, living-hinge option, fuselage quick-release, mesh sliver guard and snapshot parity (placeholder example values).
   owner: engineering@example.com
@@ -109,3 +109,10 @@ part_count:
   symmetry_tol_pct: 5.0          # PLACEHOLDER a handed part is a one-mould candidate when its centroid lies within this % of its Y extent from the bbox mid-plane
   max_variants_per_family_count: 3   # PLACEHOLDER more distinct sizes than this in one fastener or component family is flagged for consolidation
   max_listed_groups_count: 50
+
+next_steps:
+  rule_id: RMN-NXT-001
+  version: 1
+  description: "What to do next: how long a person may stay on a design without acting before the stuck hint is added, and how many suggestions are listed (placeholder)"
+  stuck_after_s: 120.0          # PLACEHOLDER seconds on one design page without a click before DroneCAD adds the stuck hint
+  max_suggestions_count: 4      # PLACEHOLDER most suggestions listed at once

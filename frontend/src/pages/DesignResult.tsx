@@ -15,6 +15,7 @@ import MouldingTab from "../components/MouldingTab";
 import QualityTab from "../components/QualityTab";
 import CncTab from "../components/CncTab";
 import EppTab from "../components/EppTab";
+import NextSteps from "../components/NextSteps";
 import PartCountTab from "../components/PartCountTab";
 import HelpLink from "../components/HelpLink";
 import BomTab from "../components/BomTab";
@@ -295,7 +296,8 @@ export default function DesignResult() {
           {d.balance_check?.error && <div className="alert warn" role="alert" data-testid="balance-not-run"><b>Balance not checked: {d.balance_check.code ?? "UNKNOWN"}.</b> {d.balance_check.error}</div>}
           {d.options?.corrected_copy && <FixBanner did={d.id} left={allFindings(d).filter((x) => x.status !== "PASS").length} />}
           {d.notes?.map((n, i) => <div key={i} className="alert">{n}</div>)}
-          <ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} />
+          <div id="release-panel"><ReleasePanel did={d.id} exportUrl={api.exportUrl(d.id)} /></div>
+          <NextSteps did={d.id} status={d.status} state={d.state} nFindings={(d.findings ?? []).length} onTab={setTab} />
           <div className="tabs" role="tablist">
             {tabList.map(([k, l]) => (
               <button key={k} role="tab" className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>))}

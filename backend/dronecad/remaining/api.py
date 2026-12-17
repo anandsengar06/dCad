@@ -59,7 +59,7 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
     from dronecad.app.pipeline import ensure_upload_files, original_path
     from dronecad.app.db import Design, Upload
 
-    from . import linkage, living_hinge, mesh_guard, snapshot_parity, partcount
+    from . import linkage, living_hinge, mesh_guard, snapshot_parity, partcount, nextsteps
 
     def db():
         with sm() as s:
@@ -268,6 +268,17 @@ def install_remaining(app, st, sm, rules, runner=None) -> None:
             from dronecad.generate import handed as handed_mod
             hrule = handed_mod.rule_of(rules.active)
             return {"design_id": did, **partcount.analyse(list(d.parts), R, hrule, handed_mod.result_mirrored(d.summary, d.method))}
+        except RemainingError as e:
+            raise _http(e)
+
+    @app.get("/api/designs/{did}/next-steps")
+    def next_steps(did: int, idle_s: float = Query(0.0, ge=0, le=86400), s=Depends(db)):
+        R = need().next_steps
+        d = s.get(Design, did)
+        if not d:
+            raise HTTPException(404, detail={"code": "DESIGN_NOT_FOUND", "message": f"design {did} not found", "hint": ""})
+        try:
+            return nextsteps.suggest(d, R, idle_s)
         except RemainingError as e:
             raise _http(e)
 
