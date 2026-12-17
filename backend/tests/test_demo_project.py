@@ -92,6 +92,12 @@ def test_fixed_structure_real_rules_and_never_released(on):
     assert next(d for d in ds if d["id"] == did_of(c, "servo_wing", H))["status"] == "FAILED"            # the one refusal the demo keeps visible
     ds = [d for d in ds if d["status"] == "READY"]
     for d in ds:                                                                                          # no FAIL: the sample inputs were chosen to pass the rules
+        if d["method"] == "epp_moulded":
+            # the sample wing is thinner than bead foam can be moulded: the real foam wall rules correctly FAIL it, and the demo keeps that
+            # visible instead of hiding it. Only those rules may fail; nothing else.
+            fails = {f["rule_id"] for f in c.get(f"/api/designs/{d['id']}", headers=H).json()["findings"] if f["status"] == "FAIL"}
+            assert fails <= {"MLD-FOAM-001", "MLD-WALL-FOAM", "DFM-PRC-EPP"}, (d["id"], fails)
+            continue
         assert d["summary"]["findings"]["FAIL"] == 0, (d["id"], d["method"])
     wing = next(d for d in ds if d["id"] == did_of(c, "wing", H))                                  # version 2 = with the aileron
     parts = {x["part_no"] for x in c.get(f"/api/designs/{wing['id']}", headers=H).json()["parts"]}
