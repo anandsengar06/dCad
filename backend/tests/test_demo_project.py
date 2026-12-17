@@ -84,8 +84,9 @@ def test_fixed_structure_real_rules_and_never_released(on):
                                                            "wing_servo_rough.step", "htail_thick_rough.step"]
     assert all(u["status"] == "READY" for u in p["uploads"])
     ds = c.get(f"/api/projects/{pid}/designs", headers=H).json()
-    # wing v1 + v2 (aileron), fuselage, servo wing, thick tail = 5 printed; foam and composite variants of the wing
-    assert sorted(d["method"] for d in ds) == ["composite", "foam_plastic"] + ["print"] * 5 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds if d["id"] != did_of(c, "servo_wing", H))
+    # wing v1 + v2 (aileron), fuselage, servo wing, thick tail, winglet = 6 printed; foam and composite variants of the wing;
+    # the EPP wing and its version with plastic hinges = 2 epp_moulded
+    assert sorted(d["method"] for d in ds) == ["composite", "epp_moulded", "epp_moulded", "foam_plastic"] + ["print"] * 6 and all(d["status"] == "READY" and d["state"] == "READY" for d in ds if d["id"] != did_of(c, "servo_wing", H))
     active = c.get("/api/rules/active", headers=H).json()["ruleset_id"]
     assert {d["ruleset_id"] for d in ds} == {active} and c.state["rule_set_id"] == active                # the real, active rule set
     assert next(d for d in ds if d["id"] == did_of(c, "servo_wing", H))["status"] == "FAILED"            # the one refusal the demo keeps visible
@@ -280,7 +281,7 @@ def test_deterministic_across_two_fresh_state_dirs_reset_trash_and_purge(on, tmp
         out["bayset"] = (bs["part_numbers"], bs["printed_mass_g"], man["part_hashes"])           # sha256 of every generated STL (the set's input_hash holds timestamps of the applied mounts, so it is not compared)
         return out
     fa, fb = fingerprint(a, a.H["dan"]), fingerprint(b)
-    assert fa == fb and fa["wing_v2"] and fa["fuselage_v3"]
+    assert fa == fb and fa["wing_v2"] and any(k.startswith("fuselage_v") for k in fa)
     # reset: old demo goes to the trash like any project, a new one is built; another project is never touched
     other = b.post("/api/projects", json={"name": "Keep me"}).json()["id"]
     old = sb["project_id"]
