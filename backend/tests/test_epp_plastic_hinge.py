@@ -112,3 +112,26 @@ def test_bad_choices_fail_loudly(app):
     r = make(app, [{**AIL, "hinge": "living"}])
     d = app["c"].get(f"/api/designs/{r.json()['id']}").json() if r.status_code == 201 else None
     assert "EPP_LIVING_HINGE_NOT_SUPPORTED" in (r.text if d is None else str(d.get("error")))
+
+
+def test_hinge_is_a_pinned_two_leaf_hinge_not_a_flat_plate(flow):
+    """Each purchased hinge is drawn as two leaves with interleaved knuckles and a pin, so the surface can turn on it."""
+    hn = [p for p in flow["d"]["parts"] if "-HNG" in p["part_no"]]
+    assert hn
+    for p in hn:
+        sol = flow["shapes"][p["part_no"]].Solids()
+        assert len(sol) == 3, (p["part_no"], len(sol))                      # leaf A, leaf B, pin
+        assert all(s.isValid() for s in sol)
+
+
+def test_swing_through_the_full_throw_is_checked_and_not_obstructed(flow):
+    f = [x for x in flow["d"]["findings"] if x["check"] == "epp.control_surface_motion"]
+    assert len(f) == 1 and f[0]["status"] == "PASS", f
+    assert "30 deg" in f[0]["message"] and f[0]["rule_id"] == "AWC-CSC-001"
+    cs = next(c for c in flow["d"]["summary"]["control_surfaces"] if c["name"] == "Aileron")
+    assert cs["deflection_checked_deg"] == 30
+
+
+def test_wing_gets_a_cove_about_the_hinge_axis(flow):
+    shells = [p for p in flow["d"]["parts"] if p["part_no"].endswith(("-SHU", "-SHL"))]
+    assert any(any(ft["kind"] == "hinge_cove" for ft in p["features"]) for p in shells)

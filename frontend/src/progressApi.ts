@@ -56,3 +56,15 @@ export function progressText(p: Progress | undefined, localElapsedS: number, ana
   parts.push(percentLabel(percent ?? progressPercent(p, localElapsedS, analysis)));
   return parts.join(" - ");
 }
+
+/** 'about 20 s left' / 'about 2 min left'. Exact extrapolation from real steps once 5 % is done; otherwise an estimate from the typical run
+ * time, always worded 'about'. Past the typical time it says it is taking longer than usual instead of inventing a number. */
+export function remainingLabel(p: Progress | undefined, localElapsedS: number, analysis?: ProgressAnalysis, percent?: { pct: number; exact: boolean }): string | null {
+  const x = percent ?? progressPercent(p, localElapsedS, analysis);
+  const el = Math.max(p && p.status === "running" ? p.elapsed_s : localElapsedS, 0);
+  let rem: number;
+  if (x.exact) { if (x.pct < 5) return null; rem = (el * (100 - x.pct)) / x.pct; }
+  else { const T = TYPICAL_S[analysis ?? p?.analysis ?? "make"] ?? 40; if (el >= T) return "taking longer than usual"; rem = T - el; }
+  rem = Math.max(5, Math.round(rem / 5) * 5);
+  return rem < 60 ? `about ${rem} s left` : `about ${Math.round(rem / 60)} min left`;
+}

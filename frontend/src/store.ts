@@ -15,6 +15,7 @@ interface ViewerState {
   hideAll: (parts: string[]) => void; showAll: () => void; invertHidden: (parts: string[]) => void; hideOthers: (keep: string, parts: string[]) => void;
   moveMode: boolean; offsets: Record<string, [number, number, number]>; setMoveMode: (b: boolean) => void; setOffset: (p: string, v: [number, number, number]) => void; clearOffsets: () => void;
   orient: ViewOrient; setOrient: (o: ViewOrient) => void;
+  ground: "off" | "above" | "snap"; groundGapMm: number; belowMm: number; setGround: (g: "off" | "above" | "snap") => void; setGroundGap: (v: number) => void; setBelowMm: (v: number) => void;
   setView: (v: ViewName) => void; reset: () => void;
 }
 
@@ -39,6 +40,7 @@ export const useViewer = create<ViewerState>((set) => ({
   hideOthers: (keep, parts) => set({ hidden: new Set(parts.filter((x) => x !== keep)), isolated: null }),
   moveMode: false, offsets: {}, setMoveMode: (moveMode) => set({ moveMode }), setOffset: (p, v) => set((s) => ({ offsets: { ...s.offsets, [p]: v } })), clearOffsets: () => set({ offsets: {} }),
   orient: VIEW_IDENTITY, setOrient: (orient) => set({ orient }),
+  ground: "off", groundGapMm: 0, belowMm: 0, setGround: (ground) => set({ ground }), setGroundGap: (groundGapMm) => set({ groundGapMm }), setBelowMm: (belowMm) => set((s) => (Math.abs(s.belowMm - belowMm) < 0.01 ? s : { belowMm })),
   select: (p) => set({ selected: p }),
   toggleHidden: (p) => set((s) => { const h = new Set(s.hidden); h.has(p) ? h.delete(p) : h.add(p); return { hidden: h }; }),
   isolate: (p) => set((s) => ({ isolated: s.isolated === p ? null : p })),

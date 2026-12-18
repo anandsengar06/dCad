@@ -23,7 +23,9 @@ knuckle. The foam parts are never joined directly across the gap. The adhesive i
   Pull-test a bonded hinge in EPP and enter the figure.
 - the knuckle size and (for 116/118) the thickness are PLACEHOLDER estimates; measure the real part.
 - spacing, clearances, foam margins and the keep-out are PLACEHOLDER rule values.
-- the deflection clearance of the pocket is not swept (WARN `epp.control_surface_motion`).
+- the hinge is DRAWN as a pinned two-leaf hinge (two leaves, interleaved knuckles, a pin); the knuckle count, gap and pin size are drawing choices (`shape_*` values), not supplier data.
+
+**Swing check (built).** After the hinges are placed the wing gets a concave cove about the hinge axis (a flat surface edge would swing into the wing foam), then the surface and its leaves are swung about the hinge pins through the full throw (`max_deflection_deg` of AWC-CSC-001, `sweep_steps_count` steps each way). Any overlap above `max_swept_overlap_cm3` with the foam, the pockets or the other leaves is a FAIL with the angle and place that jams. Hinge pins that are not on one straight line (`max_axis_offset_mm`) are a FAIL too. This is kinematic geometry only, not a strength or flight-load check.
 
 **Not built here:** control-surface-to-fuselage joints (fuselage control surfaces stay refused by design) and the plastic hinges on composite / foam + plastic
 wings (they keep the printed pin hinge).

@@ -911,6 +911,10 @@ Click a part to see its type (3D printed or purchased), material and rule, proce
 | **CG / MAC** shows an error | The balance could not be computed, for example `BALANCE_RULES_MISSING`. See [Balance](#12-check-the-balance-cg). |
 | "This design is FAILED" | There is no model for a failed design. Go back and read the error. |
 
+### Ground placement
+
+If part of the model shows below the grid, use **Ground** in the view controls: **Move above ground** lifts it only if it dips below, **Snap to ground** rests its lowest point on the plane, and the box beside it sets a gap in mm. This changes the view only; your geometry is never moved.
+
 ---
 
 ## 10. Install components
@@ -1063,6 +1067,8 @@ Starting it a little further out fixed it.
 | `COS_BAD_INPUT` | Check: 0 ≤ from < to ≤ 100 and hinge between 20 and 95 % |
 | `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | Draw one closed polyline; save as ASCII DXF or SVG in mm |
 | `DESIGN_FROZEN` | The version is approved or released; create a new version first |
+
+Plastic hinges are drawn as pinned two-leaf hinges. DroneCAD swings the surface through its full throw and fails the design if a hinge or foam edge would obstruct it (the wing gets a cove for the swing). This is a movement check only, not a strength check.
 
 ---
 

@@ -7,7 +7,7 @@
 meta:
   schema_version: 1
   file: epp
-  file_version: 0.1.3
+  file_version: 0.1.4
   status: PLACEHOLDER
   description: EPP moulded shells, spar channel, push-fit pockets, fittings and control surfaces (placeholder example values).
   owner: engineering@example.com
@@ -77,6 +77,12 @@ plastic_hinge:
   pocket_clearance_mm: 0.3                  # PLACEHOLDER per side between the hinge and its pocket (the bond line)
   min_foam_each_side_mm: 2.0                # PLACEHOLDER foam left above and below the pocket
   horn_keepout_mm: 4                        # PLACEHOLDER clear distance between a hinge pocket and the horn plate recess
+  sweep_steps_count: 3                      # PLACEHOLDER deflection steps checked on each side while the surface swings about the hinge pins (the last is the full throw)
+  max_swept_overlap_cm3: 0.001                # PLACEHOLDER overlap volume tolerated during the swing (numerical noise only)
+  max_axis_offset_mm: 0.5                   # PLACEHOLDER most a hinge pin may sit off the straight line through the two end hinges
+  shape_knuckle_count: 5                    # PLACEHOLDER drawing only: how many interleaved knuckles the pictured pinned hinge has (the supplier's real count is not published)
+  shape_knuckle_gap_mm: 0.3                 # PLACEHOLDER drawing only: clearance between neighbouring knuckles
+  shape_pin_diameter_pct: 50              # PLACEHOLDER drawing only: pin diameter as a percentage of the knuckle diameter
   tested_hinge_load_n: null             # owner data: a tested pull-out / shear figure per hinge. Empty = a "needs part data" finding; never guessed
   parts:
     - {id: dubro_257, name: "DU-BRO heavy duty nylon hinge", supplier: "DU-BRO", sku: "257", width_mm: 19, length_mm: 35, thickness_mm: 1.0, knuckle_od_mm: 3.0, mass_g: 1.0, source: "docs/reference/dubro_hinges_horns.md (published: 19 x 35 x 1 mm, 1.2 mm pin, 1 g; knuckle size is a PLACEHOLDER estimate, measure the real part)"}

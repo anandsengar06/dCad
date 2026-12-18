@@ -5,7 +5,7 @@ import { useViewer, ViewName } from "../store";
 const KEY = () => `explode:${location.pathname}`;
 
 export default function ViewControls({ explodable = true, showView = true }: { explodable?: boolean; showView?: boolean }) {
-  const { zoomBy, resetCamera, explode, setExplode, explodeAxis, setExplodeAxis, setView, view, moveMode, setMoveMode, selected, offsets, clearOffsets, stepLabels, stepScale, setStepScale, showTrace, setShowTrace, sequential, setSequential, stepOrder, moveStep, loadExplode } = useViewer();
+  const { zoomBy, resetCamera, explode, setExplode, explodeAxis, setExplodeAxis, setView, view, moveMode, setMoveMode, selected, offsets, clearOffsets, stepLabels, stepScale, setStepScale, showTrace, setShowTrace, sequential, setSequential, stepOrder, moveStep, loadExplode, ground, setGround, groundGapMm, setGroundGap, belowMm } = useViewer();
   const raf = useRef(0);
   const [rec, setRec] = useState<string>("");
   // animate explode / collapse like SolidWorks "Animate explode": ease 0 -> 1, hold, then 1 -> 0
@@ -52,6 +52,14 @@ export default function ViewControls({ explodable = true, showView = true }: { e
           <option value="front">Front</option><option value="back">Back</option><option value="left">Left side</option><option value="right">Right side</option>
         </select>
       </div>}
+      <div className="grp" data-testid="ground-controls">
+        <label htmlFor="groundsel" title="View-only: lifts what you see, never changes the geometry">Ground</label>
+        <select id="groundsel" aria-label="Ground placement" value={ground} onChange={(e) => setGround(e.target.value as "off" | "above" | "snap")}>
+          <option value="off">As modelled</option><option value="above">Move above ground</option><option value="snap">Snap to ground</option>
+        </select>
+        {ground !== "off" && <input type="number" min={0} max={500} step={1} value={groundGapMm} onChange={(e) => setGroundGap(Math.max(0, Number(e.target.value)))} aria-label="Gap above ground in millimetres" title="Gap above the ground plane, mm" style={{ width: 52 }} />}
+        {ground === "off" && belowMm > 0.5 && <span className="muted mono" role="status" style={{ fontSize: 11 }}>{belowMm.toFixed(0)} mm below ground</span>}
+      </div>
       {explodable && (
         <div className="grp">
           <button className={moveMode ? "on" : ""} disabled={!selected} aria-pressed={moveMode} title="Select a part, then drag its arrows to move it" onClick={() => setMoveMode(!moveMode)}>Move part</button>

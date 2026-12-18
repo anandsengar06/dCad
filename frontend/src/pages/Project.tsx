@@ -1,3 +1,4 @@
+import IngestStatus from "../components/IngestStatus";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ function Row({ u, canTrash }: { u: Upload; canTrash: boolean }) {
   return (
     <tr>
       <td>{u.filename}</td>
-      <td><span className={"badge " + u.status}>{u.status.replace("_", " ")}</span></td>
+      <td>{u.status === "INGESTING" || u.status === "UPLOADED" ? <IngestStatus id={u.id} status={u.status} /> : <span className={"badge " + u.status}>{u.status.replace("_", " ")}</span>}</td>
       <td>
         {u.status === "AWAITING_CONFIRMATION" && <Link className="btn primary" to={`/uploads/${u.id}/confirm`}>Review geometry</Link>}
         {u.status === "READY" && <div className="row">{u.ingest?.source_kind === "assembly"

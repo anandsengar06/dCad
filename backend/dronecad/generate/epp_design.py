@@ -1027,13 +1027,147 @@ def _control_surfaces(solid, mesh, rs, R, base_no, parts, info, specs):
             f_h, hn = _plastic_hinges(rs, R, mesh, info, sp, cs=parts[-1], shells=shells, hosts=hosts, A=(xa, ya), B=(xb, yb), gap=gap, parts=parts)
             F += f_h
         F += _epp_horn(solid, mesh, rs, R, parts, info, sp.name, parts[-1], (xa, ya, zt[0]), (xb, yb, zt[1]), gap)
-        F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of {'plastic-hinged' if plastic else 'tape-hinged'} EPP surfaces is not checked.",
-                         CS.rule_id, CS.version, no, None, "Check the throw on the first article."))
+        checked_deg = 0
+        if plastic and hn:
+            hp = [q for q in parts if q.part_no.startswith(f"{no}-HNG")]
+            F += _hinge_swing_check(rs, R.ph, sp, next(q for q in parts if q.part_no == no), shells, hp)
+            cc_ = next((c for c in rs.checks.checks if c.check_type == "control_surface_clearance"), None)
+            checked_deg = int(float(cc_.parameters.get("max_deflection_deg", 30.0))) if cc_ else 30
+        else:
+            F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of tape-hinged EPP surfaces is not checked.",
+                             CS.rule_id, CS.version, no, None, "Check the throw on the first article."))
         out.append({"name": sp.name, "part_no": no, "parts": [no], "span_mm": [round(ya, 2), round(yb, 2)], "hinge_line_x_mm": [round(xa, 2), round(xb, 2)],
-                    "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": hn, "pin": (f"plastic hinges x{hn}" if plastic else f"tape {CS.tape_width_mm:g} mm"), "deflection_checked_deg": 0, "segment": 1,
+                    "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": hn, "pin": (f"plastic hinges x{hn}" if plastic else f"tape {CS.tape_width_mm:g} mm"), "deflection_checked_deg": checked_deg, "segment": 1,
                     "polygon_mm": [list(p) for p in sp.polygon], "hinge_type": "plastic" if plastic else CS.hinge_type})
     info["control_surfaces"] = out
     return F
+
+
+def _pinned_hinge(pl, zc, w, Lh, t, od, H, what: str):
+    """A pinned two-leaf hinge as drawn (EPP-HNG-001 shape_* values are drawing choices, not supplier data): leaf A and leaf B each carry
+    every other knuckle, a pin runs through all of them, and clearance gaps separate neighbouring knuckles so the leaves can turn about
+    the pin axis. Returned as a compound of three solids (leaf A, leaf B, pin). It is ONE purchased part in the BOM."""
+    n, g = H.shape_knuckle_count, H.shape_knuckle_gap_mm
+    pin_d = od * H.shape_pin_diameter_pct / 100.0
+    bore = pin_d + 0.2
+    seg = (w - (n - 1) * g) / n
+    if seg < 0.5:
+        raise GenerationError("EPP_HINGE_SHAPE", f"The {what} is too narrow ({w:g} mm) for {n} knuckles with {g:g} mm gaps.",
+                              "Lower shape_knuckle_count in EPP-HNG-001 or pick a wider hinge part.")
+    ax = cq.Plane(origin=pl.origin, xDir=cq.Vector(0, 0, 1), normal=pl.xDir)                      # normal = along the hinge line (the pin axis)
+
+    def cyl(r, a, b):                                                                              # cylinder of radius r from a to b along the pin axis
+        return cq.Workplane(ax).workplane(offset=a).circle(r).extrude(b - a).val()
+
+    def plate(y1):                                                                                 # leaf plate from the pin axis to y1 chordwise, full width, thickness t
+        return cq.Workplane(pl).center(0, y1 / 2).rect(w, abs(y1)).extrude(t / 2, both=True).val()
+    segs = [(-w / 2 + i * (seg + g), -w / 2 + i * (seg + g) + seg) for i in range(n)]
+    leaves = []
+    for side in (0, 1):                                                                            # 0: leaf A (chordwise minus), 1: leaf B (chordwise plus)
+        sign = -1.0 if side == 0 else 1.0
+        body = plate(sign * Lh / 2)
+        for i, (a, b) in enumerate(segs):
+            if i % 2 == side:
+                body = body.fuse(cyl(od / 2, a, b))
+        for i, (a, b) in enumerate(segs):
+            if i % 2 != side:                                                                      # room for the other leaf's knuckle
+                body = body.cut(cyl(od / 2 + g, a - g / 2, b + g / 2))
+        body = body.cut(cyl(bore / 2, -w, w))
+        leaves.append(_one_solid(body.clean(), f"{what}, leaf {'AB'[side]}"))
+    return cq.Compound.makeCompound(leaves + [cyl(pin_d / 2, -w / 2, w / 2)])
+
+
+def _hinge_swing_check(rs, H, sp, cs: GenPart, shells, hinges: list[GenPart]) -> list[Finding]:
+    """Swing the control surface (with the hinge leaves bonded to it) about the hinge pins through the full throw and check nothing
+    obstructs it (EPP-HNG-001). Fixed side: the wing shells and the leaves bonded to the wing. Moving side: the surface and its leaves.
+    The throw is the max_deflection_deg of AWC-CSC-001. Any overlap above the rule tolerance, at rest or during the swing, is a FAIL
+    with the first angle that jams. Kinematic geometry only: no strength, no aerodynamic load."""
+    cc = next((c for c in rs.checks.checks if c.check_type == "control_surface_clearance"), None)
+    rid, rver = (cc.rule_id, cc.version) if cc else (H.rule_id, H.version)
+    throw = float(cc.parameters.get("max_deflection_deg", 30.0)) if cc else 30.0
+    pts = [np.array(f.location_mm, float) for h in hinges for f in h.features if f.kind == "plastic_hinge_leaf" and f.location_mm]
+    if len(pts) < 2:
+        return [Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': fewer than two hinge pins, so the swing could not be checked.", H.rule_id, H.version, cs.part_no, None,
+                        "Use at least two hinges on a surface.")]
+    p0, p1 = pts[0], pts[-1]
+    d = (p1 - p0) / np.linalg.norm(p1 - p0)
+    off = max(float(np.linalg.norm((q - p0) - np.dot(q - p0, d) * d)) for q in pts)
+    if off > H.max_axis_offset_mm:
+        return [Finding("epp.control_surface_motion", "FAIL", f"'{sp.name}': the hinge pins are not on one straight line (worst {off:.2f} mm off, limit {H.max_axis_offset_mm:g} mm), so the "
+                        f"surface would bind when it turns.", H.rule_id, H.version, cs.part_no, [round(float(v), 1) for v in p0],
+                        "Move the hinge line so the section height at each hinge is closer, or use a thinner wing section at the hinges.")]
+    sv, ev = cq.Vector(*map(float, p0)), cq.Vector(*map(float, p1))
+    fixed = [(sh.part_no, sh.shape) for sh in shells] + [(h.part_no + " leaf B (wing side)", h.shape.Solids()[1]) for h in hinges]
+    moving = [(cs.part_no, cs.shape)] + [(h.part_no + " leaf A (surface side)", h.shape.Solids()[0]) for h in hinges]
+    # crop to a slab around the hinge line: only foam near the gap can touch, and the booleans on whole shells are slow
+    L = float(np.linalg.norm(p1 - p0))
+    zax = np.array([0.0, 0.0, 1.0])
+    side = np.cross(d, zax)
+    side /= np.linalg.norm(side)
+    ctr = (p0 + p1) / 2
+    pl = cq.Plane(origin=cq.Vector(*map(float, ctr)), xDir=cq.Vector(*map(float, d)), normal=cq.Vector(0, 0, 1))
+    slab = cq.Workplane(pl).rect(L + 60.0, 120.0).extrude(400.0, both=True).val()
+
+    def crop(sh):
+        try:
+            c = sh.intersect(slab)
+            return c if vol(c) > 1.0 else None
+        except Exception:
+            return sh
+    fixed = [(n, c) for n, sh in fixed if (c := crop(sh)) is not None]
+    moving = [(n, c) for n, sh in moving if (c := crop(sh)) is not None]
+    steps = [0.0] + [sgn * throw * i / H.sweep_steps_count for i in range(1, H.sweep_steps_count + 1) for sgn in (1.0, -1.0)]
+    worst = (0.0, None, None, None, None)
+    for ang in steps:
+        for mn, ms in moving:
+            r = ms if ang == 0.0 else ms.rotate(sv, ev, ang)
+            for fn, fs in fixed:
+                if "leaf" in mn and "leaf" in fn and fn.split(" leaf")[0] == mn.split(" leaf")[0]:
+                    continue                                              # a hinge's own two leaves turn on each other by design (the clearance gaps are in the drawing)
+                inter = r.intersect(fs)
+                v = vol(inter)
+                if v > worst[0]:
+                    bb = inter.BoundingBox()
+                    worst = (v, ang, mn, fn, [round(bb.center.x, 1), round(bb.center.y, 1), round(bb.center.z, 1)])
+        if worst[0] > (H.max_swept_overlap_cm3 * 1000.0):
+            break
+    if worst[0] > (H.max_swept_overlap_cm3 * 1000.0):
+        v, ang, mn, fn, at = worst
+        when = "at rest" if ang == 0.0 else f"at {abs(ang):g} deg {'down' if ang < 0 else 'up'} (full throw {throw:g} deg, {rid})"
+        return [Finding("epp.control_surface_motion", "FAIL", f"'{sp.name}': the surface is obstructed {when}: {mn} runs into {fn} ({v:.1f} mm3 overlap, limit "
+                        f"{(H.max_swept_overlap_cm3 * 1000.0):g} mm3). A hinge or foam edge blocks its movement (at x, y, z = {at} mm).", rid, rver, cs.part_no, at,
+                        "Widen the hinge gap, move the hinge line, or use a hinge part with a smaller knuckle; then rebuild.")]
+    return [Finding("epp.control_surface_motion", "PASS", f"'{sp.name}': swung through +/-{throw:g} deg in {H.sweep_steps_count} steps about {len(pts)} hinge pins with no obstruction "
+                    f"by the foam, the hinge leaves or the pockets (kinematic check, {rid}; not a strength or flight-load check).", rid, rver, cs.part_no)]
+
+
+def _hinge_cove(cs: GenPart, shells, pivots, A, B, gap: float, Lh: float, H, name: str, throw_deg: float = 30.0) -> float:
+    """A control surface turning on a pin needs room: its flat leading face swings into the wing's flat trailing face as soon as the throw
+    is more than a few degrees. The wing gets a concave cylindrical cove about the hinge axis, deep enough for the farthest corner of the
+    surface plus the hinge gap, over the span of the surface. Returns the cove radius (mm). The swing check below then proves it."""
+    p0, p1 = pivots[0], pivots[-1]
+    d = (p1 - p0) / np.linalg.norm(p1 - p0)
+    nrm = np.array([d[1], -d[0], 0.0])
+    near = []
+    vs, _ = cs.shape.tessellate(0.05)                 # skin edges can bulge past the corner vertices: measure the skin itself
+    for v in vs:
+        q = np.array([v.x, v.y, v.z]) - p0
+        if abs(float(np.dot(q, nrm))) <= Lh / 2 + 5.0:
+            near.append(float(np.linalg.norm(q - np.dot(q, d) * d)))
+    rn = max(near) if near else 0.0
+    rc = rn + gap
+    ta = (A[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
+    tb = (B[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
+    ext = rc * math.sin(math.radians(min(throw_deg, 80.0)))      # on a swept hinge line the surface's end corners also move along the span
+    t0, t1 = min(ta, tb) - ext, max(ta, tb) + ext
+    base = p0 + d * t0
+
+    def tool(g):
+        return cq.Solid.makeCylinder(rc + g, t1 - t0, cq.Vector(*map(float, base)), cq.Vector(*map(float, d)))
+    for sh in shells:
+        if _cut(sh, tool, f"the hinge cove of '{name}' from {sh.part_no}") > 0:
+            sh.features.append(Feature("hinge_cove", H.rule_id, H.version, {"for": name, "radius_mm": round(rc, 2)}, [round(float(base[0]), 2), round(float(base[1]), 2), round(float(base[2]), 2)]))
+    return rc
 
 
 def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap: float, parts):
@@ -1083,6 +1217,7 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
     pl_of = lambda P, z: cq.Plane(origin=cq.Vector(float(P[0]), float(P[1]), float(z)), xDir=cq.Vector(ux, uy, 0), normal=cq.Vector(0, 0, 1))
     F: list[Finding] = []
     made = []
+    pivots = []
     for k, tt in enumerate(ts, 1):
         P = np.array([xa + ux * tt - nx * gap / 2, ya + uy * tt - ny * gap / 2])      # pivot: middle of the hinge gap
         samples = []
@@ -1126,9 +1261,7 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
                                             [round(float(P[0]), 2), round(float(P[1]), 2), round(float(zc), 2)]))
         if removed_total <= 0:
             raise GenerationError("EPP_HINGE_POCKET_EMPTY", f"'{sp.name}': hinge {k} pocket removed no foam.", "Check the hinge line against the wing.")
-        leaf = cq.Workplane(pl).rect(w, Lh).extrude(t / 2, both=True).val()
-        kn = cq.Workplane(cq.Plane(origin=cq.Vector(float(P[0]), float(P[1]), float(zc)), xDir=cq.Vector(0, 0, 1), normal=cq.Vector(ux, uy, 0))).circle(od / 2).extrude(w / 2, both=True).val()
-        shape = _one_solid(leaf.fuse(kn).clean(), f"hinge {k} of '{sp.name}'")
+        shape = _pinned_hinge(pl, zc, w, Lh, t, od, H, f"hinge {k} of '{sp.name}'")
         mat = rs.material("nylon_pa12")
         hno = f"{cs.part_no}-HNG{k:02d}"
         loc = [round(float(P[0]), 1), round(float(P[1]), 1), round(float(zc), 1)]
@@ -1138,6 +1271,9 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
                                                                                                "pocketed_in": [x for x in pocketed if x != cs.part_no], "source": part.source}, loc)],
                              mass_kg=part.mass_g / 1000.0, mass_note=f"Catalogue mass {part.mass_g:g} g ({part.source.split(' (')[0]})", material_rule_id=mat.rule_id))
         made.append(hno)
+        pivots.append(np.array([float(P[0]), float(P[1]), float(zc)]))
+    cc_ = next((c_ for c_ in rs.checks.checks if c_.check_type == "control_surface_clearance"), None)
+    cove = _hinge_cove(cs, shells, pivots, A, B, gap, Lh, H, sp.name, float(cc_.parameters.get("max_deflection_deg", 30.0)) if cc_ else 30.0)
     F.append(Finding("epp.plastic_hinge", "PASS", f"'{sp.name}': {n} plastic hinges ({part.name}{', SKU ' + part.sku if part.sku else ''}; {w:g} x {Lh:g} x {t:g} mm) "
                      f"{'every %.0f mm' % pitch if n > 1 else 'in the middle'} along the {L:.0f} mm hinge line, each in a pocket across the {gap:g} mm hinge gap "
                      f"(+{c:g} mm clearance, {H.min_foam_each_side_mm:g} mm foam each side, clear of the spar channel, pockets and the horn plate; {H.rule_id}).",

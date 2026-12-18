@@ -134,7 +134,7 @@ const noRaycast = () => { /* edge lines are display only: never hit-tested */ };
 
 
 function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes: Record<string, string>; tint?: Record<string, string>;
-  onBounds: (c: THREE.Vector3, r: number) => void; onReady?: (p: string[]) => void }) {
+  onBounds: (c: THREE.Vector3, r: number, b: THREE.Box3) => void; onReady?: (p: string[]) => void }) {
   const gltf = useGLTF(url);
   const invalidate = useThree((s) => s.invalidate);
   const scene = useMemo(() => {
@@ -179,7 +179,7 @@ function Model({ url, classes, tint, onBounds, onReady }: { url: string; classes
   useEffect(() => {
     const box = localBox(scene, scene);
     const c = box.getCenter(new THREE.Vector3());
-    onBounds(c, Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.01));
+    onBounds(c, Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.01), box);
     onReady?.([...known].sort());
   }, [scene, known]); // eslint-disable-line
 
@@ -385,6 +385,10 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance, keepo
   const showCg = useViewer((s) => s.showCg);
   const select = useViewer((s) => s.select);
   const center = useRef(new THREE.Vector3());
+  const boxRef = useRef(new THREE.Box3());
+  const ground = useViewer((s) => s.ground);
+  const gapMm = useViewer((s) => s.groundGapMm);
+  const setBelowMm = useViewer((s) => s.setBelowMm);
   const radius = useRef(0.5);
   const [, force] = useMemoState();
   const [focus, setFocus] = useState(!hero);          // in the dashboard hero, wheel-zoom only after a click so the page still scrolls
@@ -392,6 +396,16 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance, keepo
   const orient = useViewer((s) => s.orient);
   const turn = useMemo(() => { const m = viewMatrix(orient); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(m[0][0], m[0][1], m[0][2], 0, m[1][0], m[1][1], m[1][2], 0, m[2][0], m[2][1], m[2][2], 0, 0, 0, 0, 1)); }, [orient]);
   const pivot = center.current.clone().sub(center.current.clone().applyQuaternion(turn));      // turn about the model centre: the camera target does not move
+  // Ground controls are VIEW-ONLY: they lift the displayed model, never the geometry. Lowest world point of the model's box after the orientation turn.
+  const lowZ = (() => {
+    const b = boxRef.current; if (b.isEmpty()) return 0;
+    let m = Infinity;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) m = Math.min(m, new THREE.Vector3(x, y, z).applyQuaternion(turn).add(pivot).z);
+    return m;
+  })();
+  const gap = gapMm / 1000;
+  const lift = ground === "snap" ? gap - lowZ : ground === "above" ? Math.max(0, gap - lowZ) : 0;
+  useEffect(() => { setBelowMm(Math.max(0, -lowZ) * 1000); }, [lowZ]); // eslint-disable-line
   return (
     <div style={{ width: "100%", height: "100%" }} onPointerDownCapture={() => hero && setFocus(true)} onPointerLeave={() => hero && setFocus(false)}>
     {/* Render on demand: a frame is drawn only when something changed (orbit, zoom, selection, explode...), not 60 times a second while
@@ -406,9 +420,9 @@ export default function Scene({ url, classes, cgM, onReady, hero, balance, keepo
       <directionalLight position={[-3, 2, -1]} intensity={0.6} />
       {/* Orientation panel: the whole model (parts, drag handle, explode lines, CG and balance marks) turns about its own centre as ONE group;
           the camera, ground grid and axis gizmo stay fixed in the world. Everything inside is computed in the model's frame. */}
-      <group position={pivot} quaternion={turn}>
+      <group position={[pivot.x, pivot.y, pivot.z + lift]} quaternion={turn}>
         <Model url={url} classes={classes} tint={tint} onReady={onReady}
-          onBounds={(c, r) => { center.current.copy(c); radius.current = r; force(); }} />
+          onBounds={(c, r, b) => { center.current.copy(c); boxRef.current.copy(b); radius.current = r; force(); }} />
         {showCg && cgM && (
           <mesh position={cgM as [number, number, number]}>
             <sphereGeometry args={[radius.current * 0.04, 24, 16]} /><meshBasicMaterial color="#ff2d55" depthTest={false} />

@@ -74,3 +74,5 @@ Starting it a little further out fixed it.
 | `COS_BAD_INPUT` | Check: 0 ≤ from < to ≤ 100 and hinge between 20 and 95 % |
 | `SKETCH_EMPTY`, `SKETCH_UNREADABLE`, `SKETCH_FORMAT` | Draw one closed polyline; save as ASCII DXF or SVG in mm |
 | `DESIGN_FROZEN` | The version is approved or released; create a new version first |
+
+Plastic hinges are drawn as pinned two-leaf hinges. DroneCAD swings the surface through its full throw and fails the design if a hinge or foam edge would obstruct it (the wing gets a cove for the swing). This is a movement check only, not a strength check.

@@ -76,3 +76,7 @@ Click a part to see its type (3D printed or purchased), material and rule, proce
 | **Record video** says the browser cannot record | Use Microsoft Edge or Google Chrome. |
 | **CG / MAC** shows an error | The balance could not be computed, for example `BALANCE_RULES_MISSING`. See [Balance](/guide/balance). |
 | "This design is FAILED" | There is no model for a failed design. Go back and read the error. |
+
+## Ground placement
+
+If part of the model shows below the grid, use **Ground** in the view controls: **Move above ground** lifts it only if it dips below, **Snap to ground** rests its lowest point on the plane, and the box beside it sets a gap in mm. This changes the view only; your geometry is never moved.

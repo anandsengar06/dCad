@@ -222,6 +222,12 @@ class EppPlasticHinge(Rule):
     min_foam_each_side_mm: PosMm
     horn_keepout_mm: NonNegMm
     tested_hinge_load_n: Optional[Annotated[float, Field(gt=0)]] = None
+    sweep_steps_count: Annotated[int, Field(ge=1, le=12)] = 3                    # deflection steps checked on each side (the last one is the full throw)
+    max_swept_overlap_cm3: Annotated[float, Field(ge=0, le=1)] = 0.001         # overlap volume tolerated while the surface swings (numerical noise)
+    max_axis_offset_mm: Annotated[float, Field(ge=0, le=5)] = 0.5               # most a hinge pin may sit off the straight line through the end hinges
+    shape_knuckle_count: Annotated[int, Field(ge=3, le=15)] = 5                 # drawing only: interleaved knuckles of the pictured hinge (not supplier data)
+    shape_knuckle_gap_mm: Annotated[float, Field(ge=0.05, le=1.0)] = 0.3        # drawing only: clearance between a knuckle and its neighbour
+    shape_pin_diameter_pct: Annotated[float, Field(ge=20, le=80)] = 50.0      # drawing only: pin diameter as a percentage of the knuckle diameter
     parts: Annotated[list[EppHingePart], Field(min_length=1, max_length=20)]
 
     @model_validator(mode="after")
