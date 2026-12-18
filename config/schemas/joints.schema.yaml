@@ -197,6 +197,9 @@ properties:
                   doubler_material: {$ref: 'common.schema.json#/$defs/ident'}
                   doubler_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
                   doubler_bond_width_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  nut_standard: {type: string, minLength: 1}
+                  nut_across_flats_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
+                  nut_thickness_mm: {$ref: 'common.schema.json#/$defs/positive_mm'}
         - if: {properties: {joint_type: {const: quick_release}}, required: [joint_type]}
           then:
             properties:

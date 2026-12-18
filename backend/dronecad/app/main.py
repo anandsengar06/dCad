@@ -267,6 +267,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 parts_n += 0 if p.demo_key else len(u.parts)
             ds = s.query(Design).filter(Design.project_id == p.id).order_by(Design.id.desc()).all()
             latest = next((d for d in ds if d.status == "READY"), None) or (ds[0] if ds else None)
+            if p.demo_key:       # the demo project holds many designs made one after another: its card keeps ONE stable picture (the first made, the wing), not whichever finished last
+                latest = next((d for d in reversed(ds) if d.status == "READY"), latest)
             row = {"id": p.id, "name": p.name, "created_at": p.created_at.isoformat(), "uploads": ups, "designs": len(ds), "latest_design": None,
                    "demo": bool(p.demo_key)}
             if latest:

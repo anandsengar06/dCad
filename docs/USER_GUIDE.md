@@ -947,6 +947,8 @@ Installing a component creates a **new design version**. DroneCAD regenerates ev
    - **Snap-fit**: flexible beams in the cover click into grooves. DroneCAD checks the beam strain against the material's allowable strain (rule `JNT-SNP-001`).
 7. Click **Install & regenerate**. You are taken to the new version when it is built.
 
+**Composite and foam+plastic wings (screws into a bonded captive nut):** the cover is held by 4 screws that pass through the bonded glass doubler ring into 4 flat **captive nuts** bonded on the inner face of the doubler (rule `JNT-HCH-001`: `nut_standard`, `nut_across_flats_mm`, `nut_thickness_mm`). The nut size is the **generic ISO 4032 M2 size** (4.0 mm across flats, 1.6 mm thick) and is a PLACEHOLDER until you replace it with the nut you buy; nothing here is supplier data. The nuts are listed in the bill of materials as a bought part (4 off; mass from volume and the nut material's density), the ribs and foam are relieved around each nut, and if the nut does not fit (a rib in the way, too close to the upper skin, screw too short to reach through) the cover stays a flush plug and a WARN says why. Leave the three `nut_` values out of the rule to go back to screws tapped into the doubler.
+
 A **servo's hatch cover gets a slot** so the servo arm can swing through it. Its size comes from rule `RMN-SAS-001` (remaining.yaml `servo_arm_slot`, placeholder values), not from fixed numbers: width = arm thickness + clearance on each side; length = how far the arm tip swings (arm length from `RMN-LNK-001`, swing angle) + a margin at each end, with a little cover left to the edge of the opening. The check `component.arm_slot` gives the sizes. If the opening is too short for the full swing, it is a **FAIL** that says by how much the arm would hit the cover; make the opening larger (`keep_out.margin_mm` of the servo) or change the rule.
 
 To remove a component, click **Remove & regenerate** on its row. That also makes a new version.
@@ -1456,6 +1458,7 @@ For production staff: the same steps as big picture cards in assembly order, wit
 **Where:** on a made design in Simple mode, press **Shop floor: assembly steps** (below the download button). In Advanced mode, the **Shop floor** button at the top of the design page. This works for a single-part design and for a whole airframe made with one assembly Make.
 
 1. Each card shows a **picture** (the whole assembly in grey, the parts of this step in gold), the step text, the **parts and quantities**, **tools and consumables** (adhesive with clamp and cure time, threadlocker), **torque**, the **check** to make, protection, and **Why?** with the rule ids the step came from.
+1a. Open **Exploded view of the whole assembly** (above the steps) to see the parts pulled apart: drag the slider, turn the model with the mouse. It only changes the picture, never the design, and it is not printed.
 2. Type **Your name** and the **Serial number or batch** (for example `SN-0001` or `BATCH-12A`), then press **Open checklist**.
 3. Press **Tick done** on each step when it is finished. The card turns green and shows who ticked it and when. The bar shows **n of N steps done** and the next step to do.
 4. Ticked by mistake? Press **Done** again to untick. The untick is recorded as well: the **Tick history** keeps every tick and untick, nothing is erased.

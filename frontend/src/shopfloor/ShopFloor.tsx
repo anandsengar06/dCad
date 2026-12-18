@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
@@ -8,7 +8,30 @@ import { parseError, type PlainError } from "../simple/plain";
 import { PlainErrorBox, RULE_NOTE } from "../simple/shared";
 import { shopFloorApi, type ShopStep, type UnitTicks } from "../shopFloorApi";
 import { byStation, minutes, nextStep, progress, unitProblem, when } from "./words";
+import { useViewer } from "../store";
 import "./shopfloor.css";
+
+const Scene = lazy(() => import("../components/Scene"));
+
+/** Exploded view of the whole assembly (same 3D model and explode logic as the viewer): drag the slider to pull the parts apart along their
+ *  assembly directions, drag the model to turn it. View only: it never changes the design. Not printed. */
+function ExplodedView({ glb }: { glb: string }) {
+  const explode = useViewer((v) => v.explode); const setExplode = useViewer((v) => v.setExplode); const setAxis = useViewer((v) => v.setExplodeAxis);
+  useEffect(() => { setAxis("cad"); return () => { setExplode(0); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <details className="sf-explode sf-noprint" data-testid="sf-explode">
+      <summary>Exploded view of the whole assembly</summary>
+      <div style={{ height: 420, position: "relative", border: "1px solid var(--line)", margin: "8px 0" }}>
+        <Suspense fallback={<p className="muted" role="status" style={{ padding: 16 }}>Loading the 3D model...</p>}><Scene url={glb} classes={{}} /></Suspense>
+      </div>
+      <label className="sf-small" style={{ display: "flex", gap: 10, alignItems: "center" }}>Pull apart
+        <input type="range" min={0} max={1} step={0.01} value={explode} onChange={(e) => setExplode(Number(e.target.value))} aria-label="Explode the assembly" data-testid="sf-explode-slider" style={{ flex: 1 }} />
+        <button className="sm" onClick={() => setExplode(0)}>Put together</button>
+      </label>
+      <p className="sf-small muted">View only. Parts move along their assembly directions; the design is not changed.</p>
+    </details>
+  );
+}
 
 const PX = 480;                         // fixed render size: the same picture on every screen and on paper
 const NAME_KEY = "dronecad.shopfloor.name";
@@ -105,6 +128,7 @@ export default function ShopFloor() {
       {units.length > 0 && <details className="sf-units sf-noprint"><summary>Units and batches started ({units.length})</summary><ul>
         {units.map((u) => <li key={u.unit}><button className="sm-link" onClick={() => { const n = new URLSearchParams(sp); n.set("unit", u.unit); setSp(n); }}>{u.unit}</button>: {u.done} of {u.total} done, last by {u.last_by}, {when(u.last_at)}</li>)}
       </ul></details>}
+      <ExplodedView glb={glb} />
       {err && <PlainErrorBox err={err} testid="sf-error"><button onClick={() => setErr(null)}>OK</button></PlainErrorBox>}
       {d.safety && d.safety.general.length > 0 && <details className="sf-safety"><summary>Safety for every step <code>{d.safety.rule_id}</code></summary><ul>{d.safety.general.map((g, i) => <li key={i}>{g}</li>)}</ul></details>}
 

@@ -387,8 +387,20 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
             # drawn at the tap-drill (thread core) diameter: the thread cut into the doubler is not modelled as an overlap
             screws = cq.Compound.makeCompound([cq.Solid.makeCylinder(pilot_hole_mm(rf, f"'{label}' hatch screws") / 2, rf.length_mm, cq.Vector(px, py, pz), cq.Vector(0, 0, 1)) for px, py, pz in plan["screws"]])
             parts.append(GenPart(f"{base_no}-{tag}-RSC", f"Hatch retention screw {rf.id} for {label}", "fastener", screws, fm_.id, "purchased", qty=4, standard=True,
-                                 features=[Feature("fastener", rf.rule_id, rf.version, {"fastener_id": rf.id, "length_mm": rf.length_mm, "count": 4, "role": "hatch retention, tapped into " + dno})],
+                                 features=[Feature("fastener", rf.rule_id, rf.version, {"fastener_id": rf.id, "length_mm": rf.length_mm, "count": 4, "role": ("hatch retention, into the captive nuts on " if plan.get("nut") else "hatch retention, tapped into ") + dno})],
                                  mass_kg=rf.mass_g / 1000.0, mass_note=f"Mass from fastener rule {rf.rule_id}", material_rule_id=fm_.rule_id))
+            nutp = plan.get("nut")
+            if nutp:
+                nut_mat = rs.material(rf.material)
+                nvol = (3 * 3 ** 0.5 / 8 * (2 * nutp["circ"]) ** 2 - np.pi * (rf.thread_diameter_mm / 2) ** 2) * nutp["t"]          # mm3, hex minus the bore
+                nmass_kg = nvol * nut_mat.density_kg_m3 * 1e-9
+                nuts_shape = cq.Compound.makeCompound(built["nuts"])
+                parts.append(GenPart(f"{base_no}-{tag}-RNT", f"Hatch captive nut {nutp['std']} M{rf.thread_diameter_mm:g} for {label}", "fastener", nuts_shape, nut_mat.id, "purchased", qty=4, standard=True,
+                                     features=[Feature("captive_nut", jr.rule_id, jr.version, {"standard": nutp["std"], "thread_diameter_mm": rf.thread_diameter_mm, "across_flats_mm": nutp["af"], "thickness_mm": nutp["t"],
+                                                                                           "count": 4, "role": "captive nut bonded to the inner face of " + dno, "standard_note": "generic standard size, PLACEHOLDER"})],
+                                     mass_kg=nmass_kg, mass_note=f"Hex nut volume x {nut_mat.id} density ({nut_mat.rule_id}); generic {nutp['std']} size from {jr.rule_id}", material_rule_id=nut_mat.rule_id))
+                doubler.joints.append(GenJoint("bonded", dno, f"{base_no}-{tag}-RNT", jr.rule_id, jr.version, params={"for": label, "role": "captive nut bonded on the inner face"}, method="bond"))
+                doubler.features[0].params.update({"captive_nut": nutp["std"], "tapped": None, "clearance_hole_diameter_mm": round(rf.thread_diameter_mm + 2 * clr, 2)})
             taken_d.append(db)
 
         # --- hatch cover part (same laminate as the lower skin)
@@ -449,7 +461,7 @@ def integrate_components_cf(parts: list[GenPart], mesh, rs, R, info: dict, place
             fl_ = f"{plan['lip_x']:.1f} mm" if plan["lip_x"] == plan["lip_y"] else f"{plan['lip_x']:.1f} mm chordwise sides, {plan['lip_y']:.1f} mm spanwise ends"
             findings.append(Finding("component.hatch_retention", "PASS",
                                     f"'{label}': the hatch cover {cover.part_no} has a flange ({fl_}) sitting flush in a {skin_t:g} mm recess on a bonded {t_d:g} mm {plan['dmat'].id} doubler ring "
-                                    f"{base_no}-HDB{tag} ({dlam['plies']} plies, {plan['bond']:g} mm bond under the skin), held by 4 x {rf.id} tapped into the doubler, {LAYOUT_TEXT[plan['layout']]}; "
+                                    f"{base_no}-HDB{tag} ({dlam['plies']} plies, {plan['bond']:g} mm bond under the skin), held by 4 x {rf.id} {('through the doubler into bonded flat captive nuts (generic ' + plan['nut']['std'] + ' size, ' + format(plan['nut']['af'], 'g') + ' mm across flats x ' + format(plan['nut']['t'], 'g') + ' mm, placeholder)') if plan.get('nut') else 'tapped into the doubler'}, {LAYOUT_TEXT[plan['layout']]}; "
                                     f"screw centres {plan['e_mm']:.1f} mm from the opening and from the cover edge = {ed.min_edge_distance_diameters:g} x {d_:g} mm edge distance (rule {ed.rule_id}), "
                                     f"{plan['e_mm'] + plan['bond']:.1f} mm from the doubler edge, screw pitch >= {plan['pitch']:.1f} mm (min spacing {plan['spacing']:.1f} mm)"
                                     f"{'; moved along the side lip: ' + '; '.join(plan['moved']) if plan['moved'] else ''}; doubler clear of the spar"
@@ -569,7 +581,10 @@ def _plan_retention(rs, R, mesh, env, size, xc, zc, skin_t, skin_mat, y0, y1, zl
         pos, slide = [(ex0, ey0 - e_mm), (ex1, ey0 - e_mm), (ex0, ey1 + e_mm), (ex1, ey1 + e_mm)], False
     else:
         pos, slide = [(ex0 - e_mm, ey0), (ex1 + e_mm, ey0), (ex0 - e_mm, ey1), (ex1 + e_mm, ey1)], True
-    rr = rf.thread_diameter_mm / 2 + R.hole_clearance + 0.3
+    nut = None
+    if getattr(jp, "nut_across_flats_mm", None) is not None:
+        nut = {"af": float(jp.nut_across_flats_mm), "t": float(jp.nut_thickness_mm), "std": jp.nut_standard, "circ": float(jp.nut_across_flats_mm) / 3 ** 0.5}
+    rr = max(rf.thread_diameter_mm / 2, nut["circ"] if nut else 0.0) + R.hole_clearance + 0.3
     ribs = [(p.part_no, p.shape.BoundingBox()) for p in parts if p.kind == "rib"]
 
     def rib_at(px, py):
@@ -592,12 +607,27 @@ def _plan_retention(rs, R, mesh, env, size, xc, zc, skin_t, skin_mat, y0, y1, zl
             raise _NoRetention(f"a retention screw at x {px:.1f}, y {py:.1f} mm would be outside the section")
         if zr[0] + rf.length_mm > zin[1] - 0.5:
             raise _NoRetention(f"a {rf.length_mm:g} mm {rf.id} retention screw at x {px:.1f}, y {py:.1f} mm would reach the upper skin")
+        if nut:
+            zd = geom.z_range_at_x(geom.inset(sec, skin_t + t_d, "hatch doubler", py), px)
+            zd = (_nut_base_z(sec, skin_t + t_d, px, py, nut["circ"]),) if zd is not None else None
+            if zd is None or zd[0] is None or zd[0] + nut["t"] > zin[1] - 0.5:
+                raise _NoRetention(f"the {nut['t']:g} mm captive nut at x {px:.1f}, y {py:.1f} mm would reach the upper skin")
+            if zr[0] + rf.length_mm < zd[0] + nut["t"] + 0.5:
+                raise _NoRetention(f"the {rf.length_mm:g} mm {rf.id} screw at x {px:.1f}, y {py:.1f} mm would not reach through the doubler and the {nut['t']:g} mm nut")
         sp.append((px, py, float(zr[0])))
     pitch = min(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 for i, a in enumerate(sp) for b in sp[i + 1:])
     if pitch < spacing:
         raise _NoRetention(f"the retention screws would be only {pitch:.1f} mm apart (minimum spacing {spacing:.1f} mm, {ed.rule_id})")
-    return {"rule": jr, "fastener": rf, "dmat": dmat, "ed": ed, "lip": lip, "lip_x": lip_x, "lip_y": lip_y, "e_mm": e_mm, "layout": layout, "t_d": t_d, "bond": bond, "cbox": cbox, "dbox": dbox, "screws": sp,
+    return {"rule": jr, "fastener": rf, "dmat": dmat, "ed": ed, "lip": lip, "lip_x": lip_x, "lip_y": lip_y, "e_mm": e_mm, "layout": layout, "t_d": t_d, "bond": bond, "cbox": cbox, "dbox": dbox, "screws": sp, "nut": nut,
             "spacing": spacing, "pitch": pitch, "moved": moved}
+
+
+def _nut_base_z(sec, offset_mm, px, py, circ):
+    """Height of the flat underside of a captive nut: the highest point of the doubler's inner face under the nut footprint (so the nut never
+    overlaps the doubler on the curved skin; the small gap is the bond line)."""
+    inner = geom.inset(sec, offset_mm, "hatch doubler", py)
+    zs = [geom.z_range_at_x(inner, px + d) for d in (-circ, 0.0, circ)]
+    return None if any(z is None for z in zs) else float(max(z[0] for z in zs))
 
 
 def _build_retention(plan, parts, lower, lower_before, holes, env, zc, zlo_all, clr, chan, mesh, skin_t, label) -> dict:
@@ -621,8 +651,10 @@ def _build_retention(plan, parts, lower, lower_before, holes, env, zc, zlo_all, 
         raise _NoRetention(f"the doubler came out at {ring.Volume():.0f} mm3 instead of about {nominal:.0f} mm3")
     ring, _ = _cut_checked(ring, lambda g: geom.box_at(env[0][0] - g, env[1][0] + g, env[0][1] - g, env[1][1] + g, zlo_all - 1.0, zc + 1.0), f"the hatch opening from the doubler for '{label}'")
     ring, _ = _cut_checked(ring, chan, f"the cable channel through the doubler for '{label}'")
+    nut = plan.get("nut")
+    r_d = (rf.thread_diameter_mm / 2 + clr) if nut else r                    # a captive nut: the screw passes through the doubler (clearance), else it is tapped into it
     for px, py, pz in plan["screws"]:
-        ring, rem = _cut_checked(ring, lambda g, px=px, py=py, pz=pz: cq.Solid.makeCylinder(r + g, rf.length_mm + 2.0, cq.Vector(px, py, pz - 1.0), Z), f"a tapped hole in the doubler for '{label}'")
+        ring, rem = _cut_checked(ring, lambda g, px=px, py=py, pz=pz: cq.Solid.makeCylinder(r_d + g, rf.length_mm + 2.0, cq.Vector(px, py, pz - 1.0), Z), f"a tapped hole in the doubler for '{label}'")
         if rem <= 0:
             raise _NoRetention(f"the retention screw at x {px:.1f}, y {py:.1f} mm misses the doubler")
     sols = [s for s in ring.Solids() if s.Volume() > SLIVER_MM3]
@@ -649,7 +681,19 @@ def _build_retention(plan, parts, lower, lower_before, holes, env, zc, zlo_all, 
     relief = geom.box_at(db[0], db[1], db[2], db[3], zlo_all - 1.0, zc)
     relief, _ = _cut_checked(relief, lambda g: loft_b, f"the doubler relief for '{label}'")
     relief = geom.largest_solid(relief)
-    tips = [(px, py, cq.Solid.makeCylinder(r + clr, rf.length_mm + 1.5, cq.Vector(px, py, pz - 1.0), Z)) for px, py, pz in plan["screws"]]
+    r_tip = max(r, nut["circ"] if nut else 0.0) + clr                      # the nut pocket (circumscribed circle) is relieved with the screw tip
+    tips = [(px, py, cq.Solid.makeCylinder(r_tip, rf.length_mm + 1.5, cq.Vector(px, py, pz - 1.0), Z)) for px, py, pz in plan["screws"]]
+    nuts = []
+    if nut:
+        for px, py, pz in plan["screws"]:
+            sec = geom.slice_polygon(mesh, py)
+            zb = _nut_base_z(sec, skin_t + t_d, px, py, nut["circ"])
+            if zb is None:
+                raise _NoRetention(f"no doubler inner face under the captive nut at x {px:.1f}, y {py:.1f} mm")
+            zd = (zb,)
+            hexs = cq.Workplane("XY").workplane(offset=float(zd[0])).center(px, py).polygon(6, 2 * nut["circ"]).extrude(nut["t"]).val()
+            hexs = hexs.cut(cq.Solid.makeCylinder(rf.thread_diameter_mm / 2, nut["t"] + 2.0, cq.Vector(px, py, float(zd[0]) - 1.0), Z))
+            nuts.append(hexs)
     for sp_ in (p for p in parts if p.kind in SPAR_KINDS):
         for nm, t in [("doubler", relief)] + [(f"retention screw at x {px:.1f}, y {py:.1f} mm", t) for px, py, t in tips]:
             if _vol(sp_.shape.intersect(t)) > EPS_MM3:
@@ -675,7 +719,7 @@ def _build_retention(plan, parts, lower, lower_before, holes, env, zc, zlo_all, 
                 what.append("screw-tip holes")
         if what:
             others.append((p, shp, ", ".join(what)))
-    return {"ring": ring, "cover": cov, "lower": low, "others": others}
+    return {"ring": ring, "cover": cov, "lower": low, "others": others, "nuts": nuts}
 
 
 def _flat_notch(fp: dict, notch: Polygon) -> None:

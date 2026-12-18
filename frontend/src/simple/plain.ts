@@ -72,7 +72,8 @@ export function projectStatus(p: { uploads: { status: string }[]; latest_design:
 }
 
 /** Where a project card should lead: the next thing the person has to do. */
-export function projectTarget(p: { id: number; uploads: { id: number; status: string; filename?: string }[]; latest_design: { id: number } | null }): string {
+export function projectTarget(p: { id: number; demo?: boolean; uploads: { id: number; status: string; filename?: string }[]; latest_design: { id: number } | null }): string {
+  if (p.demo) return `/projects/${p.id}`;          // the demo project holds many designs (wing, fuselage, tail, variants): open the whole project, not one of them
   if (p.latest_design) return `/designs/${p.latest_design.id}`;
   const wait = p.uploads.find((u) => u.status === "AWAITING_CONFIRMATION");
   if (wait) return `/uploads/${wait.id}/confirm`;

@@ -22,7 +22,7 @@ from conftest import CONFIG, ROOT
 CAD = ROOT / "samples" / "cad"
 # y = 160 mm: the pocket straddles composite rib 3 (fore piece) and sits inside foam piece 2 (150..300 mm); chord 0.45 is between the tube (25%) and the rear spar (65%)
 STROBE = {"component_id": "strobe_light_led", "label": "Wing strobe", "span_frac": 0.267, "chord_frac": 0.45}
-NEW_PARTS = {"WNG-001-HCHSTR01", "WNG-001-STR01", "WNG-001-STR01-SCR", "WNG-001-HDBSTR01", "WNG-001-STR01-RSC"}
+NEW_PARTS = {"WNG-001-HCHSTR01", "WNG-001-STR01", "WNG-001-STR01-SCR", "WNG-001-HDBSTR01", "WNG-001-STR01-RSC", "WNG-001-STR01-RNT"}
 SUMMARY_KEYS = {"component_id", "type", "arm_point_mm", "label", "part_no", "segment", "span_mm", "chord_x_mm", "mass_g", "rule_id", "envelope_mm", "channel_xy_mm",
                 "span_frac", "chord_frac", "rotate_90"}
 
@@ -150,6 +150,12 @@ def _retention(w, b, a, by, rs, cover, lost):
     assert dbl.mass_kg == pytest.approx(dbl.shape.Volume() * 1e-9 * m.density_kg_m3 * (1 + m.mass_allowance_pct / 100))
     fd = next(f for f in dbl.features if f.kind == "hatch_doubler")
     assert fd.rule_id == "JNT-HCH-001" and fd.params["screws"] == 4 and fd.params["lip_mm"] == pytest.approx(lip)
+    # captive nuts (generic ISO 4032 M2 size from JNT-HCH-001): 4 bonded flat nuts on the doubler's inner face, mass from volume x density
+    assert jp.nut_across_flats_mm == 4.0 and jp.nut_thickness_mm == 1.6
+    nuts = by["WNG-001-STR01-RNT"]
+    assert nuts.qty == 4 and nuts.process == "purchased" and len(nuts.shape.Solids()) == 4 and nuts.mass_kg > 0
+    assert nuts.shape.BoundingBox().zlen > 0 and any(f.kind == "captive_nut" for f in nuts.features)
+    assert fd.params["captive_nut"] == "ISO 4032" and fd.params["tapped"] is None
     lay = {e["part_no"]: e for e in w.summary["layup"]}
     assert lay["WNG-001-HDBSTR01"]["laminate_thickness_mm"] == pytest.approx(jp.doubler_thickness_mm) and lay["WNG-001-HDBSTR01"]["area_mm2_per_ply"] == pytest.approx(dbl.shape.Volume() / jp.doubler_thickness_mm, rel=1e-3)
     assert lay["WNG-001-HCHSTR01"]["area_mm2_per_ply"] < lay["WNG-001-HDBSTR01"]["area_mm2_per_ply"]

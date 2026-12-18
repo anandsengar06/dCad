@@ -37,6 +37,7 @@ For production staff: the same steps as big picture cards in assembly order, wit
 **Where:** on a made design in Simple mode, press **Shop floor: assembly steps** (below the download button). In Advanced mode, the **Shop floor** button at the top of the design page. This works for a single-part design and for a whole airframe made with one assembly Make.
 
 1. Each card shows a **picture** (the whole assembly in grey, the parts of this step in gold), the step text, the **parts and quantities**, **tools and consumables** (adhesive with clamp and cure time, threadlocker), **torque**, the **check** to make, protection, and **Why?** with the rule ids the step came from.
+1a. Open **Exploded view of the whole assembly** (above the steps) to see the parts pulled apart: drag the slider, turn the model with the mouse. It only changes the picture, never the design, and it is not printed.
 2. Type **Your name** and the **Serial number or batch** (for example `SN-0001` or `BATCH-12A`), then press **Open checklist**.
 3. Press **Tick done** on each step when it is finished. The card turns green and shows who ticked it and when. The bar shows **n of N steps done** and the next step to do.
 4. Ticked by mistake? Press **Done** again to untick. The untick is recorded as well: the **Tick history** keeps every tick and untick, nothing is erased.

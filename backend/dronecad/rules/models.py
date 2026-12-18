@@ -373,6 +373,18 @@ class HatchRetention(Strict):
     doubler_material: Ident
     doubler_thickness_mm: PosMm
     doubler_bond_width_mm: PosMm
+    # optional bonded flat (captive) nut on the inner face of the doubler: the screw passes through the doubler and threads into the nut.
+    # All three together or none (then the screw is tapped into the doubler as before). Generic standard data, PLACEHOLDER (owner-authorised).
+    nut_standard: Optional[Annotated[str, Field(min_length=1)]] = None
+    nut_across_flats_mm: Optional[PosMm] = None
+    nut_thickness_mm: Optional[PosMm] = None
+
+    @model_validator(mode="after")
+    def _nut_all_or_none(self):
+        given = [v is not None for v in (self.nut_standard, self.nut_across_flats_mm, self.nut_thickness_mm)]
+        if any(given) and not all(given):
+            raise ValueError("nut_standard, nut_across_flats_mm and nut_thickness_mm must be given together (or all left out for a screw tapped into the doubler)")
+        return self
 
 
 class AccessHatch(Strict):

@@ -2,7 +2,7 @@
 meta:
   schema_version: 1
   file: joints
-  file_version: 0.1.4
+  file_version: 0.1.5
   status: PLACEHOLDER
   description: Joint standards, fastener library and edge-distance rules (placeholder).
   owner: engineering@example.com
@@ -163,7 +163,7 @@ joint_types:
       fit_clearance_mm: 0.2
   - rule_id: JNT-HCH-001
     version: 1
-    description: Access-hatch retention in laminate skins (composite and foam+plastic wings) - bonded glass doubler ring inside the lower skin around the opening, flush cover whose flange sits on the doubler, one screw per corner tapped into the doubler at the edge distance (placeholder).
+    description: Access-hatch retention in laminate skins (composite and foam+plastic wings) - bonded glass doubler ring inside the lower skin around the opening, flush cover whose flange sits on the doubler, one screw per corner at the edge distance, passing through the doubler into a bonded flat captive nut on its inner face (generic ISO 4032 M2 nut size, placeholder).
     id: laminate_hatch_retention
     joint_type: hatch_retention
     applies_to: component_hatch
@@ -173,6 +173,9 @@ joint_types:
       doubler_material: gfrp_fabric_prepreg
       doubler_thickness_mm: 1.0
       doubler_bond_width_mm: 6
+      nut_standard: ISO 4032   # generic standard M2 hex nut (owner authorised generic standard data) - PLACEHOLDER, replace with the nut you buy
+      nut_across_flats_mm: 4.0   # PLACEHOLDER (ISO 4032 M2: 4 mm across flats)
+      nut_thickness_mm: 1.6   # PLACEHOLDER (ISO 4032 M2: 1.6 mm)
   - rule_id: JNT-SNP-001
     version: 1
     description: Snap-fit retention for access-hatch cover plates in printed wings - the cover plate is printed flat with in-plane cantilever beams (L-shaped slots cut beside each beam) whose barbs click into a groove cut in the solid printed frame wall around the opening; replaces the frame recess, flange and screws. Strain check eps = 1.5 t y / L^2 against the allowable strain of the printed material (placeholder).

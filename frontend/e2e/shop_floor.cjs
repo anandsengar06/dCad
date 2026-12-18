@@ -61,6 +61,12 @@ const INIT = (theme) => `try { localStorage.setItem("theme", "${theme}"); } catc
   await p.waitForURL(/\/designs\/\d+\/shop-floor/);
   await p.getByTestId("shop-floor").waitFor({ timeout: 300000 });
   assert.equal(await p.getByTestId("sf-step").count(), sf.total, "one card per step");
+  // exploded view of the whole assembly: opens, shows a 3D canvas, the slider moves the parts apart (view only)
+  await p.getByTestId("sf-explode").locator("summary").click();
+  await p.getByTestId("sf-explode").locator("canvas").waitFor({ timeout: 120000 });
+  await p.getByTestId("sf-explode-slider").fill("0.8"); await p.waitForTimeout(1500);
+  await p.getByTestId("sf-explode").screenshot({ path: path.join(out, "explode.png") });
+  await p.getByTestId("sf-explode").locator("summary").click();
   assert.match(await p.getByTestId("rule-note").textContent(), /not a structural analysis[\s\S]*airworthiness[\s\S]*PLACEHOLDER/);
   assert.match(await p.getByTestId("sf-placeholder").textContent(), /PLACEHOLDER/);
   assert.match(await p.getByTestId("sf-state").textContent(), /Not released/);
