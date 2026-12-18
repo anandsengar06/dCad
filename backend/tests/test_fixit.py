@@ -207,10 +207,9 @@ def test_epp_thin_wall_offers_thicker_wing_and_ballast_clears_the_cg(epp):
     walls = _open(d1, "mould.foam_wall")
     assert walls and walls[0]["status"] == "FAIL"
     fx = c.get(f"/api/designs/{d1['id']}/fixes").json()
-    assert [f["fix_id"] for f in fx["fixes"]] == ["ballast:BAL-CG-001", "thicken:wing"]
-    th = [f for f in fx["fixes"] if f["kind"] == "thicken_wall"][0]
-    assert th["changes_geometry"] is True and th["changes"][0]["new"] > 1.0 and "aerofoil" in th["note"]
-    un = [u for u in fx["unavailable"] if u["check"] in ("mould.foam_wall", "dfm.wall") and u["status"] == "FAIL" and u["check"] == "dfm.wall"]
+    # the sample wing's thinnest wall is ~2.5 mm against a 6 mm minimum: x2.5 is a different aerofoil, so the thicker copy is NOT offered
+    assert [f["fix_id"] for f in fx["fixes"]] == ["ballast:BAL-CG-001"]
+    un = [u for u in fx["unavailable"] if u["check"] in ("mould.foam_wall", "dfm.wall")]
     assert all(u["code"] == "AS_DRAWN_SHAPE" and "drawn" in u["reason"] for u in un)
     r = _apply(c, d1["id"], ["ballast:BAL-CG-001"])
     assert r.status_code == 201, r.text
@@ -224,18 +223,25 @@ def test_epp_thin_wall_offers_thicker_wing_and_ballast_clears_the_cg(epp):
     assert f0["was"] == "FAIL" and f0["now"] == "PASS" and f0["cleared"] is True and res["fixed"] == 1, res
 
 
-def test_thicker_wing_copy_clears_the_foam_wall_and_never_touches_the_original(epp):
+def test_too_large_a_thickening_is_not_offered_on_the_real_sample_wing(epp):
     c, d1 = epp["c"], epp["d1"]
     fx = c.get(f"/api/designs/{d1['id']}/fixes").json()
-    k = [f for f in fx["fixes"] if f["fix_id"] == "thicken:wing"][0]["changes"][0]["new"]
-    r = _apply(c, d1["id"], ["thicken:wing"])
-    assert r.status_code == 201, r.text
-    d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
-    assert d2["status"] == "READY", d2.get("error")
-    assert d2["options"]["thickness_scale"] == k and d2["number"] == d1["number"] + 1
-    assert c.get(f"/api/designs/{d1['id']}").json()["findings"] == d1["findings"], "the original version is unchanged"
-    walls = [f for f in d2["findings"] if f["check"] == "mould.foam_wall" and f["status"] == "FAIL"]
-    assert not walls, f"foam wall still failing after x{k}: {walls}"
+    assert not [f for f in fx["fixes"] if f["kind"] == "thicken_wall"]
+    assert any(u["check"] == "mould.foam_wall" and u["status"] == "FAIL" for u in fx["unavailable"]), "stays listed (with a How to fix)"
+
+
+def test_thicken_geometry_scales_only_the_thickness():
+    import cadquery as cq
+    import numpy as np
+    import trimesh
+    from dronecad.app.pipeline import _thicken_geometry
+    box = cq.Workplane("XY").box(100, 300, 10).val()
+    mesh = trimesh.creation.box((100, 300, 10))
+    sh, m = _thicken_geometry(box, mesh, 1.5)
+    bb = sh.BoundingBox()
+    assert abs(bb.xlen - 100) < 1e-6 and abs(bb.ylen - 300) < 1e-6 and abs(bb.zlen - 15) < 1e-6
+    assert abs(sh.Center().z - box.Center().z) < 1e-6, "scaled about the mid-plane"
+    assert np.allclose(m.extents, [100, 300, 15]) and np.allclose(m.bounds.mean(axis=0), mesh.bounds.mean(axis=0))
 
 
 def test_thicken_is_pure_deterministic_and_bounded():

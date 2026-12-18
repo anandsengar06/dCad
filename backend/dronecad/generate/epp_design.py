@@ -1141,36 +1141,6 @@ def _hinge_swing_check(rs, H, sp, cs: GenPart, shells, hinges: list[GenPart]) ->
                     f"by the foam, the hinge leaves or the pockets (kinematic check, {rid}; not a strength or flight-load check).", rid, rver, cs.part_no)]
 
 
-def _round_nose(cs: GenPart, p0, d, gap: float, A, B, name: str) -> float:
-    """The control surface's leading face is a flat cut, so its top and bottom corners swing into the wing as soon as it turns. Round it:
-    the corners of the front face are cut back to a cylinder about the hinge axis (radius = the face's farthest corner from the axis, so the
-    mid-height pockets and the hinge leaves are untouched). The wing's cove is then sized to this nose, not to a sharp corner. Returns the radius."""
-    nrm = np.array([d[1], -d[0], 0.0])                                         # aft, chordwise
-    vs, _ = cs.shape.tessellate(0.05)
-    face = []
-    for v in vs:
-        q = np.array([v.x, v.y, v.z]) - p0
-        if abs(float(np.dot(q, nrm))) <= gap / 2 + 1.0:                         # points on the flat leading face
-            face.append(float(np.linalg.norm(q - np.dot(q, d) * d)))
-    rn0 = max(face) if face else 0.0
-    if rn0 < 0.5:
-        return 0.0
-    ta = (A[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
-    tb = (B[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
-    ext = rn0 * 2.0
-    t0, t1 = min(ta, tb) - ext, max(ta, tb) + ext
-    base = p0 + d * t0
-    ahead = rn0 + gap / 2 + 1.0                                                # chordwise depth of the corner zone behind the face
-    pln = cq.Plane(origin=cq.Vector(*map(float, base)), xDir=cq.Vector(*map(float, d)), normal=cq.Vector(0, 0, 1))   # local y = -aft
-    def tool(g):
-        slab = (cq.Workplane(pln).workplane(offset=-3.0 * rn0).center((t1 - t0) / 2, -(ahead - 1.0) / 2 - 0.5)
-                .rect(t1 - t0, ahead + 1.0).extrude(6.0 * rn0).val())
-        cyl = cq.Solid.makeCylinder(rn0 + g, t1 - t0, cq.Vector(*map(float, base)), cq.Vector(*map(float, d)))
-        return slab.cut(cyl)
-    _cut(cs, tool, f"the rounded nose of '{name}'")
-    return rn0
-
-
 def _hinge_cove(cs: GenPart, shells, pivots, A, B, gap: float, Lh: float, H, name: str, throw_deg: float = 30.0) -> float:
     """A control surface turning on a pin needs room: its flat leading face swings into the wing's flat trailing face as soon as the throw
     is more than a few degrees. The wing gets a concave cylindrical cove about the hinge axis, deep enough for the farthest corner of the
@@ -1178,7 +1148,6 @@ def _hinge_cove(cs: GenPart, shells, pivots, A, B, gap: float, Lh: float, H, nam
     p0, p1 = pivots[0], pivots[-1]
     d = (p1 - p0) / np.linalg.norm(p1 - p0)
     nrm = np.array([d[1], -d[0], 0.0])
-    _round_nose(cs, p0, d, gap, A, B, name)
     near = []
     vs, _ = cs.shape.tessellate(0.05)                 # skin edges can bulge past the corner vertices: measure the skin itself
     for v in vs:
