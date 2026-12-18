@@ -668,8 +668,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, f"The {body.method} method builds {'lifting surfaces and fuselage sections' if body.method == 'epp_moulded' else 'lifting surfaces (wing, tail)'}; this upload is not one.")
             if body.method == "epp_moulded" and rs.epp is None:
                 raise HTTPException(409, f"EPP_RULES_MISSING: rule set {rs.ruleset_id} has no epp.yaml. Add config/rules/epp.yaml through the rule approval flow.")
-            if body.method == "epp_moulded" and up.parts[0].part_class == "fuselage" and (body.components or body.control_surfaces):
-                raise HTTPException(422, "COMPONENTS_WING_ONLY: push-fit pockets and control surfaces are generated in EPP lifting surfaces only for now.")
+            if body.method == "epp_moulded" and up.parts[0].part_class == "fuselage" and body.control_surfaces:
+                raise HTTPException(422, "COS_WING_ONLY: control surfaces are generated on EPP lifting surfaces only; put them on the wing or tail.")
             if body.fuselage_upload_id is not None:
                 raise HTTPException(422, "Wing-to-fuselage joints are available for the print method only so far.")
             for c in body.components:

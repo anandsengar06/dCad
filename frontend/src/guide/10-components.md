@@ -71,3 +71,10 @@ Open the version you started from again (project page, **Designs**) and try a ne
 
 - Every failure leaves the previous version untouched; just try another position.
 - Changes are refused with `DESIGN_FROZEN` once a version is approved or released: click **Create new version** in the Release panel first.
+
+## Components in an EPP fuselage
+
+On an EPP moulded fuselage section (two hollow shells), the Components tab places a component inside the cavity and checks that it fits. **Span %** is the position along the fuselage, **Chord %** the position across it (50 = centre), and the component rests on the cavity floor with its length along the fuselage (tick rotate to turn it 90°). The check uses the shell wall (`EPP-SHL-001`), the fit allowance and keep-out clearance (`EPP-PKT-001`), and refuses with `COMPONENT_DOES_NOT_FIT`, `COMPONENT_OUTSIDE` or `COMPONENTS_COLLIDE` and a hint. The component's mass and position count in the balance and BOM.
+
+**Not generated:** any retention (tray, cradle, bulkhead or foam block). No rule for it exists, so a warning (`epp.fuselage_retention`) says it is placed and fit-checked only. Composite and foam-plastic fuselage designs do not exist yet; control surfaces on an EPP fuselage are not built either (`COS_WING_ONLY`). Rule-checked, not structurally analysed.
+

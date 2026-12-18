@@ -244,20 +244,20 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
         cs_specs = CSSpec.parse(control_surfaces, mesh)
     placements = []
     if components:
-        if part_class == "fuselage":
-            raise GenerationError("COMPONENTS_WING_ONLY", "Push-fit component pockets are generated in lifting surfaces only for now.",
-                                  "Install components in a wing or tail design.")
         placements = Placement.parse(components)
     findings: list[Finding] = []
     notes: list[str] = []
     parts: list[GenPart] = []
     info: dict = {"rules": R, "round_nose": o.get("round_nose", True) is not False, "wing_solid": solid}
     # measured split of the EPP build (seconds on the demo wing; pockets, control surfaces and the tip are rough): progress.Phases
-    ph = progress.Phases({"shells": 10, "pockets": 10 if placements and part_class in LIFTING else 0, "cs": 15 if cs_specs and part_class in LIFTING else 0,
+    ph = progress.Phases({"shells": 10, "pockets": 10 if placements and (part_class in LIFTING or part_class == "fuselage") else 0, "cs": 15 if cs_specs and part_class in LIFTING else 0,
                           "tip": 17 if wingtip is not None and part_class in LIFTING else 0, "keys": 11, "moulding": 24, "dfm": 33, "checks": 14})
     ph.next("shells", "Moulded shells and spar channel")
     if part_class == "fuselage":
         _fuselage(solid, mesh, rs, R, base_no, parts, findings, notes, info)
+        if placements:
+            ph.next("pockets", "Placing components in the cavity")
+            findings += _fuselage_components(mesh, rs, R, base_no, parts, info, placements, notes)
     elif part_class in LIFTING:
         _lifting(solid, mesh, rs, R, base_no, parts, findings, notes, info)
         if placements:
@@ -720,6 +720,114 @@ def _fuselage(solid, mesh, rs, R, base_no, parts, findings, notes, info):
                  "max_section_thickness_mm": S.fuselage_wall_mm, "mesh": mesh, "hollow_volume_mm3": vh, "source_volume_mm3": v0})
     notes.append(f"Fuselage section as two moulded EPP shells ({R.core_mat.id}, {S.fuselage_wall_mm:g} mm wall, {S.rule_id}) split on the vertical "
                  f"centre plane y={yc:.1f} mm; open at both ends for the neighbouring sections. The upload itself is unchanged.")
+
+
+# ------------------------------------------------------------------ components in the hollow fuselage cavity (place and fit-check only)
+def _fuselage_components(mesh, rs, R, base_no, parts, info, placements, notes):
+    """Place components inside the hollow EPP fuselage cavity and check they fit. Placement: span_frac = position along the fuselage (0 = nose end of the
+    section), chord_frac = position across it (0.5 = centre), the component rests on the cavity floor; its length runs along the fuselage unless rotate_90.
+    Rules used: EPP-PKT-001 fit allowance and keep-out clearance, the cavity is the outer surface minus the shell wall (EPP-SHL fuselage_wall_mm).
+    NOT generated: any retention (tray, cradle, bulkhead, foam block): no rule for it exists, so a WARN says it is up to the builder."""
+    import trimesh
+    from shapely.geometry import box as sbox
+    S, PK = R.shell, R.pk
+    t = S.fuselage_wall_mm
+    mg = mesh.copy()
+    mg.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 0, 1]))     # barrel along +Y: x_g = -y, y_g = x (aircraft)
+    g0, g1 = float(mg.bounds[0][1]), float(mg.bounds[1][1])
+    fit = PK.fit_allowance_mm
+    F: list[Finding] = []
+    summary: list[dict] = []
+    taken: list[tuple] = []
+    counters: dict[str, int] = {}
+
+    def cavity(y):
+        return geom.inset(geom.slice_polygon(mg, y), t, "fuselage wall", y)
+
+    for pl in placements:
+        try:
+            comp = rs.component(pl.component_id)
+        except KeyError:
+            raise GenerationError("COMPONENT_UNKNOWN", f"No component '{pl.component_id}' in the rule set.",
+                                  f"Known components: {', '.join(sorted(rs.components)) or 'none'}. Add one under config/rules/components.")
+        if "fuselage" not in comp.installable_in_sections:
+            raise GenerationError("COMPONENT_NOT_FOR_SECTION", f"'{comp.id}' is not installable in a fuselage (allowed: {', '.join(comp.installable_in_sections)}).",
+                                  "Choose another component or update installable_in_sections in its rule file.")
+        n = counters[comp.id] = counters.get(comp.id, 0) + 1
+        tag = f"{comp.component_type[:3].upper()}{n:02d}"
+        label = pl.label or f"{comp.display_name} {n}"
+        d = comp.dimensions
+        Lx, Wy, Hz = (d.width_mm, d.length_mm, d.height_mm) if pl.rotate_90 else (d.length_mm, d.width_mm, d.height_mm)     # x along the fuselage, y across
+        xa = g0 + pl.span_frac * (g1 - g0)
+        poly = geom.slice_polygon(mg, xa)
+        bx0, _, bx1, _ = poly.bounds
+        xg = bx0 + pl.chord_frac * (bx1 - bx0)                                             # across (generator x); aircraft y = -xg
+        ya = -xg
+        ax = max(abs(fit), 0.0)
+        floors = []
+        for yy in np.linspace(xa - Lx / 2 - ax, xa + Lx / 2 + ax, 5):
+            cv = cavity(float(yy))
+            for xx in np.linspace(xg - Wy / 2 - ax, xg + Wy / 2 + ax, 5):
+                q = geom.z_range_at_x(cv, float(xx))
+                if q is None:
+                    raise GenerationError("COMPONENT_OUTSIDE", f"'{label}': the footprint at x {yy:.0f} mm, y {-xx:.0f} mm is outside the fuselage cavity.",
+                                          "Move it toward the middle of the section (chord_frac nearer 0.5) or along it (span_frac).")
+                floors.append(q[0])
+        zc = max(floors) + ax + Hz / 2
+        c = np.array([xa, ya, zc])
+        body = (c - [Lx / 2, Wy / 2, Hz / 2], c + [Lx / 2, Wy / 2, Hz / 2])
+        pocket = (body[0] - fit, body[1] + fit)
+        zones = []
+        for zn in comp.keep_out.zones or []:
+            lo, hi = np.array(zn.min_mm, float), np.array(zn.max_mm, float)
+            if pl.rotate_90:
+                lo, hi = np.array([lo[1], lo[0], lo[2]]), np.array([hi[1], hi[0], hi[2]])
+            zones.append((zn.name, c + lo - PK.keep_out_clearance_mm, c + hi + PK.keep_out_clearance_mm))
+        env = (np.minimum.reduce([pocket[0]] + [z[1] for z in zones]), np.maximum.reduce([pocket[1]] + [z[2] for z in zones]))
+        size = env[1] - env[0]
+        short = None
+        for yy in np.linspace(env[0][0], env[1][0], 7):
+            cv = cavity(float(yy))
+            if not cv.buffer(1e-3).contains(sbox(-env[1][1], env[0][2], -env[0][1], env[1][2])):
+                short = float(yy)
+                break
+        if short is not None:
+            raise GenerationError("COMPONENT_DOES_NOT_FIT", f"'{label}' ({comp.id}, {comp.rule_id}) needs a {size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} mm space (body + "
+                                  f"{fit:g} mm per side, keep-out zones + {PK.keep_out_clearance_mm:g} mm, {PK.rule_id}) inside the cavity; at x = {short:.0f} mm "
+                                  f"it reaches the {t:g} mm shell wall ({S.rule_id}).",
+                                  "Move it to a wider part of the section (span_frac), centre it (chord_frac 0.5), rotate it 90 degrees, or use a smaller component.")
+        for e in taken:
+            m = PK.keep_out_clearance_mm
+            if all(env[0][i] < e[1][i] + m and env[1][i] > e[0][i] - m for i in range(3)):
+                raise GenerationError("COMPONENTS_COLLIDE", f"'{label}' is closer than {m:g} mm to another installed component.", "Change span_frac or chord_frac of one of them.")
+        taken.append(env)
+        pn = f"{base_no}-{tag}"
+        parts.append(GenPart(pn, f"{label} ({comp.display_name})", "component", _box(*[v for pair in zip(body[0], body[1]) for v in pair]), "component", "purchased",
+                             standard=True,
+                             features=[Feature("component", comp.rule_id, comp.version, {"component": comp.id, "mass_g": comp.mass_g, "fit": "free_in_cavity",
+                                                                                         "mount_holes_used": False, "retention_generated": False,
+                                                                                         "orientation": "length along X" if not pl.rotate_90 else "length along Y"},
+                                               [round(float(v), 2) for v in c])],
+                             mass_kg=comp.mass_g / 1000.0, mass_note=f"Mass from component rule {comp.rule_id}", material_rule_id=comp.rule_id,
+                             notes=["Sits in the hollow fuselage cavity; no retention part is generated."]))
+        F.append(Finding("epp.fuselage_component", "PASS", f"'{label}' ({comp.id}) fits in the fuselage cavity: {size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} mm space "
+                         f"(body + {fit:g} mm per side, keep-out zones + {PK.keep_out_clearance_mm:g} mm, {PK.rule_id}) inside the {t:g} mm shell wall ({S.rule_id}).",
+                         PK.rule_id, PK.version, pn, [round(float(v), 1) for v in c]))
+        F.append(Finding("epp.fuselage_retention", "WARN", f"'{label}': how it is held is NOT generated and not checked (no tray, cradle, bulkhead or foam block, and no "
+                         "rule for one). It is placed and fit-checked only; its mass and position count in the balance.", None, None, pn,
+                         [round(float(v), 1) for v in c], "Hold it with your own tray, strap or foam block, or ask for a retention rule to be added through the rule approval flow."))
+        arm = [round(float(v), 2) for v in (zones[0][1] + zones[0][2]) / 2] if zones else None
+        summary.append({"component_id": comp.id, "type": comp.component_type, "arm_point_mm": arm, "label": label, "part_no": pn, "segment": 1,
+                        "span_mm": round(float(ya), 1), "chord_x_mm": round(float(xa), 1), "mass_g": comp.mass_g, "rule_id": comp.rule_id,
+                        "envelope_mm": [[round(float(v), 2) for v in env[0]], [round(float(v), 2) for v in env[1]]],
+                        "pocket_mm": [[round(float(v), 3) for v in pocket[0]], [round(float(v), 3) for v in pocket[1]]],
+                        "body_mm": [[round(float(v), 3) for v in body[0]], [round(float(v), 3) for v in body[1]]],
+                        "fit_allowance_mm": fit, "span_frac": pl.span_frac, "chord_frac": pl.chord_frac, "rotate_90": pl.rotate_90,
+                        "retention": "none (not generated)", "cover": None})
+    info["components"] = summary
+    notes.append(f"{len(summary)} component(s) placed in the hollow EPP fuselage cavity and fit-checked: " + ", ".join(c["label"] for c in summary)
+                 + ". No retention is generated.")
+    return F
 
 
 # ------------------------------------------------------------------ push-fit pockets

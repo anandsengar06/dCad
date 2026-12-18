@@ -114,10 +114,12 @@ function ComponentsTab({ d }: { d: Design }) {
   const placed = d.summary?.components ?? [];
   const current = (d.options?.components as any[] | undefined) ?? [];
   const [cid, setCid] = useState(""); const [label, setLabel] = useState("");
-  const [span, setSpan] = useState(22); const [chord, setChord] = useState(45); const [rot, setRot] = useState(false);
+  const isFus0 = (d.summary as any)?.section === "fuselage";
+  const [span, setSpan] = useState(isFus0 ? 50 : 22); const [chord, setChord] = useState(isFus0 ? 50 : 45); const [rot, setRot] = useState(false);
   const [ret, setRet] = useState<"screws" | "snap" | "auto">("auto");   // default: snap-fit where the JNT-SNP-001 check passes, otherwise screws
   const mut = useMutation({ mutationFn: (list: unknown[]) => api.setComponents(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
-  const wingOnly = (defs ?? []).filter((c) => c.sections.includes("wing"));
+  const isFus = (d.summary as any)?.section === "fuselage";
+  const wingOnly = (defs ?? []).filter((c) => c.sections.includes(isFus ? "fuselage" : "wing"));
   const dm = prev?.summary ? (d.summary!.panel_mass_kg - prev.summary.panel_mass_kg) * 1000 : null;
   return (
     <div data-testid="components-tab">
@@ -260,7 +262,7 @@ export default function DesignResult() {
   const composite = d.method === "composite" || d.method === "foam_plastic";
   const foamM = d.method === "foam_plastic";
   const eppM = d.method === "epp_moulded";
-  const tabList = ([["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || (eppM && (sum as any)?.section !== "fuselage") ? [["components", "Components"], ["cs", "Control surfaces"]] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["partcount", "Part count"], ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]]) as string[][];
+  const tabList = ([["parts", "Parts"], ["bom", "BOM"], ["validation", "Validation"], ["balance", "Balance"], ["harness", "Harness"], ["keepout", "Keep-out"], ["mounts", "Mounts"], ["recovery", "Recovery"], ...(foamM ? [["cut", "Cut files"]] : []), eppM ? ["epp", "EPP moulded"] : composite ? ["layup", "Layup"] : d.method === "assembly" ? ["make", "Parts status"] : ["plan", "Print plan"], ...(d.method === "print" || eppM ? [["components", "Components"], ...(d.method === "print" || (sum as any)?.section !== "fuselage" ? [["cs", "Control surfaces"]] : [])] : []), ...(["print", "epp_moulded", "composite"].includes(d.method) && (sum as any)?.section === "wing" ? [["wingtip", "Wingtip"]] : []), ["partcount", "Part count"], ["production", "Production"], ["assembly", "Work instructions"], ["moulding", "Moulding"], ["quality", "Quality"], ["cnc", "CNC"], ["export", "Export"]]) as string[][];
   const tab = tabList.some(([k]) => k === tabRaw) ? tabRaw : "parts";
   return (
     <>
