@@ -66,7 +66,7 @@ def install_fixit(app, st, sm, rules, db, get_design, release_svc, runner) -> No
             except Exception:                                       # noqa: BLE001
                 pr = None
         out = propose(method=d.method, options=d.options or {}, findings=d.findings or [], balance=bal, parts=parts, as_drawn=as_drawn, printer=pr,
-                      error=d.error if d.status == "FAILED" else None)
+                      error=d.error if d.status == "FAILED" else None, part_class=getattr(s.get(Upload, d.upload_id), "part_class", None))
         out.update({"design_id": d.id, "number": d.number, "method": d.method, "state": d.state,
                     "basis": basis_of(d.id, d.options or {}, d.findings or [], (bal or {}).get("findings") or [], d.ruleset_id, d.error if d.status == "FAILED" else None),
                     "status": d.status,

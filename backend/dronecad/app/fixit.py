@@ -16,9 +16,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 from typing import Iterable, Optional
 
 BALLAST_NAME = "Ballast (suggested)"
+THICKEN_CLASSES = ("wing", "horizontal_tail")        # span along y, thickness along z in the normalised frame
+THICKEN_MARGIN = 1.05                                 # 5 % over the rule minimum, so rounding and the 10th-percentile wall still clear it
+THICKEN_MAX = 2.0                                     # beyond this the aerofoil is no longer the same wing: change the method or the CAD instead
+_WALL_RE = re.compile(r"Wall ([0-9.]+) mm \(10th percentile\) is below the bead-foam minimum ([0-9.]+) mm")
 FIXABLE_ERRORS = ("SEGMENTS_DO_NOT_FIT",)          # a FAILED version with one of these errors can be fixed by a parameter
 FIXABLE_METHODS_PRINT = ("print",)
 NOT_ANALYSIS = "Rule checks against the configured rule set only; not a structural analysis or airworthiness certification."
@@ -98,7 +104,7 @@ def _rounding_text(bal: dict) -> str:
 
 
 def propose(*, method: str, options: dict, findings: list, balance: Optional[dict], parts: Iterable[dict], as_drawn: Iterable[str] = (),
-            printer: Optional[dict] = None, error: Optional[dict] = None) -> dict:
+            printer: Optional[dict] = None, error: Optional[dict] = None, part_class: Optional[str] = None) -> dict:
     """The fixes available for this design view and the findings that are not fixable here (with reasons).
 
     findings: the design's stored findings (dicts). balance: the balance report exactly as the release gate evaluates it (or None when it
@@ -176,8 +182,45 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
             continue
         code, why = _reason(chk, pno, as_drawn, method)
         unavailable.append({"check": chk, "part_no": pno, "rule_id": rid, "status": f.get("status"), "code": code, "reason": why})
+    th = _thicken(method, opts, allf, part_class)
+    if th is not None:
+        fixes.append(th)
+        seen.add(th["fix_id"])
+        unavailable = [u for u in unavailable if not (u["check"] == "mould.foam_wall" and u["status"] == "FAIL")]
     fixes.sort(key=lambda x: (x["kind"] != "segments_auto", x["kind"] != "accept_supports", x["fix_id"]))
     return {"fixes": fixes, "unavailable": unavailable, "fix_all": fix_all(fixes)}
+
+
+def _thicken(method: str, opts: dict, findings: list, part_class: Optional[str]) -> Optional[dict]:
+    """ONE opt-in fix for 'foam wall too thin': a corrected copy whose wing is thicker (thickness scaled about its mid-plane, span and
+    chord unchanged). It changes the aerofoil thickness, so it is only a preview-and-confirm copy, never silent. The factor is computed from
+    the failing finding's own numbers (rule minimum / thinnest measured wall, +5 %), not invented; beyond THICKEN_MAX it is not offered."""
+    if method != "epp_moulded" or part_class not in THICKEN_CLASSES or opts.get("thickness_scale"):
+        return None
+    worst, rid, ver, pno = 0.0, None, None, None
+    for f in findings:
+        if f.get("status") == "FAIL" and f.get("check") == "mould.foam_wall":
+            m = _WALL_RE.search(f.get("message") or "")
+            if m and float(m.group(1)) > 0:
+                k = float(m.group(2)) / float(m.group(1))
+                if k > worst:
+                    worst, rid, ver, pno = k, f.get("rule_id"), f.get("rule_version"), f.get("part_no")
+    if worst <= 1.0:
+        return None
+    k = math.ceil(round(worst * THICKEN_MARGIN * 100, 6)) / 100
+    if k > THICKEN_MAX:
+        return None
+    return {"fix_id": "thicken:wing", "kind": "thicken_wall", "title": f"Make the wing {k:g}x thicker",
+            "changes": [{"option": "thickness_scale", "label": "Wing thickness", "old": 1.0, "new": k, "unit": "x",
+                         "text": f"1.0x -> {k:g}x (thickness only; span and chord stay the same)"}],
+            "why": f"{rid or 'The foam rule'}: the thinnest foam wall is below the minimum. Scaling the wing's thickness by {k:g}x (the rule minimum "
+                   "divided by the thinnest measured wall, plus 5 %) is the change that raises it. It makes the aerofoil thicker.",
+            "value_source": "Factor = the rule's minimum wall / the thinnest wall in the failing finding, +5 %, rounded up. Both numbers are from the "
+                            "finding; nothing is invented.",
+            "note": "This changes your aerofoil: lift, drag and stall behaviour change. Check the new shape in the viewer and decide if you can fly it. "
+                    "Your upload and this version stay unchanged.",
+            "changes_geometry": True, "clears": {"check": "mould.foam_wall", "part_no": None}, "rule_id": rid, "rule_version": ver,
+            "check": "mould.foam_wall", "part_no": pno, "status": "FAIL", "finding": ""}
 
 
 def fix_all(fixes: list[dict]) -> dict:
@@ -203,6 +246,8 @@ def apply_options(options: dict, chosen: list[dict]) -> dict:
             sup |= set(f["changes"][0]["new"])
         elif f["kind"] == "segments_auto":
             out["segments"] = None
+        elif f["kind"] == "thicken_wall":
+            out["thickness_scale"] = float(f["changes"][0]["new"])
         elif f["kind"] == "ballast":
             out["point_masses"] = list(out.get("point_masses") or []) + [dict(f["changes"][0]["new"])]
     if sup:

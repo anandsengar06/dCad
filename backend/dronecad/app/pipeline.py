@@ -234,10 +234,26 @@ def _balance_into_package(pkg: Path, d, up, stored_parts, rs) -> None:
         refresh_package(pkg, None, e)
 
 
+def _thicken_geometry(solid, mesh, k: float):
+    """Scale thickness (z) by k about the section's mid-plane; x (chord) and y (span) unchanged. Deterministic."""
+    import cadquery as cq
+    import numpy as np
+    bb = solid.BoundingBox()
+    zc = (bb.zmin + bb.zmax) / 2.0
+    M = np.eye(4); M[2, 2] = k; M[2, 3] = zc * (1.0 - k)
+    m = mesh.copy(); m.apply_transform(M)
+    g = cq.Matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, k, zc * (1.0 - k)]])
+    return solid.transformGeometry(g), m
+
+
 def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_class: str, o: dict, wingtip=None):
     """Run the section generator of `method` (print | composite | foam_plastic | epp_moulded) on one normalised solid. Shared by the
     single-design job and the assembly Make (bodies built 'by generator'); a GenerationError is the actionable reason it cannot.
-    wingtip: the resolved generated tip (generate/wingtip.py TipSpec) or None."""
+    wingtip: the resolved generated tip (generate/wingtip.py TipSpec) or None.
+    o['thickness_scale'] (> 1, set only by the 'thicker wing' fix-it copy): the wing/tail is made thicker about its mid-plane first."""
+    k = o.get("thickness_scale")
+    if k and abs(float(k) - 1.0) > 1e-9 and part_class in ("wing", "horizontal_tail"):
+        solid, mesh = _thicken_geometry(solid, mesh, float(k))
     if wingtip is not None and method == "foam_plastic":
         from dronecad.generate.model import GenerationError
         raise GenerationError("WINGLET_METHOD_NOT_SUPPORTED", "A generated wingtip is made for printed, EPP moulded and composite wings; the foam + plastic "

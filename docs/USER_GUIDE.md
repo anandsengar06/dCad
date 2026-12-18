@@ -3291,6 +3291,10 @@ Every message has the CODE, the detail and how to fix it.
 
 Some problems DroneCAD must not fix by itself because they change your shape, for example a foam wall that is too thin. Those show a **How to fix** button next to the finding (and in the mould pack list). It opens plain steps for what to change in your own CAD, with the numbers and rule id from the finding. Nothing is changed by clicking it. Upload the changed file as a new version and every check runs again.
 
+### Thicker wing copy
+
+When an EPP wing or tail fails the foam-wall check, Fix it can offer **Make the wing N x thicker**. N is the rule's minimum wall divided by the thinnest measured wall, plus 5 %. It scales the thickness only (span and chord stay the same), so it changes your aerofoil: lift, drag and stall behaviour change. The preview says this, the copy is a new version (your file and the current version stay unchanged) and every check runs again. If N would be more than 2, DroneCAD does not offer it; use **How to fix** instead (a thicker section in your CAD, or another build method).
+
 ---
 
 ## 47. How many per month: let the quantity pick the process

@@ -202,14 +202,16 @@ def epp(tmp_path_factory):
     return {"c": c, "d1": d1}
 
 
-def test_epp_thin_wall_has_no_fix_and_ballast_clears_the_cg(epp):
+def test_epp_thin_wall_offers_thicker_wing_and_ballast_clears_the_cg(epp):
     c, d1 = epp["c"], epp["d1"]
     walls = _open(d1, "mould.foam_wall")
     assert walls and walls[0]["status"] == "FAIL"
     fx = c.get(f"/api/designs/{d1['id']}/fixes").json()
-    assert [f["fix_id"] for f in fx["fixes"]] == ["ballast:BAL-CG-001"]
-    un = [u for u in fx["unavailable"] if u["check"] in ("mould.foam_wall", "dfm.wall")]
-    assert un and all(u["code"] == "AS_DRAWN_SHAPE" and "drawn" in u["reason"] for u in un)
+    assert [f["fix_id"] for f in fx["fixes"]] == ["ballast:BAL-CG-001", "thicken:wing"]
+    th = [f for f in fx["fixes"] if f["kind"] == "thicken_wall"][0]
+    assert th["changes_geometry"] is True and th["changes"][0]["new"] > 1.0 and "aerofoil" in th["note"]
+    un = [u for u in fx["unavailable"] if u["check"] in ("mould.foam_wall", "dfm.wall") and u["status"] == "FAIL" and u["check"] == "dfm.wall"]
+    assert all(u["code"] == "AS_DRAWN_SHAPE" and "drawn" in u["reason"] for u in un)
     r = _apply(c, d1["id"], ["ballast:BAL-CG-001"])
     assert r.status_code == 201, r.text
     d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
@@ -220,6 +222,36 @@ def test_epp_thin_wall_has_no_fix_and_ballast_clears_the_cg(epp):
     assert not _open(d2, "balance.cg_envelope"), "BAL-CG-001 PASS on the copy"
     f0 = res["fixes"][0]
     assert f0["was"] == "FAIL" and f0["now"] == "PASS" and f0["cleared"] is True and res["fixed"] == 1, res
+
+
+def test_thicker_wing_copy_clears_the_foam_wall_and_never_touches_the_original(epp):
+    c, d1 = epp["c"], epp["d1"]
+    fx = c.get(f"/api/designs/{d1['id']}/fixes").json()
+    k = [f for f in fx["fixes"] if f["fix_id"] == "thicken:wing"][0]["changes"][0]["new"]
+    r = _apply(c, d1["id"], ["thicken:wing"])
+    assert r.status_code == 201, r.text
+    d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
+    assert d2["status"] == "READY", d2.get("error")
+    assert d2["options"]["thickness_scale"] == k and d2["number"] == d1["number"] + 1
+    assert c.get(f"/api/designs/{d1['id']}").json()["findings"] == d1["findings"], "the original version is unchanged"
+    walls = [f for f in d2["findings"] if f["check"] == "mould.foam_wall" and f["status"] == "FAIL"]
+    assert not walls, f"foam wall still failing after x{k}: {walls}"
+
+
+def test_thicken_is_pure_deterministic_and_bounded():
+    msg = "Wall 1.2 mm (10th percentile) is below the bead-foam minimum 2.0 mm (3 bead layers x 0.7 mm, MLD-FOAM-001)."
+    f = [{"check": "mould.foam_wall", "status": "FAIL", "message": msg, "rule_id": "MLD-FOAM-001", "rule_version": 1, "part_no": "W-U"}]
+    a = propose(method="epp_moulded", options={}, findings=copy.deepcopy(f), balance=None, parts=[], part_class="wing")
+    assert [x["fix_id"] for x in a["fixes"]] == ["thicken:wing"] and a["fixes"][0]["changes"][0]["new"] == 1.75     # 2.0/1.2*1.05 = 1.75
+    assert a == propose(method="epp_moulded", options={}, findings=copy.deepcopy(f), balance=None, parts=[], part_class="wing")
+    assert apply_options({}, a["fixes"]) == {"thickness_scale": 1.75}
+    for kw in ({"part_class": "vertical_tail"}, {"part_class": "fuselage"}, {"part_class": None}):          # thickness axis not known: not offered
+        assert propose(method="epp_moulded", options={}, findings=f, balance=None, parts=[], **kw)["fixes"] == []
+    assert propose(method="print", options={}, findings=f, balance=None, parts=[], part_class="wing")["fixes"] == []
+    assert propose(method="epp_moulded", options={"thickness_scale": 1.5}, findings=f, balance=None, parts=[], part_class="wing")["fixes"] == [], "not offered twice"
+    far = [dict(f[0], message=msg.replace("Wall 1.2", "Wall 0.5"))]                                           # 2.0/0.5 = x4.2: beyond the cap
+    out = propose(method="epp_moulded", options={}, findings=far, balance=None, parts=[], part_class="wing")
+    assert out["fixes"] == [] and out["unavailable"], "too far to scale: falls back to 'how to fix'"
 
 
 # ------------------------------------------------------------------ pure: as-drawn bodies get no fix
