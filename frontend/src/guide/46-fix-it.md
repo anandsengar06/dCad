@@ -50,3 +50,7 @@ Some problems DroneCAD must not fix by itself because they change your shape, fo
 ## Thicker wing copy
 
 When an EPP wing or tail fails the foam-wall check, Fix it can offer **Make the wing N x thicker**. N is the rule's minimum wall divided by the thinnest measured wall, plus 5 %. It scales the thickness only (span and chord stay the same), so it changes your aerofoil: lift, drag and stall behaviour change. The preview says this, the copy is a new version (your file and the current version stay unchanged) and every check runs again. If N would be more than 2, DroneCAD does not offer it; use **How to fix** instead (a thicker section in your CAD, or another build method).
+
+## Rounded nose copy
+
+An EPP control surface on plastic hinges is generated with a flat, square front face. On the control-surface row of the Validation list, Fix it can offer **Round the front of the surface**. The copy adds a half-round nose about the hinge pin (the corners stay where they are, so the wing does not get thicker), cuts the hinge pockets and the swing slot of the fixed leaf out of it, and gives the wing a matching, smaller cove. The same swing test then turns the surface through its full throw both ways and the copy fails if anything jams. It is a new version; your file and the current version stay unchanged.

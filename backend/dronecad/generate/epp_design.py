@@ -251,7 +251,7 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     findings: list[Finding] = []
     notes: list[str] = []
     parts: list[GenPart] = []
-    info: dict = {"rules": R}
+    info: dict = {"rules": R, "round_nose": bool(o.get("round_nose")), "wing_solid": solid}
     # measured split of the EPP build (seconds on the demo wing; pockets, control surfaces and the tip are rough): progress.Phases
     ph = progress.Phases({"shells": 10, "pockets": 10 if placements and part_class in LIFTING else 0, "cs": 15 if cs_specs and part_class in LIFTING else 0,
                           "tip": 17 if wingtip is not None and part_class in LIFTING else 0, "keys": 11, "moulding": 24, "dfm": 33, "checks": 14})
@@ -1037,7 +1037,7 @@ def _control_surfaces(solid, mesh, rs, R, base_no, parts, info, specs):
             F.append(Finding("epp.control_surface_motion", "WARN", f"'{sp.name}': the deflection clearance of tape-hinged EPP surfaces is not checked.",
                              CS.rule_id, CS.version, no, None, "Check the throw on the first article."))
         out.append({"name": sp.name, "part_no": no, "parts": [no], "span_mm": [round(ya, 2), round(yb, 2)], "hinge_line_x_mm": [round(xa, 2), round(xb, 2)],
-                    "nose_radius_mm": 0.0, "gap_mm": gap, "hinges": hn, "pin": (f"plastic hinges x{hn}" if plastic else f"tape {CS.tape_width_mm:g} mm"), "deflection_checked_deg": checked_deg, "segment": 1,
+                    "nose_radius_mm": float((info.get("nose_radius_mm") or {}).get(sp.name, 0.0)), "gap_mm": gap, "hinges": hn, "pin": (f"plastic hinges x{hn}" if plastic else f"tape {CS.tape_width_mm:g} mm"), "deflection_checked_deg": checked_deg, "segment": 1,
                     "polygon_mm": [list(p) for p in sp.polygon], "hinge_type": "plastic" if plastic else CS.hinge_type})
     info["control_surfaces"] = out
     return F
@@ -1141,6 +1141,42 @@ def _hinge_swing_check(rs, H, sp, cs: GenPart, shells, hinges: list[GenPart]) ->
                     f"by the foam, the hinge leaves or the pockets (kinematic check, {rid}; not a strength or flight-load check).", rid, rver, cs.part_no)]
 
 
+def _add_nose(cs: GenPart, solid, pivots, A, B, gap: float, name: str) -> float:
+    """Opt-in rounded nose (fix-it 'round the front'): a half-cylinder about the hinge axis is added to the front of the control surface and
+    clipped to the wing's own outline, so its top and bottom corners are round instead of square. Its radius is the distance of the flat
+    face's farthest corner from the axis, so the corners stay where they were. The wing then gets a matching cove (_hinge_cove). Returns
+    the radius (mm), 0 when the face is too small to round."""
+    p0, p1 = pivots[0], pivots[-1]
+    d = (p1 - p0) / np.linalg.norm(p1 - p0)
+    nrm = np.array([d[1], -d[0], 0.0])
+    vs, _ = cs.shape.tessellate(0.05)
+    face = []
+    for v in vs:
+        q = np.array([v.x, v.y, v.z]) - p0
+        if abs(float(np.dot(q, nrm)) - gap / 2) <= 0.6:                              # on the flat leading face
+            face.append(float(np.linalg.norm(q - np.dot(q, d) * d)))
+    rn = max(face) if face else 0.0
+    if rn < 1.0:
+        return 0.0
+    ta = (A[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
+    tb = (B[1] - p0[1]) / d[1] if abs(d[1]) > 1e-9 else 0.0
+    t0, t1 = min(ta, tb), max(ta, tb)
+    base = p0 + d * t0
+    cyl = cq.Solid.makeCylinder(rn, t1 - t0, cq.Vector(*map(float, base)), cq.Vector(*map(float, d)))
+    dxy = np.array([d[0], d[1], 0.0]); dxy /= np.linalg.norm(dxy)
+    zs = [float(p[2]) for p in pivots]
+    zm, zh = (min(zs) + max(zs)) / 2, (max(zs) - min(zs)) / 2 + rn + 3.0
+    pln = cq.Plane(origin=cq.Vector(float(base[0]), float(base[1]), zm - zh), xDir=cq.Vector(*map(float, dxy)), normal=cq.Vector(0, 0, 1))   # local y = forward
+    y_aft, y_fwd = -(gap / 2 + 1.0), rn + 1.0
+    slab = cq.Workplane(pln).center((t1 - t0) / 2, (y_aft + y_fwd) / 2).rect((t1 - t0) + 4 * rn, y_fwd - y_aft).extrude(2 * zh).val()
+    nose = solid.intersect(cyl.intersect(slab))
+    if vol(nose) < 1.0:
+        return 0.0
+    cs.shape = _one_solid(cs.shape.fuse(nose, tol=0.01).clean(), f"control surface '{name}' with its rounded nose")
+    cs.features.append(Feature("rounded_nose", "EPP-HNG-001", 1, {"radius_mm": round(rn, 2), "for": name}))
+    return rn
+
+
 def _hinge_cove(cs: GenPart, shells, pivots, A, B, gap: float, Lh: float, H, name: str, throw_deg: float = 30.0) -> float:
     """A control surface turning on a pin needs room: its flat leading face swings into the wing's flat trailing face as soon as the throw
     is more than a few degrees. The wing gets a concave cylindrical cove about the hinge axis, deep enough for the farthest corner of the
@@ -1150,9 +1186,13 @@ def _hinge_cove(cs: GenPart, shells, pivots, A, B, gap: float, Lh: float, H, nam
     nrm = np.array([d[1], -d[0], 0.0])
     near = []
     vs, _ = cs.shape.tessellate(0.05)                 # skin edges can bulge past the corner vertices: measure the skin itself
+    th = np.radians(np.linspace(-min(throw_deg, 80.0), min(throw_deg, 80.0), 25))
     for v in vs:
         q = np.array([v.x, v.y, v.z]) - p0
-        if abs(float(np.dot(q, nrm))) <= Lh / 2 + 5.0:
+        c_, z_ = float(np.dot(q, nrm)), float(q[2] - np.dot(q, d) * d[2])
+        if abs(c_) > Lh / 2 + 5.0:
+            continue
+        if float(np.min(c_ * np.cos(th) - z_ * np.sin(th))) < gap / 2 + 1.0 or abs(c_) < 1e-9:   # only points that can swing forward into the wing
             near.append(float(np.linalg.norm(q - np.dot(q, d) * d)))
     rn = max(near) if near else 0.0
     rc = rn + gap
@@ -1218,6 +1258,7 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
     F: list[Finding] = []
     made = []
     pivots = []
+    planes = []
     for k, tt in enumerate(ts, 1):
         P = np.array([xa + ux * tt - nx * gap / 2, ya + uy * tt - ny * gap / 2])      # pivot: middle of the hinge gap
         samples = []
@@ -1248,6 +1289,7 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
             if gc.intersects(sbox(ey0, ex0, ey1, ex1)):
                 raise GenerationError("COS_HITS_COMPONENT", f"'{sp.name}': hinge {k} pocket is within {R.shell.min_wall_mm:g} mm of the pocket of '{q['label']}'.", "Move the component or the surface.")
         pl = pl_of(P, zc)
+        planes.append(pl)
 
         def pocket(g, pl=pl):
             return cq.Workplane(pl).rect(w + 2 * (c + g), Lh + 2 * (c + g)).extrude((ph + 2 * g) / 2, both=True).val()
@@ -1273,6 +1315,19 @@ def _plastic_hinges(rs, R, mesh, info, sp, cs: GenPart, shells, hosts, A, B, gap
         made.append(hno)
         pivots.append(np.array([float(P[0]), float(P[1]), float(zc)]))
     cc_ = next((c_ for c_ in rs.checks.checks if c_.check_type == "control_surface_clearance"), None)
+    nose_r = 0.0
+    if info.get("round_nose"):
+        nose_r = _add_nose(cs, info["wing_solid"], pivots, A, B, gap, sp.name)
+        cc0 = next((c_ for c_ in rs.checks.checks if c_.check_type == "control_surface_clearance"), None)
+        thr = math.radians(min(float(cc0.parameters.get("max_deflection_deg", 30.0)) if cc0 else 30.0, 80.0))
+        for k_, pl_ in enumerate(planes, 1):             # the nose must not fill the hinge pockets, nor the way the fixed leaf swings through it
+            _cut(cs, lambda g, pl_=pl_: cq.Workplane(pl_).rect(w + 2 * (c + g), Lh + 2 * (c + g)).extrude((ph + 2 * g) / 2, both=True).val(), f"hinge pocket {k_} of '{sp.name}' after the nose")
+            axp = cq.Plane(origin=pl_.origin, xDir=cq.Vector(0, 0, 1), normal=pl_.xDir)                      # local x = up, local y = aft, normal = along the hinge line
+            arc = [(math.sin(f_) * (Lh / 2 + c), -math.cos(f_) * (Lh / 2 + c)) for f_ in np.linspace(-thr, thr, 13)]
+            sector = Polygon([(0.0, 0.0)] + arc).buffer(ph / 2, join_style=2)
+            _cut(cs, lambda g, axp=axp, sector=sector: cq.Workplane(axp).polyline([(float(x_), float(y_)) for x_, y_ in list(sector.buffer(g, join_style=2).exterior.coords)[:-1]]).close()
+                 .extrude((w + 2 * (c + g)) / 2, both=True).val(), f"the swing slot of hinge {k_} of '{sp.name}' in the nose")
+    info.setdefault("nose_radius_mm", {})[sp.name] = round(nose_r, 2)
     cove = _hinge_cove(cs, shells, pivots, A, B, gap, Lh, H, sp.name, float(cc_.parameters.get("max_deflection_deg", 30.0)) if cc_ else 30.0)
     F.append(Finding("epp.plastic_hinge", "PASS", f"'{sp.name}': {n} plastic hinges ({part.name}{', SKU ' + part.sku if part.sku else ''}; {w:g} x {Lh:g} x {t:g} mm) "
                      f"{'every %.0f mm' % pitch if n > 1 else 'in the middle'} along the {L:.0f} mm hinge line, each in a pocket across the {gap:g} mm hinge gap "

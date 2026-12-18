@@ -135,3 +135,27 @@ def test_swing_through_the_full_throw_is_checked_and_not_obstructed(flow):
 def test_wing_gets_a_cove_about_the_hinge_axis(flow):
     shells = [p for p in flow["d"]["parts"] if p["part_no"].endswith(("-SHU", "-SHL"))]
     assert any(any(ft["kind"] == "hinge_cove" for ft in p["features"]) for p in shells)
+
+
+def test_round_nose_is_offered_applied_and_still_swings_through_the_full_throw(flow):
+    c, d = flow["c"], flow["d"]
+    cs0 = d["summary"]["control_surfaces"][0]
+    assert cs0["nose_radius_mm"] == 0.0
+    fx = c.get(f"/api/designs/{d['id']}/fixes").json()
+    nz = [f for f in fx["fixes"] if f["kind"] == "round_nose"]
+    assert [f["fix_id"] for f in nz] == ["nose:round"] and nz[0]["changes_geometry"] is True
+    r = c.post(f"/api/designs/{d['id']}/fixes/apply", json={"fix_ids": ["nose:round"], "basis": fx["basis"], "created_by": "alice"})
+    assert r.status_code == 201, r.text
+    d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
+    assert d2["status"] == "READY", d2.get("error")
+    assert d2["options"]["round_nose"] is True
+    cs2 = d2["summary"]["control_surfaces"][0]
+    assert cs2["nose_radius_mm"] > 1.0, cs2
+    mo = [f for f in d2["findings"] if f["check"] == "epp.control_surface_motion"]
+    assert mo and mo[0]["status"] == "PASS", mo
+    fx2 = c.get(f"/api/designs/{d2['id']}/fixes").json()
+    assert not [f for f in fx2["fixes"] if f["kind"] == "round_nose"], "not offered twice"
+    cove = [f for p in d2["parts"] if p["part_no"].endswith(("SHU", "SHL")) for f in p.get("features", []) if f.get("kind") == "hinge_cove"]
+    cove0 = [f for p in d["parts"] if p["part_no"].endswith(("SHU", "SHL")) for f in p.get("features", []) if f.get("kind") == "hinge_cove"]
+    if cove and cove0:
+        assert max(f["params"]["radius_mm"] for f in cove) <= max(f["params"]["radius_mm"] for f in cove0) + 1e-6

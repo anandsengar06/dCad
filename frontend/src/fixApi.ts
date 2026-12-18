@@ -56,8 +56,9 @@ export function fixesFor(view: FixView | undefined, part_no: string | null, topi
 
 /** The fixes for one finding row of the full design page. */
 export function fixesForFinding(view: FixView | undefined, f: Finding): Fix[] {
-  if (!view || f.status === "PASS") return [];
-  return view.fixes.filter((x) => x.check === f.check && (x.clears.part_no === null ? true : x.part_no === f.part_no));
+  if (!view) return [];
+  // an improvement (round nose) hangs on its PASS row; every other fix only on a FAIL / WARN row
+  return view.fixes.filter((x) => (f.status !== "PASS" || x.kind === "round_nose") && x.check === f.check && (x.clears.part_no === null ? true : x.part_no === f.part_no));
 }
 
 /** "Corrected copy of v1: 2 problems fixed, 3 left" (left = issue lines still shown on the new version). */

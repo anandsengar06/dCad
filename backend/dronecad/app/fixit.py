@@ -104,7 +104,8 @@ def _rounding_text(bal: dict) -> str:
 
 
 def propose(*, method: str, options: dict, findings: list, balance: Optional[dict], parts: Iterable[dict], as_drawn: Iterable[str] = (),
-            printer: Optional[dict] = None, error: Optional[dict] = None, part_class: Optional[str] = None) -> dict:
+            printer: Optional[dict] = None, error: Optional[dict] = None, part_class: Optional[str] = None,
+            control_surfaces: Optional[list] = None) -> dict:
     """The fixes available for this design view and the findings that are not fixable here (with reasons).
 
     findings: the design's stored findings (dicts). balance: the balance report exactly as the release gate evaluates it (or None when it
@@ -182,6 +183,9 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
             continue
         code, why = _reason(chk, pno, as_drawn, method)
         unavailable.append({"check": chk, "part_no": pno, "rule_id": rid, "status": f.get("status"), "code": code, "reason": why})
+    for nz in _round_nose(method, opts, control_surfaces):
+        fixes.append(nz)
+        seen.add(nz["fix_id"])
     th = _thicken(method, opts, allf, part_class)
     if th is not None:
         fixes.append(th)
@@ -189,6 +193,27 @@ def propose(*, method: str, options: dict, findings: list, balance: Optional[dic
         unavailable = [u for u in unavailable if not (u["check"] == "mould.foam_wall" and u["status"] == "FAIL")]
     fixes.sort(key=lambda x: (x["kind"] != "segments_auto", x["kind"] != "accept_supports", x["fix_id"]))
     return {"fixes": fixes, "unavailable": unavailable, "fix_all": fix_all(fixes)}
+
+
+def _round_nose(method: str, opts: dict, control_surfaces: Optional[list]) -> list:
+    """ONE opt-in fix for an EPP wing whose control surfaces turn on plastic hinges but have a flat, square front face: a corrected copy with
+    a rounded nose (half-cylinder about the hinge axis, clipped to the wing outline) and a matching smaller cove in the wing. The corners
+    stay where they are, so the aerofoil is not made thicker; the surface just gets a round front. Offered once per version."""
+    if method != "epp_moulded" or opts.get("round_nose"):
+        return []
+    todo = [c for c in (control_surfaces or []) if c.get("hinge_type") == "plastic" and (c.get("hinges") or 0) > 0 and not c.get("nose_radius_mm")]
+    if not todo:
+        return []
+    names = ", ".join(str(c.get("name")) for c in todo)
+    return [{"fix_id": "nose:round", "kind": "round_nose", "title": f"Round the front of {names}",
+             "changes": [{"option": "round_nose", "label": "Control surface front", "old": "flat", "new": True, "unit": None,
+                          "text": "flat square front -> rounded nose about the hinge pin (the wing gets a matching cove)"}],
+             "why": "The surface's front face is flat and square. A rounded nose turns smoothly about the hinge pin and the wing cove can be smaller.",
+             "value_source": "Radius = the distance of the flat face's farthest corner from the hinge pin, so the corners stay where they are; nothing "
+                             "is invented. The new shape is checked by the same swing test (+/- the AWC-CSC-001 throw).",
+             "note": "Adds a little foam in front of the surface (inside the wing outline) and takes a matching cove out of the wing. Check it in the viewer.",
+             "changes_geometry": True, "clears": {"check": "epp.control_surface", "part_no": None}, "rule_id": "EPP-HNG-001", "rule_version": None,
+             "check": "epp.control_surface", "part_no": None, "status": "WARN", "finding": ""}]
 
 
 def _thicken(method: str, opts: dict, findings: list, part_class: Optional[str]) -> Optional[dict]:
@@ -246,6 +271,8 @@ def apply_options(options: dict, chosen: list[dict]) -> dict:
             sup |= set(f["changes"][0]["new"])
         elif f["kind"] == "segments_auto":
             out["segments"] = None
+        elif f["kind"] == "round_nose":
+            out["round_nose"] = True
         elif f["kind"] == "thicken_wall":
             out["thickness_scale"] = float(f["changes"][0]["new"])
         elif f["kind"] == "ballast":
