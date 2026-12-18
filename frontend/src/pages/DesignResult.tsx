@@ -27,6 +27,7 @@ import PartThumb from "../previews/PartThumb";
 import { MakeStatusList } from "../simple/AssemblyMake";
 import { FixBanner, FixButton, FixSheet, useFixes } from "../simple/FixIt";
 import { fixesForFinding } from "../fixApi";
+import HowToFix from "../components/HowToFix";
 import WingtipTab from "../components/WingtipTab";
 
 const ACTIVE = new Set(["QUEUED", "GENERATING"]);
@@ -96,6 +97,7 @@ function ValidationTab({ findings, did }: { findings: Finding[]; did: number }) 
           </div>
           <div className="row" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
             <FixButton compact fixes={fixesForFinding(fx, x)} onOpen={(ids) => setSheet({ ids, all: false })} />
+            {x.status !== "PASS" && fixesForFinding(fx, x).length === 0 && <HowToFix check={x.check} message={x.message} ruleId={x.rule_id} suggested={x.suggested_fix} partNo={x.part_no} />}
             {x.part_no && <Link className="btn sm" to={`/designs/${did}/view?part=${x.part_no}`}>Show in 3D</Link>}
           </div>
         </div>

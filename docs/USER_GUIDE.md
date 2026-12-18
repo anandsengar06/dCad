@@ -3287,6 +3287,10 @@ The full design page (Advanced mode) has the same **Fix it** button on each find
 
 Every message has the CODE, the detail and how to fix it.
 
+### How to fix
+
+Some problems DroneCAD must not fix by itself because they change your shape, for example a foam wall that is too thin. Those show a **How to fix** button next to the finding (and in the mould pack list). It opens plain steps for what to change in your own CAD, with the numbers and rule id from the finding. Nothing is changed by clicking it. Upload the changed file as a new version and every check runs again.
+
 ---
 
 ## 47. How many per month: let the quantity pick the process

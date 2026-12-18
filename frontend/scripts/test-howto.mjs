@@ -1,0 +1,20 @@
+// Unit tests of the "How to fix" guidance (src/howToFix.ts). Usage: node scripts/test-howto.mjs (part of npm run test:unit)
+import { build } from "esbuild";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const dir = mkdtempSync(join(tmpdir(), "howto-unit-"));
+const outfile = join(dir, "h.mjs");
+await build({ entryPoints: ["src/howToFix.ts"], bundle: true, format: "esm", outfile, logLevel: "silent" });
+const { howToFix, howToFor } = await import(pathToFileURL(outfile).href);
+const w = howToFix("mould.foam_wall");
+assert(w && /thicker/i.test(w.title) && w.steps.length >= 2 && /new version/.test(w.after));
+assert.equal(howToFor("nope.check"), null);
+assert.equal(howToFix("nope.check"), null, "no guidance and no suggested fix: no button");
+assert.deepEqual(howToFix("nope.check", "Move the hole 2 mm.").steps, ["Move the hole 2 mm."]);
+for (const c of ["mould.draft", "mould.undercut", "mould.wall_thin", "mould.foam_uniformity"]) assert(howToFix(c), c);
+const txt = JSON.stringify(howToFix("mould.foam_wall"));
+assert(!/\d+\s?mm/.test(txt), "guidance must not invent numbers; they come from the finding");
+console.log("howto ok");

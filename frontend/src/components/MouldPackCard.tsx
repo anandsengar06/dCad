@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { mouldingApi, MouldPack, Target } from "../mouldingApi";
 import { packTitle } from "../mouldBands";
+import HowToFix from "./HowToFix";
 export { packTitle };
 
 /** Mould pack status: "Mould pack ready" or "Mould pack needs attention (N)", the top issues in plain words (each with its rule id
@@ -23,6 +24,7 @@ export function PackBody({ p, simple }: { p: MouldPack; simple?: boolean }) {
           <li key={i} style={{ marginBottom: 6, overflowWrap: "anywhere" }} data-testid="mould-issue">
             <span className={"badge " + g.status} style={{ marginRight: 6 }}>{g.status === "FAIL" ? "fix" : "check"}</span>
             <b>{g.name || g.part_no}</b>: {g.plain}{g.count > 1 && <span className="muted"> ({g.count}×)</span>}
+            <div style={{ margin: "4px 0" }}><HowToFix check={g.check} message={g.message} ruleId={g.rule_id} suggested={g.suggested_fix} partNo={g.part_no} /></div>
             <details><summary className="muted" style={{ fontSize: 12 }}>Why?</summary>
               <div style={{ fontSize: 12 }}>{g.message}{g.suggested_fix && <div className="fix">Fix: {g.suggested_fix}</div>}
                 <div className="muted">Rule <code>{g.rule_id ?? "none"}</code>{g.also_rule_ids?.length ? <> (also <code>{g.also_rule_ids.join(", ")}</code>)</> : null} · check <code>{g.check}</code> · part <code>{g.part_no}</code></div></div>
