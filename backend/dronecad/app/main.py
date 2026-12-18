@@ -176,7 +176,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             __import__("logging").getLogger(__name__).error("recovering interrupted jobs failed: %r", e)
     from .impact import trace_impact
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
-    app = FastAPI(title="DroneCAD API", version="0.7.3")
+    app = FastAPI(title="DroneCAD API", version="0.7.4")
     app.state.rules, app.state.sm, app.state.settings = rules, sm, st
     progress.install(app)                                      # GET /api/progress/{kind}/{id}/{analysis} (progress.py)
     # identity, permissions (every route below gets the guard), audit trail, release sign-off: see access.py / release.py
