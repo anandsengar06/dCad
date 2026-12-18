@@ -269,7 +269,7 @@ def build_section(method: str, solid, mesh, rs: RuleSet, base_no: str, part_clas
         from dronecad.generate.epp_design import build_epp_design
         return build_epp_design(solid, mesh, rs, base_no, part_class, components=o.get("components") or None,
                                 control_surfaces=o.get("control_surfaces") or None,
-                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix")), "round_nose": bool(o.get("round_nose")),
+                                options={"volume_per_month": o.get("volume_per_month"), "draft_fix": bool(o.get("draft_fix")), "round_nose": o.get("round_nose", True) is not False,
                                          "supports_accepted": list(o.get("supports_accepted") or ())}, wingtip=wingtip)
     from dronecad.generate.design import build_print_design
     from dronecad.generate.print_wing import PrintOptions

@@ -3297,7 +3297,7 @@ When an EPP wing or tail fails the foam-wall check, Fix it can offer **Make the 
 
 ### Rounded nose copy
 
-An EPP control surface on plastic hinges is generated with a flat, square front face. On the control-surface row of the Validation list, Fix it can offer **Round the front of the surface**. The copy adds a half-round nose about the hinge pin (the corners stay where they are, so the wing does not get thicker), cuts the hinge pockets and the swing slot of the fixed leaf out of it, and gives the wing a matching, smaller cove. The same swing test then turns the surface through its full throw both ways and the copy fails if anything jams. It is a new version; your file and the current version stay unchanged.
+EPP control surfaces on plastic hinges are now generated with a rounded nose by default: a half-round front about the hinge pin (the corners stay where they are, so the wing does not get thicker), with the hinge pockets and the swing slot of the fixed leaf cut out of it and a matching, smaller cove in the wing. The swing test turns the surface through its full throw both ways and the design fails if anything jams. Versions made before this change still have a flat front; on those, Fix it offers **Round the front of the surface** on the control-surface row of the Validation list, as a new version (your file and the old version stay unchanged).
 
 ---
 

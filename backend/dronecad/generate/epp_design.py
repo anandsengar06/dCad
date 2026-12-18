@@ -251,7 +251,7 @@ def build_epp_design(solid, mesh, rs, base_no: str, part_class: str = "wing", co
     findings: list[Finding] = []
     notes: list[str] = []
     parts: list[GenPart] = []
-    info: dict = {"rules": R, "round_nose": bool(o.get("round_nose")), "wing_solid": solid}
+    info: dict = {"rules": R, "round_nose": o.get("round_nose", True) is not False, "wing_solid": solid}
     # measured split of the EPP build (seconds on the demo wing; pockets, control surfaces and the tip are rough): progress.Phases
     ph = progress.Phases({"shells": 10, "pockets": 10 if placements and part_class in LIFTING else 0, "cs": 15 if cs_specs and part_class in LIFTING else 0,
                           "tip": 17 if wingtip is not None and part_class in LIFTING else 0, "keys": 11, "moulding": 24, "dfm": 33, "checks": 14})

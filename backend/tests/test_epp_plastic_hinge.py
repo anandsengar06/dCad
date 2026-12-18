@@ -137,25 +137,22 @@ def test_wing_gets_a_cove_about_the_hinge_axis(flow):
     assert any(any(ft["kind"] == "hinge_cove" for ft in p["features"]) for p in shells)
 
 
-def test_round_nose_is_offered_applied_and_still_swings_through_the_full_throw(flow):
+def test_round_nose_is_the_default_and_still_swings_through_the_full_throw(flow):
     c, d = flow["c"], flow["d"]
-    cs0 = d["summary"]["control_surfaces"][0]
-    assert cs0["nose_radius_mm"] == 0.0
-    fx = c.get(f"/api/designs/{d['id']}/fixes").json()
-    nz = [f for f in fx["fixes"] if f["kind"] == "round_nose"]
-    assert [f["fix_id"] for f in nz] == ["nose:round"] and nz[0]["changes_geometry"] is True
-    r = c.post(f"/api/designs/{d['id']}/fixes/apply", json={"fix_ids": ["nose:round"], "basis": fx["basis"], "created_by": "alice"})
-    assert r.status_code == 201, r.text
-    d2 = c.get(f"/api/designs/{r.json()['design']['id']}").json()
-    assert d2["status"] == "READY", d2.get("error")
-    assert d2["options"]["round_nose"] is True
-    cs2 = d2["summary"]["control_surfaces"][0]
-    assert cs2["nose_radius_mm"] > 1.0, cs2
-    mo = [f for f in d2["findings"] if f["check"] == "epp.control_surface_motion"]
+    cs = d["summary"]["control_surfaces"][0]
+    assert cs["nose_radius_mm"] > 1.0, cs                                   # rounded unless a design explicitly sets round_nose false
+    mo = [f for f in d["findings"] if f["check"] == "epp.control_surface_motion"]
     assert mo and mo[0]["status"] == "PASS", mo
-    fx2 = c.get(f"/api/designs/{d2['id']}/fixes").json()
-    assert not [f for f in fx2["fixes"] if f["kind"] == "round_nose"], "not offered twice"
-    cove = [f for p in d2["parts"] if p["part_no"].endswith(("SHU", "SHL")) for f in p.get("features", []) if f.get("kind") == "hinge_cove"]
-    cove0 = [f for p in d["parts"] if p["part_no"].endswith(("SHU", "SHL")) for f in p.get("features", []) if f.get("kind") == "hinge_cove"]
-    if cove and cove0:
-        assert max(f["params"]["radius_mm"] for f in cove) <= max(f["params"]["radius_mm"] for f in cove0) + 1e-6
+    fx = c.get(f"/api/designs/{d['id']}/fixes").json()
+    assert not [f for f in fx["fixes"] if f["kind"] == "round_nose"], "already rounded: nothing to offer"
+    feats = [f for p in d["parts"] if p["part_no"].endswith("-CS01") for f in p.get("features", [])]
+    assert any(f.get("kind") == "rounded_nose" for f in feats)
+
+
+def test_round_nose_can_be_switched_off_and_older_flat_versions_are_offered_the_fix():
+    from dronecad.app.fixit import propose
+    cs = [{"name": "Aileron", "hinge_type": "plastic", "hinges": 4, "nose_radius_mm": 0.0}]
+    a = propose(method="epp_moulded", options={}, findings=[], balance=None, parts=[], control_surfaces=cs, part_class="wing")
+    assert [f["fix_id"] for f in a["fixes"]] == ["nose:round"]
+    assert propose(method="epp_moulded", options={"round_nose": True}, findings=[], balance=None, parts=[], control_surfaces=cs)["fixes"] == []
+    assert propose(method="epp_moulded", options={}, findings=[], balance=None, parts=[], control_surfaces=[dict(cs[0], nose_radius_mm=9.5)])["fixes"] == []
