@@ -161,6 +161,11 @@ function ControlSurfacesTab({ d }: { d: Design }) {
   const [name, setName] = useState("Aileron"); const [a, setA] = useState(60); const [b, setB] = useState(92); const [h, setH] = useState(72);
   const [hinge, setHinge] = useState<"pin" | "living" | "plastic">("pin"); const [sk, setSk] = useState(""); const [polys, setPolys] = useState<number[][][]>([]); const [pi, setPi] = useState(0); const [rerr, setRerr] = useState("");
   const mut = useMutation({ mutationFn: (list: unknown[]) => api.setControlSurfaces(d.id, list, "web"), onSuccess: (nd) => nav(`/designs/${nd.id}`) });
+  const fus = d.method === "print" && (d.summary as any)?.section === "fuselage";
+  const [tail, setTail] = useState<"fin" | "stabiliser">("fin");
+  const [reg, setReg] = useState<string[]>(["", "", "", "", "", ""]);
+  const regNums = reg.map((v) => (v.trim() === "" ? NaN : Number(v)));
+  const regOk = regNums.every((v) => Number.isFinite(v)) && regNums[0] < regNums[1] && regNums[2] < regNums[3] && regNums[4] < regNums[5];
   const hingeOpt = d.method === "print" && hinge === "living" ? { hinge: "living" } : d.method === "epp_moulded" && hinge === "plastic" ? { hinge: "plastic" } : {};
   const read = async () => { setRerr(""); try { const r = await api.sketchPolygons(Number(sk)); setPolys(r.polygons_mm); setPi(0); } catch (e) { setRerr((e as Error).message); setPolys([]); } };
   const dims = (p: number[][]) => { const ys = p.map((q) => q[0]), xs = p.map((q) => q[1]); return `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} × ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm, span ${Math.min(...ys).toFixed(0)}–${Math.max(...ys).toFixed(0)}`; };
@@ -179,7 +184,23 @@ function ControlSurfacesTab({ d }: { d: Design }) {
           <option value="living">Living hinge (one printed part, thin web)</option></select></label>
         {hinge === "living" && <span className="muted">The surface stays part of the wing segment, joined by a thin web on the upper skin. The strain is checked against rule RMN-LHG-001 for the printing material; a material without an allowable strain is refused. Print that segment flat.</span>}
       </div>}
-      <div className="grid2" style={{ marginTop: 16, alignItems: "start" }}>
+      {fus && <div className="card" style={{ marginTop: 16 }} data-testid="cs-fuselage-tail">
+        <b>Rudder or elevator on a fin / stabiliser that is part of this fuselage</b>
+        <p className="muted" style={{ margin: "6px 0" }}>Give the box (mm, in the fuselage frame) that encloses the fin or stabiliser. The system cuts it out of the body, builds it as its own wing-style segment with a spar and pin hinge, and bonds it back to the tube. The root bond is not analysed (WARN <code>fuselage.tail_root_joint</code>). A stabiliser box must be on the +Y side. Rule-checked, not structurally analysed.</p>
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <select aria-label="Tail surface" value={tail} onChange={(e) => setTail(e.target.value as "fin" | "stabiliser")}><option value="fin">Fin (rudder)</option><option value="stabiliser">Stabiliser (elevator)</option></select>
+          <input aria-label="Surface name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 110 }} />
+          {["x min", "x max", "y min", "y max", "z min", "z max"].map((l, i) => <label key={l}>{l} <input aria-label={`Region ${l}`} type="number" value={reg[i]} onChange={(e) => setReg(reg.map((v, j) => (j === i ? e.target.value : v)))} style={{ width: 72 }} /></label>)}
+        </div>
+        <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
+          <label>Span from % <input aria-label="Span from percent" type="number" min={0} max={100} value={a} onChange={(e) => setA(Number(e.target.value))} style={{ width: 64 }} /></label>
+          <label>to % <input aria-label="Span to percent" type="number" min={0} max={100} value={b} onChange={(e) => setB(Number(e.target.value))} style={{ width: 64 }} /></label>
+          <label>Hinge at chord % <input aria-label="Hinge chord percent" type="number" min={20} max={95} value={h} onChange={(e) => setH(Number(e.target.value))} style={{ width: 64 }} /></label>
+          <button className="accent" disabled={mut.isPending || !regOk} onClick={() => mut.mutate([...current, { name, tail_surface: tail, region_mm: regNums, span_from_frac: a / 100, span_to_frac: b / 100, hinge_chord_frac: h / 100 }])}>Generate &amp; check</button>
+        </div>
+        {!regOk && <p className="muted" style={{ marginTop: 6 }}>Enter all six numbers, each min below its max.</p>}
+      </div>}
+      <div className="grid2" style={{ marginTop: 16, alignItems: "start", display: fus ? "none" : undefined }}>
         <div className="card">
           <b>From a sketch (DXF or SVG, plan view, mm)</b>
           <p className="muted" style={{ margin: "6px 0" }}>Horizontal = span from root, vertical = distance aft. Front edge = hinge line. <a href={api.sketchTemplateUrl(d.upload_id)}>Download a template of this wing</a>, edit the CS outline, upload it in the project, then pick it here.</p>

@@ -128,8 +128,32 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
                           "components": 15 if components and kind == "wing" else 0, "cs": 20 if control_surfaces else 0,
                           "tip": 16 if wingtip is not None else 0, "finish": 19})
     ph.next("parts", "Building the wing segments")
+    tail_groups: dict = {}
+    if kind == "fuselage" and control_surfaces:
+        # rudder / elevator on a fin or stabiliser that is part of the fuselage body (generate/tail_on_fuselage.py): split it off, build it as a printed tail
+        from .tail_on_fuselage import KINDS as _TK, build_tail_parts, join_root, parse_region, split_region
+        tail_groups = parse_region(control_surfaces)
+        tail_built = {}
+        tube = solid
+        for tk_, grp in tail_groups.items():
+            tp_, tcf_, tsum_, tube, tnotes_, tno_ = build_tail_parts(tk_, grp, tube, rs, opts, base_no, {})
+            tail_built[tk_] = (tp_, tcf_, tsum_, tnotes_)
+        solid = tube
+        mesh = tessellate(solid)
+        control_surfaces = None
     parts, notes, info = generate_parts(solid, mesh, rs, opts, base_no, kind)
     extra: list = []
+    if tail_groups:
+        cs_all = []
+        for tk_, (tp_, tcf_, tsum_, tnotes_) in tail_built.items():
+            jj, ff = join_root(tk_, tp_, parts, tail_groups[tk_]["region"])
+            if jj:
+                tp_[0].joints.extend(jj)
+            parts = list(parts) + tp_
+            extra += tcf_ + ff
+            cs_all += tsum_
+        info.setdefault("summary_extra", {})["control_surfaces"] = cs_all
+        notes = list(notes) + [f"{len(cs_all)} control surface(s) generated on the fuselage's tail surface(s): " + ", ".join(c["name"] for c in cs_all) + "."]
     envelope = geom.exact_bbox(solid) if kind == "wing" and (quick_release or components or control_surfaces) else None
 
     def guard(stage: str) -> None:
@@ -172,7 +196,7 @@ def build_print_design(solid: cq.Shape, mesh: trimesh.Trimesh, rs: RuleSet, opts
     if control_surfaces:
         from .control_surface import CSSpec, integrate_control_surfaces
         if kind != "wing":
-            raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on lifting-surface designs (wings, tails) only; a fuselage section has no hinge line to cut.",
+            raise GenerationError("COS_WING_ONLY", "Control surfaces are generated on lifting-surface designs (wings, tails) and on a fin / stabiliser marked on a printed fuselage body (tail_surface + region_mm); a plain fuselage section has no hinge line to cut.",
                                   "Put the control surface on the wing or tail upload; when that surface is joined to a fuselage (wing-fuselage design) its control surfaces and components are generated there.")
         placed_c = info.get("summary_extra", {}).get("components", [])
         ph.next("cs", "Adding the control surfaces")

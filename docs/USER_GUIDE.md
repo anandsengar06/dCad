@@ -1072,6 +1072,22 @@ Starting it a little further out fixed it.
 
 Plastic hinges are drawn as pinned two-leaf hinges. DroneCAD swings the surface through its full throw and fails the design if a hinge or foam edge would obstruct it (the wing gets a cove for the swing). This is a movement check only, not a strength check.
 
+### Rudder or elevator on a printed fuselage
+
+When the fin or stabiliser is part of the printed fuselage body, open the **Control surfaces** tab of the fuselage design. Choose **Fin (rudder)** or **Stabiliser (elevator)**, then enter the box that encloses it: x min, x max, y min, y max, z min, z max in millimetres, in the fuselage frame. DroneCAD cuts that region out of the body, builds it as its own segment with a spar, a pin hinge and a control horn (the same rules as a wing, `JNT-HNG-001` and `JNT-HRN-001`), checks the ±30° sweep (`AWC-CSC-001`), and bonds the segment back to the tube.
+
+- The bond between the fin or stabiliser and the tube is **not analysed**. It shows as the warning `fuselage.tail_root_joint`.
+- A stabiliser box must lie on the +Y side; the part is built as one half.
+- The fin must be thick enough for the spar to fit (`SPAR_DOES_NOT_FIT` otherwise).
+- Positions inside the control-surface records are in the fin or stabiliser's own frame; part shapes are in the fuselage frame.
+- Only the print method is supported. Rule-checked, not structurally analysed, not airworthiness.
+
+| Code | What to do |
+|---|---|
+| `COS_FUSELAGE_NEEDS_TAIL_SURFACE` | Choose fin or stabiliser |
+| `TAIL_REGION_INVALID`, `TAIL_REGION_MISMATCH` | Give six numbers, each min below max, the same box for every surface on one fin or stabiliser |
+| `TAIL_REGION_NEGATIVE_Y`, `TAIL_REGION_EMPTY`, `TAIL_REGION_NOT_ONE_PIECE`, `TAIL_REGION_SWALLOWS_BODY` | Redraw the box so it holds only the fin or stabiliser, as one piece, on the +Y side |
+
 ---
 
 ## 12. Check the balance (CG)
