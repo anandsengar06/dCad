@@ -169,6 +169,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     sm = make_sessionmaker(engine)
     rules = RuleSetManager(st.config_dir / "rules", st.config_dir / "schemas", st.state_dir / "rules_state")
     runner = JobRunner(st.job_backend, sm, st.state_dir, lambda: rules.active, st.redis_url, database_url=st.database_url)
+    if st.job_backend in ("thread", "process"):
+        try:
+            runner.recover_interrupted()      # work left running by an earlier stop must not stay 'Ingesting' / 'Making' for ever
+        except Exception as e:  # noqa: BLE001  (recovery is a convenience: the app still starts)
+            __import__("logging").getLogger(__name__).error("recovering interrupted jobs failed: %r", e)
     from .impact import trace_impact
     rules.impact_fn = lambda old, new, ch: trace_impact(sm, old, new, ch)
     app = FastAPI(title="DroneCAD API", version="0.7.3")

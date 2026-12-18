@@ -76,3 +76,26 @@ def test_dramatiq_backend_with_stub_broker(tmp_path, monkeypatch):
     finally:
         w.stop()
         worker._ctx.clear()
+
+
+def test_work_left_running_by_a_stopped_app_is_picked_up_again(tmp_path):
+    """The app was closed while a file was 'Ingesting' and a design 'Making': at the next start the file is read again and the design is
+    marked FAILED with the coded reason JOB_INTERRUPTED (never left spinning for ever, never silently re-run)."""
+    from dronecad.app.db import Design, Upload
+    from dronecad.app.main import create_app
+    c, st = _mk(tmp_path, "thread")
+    with open(CAD / "wing_rough.step", "rb") as f:
+        u = c.post(f"/api/projects/{c.pid}/uploads", files={"file": ("w.step", f)}).json()
+    _wait(c, u["id"], {"AWAITING_CONFIRMATION", "FAILED"})
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    sm = sessionmaker(create_engine(st.database_url))
+    with sm() as s:
+        s.get(Upload, u["id"]).status = "INGESTING"
+        s.add(Design(upload_id=u["id"], project_id=c.pid, number=1, status="GENERATING", method="print", created_by="t"))
+        s.commit()
+    c2 = TestClient(create_app(st))
+    assert _wait(c2, u["id"], {"AWAITING_CONFIRMATION", "FAILED"})["status"] == "AWAITING_CONFIRMATION"
+    with sm() as s:
+        d = s.query(Design).filter(Design.upload_id == u["id"]).one()
+        assert d.status == "FAILED" and d.error["code"] == "JOB_INTERRUPTED" and d.error["hint"]

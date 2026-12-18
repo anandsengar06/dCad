@@ -171,6 +171,31 @@ class JobRunner:
                                                 "close other programs, or start DroneCAD with JOB_BACKEND=thread."}
                 s.commit()
 
+    def recover_interrupted(self) -> dict:
+        """At start-up: work that was running when the app was closed or crashed must not stay 'Ingesting' / 'Making' for ever.
+        Files waiting to be read (UPLOADED / INGESTING) are read again (reading is repeatable and never changes the file);
+        a design that was being built or published is marked FAILED with the coded reason JOB_INTERRUPTED, so the person sees it and builds it again
+        (nothing is silently re-run or invented). Queue backends (dramatiq) keep their own jobs, so they are left alone."""
+        out = {"reingested": [], "failed_designs": [], "failed_uploads": []}
+        if self.backend == "dramatiq":
+            return out
+        from .db import Design, Upload
+        hint = "The app was closed or stopped while this was running. Nothing was lost; start it again."
+        with self.sm() as s:
+            for u in s.query(Upload).filter(Upload.status.in_(("UPLOADED", "INGESTING"))).all():
+                out["reingested"].append(u.id)
+            for u in s.query(Upload).filter(Upload.status == "PUBLISHING").all():
+                u.status, u.error = "FAILED", {"code": "JOB_INTERRUPTED", "message": "The app stopped while this file was being published.", "hint": hint}
+                out["failed_uploads"].append(u.id)
+            for d in s.query(Design).filter(Design.status.in_(("QUEUED", "GENERATING", "PENDING"))).all():
+                d.status, d.error = "FAILED", {"code": "JOB_INTERRUPTED", "message": "The app stopped while this design was being made.", "hint": hint}
+                out["failed_designs"].append(d.id)
+            s.commit()
+        for uid in out["reingested"]:
+            log.warning("upload %s was left reading when the app stopped: reading it again", uid)
+            self.enqueue("ingest", uid)
+        return out
+
     def enqueue(self, name: str, upload_id: int):
         if self.backend == "inline":
             _JOBS[name](self.sm, self.state_dir, self.rules_getter, upload_id)

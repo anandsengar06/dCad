@@ -106,7 +106,7 @@ The first time you open a large assembly (dozens of bodies) the app reads the fi
 | `ACCOUNT_LOCKED` | Too many wrong passwords; wait or ask for a reset |
 | `AUTH_REQUIRED`, `SESSION_ENDED`, `TOKEN_EXPIRED` | Sign in again |
 | `CSRF_ORIGIN_MISMATCH` | The page was opened from a different address; open DroneCAD from its normal address |
-| "Cannot reach the DroneCAD server" | Desktop: start DroneCAD again; server: tell IT |
+| "Cannot reach the DroneCAD server" | Press **Try again**. Desktop: start DroneCAD again; server: tell IT. Files and designs are kept. A file that was still "Ingesting" is read again when the app starts; a design that was being made is marked FAILED with `JOB_INTERRUPTED` so you can build it again |
 
 ## Results that look wrong
 

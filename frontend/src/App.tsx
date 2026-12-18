@@ -95,7 +95,10 @@ export default function App() {
       authApi.logout().catch(() => null).finally(() => qc.invalidateQueries());
     }
   }, [me, qc]);
-  if (meError) return <div className="login-wrap"><div className="alert bad">Cannot reach the DroneCAD server: {(meError as Error).message}</div></div>;
+  if (meError) return <div className="login-wrap"><div className="alert bad" role="alert" data-testid="no-server">
+    <p><b>Cannot reach the DroneCAD server.</b> It may still be starting, or it was closed. Your files and designs are kept; work that was running is picked up again when it starts.</p>
+    <p className="muted">Technical detail: {(meError as Error).message}</p>
+    <p><button className="primary" onClick={() => window.location.reload()}>Try again</button> If it keeps happening: desktop - start DroneCAD again; server - tell IT.</p></div></div>;
   if (!me) return <div className="login-wrap"><p className="muted">Loading...</p></div>;
   if (me.mode === "on" && !me.authenticated) return <Login me={me} />;
   if (me.mode === "local" && !me.authenticated && dropped.current) return <div className="login-wrap"><div className="alert bad" role="alert">{me.error ?? "Not signed in."}</div></div>;
