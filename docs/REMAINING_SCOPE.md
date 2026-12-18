@@ -7,7 +7,7 @@ Before: printed pin hinge (JNT-HNG-001), printed horn (JNT-HRN-001) and a pushro
 Built (`remaining/linkage.py`, RMN-LNK-001): a closed-form 3D kinematic solve of the servo angle for each control-surface deflection in steps (`sweep_step_deg`), from servo pivot, shaft axis, arm length, horn hole and hinge line. Reports rod length, lever ratio, servo angle needed, pushrod angle at the arm tip and at the horn, the deflection that is actually reachable, and where the linkage binds. Flags: SERVO_ROTATION_EXCEEDED / SERVO_RESERVE_LOW, PUSHROD_ANGLE_EXCEEDED, BIND, horn radius too small, arm-to-horn ratio, rod too short, horn hole edge distance (JNT edge-distance rule). `arm_options` compares the standard arm lengths (8-20 mm). API `POST /api/remaining/linkage/check` (what-if, nothing stored). In generated control surfaces the same check adds `control_surface.linkage_*` findings; there they are advisory (FAIL is reported as WARN) because the real arm position and servo orientation are assumed.
 Limits: the linkage is checked, not generated (no printed arm or clevis part); the pushrod is a straight rod; no friction, slop or servo torque.
 
-## 2. Snapshot parity (item b) - INTERPRETATION, please confirm or redirect
+## 2. Snapshot parity (item b) - interpretation CONFIRMED by the owner on 2026-12-18
 No document, test or commit defines "snapshot parity". Interpretation taken: **the rule snapshot stored for a design must exist, load, hash to the recorded `ruleset_id`, and is compared with the active rule set** (so you can see what changed since the design was generated). Codes: SNAPSHOT_MISSING, SNAPSHOT_INVALID, SNAPSHOT_HASH_MISMATCH (stored copy tampered or hash scheme changed), SNAPSHOT_DIFFERS_FROM_ACTIVE (WARN with change list), SNAPSHOT_EQUALS_ACTIVE. API `GET /api/designs/{id}/snapshot-parity`, `GET /api/snapshot-parity` (every rule set any design recorded). To redirect (for example "the 3D snapshot / saved view matches the design" or "design JSON snapshot matches the exported package"), change `remaining/snapshot_parity.py` only; routes and UI are the same.
 
 ## 3. Living hinge (item a)
@@ -34,7 +34,7 @@ Limits: sampled thickness (not every face); slivers with a real height are not r
 | Item | Status |
 |---|---|
 | a. Linkage / horn | Checked (RMN-LNK-001), not generated: no printed servo arm or clevis part. Needs measured rule values. |
-| b. Snapshot parity | Built on an INTERPRETATION (stored rule snapshot loads, hashes and is compared with the active rules). Waiting for the owner to confirm or redirect. |
+| b. Snapshot parity | Built on an INTERPRETATION (stored rule snapshot loads, hashes and is compared with the active rules). Meaning confirmed by the owner on 2026-12-18; no change needed. |
 | c. Fuselage-joined components + control surfaces | Components: printed fuselage (done), EPP fuselage cavity place-and-fit only (done, no retention). Control surfaces: printed fuselage fin/stabiliser (done). |
 | d. Fuselage quick-release | Built (RMN-FQR-001). The shipped JNT-FLD-001 makes printed fuselage joints factory joints, so no pin appears unless a joint is a field joint. |
 | e. Composite / foam components | Wing and tail done. Composite and foam fuselage designs do not exist; EPP fuselage cavity placement done, retention not generated. |
